@@ -1,7 +1,7 @@
 # Bobbin Mill runtime. bobbin_core has no graphics dependency (headless tests, tools); bobbin_runtime
 # adds the Diligent renderer, SDL input and gameplay.
 add_library(bobbin_core STATIC
-  core/Core.cpp core/Math.cpp
+  core/Core.cpp core/Math.cpp core/Settings.cpp
   assets/Payloads.cpp
   world/Revision.cpp
 )
@@ -15,7 +15,7 @@ endif()
 
 add_library(bobbin_runtime STATIC
   physics/Physics.cpp
-  world/AssetManager.cpp world/World.cpp
+  world/AssetManager.cpp world/World.cpp world/CandidatePrep.cpp
   render/Renderer.cpp
   anim/CharacterAnim.cpp
   gameplay/Input.cpp gameplay/Character.cpp gameplay/Vehicle.cpp gameplay/CameraRig.cpp
@@ -30,6 +30,9 @@ elseif(WIN32)
   target_link_libraries(bobbin_runtime PUBLIC Diligent-GraphicsEngineVk-static dxgi)
 else()
   target_link_libraries(bobbin_runtime PUBLIC Diligent-GraphicsEngineVk-static)
+endif()
+if(TARGET volk::volk_headers)
+  target_link_libraries(bobbin_runtime PRIVATE volk::volk_headers)  # Vulkan memory-budget/driver queries
 endif()
 
 add_executable(BobbinMill app/main.cpp)
@@ -47,3 +50,7 @@ target_link_libraries(bobbin_probe PRIVATE bobbin_runtime)
 add_executable(runtime_tests ../tests/native/runtime_tests.cpp)
 target_link_libraries(runtime_tests PRIVATE bobbin_runtime)
 add_test(NAME runtime_tests COMMAND runtime_tests "${CMAKE_SOURCE_DIR}")
+
+add_executable(streaming_tests ../tests/native/streaming_tests.cpp)
+target_link_libraries(streaming_tests PRIVATE bobbin_runtime)
+add_test(NAME streaming_tests COMMAND streaming_tests "${CMAKE_SOURCE_DIR}")

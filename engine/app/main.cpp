@@ -5,6 +5,8 @@
 #include "app/Benchmark.hpp"
 #include "app/Diagnostics.hpp"
 #include "gameplay/Game.hpp"
+#include "core/Settings.hpp"
+#include "world/CandidatePrep.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -26,6 +28,8 @@ using json = nlohmann::json;
 
 namespace {
 
+UserSettings g_settings;
+
 struct Options {
     fs::path world_dir, data_dir, script, screenshot, report, log, save_path;
     Backend backend =
@@ -39,6 +43,8 @@ struct Options {
     double virtual_fps = 0, duration = 0, screenshot_at = 3.0;
     float lod_pixel_error = 1.0f;
     std::string benchmark = "manual";
+    fs::path settings_path;
+    bool reset_settings = false, backend_from_cli = false;
     bool fixed_camera = false;
     double cam_x = 0, cam_y = 0, cam_z = 0, cam_yaw = 0, cam_pitch = 0;
     bool cull_none = false;
@@ -101,7 +107,10 @@ bool parse_args(int argc, char** argv, Options& o) {
         };
         if (a == "--world") o.world_dir = next();
         else if (a == "--data") o.data_dir = next();
+        else if (a == "--settings") o.settings_path = next();
+        else if (a == "--reset-settings") o.reset_settings = true;
         else if (a == "--backend") {
+            o.backend_from_cli = true;
             std::string b = next();
             if (b == "d3d11") o.backend = Backend::D3D11;
             else if (b == "d3d12") o.backend = Backend::D3D12;
@@ -238,6 +247,17 @@ struct ScriptRunner {
             else if (how == "major") text.replace(text.find("\"version\": 1"), 12, "\"version\": 2");
             else if (how == "door") text.replace(text.find("\"id\": \"") + 7, 8, "deadbeef");
             std::ofstream(p, std::ios::binary) << text;
+        } else if (cmd == "setting") {  // change a user setting as the UI would
+            std::string key;
+            double v;
+            ss >> key >> v;
+            if (key == "mouse_sensitivity") g_settings.mouse_sensitivity = float(v);
+            else if (key == "invert_y") g_settings.invert_y = v != 0;
+            else if (key == "fov_deg") g_settings.fov_deg = float(v);
+            else if (key == "lod_pixel_error") g_settings.lod_pixel_error = float(v);
+            else if (key == "volume") g_settings.volume = float(v);
+            else expect(false, action, {{"error", "unknown setting"}}, t);
+            game.settings_changed = true;
         } else if (cmd == "yaw") {  // camera heading in degrees (0 = north, CCW positive)
             float deg;
             ss >> deg;
@@ -303,6 +323,14 @@ struct ScriptRunner {
                 ss >> v;
                 double s = game.possession() == Possession::Driving && game.vehicle() ? std::fabs(game.vehicle()->forward_speed()) : c.horizontal_speed();
                 expect(s > v, action, {{"speed", s}}, t);
+            } else if (what == "setting") {
+                std::string key;
+                double v;
+                ss >> key >> v;
+                double actual = key == "mouse_sensitivity" ? g_settings.mouse_sensitivity : key == "invert_y" ? double(g_settings.invert_y)
+                              : key == "fov_deg" ? g_settings.fov_deg : key == "lod_pixel_error" ? g_settings.lod_pixel_error
+                              : key == "volume" ? g_settings.volume : -1e9;
+                expect(std::fabs(actual - v) < 1e-5, action, {{"actual", actual}}, t);
             } else if (what == "room_visible" || what == "room_hidden") {
                 int room;
                 ss >> room;
@@ -349,35 +377,33 @@ struct ScriptRunner {
     }
 };
 
-std::shared_ptr<const Revision> load_active(const RevisionStore& store, std::string& reason) {
-    try {
-        auto digest = store.active();
-        if (!digest) {
-            reason = "store has no active revision";
-            return nullptr;
-        }
-        auto rev = store.load(*digest);
-        // Cheap completeness check: every referenced object must exist (payloads are verified on load).
-        auto exists = [&](const std::string& d) {
-            std::error_code ec;
-            return d.empty() || fs::exists(store.object_path(d), ec);
-        };
-        for (const auto& a : rev->assets)
-            if (!exists(a.mesh) || !exists(a.collision)) throw DataError("missing object for asset " + a.id);
-        for (const auto& m : rev->materials)
-            if (!exists(m.tex_base) || !exists(m.tex_normal) || !exists(m.tex_orm)) throw DataError("missing texture for material " + m.id);
-        return rev;
-    } catch (const std::exception& e) {
-        reason = e.what();
-        return nullptr;
-    }
-}
-
 }  // namespace
 
 int main(int argc, char** argv) {
     Options opt;
     try {
+        // Settings precedence: defaults < settings file < command line. Pre-scan for the settings path.
+        for (int i = 1; i + 1 < argc; ++i)
+            if (std::string(argv[i]) == "--settings") opt.settings_path = argv[i + 1];
+        for (int i = 1; i < argc; ++i)
+            if (std::string(argv[i]) == "--reset-settings") opt.reset_settings = true;
+        if (opt.settings_path.empty()) {
+            if (char* pref = SDL_GetPrefPath("BobbinMill", "BobbinMill")) {
+                opt.settings_path = fs::path(pref) / "settings.json";
+                SDL_free(pref);
+            }
+        }
+        std::string warn;
+        if (!opt.reset_settings && !opt.settings_path.empty()) load_settings(opt.settings_path, g_settings, warn);
+        if (!warn.empty()) std::fprintf(stderr, "%s\n", warn.c_str());
+        opt.width = g_settings.width;
+        opt.height = g_settings.height;
+        opt.vsync = g_settings.vsync;
+        opt.fullscreen = g_settings.fullscreen;
+        opt.lod_pixel_error = g_settings.lod_pixel_error;
+        if (g_settings.backend == "d3d11") opt.backend = Backend::D3D11;
+        else if (g_settings.backend == "d3d12") opt.backend = Backend::D3D12;
+        else if (g_settings.backend == "vulkan") opt.backend = Backend::Vulkan;
         if (!parse_args(argc, argv, opt)) return 0;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "%s\n", e.what());
@@ -423,9 +449,23 @@ int main(int argc, char** argv) {
         rs.vsync = opt.vsync;
         rs.validation = opt.validation;
         rs.lod_pixel_error = opt.lod_pixel_error;
+        rs.fov_y_deg = g_settings.fov_deg;
         if (!renderer->init(window, rs)) {
             BM_ERROR("renderer initialisation failed (%s)", backend_name(opt.backend));
-            return 5;
+            // Recovery: a backend persisted in settings (not forced on the command line) falls back to
+            // the build default so a bad preference cannot stop the engine from starting.
+            Backend fallback =
+#if D3D11_SUPPORTED
+                Backend::D3D11;
+#else
+                Backend::Vulkan;
+#endif
+            if (opt.backend_from_cli || g_settings.backend.empty() || opt.backend == fallback) return 5;
+            BM_WARN("falling back to %s and clearing the persisted backend", backend_name(fallback));
+            renderer = std::make_unique<Renderer>();
+            rs.backend = opt.backend = fallback;
+            g_settings.backend.clear();
+            if (!renderer->init(window, rs)) return 5;
         }
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
@@ -450,19 +490,51 @@ int main(int argc, char** argv) {
     DiagnosticsState ui;
     ui.visible = false;
 
-    std::string reason;
-    auto rev = load_active(store, reason);
-    if (!rev) {
-        BM_ERROR("cannot activate world: %s", reason.c_str());
+    // Revision activation (audit B03): a candidate is validated (index, every payload's digest and
+    // semantic type, collision around the player) before it may replace the active world, and it is
+    // acknowledged only once the runtime has collision for the player's surroundings.
+    ValidationCache validation_cache;
+    std::string initial_digest;
+    try {
+        initial_digest = store.active().value_or("");
+    } catch (const std::exception& e) {
+        BM_ERROR("cannot read active revision pointer: %s", e.what());
         return 6;
     }
-    game.activate(rev);
-    store.write_ack(rev->digest, true, "initial activation");
-    ui.revision_status = "active " + rev->digest.substr(0, 12);
-    std::string current = rev->digest, rejected;
-    std::future<std::shared_ptr<const Revision>> pending;
-    std::string pending_digest, pending_reason;
-    double next_poll = 0.5;
+    if (initial_digest.empty()) {
+        BM_ERROR("cannot activate world: store has no active revision");
+        return 6;
+    }
+    std::shared_ptr<const Revision> active_rev, previous_rev;
+    {
+        std::atomic<bool> no_cancel{false};
+        auto first = store.load(initial_digest);  // spawn position for collision preparation
+        DVec3 focus = first->spawns.empty() ? (first->placements.empty() ? DVec3{} : first->placements[0].position) : first->spawns[0].position;
+        CandidateResult c = prepare_candidate(store, initial_digest, &focus, 24.f, validation_cache, no_cancel);
+        if (!c.ok) {
+            store.write_ack(initial_digest, false, "initial activation rejected: " + c.reason);
+            BM_ERROR("cannot activate world: %s", c.reason.c_str());
+            return 6;
+        }
+        for (auto& pc : c.collisions) assets.preload_collision(pc.digest, pc.shape, pc.surface, pc.bytes);
+        BM_INFO("revision %s validated: %u objects checked in %.2f s", initial_digest.substr(0, 12).c_str(), c.objects_checked, c.seconds);
+        game.activate(c.revision);
+        active_rev = c.revision;
+    }
+    std::string current = initial_digest, rejected, activating = initial_digest;
+    double activating_since = 0;
+    ui.revision_status = "activating " + current.substr(0, 12);
+    std::future<CandidateResult> pending;
+    std::string pending_digest;
+    std::atomic<bool> pending_cancel{false};
+    double next_poll = 0.5, next_status = 0.0;
+    auto runtime_telemetry = [&]() {
+        const auto& as = assets.stats();
+        json t = {{"textures_ready", as.textures_ready}, {"texture_bytes", as.texture_bytes},
+                  {"texture_retiring_bytes", as.texture_retiring_bytes}, {"geometry_bytes", as.geometry_bytes},
+                  {"meshes_ready", as.meshes_ready}, {"collisions_ready", as.collisions_ready}};
+        return t.dump();
+    };
 
     ScriptRunner script;
     if (!opt.script.empty()) {
@@ -475,6 +547,11 @@ int main(int argc, char** argv) {
     }
     InputSystem input;
     input.set_window(window);
+    game.settings = &g_settings;
+    auto persist_settings = [&]() {
+        std::string err;
+        if (!opt.settings_path.empty() && !save_settings(opt.settings_path, g_settings, err)) BM_WARN("settings not saved: %s", err.c_str());
+    };
     BenchmarkRecorder bench;
     bench.start(opt.warmup >= 0 ? opt.warmup : (opt.duration > 20 ? 5.0 : 0.0));
     CameraRoute route;
@@ -498,7 +575,7 @@ int main(int argc, char** argv) {
     std::uint64_t frame = 0;
     bool running = true, screenshot_done = opt.screenshot.empty();
     InputState pending_edges;
-    std::uint64_t state_hash = 1469598103934665603ull;
+    std::uint64_t state_hash = 1469598103934665603ull, sim_hash = 1469598103934665603ull;
     Stopwatch clock;
     double last = clock.seconds();
 
@@ -517,6 +594,19 @@ int main(int argc, char** argv) {
                 const auto& io = ImGui::GetIO();
                 input.handle_event(e, io.WantCaptureKeyboard, io.WantCaptureMouse);
             }
+        }
+        // Apply user settings to the live systems (settings are the single source of truth).
+        input.mouse_sensitivity = g_settings.mouse_sensitivity;
+        input.stick_look_rate = g_settings.stick_look_rate;
+        input.invert_y = g_settings.invert_y;
+        if (renderer) {
+            renderer->settings().lod_pixel_error = g_settings.lod_pixel_error;
+            renderer->settings().vsync = g_settings.vsync;
+            renderer->settings().fov_y_deg = g_settings.fov_deg;
+        }
+        if (game.settings_changed) {
+            game.settings_changed = false;
+            persist_settings();
         }
         InputState in = script.steps.empty() ? input.sample(float(frame_dt)) : script.input(sim_t, game, physics, assets, world, opt.world_dir / "saves");
         if (!script.steps.empty() && window) {  // still allow quitting a scripted run
@@ -553,45 +643,130 @@ int main(int argc, char** argv) {
             sim_t += tick;
             ++steps;
             DVec3 f = game.focus();
-            for (double v : {f.x, f.y, f.z}) {
-                std::int64_t q = std::int64_t(std::llround(v * 1000.0));
-                state_hash = (state_hash ^ std::uint64_t(q)) * 1099511628211ull;
+            auto mix = [](std::uint64_t& h, double v, double scale) {
+                std::int64_t q = std::int64_t(std::llround(v * scale));
+                h = (h ^ std::uint64_t(q)) * 1099511628211ull;
+            };
+            for (double v : {f.x, f.y, f.z}) mix(state_hash, v, 1000.0);  // focus position (mm), kept for continuity
+            // Fuller simulation summary: character pose/velocity/state, possession, vehicle pose/velocity, doors.
+            const auto& ch = game.character();
+            DVec3 cp = ch.position();
+            Vec3 cv = ch.velocity();
+            for (double v : {cp.x, cp.y, cp.z}) mix(sim_hash, v, 1000.0);
+            for (double v : {double(cv.x), double(cv.y), double(cv.z)}) mix(sim_hash, v, 100.0);
+            mix(sim_hash, double(ch.grounded()), 1);
+            mix(sim_hash, double(int(ch.state())), 1);
+            mix(sim_hash, double(int(game.possession())), 1);
+            if (auto* v = game.vehicle()) {
+                DVec3 vp;
+                Quat vq;
+                v->transform(vp, vq);
+                for (double x : {vp.x, vp.y, vp.z}) mix(sim_hash, x, 1000.0);
+                for (double x : {double(vq.x), double(vq.y), double(vq.z), double(vq.w)}) mix(sim_hash, x, 10000.0);
+                DVec3 lv = (vp - v->prev_pos) * 60.0;  // implied linear velocity over the tick
+                for (double x : {lv.x, lv.y, lv.z}) mix(sim_hash, x, 100.0);
+                mix(sim_hash, double(v->forward_speed()), 100.0);
+            }
+            for (const auto& d : game.interiors().doors()) {
+                mix(sim_hash, double(d.open), 1);
+                mix(sim_hash, double(d.angle), 10.0);
             }
         }
         if (steps == 5 && acc >= tick) acc = 0;  // drop time rather than spiral
         times.sim_ms = sim_clock.ms();
         float alpha = float(acc / tick);
 
-        // Revision watching: prepare in the background, swap at this frame boundary.
-        if (wall >= next_poll && !pending.valid()) {
+        // Revision watching: validate candidates in the background; the newest candidate wins and an
+        // older preparation is cancelled. Swap only at this frame boundary.
+        if (wall >= next_poll) {
             next_poll = wall + 0.5;
             try {
-                auto active = store.active();
-                if (active && *active != current && *active != rejected) {
-                    pending_digest = *active;
-                    pending = std::async(std::launch::async, [&store, d = *active, &pending_reason] {
-                        std::string why;
-                        auto r = load_active(store, why);
-                        if (!r || r->digest != d) pending_reason = why.empty() ? "active pointer changed during preparation" : why;
-                        return r;
-                    });
+                auto latest = store.active();
+                if (latest && *latest != current && *latest != rejected && *latest != pending_digest) {
+                    if (pending.valid()) pending_cancel = true;  // superseded: let it finish cancelled
+                    else {
+                        pending_cancel = false;
+                        pending_digest = *latest;
+                        DVec3 focus = game.focus();
+                        pending = std::async(std::launch::async, [&store, &validation_cache, &pending_cancel, d = *latest, focus] {
+                            return prepare_candidate(store, d, &focus, 24.f, validation_cache, pending_cancel);
+                        });
+                    }
                 }
             } catch (const std::exception& e) {
                 BM_WARN("revision poll: %s", e.what());
             }
         }
         if (pending.valid() && pending.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-            auto next = pending.get();
-            if (next && next->digest == pending_digest) {
-                game.activate(next);
-                current = next->digest;
-                store.write_ack(current, true, "activated at frame " + std::to_string(frame));
-                ui.revision_status = "active " + current.substr(0, 12) + " (hot swap)";
-            } else {
-                rejected = pending_digest;
-                store.write_ack(pending_digest, false, pending_reason);
-                ui.revision_status = "rejected " + pending_digest.substr(0, 12) + ": " + pending_reason;
-                BM_WARN("revision %s rejected: %s", pending_digest.substr(0, 12).c_str(), pending_reason.c_str());
+            CandidateResult c = pending.get();
+            std::string latest;
+            try {
+                latest = store.active().value_or("");
+            } catch (...) {
+            }
+            if (c.cancelled || (c.ok && latest != c.digest)) {
+                BM_INFO("candidate %s superseded before activation", c.digest.substr(0, 12).c_str());
+            } else if (!c.ok) {
+                rejected = c.digest;
+                store.write_ack(c.digest, false, c.reason, runtime_telemetry());
+                ui.revision_status = "rejected " + c.digest.substr(0, 12) + ": " + c.reason;
+                game.log_event("revision " + c.digest.substr(0, 12) + " rejected: " + c.reason);
+                BM_WARN("revision %s rejected: %s", c.digest.substr(0, 12).c_str(), c.reason.c_str());
+            } else if (activating.empty()) {
+                for (auto& pc : c.collisions) assets.preload_collision(pc.digest, pc.shape, pc.surface, pc.bytes);
+                previous_rev = active_rev;
+                game.activate(c.revision);
+                active_rev = c.revision;
+                current = activating = c.digest;
+                activating_since = wall;
+                ui.revision_status = "activating " + current.substr(0, 12);
+            }
+            pending_digest.clear();
+        }
+        if (!activating.empty()) {
+            // Acknowledge only once the runtime has collision around the player (and the player exists).
+            bool ready = game.spawned() && world.collision_ready(game.focus(), 6.f);
+            if (ready) {
+                store.write_ack(activating, true, "activated at frame " + std::to_string(frame), runtime_telemetry());
+                ui.revision_status = "active " + activating.substr(0, 12);
+                game.log_event("revision " + activating.substr(0, 12) + " acknowledged active");
+                activating.clear();
+                previous_rev.reset();
+            } else if (wall - activating_since > 20.0) {
+                std::string why = "collision around the player did not become ready within 20 s";
+                store.write_ack(activating, false, why, runtime_telemetry());
+                game.log_event("revision " + activating.substr(0, 12) + " rejected after swap: " + why);
+                rejected = activating;
+                if (previous_rev) {  // restore the last working world
+                    game.activate(previous_rev);
+                    active_rev = previous_rev;
+                    current = previous_rev->digest;
+                    activating = current;  // re-acknowledge once its collision is back
+                    activating_since = wall;
+                } else {
+                    activating.clear();
+                }
+                ui.revision_status = "rejected " + rejected.substr(0, 12) + ": " + why;
+            }
+        }
+
+        // Live runtime status for tools and tests (once per second, atomic write next to the store).
+        if (wall >= next_status) {
+            next_status = wall + 1.0;
+            try {
+                json st = json::parse(runtime_telemetry());
+                st["active_revision"] = current;
+                st["activating"] = activating;
+                st["rejected"] = rejected;
+                st["spawned"] = game.spawned();
+                DVec3 f = game.focus();
+                st["focus"] = {f.x, f.y, f.z};
+                st["collision_hold"] = game.collision_hold();
+                st["sim_time"] = sim_t;
+                std::string text = st.dump(2);
+                write_file_atomic(store.root() / "runtime_status.json", ByteSpan(reinterpret_cast<const std::uint8_t*>(text.data()), text.size()));
+            } catch (const std::exception& e) {
+                BM_WARN("runtime status: %s", e.what());
             }
         }
 
@@ -668,9 +843,11 @@ int main(int argc, char** argv) {
         if (renderer) {
             const auto& gs = renderer->stats();
             s.gpu_ms = gs.gpu_frame_ms;
-            s.vram_local = gs.vram_local_usage;
-            s.vram_shared = gs.vram_shared_usage;
-            s.vram_budget = gs.vram_local_budget;
+            if (gs.vram_valid) {  // never record unsupported measurements as zero usage
+                s.vram_local = gs.vram_local_usage;
+                s.vram_shared = gs.vram_shared_usage;
+                s.vram_budget = gs.vram_local_budget;
+            }
             s.draws = gs.draw_calls;
         }
         s.geometry_bytes = assets.stats().geometry_bytes;
@@ -682,6 +859,7 @@ int main(int argc, char** argv) {
         s.fallback_materials = assets.stats().fallback_materials;
         bench.add(s);
         ++frame;
+        if (opt.headless && opt.virtual_fps <= 0) SDL_Delay(2);  // real-time headless: do not spin a core
         if (opt.duration > 0 && sim_t >= opt.duration && screenshot_done) running = false;
         if (opt.headless && opt.duration <= 0 && script.steps.empty()) running = false;
     }
@@ -693,13 +871,22 @@ int main(int argc, char** argv) {
                      {"backend", opt.headless ? "headless" : backend_name(opt.backend)},
                      {"adapter", renderer ? renderer->stats().adapter : "none"},
                      {"driver", renderer ? renderer->stats().driver : "none"},
+                     {"gpu_telemetry", renderer ? json{{"api", renderer->stats().api}, {"adapter", renderer->stats().adapter},
+                                                       {"driver_version", renderer->stats().driver_version},
+                                                       {"capabilities", renderer->stats().capabilities},
+                                                       {"device_memory_valid", renderer->stats().vram_valid},
+                                                       {"device_memory_source", renderer->stats().vram_source}}
+                                              : json{{"api", "headless"}, {"device_memory_valid", false},
+                                                     {"device_memory_source", "no renderer (headless)"}}},
                      {"world", opt.world_dir.filename().string()},
                      {"asset_revision", r ? r->digest : ""},
                      {"placements", r ? r->placements.size() : 0},
                      {"resolution", {renderer ? renderer->width() : 0, renderer ? renderer->height() : 0}},
                      {"virtual_fps", opt.virtual_fps},
                      {"sim_seconds", sim_t},
-                     {"state_hash", format("%016llx", (unsigned long long)state_hash)},
+                     {"state_hash", format("%016llx", (unsigned long long)state_hash)},  // = focus_position_hash (legacy key)
+                     {"focus_position_hash", format("%016llx", (unsigned long long)state_hash)},
+                     {"simulation_state_hash", format("%016llx", (unsigned long long)sim_hash)},
                      {"script_results", script.results},
                      {"script_failed", script.failed},
                      {"collision_waits", world.telemetry().collision_not_ready_events},
@@ -730,6 +917,12 @@ int main(int argc, char** argv) {
         bench.write(opt.report, meta.dump());
         BM_INFO("report written: %s.json", opt.report.string().c_str());
     }
+    if (window && !opt.headless) {  // remember the window size actually used
+        int w = 0, h = 0;
+        SDL_GetWindowSize(window, &w, &h);
+        if (w > 0 && h > 0 && !opt.fullscreen) { g_settings.width = w; g_settings.height = h; }
+    }
+    persist_settings();
     int code = script.failed ? 10 : 0;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
     game_ptr.reset();

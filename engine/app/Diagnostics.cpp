@@ -53,18 +53,21 @@ void draw_diagnostics(DiagnosticsState& ui, Game& game, World& world, AssetManag
         ImGui::PlotLines("##frames", ordered, 240, 0, "frame interval (ms)", 0, 50, {400, 60});
         ImGui::Text("draws %u  instances %u  tris %u  shadow draws %u", gs.draw_calls, gs.instances, gs.triangles, gs.shadow_draws);
         ImGui::Text("streaming %.2f ms  render build %.2f ms", wt.streaming_ms, wt.render_build_ms);
-        ImGui::Text("%s", gs.adapter.c_str());
-        ImGui::TextWrapped("%s", gs.driver.c_str());
+        ImGui::Text("%s | %s", gs.api.c_str(), gs.adapter.c_str());
+        ImGui::TextWrapped("driver: %s", gs.driver_version.c_str());
+        ImGui::TextWrapped("%s | %s", gs.driver.c_str(), gs.capabilities.c_str());
     }
     if (ImGui::CollapsingHeader("Memory", ImGuiTreeNodeFlags_DefaultOpen)) {
         auto pm = query_process_memory();
         ImGui::Text("private commit %s   working set %s", mib(pm.private_bytes).c_str(), mib(pm.working_set).c_str());
         ImGui::Text("system available %s of %s", mib(pm.system_available).c_str(), mib(pm.system_total).c_str());
-        if (gs.vram_local_budget)
-            ImGui::Text("VRAM local %s / budget %s   shared %s", mib(gs.vram_local_usage).c_str(), mib(gs.vram_local_budget).c_str(),
-                        mib(gs.vram_shared_usage).c_str());
+        if (gs.vram_valid)
+            ImGui::Text("device-local %s / budget %s   other heaps %s / %s", mib(gs.vram_local_usage).c_str(), mib(gs.vram_local_budget).c_str(),
+                        mib(gs.vram_shared_usage).c_str(), mib(gs.vram_shared_budget).c_str());
         else
-            ImGui::TextDisabled("OS VRAM budget unavailable on this backend (DXGI only)");
+            ImGui::TextDisabled("device memory: %s", gs.vram_source.c_str());
+        ImGui::TextWrapped("source: %s", gs.vram_source.c_str());
+        ImGui::Text("engine-tracked GPU payloads: geometry %s, textures %s", mib(as.geometry_bytes).c_str(), mib(as.texture_bytes).c_str());
         ImGui::Text("geometry %s / %s%s", mib(as.geometry_bytes).c_str(), mib(assets.budgets().geometry).c_str(), as.geometry_pressure ? "  PRESSURE" : "");
         ImGui::Text("textures %s (+%s retiring) / %s%s", mib(as.texture_bytes).c_str(), mib(as.texture_retiring_bytes).c_str(),
                     mib(assets.budgets().textures).c_str(), as.texture_pressure ? "  PRESSURE" : "");
@@ -92,7 +95,7 @@ void draw_diagnostics(DiagnosticsState& ui, Game& game, World& world, AssetManag
         ImGui::Checkbox("bounds", &world.draw_bounds);
         auto& cfg = world.config();
         ImGui::SliderFloat("render radius", &cfg.render_radius, 150, 1500);
-        ImGui::SliderFloat("LOD pixel error", &renderer.settings().lod_pixel_error, 0.25f, 8.f);
+        if (game.settings) ImGui::SliderFloat("LOD pixel error", &game.settings->lod_pixel_error, 0.25f, 8.f);
     }
     if (ImGui::CollapsingHeader("Physics")) {
         ImGui::Text("bodies %u (static %u)  pending bodies %u  failed collision %u", physics.body_count(), wt.static_bodies, wt.pending_bodies,
@@ -162,7 +165,14 @@ void draw_diagnostics(DiagnosticsState& ui, Game& game, World& world, AssetManag
         ImGui::SliderInt("view (lit/normals/albedo)", &lighting.debug_view, 0, 2);
         ImGui::SliderFloat("exposure", &lighting.exposure, 0.2f, 4.f);
         ImGui::SliderFloat("fog", &lighting.fog_density, 0.f, 0.01f, "%.4f");
-        ImGui::Checkbox("vsync", &renderer.settings().vsync);
+        if (auto* st = game.settings) {
+            ImGui::Checkbox("vsync", &st->vsync);
+            ImGui::SliderFloat("field of view", &st->fov_deg, 40.f, 100.f);
+            ImGui::SliderFloat("mouse sensitivity", &st->mouse_sensitivity, 0.0005f, 0.01f, "%.4f");
+            ImGui::SliderFloat("stick look rate", &st->stick_look_rate, 0.5f, 6.f);
+            ImGui::Checkbox("invert Y", &st->invert_y);
+            if (ImGui::Button("Save settings")) game.settings_changed = true;
+        }
     }
     if (ImGui::CollapsingHeader("Events")) {
         const auto& ev = game.events();

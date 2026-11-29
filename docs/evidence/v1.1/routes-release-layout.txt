@@ -1,0 +1,46 @@
+# B06 extracted-release layout reproduction, 2026-11-29T23:35:51Z, commit c6d7284b5f2a71ce35d0711c75879e46a0610c4a
+# layout built by tests/test_run_routes.py:make_release (copies runner->tools/scripts, routes->tests/routes; symlinks Linux engine->bin/BobbinMill, castlefield store, data)
+# release root: <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0 (path contains spaces); cwd: /tmp
+
+## BEFORE: v1.0 runner (git HEAD scripts/run_routes.py)
+$ python3 -B tools/scripts/run_routes_v1.0.py
+# exit code: 0 (0 routes run, false success)
+
+## AFTER: fixed runner
+$ python3 -B tools/scripts/run_routes.py
+PASS  castlefield_drive: exit 0, 6/6 assertions passed, state hash 39def5dff09430ae, 0.29 s
+PASS  castlefield_exit_blocked: exit 0, 4/4 assertions passed, state hash 89fbccb19994eba1, 0.27 s
+PASS  castlefield_interior: exit 0, 9/9 assertions passed, state hash 3fba6fa30c29dd72, 0.53 s
+PASS  castlefield_save_load: exit 0, 3/3 assertions passed, state hash 9e7ac1742dfa83c5, 0.23 s
+PASS  castlefield_swim: exit 0, 6/6 assertions passed, state hash 4fbcffebdc2210b5, 0.3 s
+PASS  castlefield_walk_run_jump: exit 0, 10/10 assertions passed, state hash bcae6577c0d6a14a, 0.28 s
+root      <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0
+engine    <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/bin/BobbinMill
+world     <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/worlds/castlefield
+discovered 6, selected 6, executed 6, passed 6, failed 0, errored 0, skipped 0
+assertions 38, failed assertions 0
+summary   <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/validation_evidence/routes/summary.json
+RESULT: PASS (exit 0)
+# exit code: 0
+
+## AFTER: missing mandatory route (castlefield_swim removed)
+root      <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0
+engine    <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/bin/BobbinMill
+world     <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/worlds/castlefield
+discovered 5, selected 5, executed 0, passed 0, failed 0, errored 0, skipped 0
+assertions 0, failed assertions 0
+missing mandatory routes: castlefield_swim
+summary   <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/validation_evidence/routes/summary.json
+RESULT: FAIL (exit 2) - mandatory routes missing from selection: castlefield_swim
+# exit code: 2
+
+## AFTER: empty route dir via --routes-dir
+root      <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0
+engine    <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/bin/BobbinMill
+world     <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/worlds/castlefield
+discovered 0, selected 0, executed 0, passed 0, failed 0, errored 0, skipped 0
+assertions 0, failed assertions 0
+missing mandatory routes: castlefield_walk_run_jump, castlefield_swim, castlefield_drive, castlefield_exit_blocked, castlefield_save_load, castlefield_interior
+summary   <scratch>/rel test/Engine V1.0 extracted/Engine_V1.0/validation_evidence/routes/summary.json
+RESULT: FAIL (exit 2) - no route files (*.json) in <scratch>/empty dir
+# exit code: 2

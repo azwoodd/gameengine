@@ -5,6 +5,7 @@
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
+#include "core/Settings.hpp"
 #include "gameplay/Vehicle.hpp"
 #include "gameplay/Water.hpp"
 #include "physics/Physics.hpp"
@@ -370,6 +371,36 @@ static void test_portals() {
     CHECK(gap.room_visible(0, 0) && gap.room_visible(0, 1) && gap.exterior_visible());
 }
 
+
+// B08: settings round trip, malformed input, unsupported version, clamping.
+static void test_settings(const fs::path& tmp) {
+    fs::create_directories(tmp);
+    fs::path f = tmp / "settings.json";
+    UserSettings s;
+    s.mouse_sensitivity = 0.004f;
+    s.invert_y = true;
+    s.fov_deg = 72;
+    s.backend = "vulkan";
+    std::string err, warn;
+    CHECK(save_settings(f, s, err));
+    UserSettings back;
+    CHECK(load_settings(f, back, warn) && warn.empty());
+    CHECK(back.mouse_sensitivity == 0.004f && back.invert_y && back.fov_deg == 72 && back.backend == "vulkan");
+    bool ok = false;
+    warn.clear();
+    UserSettings bad = parse_settings_text("{not json", warn, ok);
+    CHECK(!ok && !warn.empty() && bad.fov_deg == UserSettings{}.fov_deg);
+    warn.clear();
+    bad = parse_settings_text("{\"version\": 2, \"invert_y\": true}", warn, ok);
+    CHECK(!ok && !bad.invert_y);
+    warn.clear();
+    bad = parse_settings_text("{\"version\": 1, \"fov_deg\": 1000, \"invert_y\": \"yes\", \"backend\": \"opengl\", \"width\": 10}", warn, ok);
+    CHECK(ok && bad.fov_deg == 100.f && !bad.invert_y && bad.backend.empty() && bad.width == 640 && !warn.empty());
+    UserSettings missing;
+    warn.clear();
+    CHECK(!load_settings(tmp / "absent.json", missing, warn));
+}
+
 static void test_animation() {
     CharacterAnimator a;
     CHECK(a.joint_count() == 17);
@@ -397,7 +428,8 @@ int main(int argc, char** argv) {
                  {"vehicle dynamics", [&] { test_vehicle(root); }},
                  {"save", [&] { test_save(fs::temp_directory_path() / "bobbin_runtime_tests"); }},
                  {"animation", test_animation},
-                 {"portals", test_portals}};
+                 {"portals", test_portals},
+                 {"settings", [&] { test_settings(fs::temp_directory_path() / "bobbin_settings_tests"); }}};
     for (auto& t : tests) {
         int before = g_failures;
         std::printf("[%s]\n", t.name);

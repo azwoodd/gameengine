@@ -61,9 +61,10 @@ def main():
     ap.add_argument("--tools-bin", default=str(ROOT / "build/mingw-tools"))
     ap.add_argument("--out", default=str(ROOT / "release"))
     ap.add_argument("--status", default=str(ROOT / "docs/IMPLEMENTATION_STATUS.md"))
+    ap.add_argument("--version", default="1.1")
     args = ap.parse_args()
     out = Path(args.out)
-    stage = out / "stage" / "Engine_V1.0"
+    stage = out / "stage" / f"Engine_V{args.version}"
     if stage.parent.exists():
         shutil.rmtree(stage.parent)
     stage.mkdir(parents=True)
@@ -71,6 +72,10 @@ def main():
     # Launchers and binaries.
     for name in ("Launch_Game.cmd", "Launch_Synthetic_City.cmd"):
         copy(ROOT / "release_kit" / name, stage / name)
+    if (ROOT / "release_kit/WINDOWS_VALIDATION.md").exists():
+        copy(ROOT / "release_kit/WINDOWS_VALIDATION.md", stage / "WINDOWS_VALIDATION.md")
+    if (ROOT / "scripts/windows").exists():
+        copy_tree(ROOT / "scripts/windows", stage / "tools/scripts/windows")
     bins = Path(args.bin_dir)
     for exe in ("BobbinMill.exe", "bobbin_probe.exe", "runtime_tests.exe"):
         if not (bins / exe).exists():
@@ -89,12 +94,26 @@ def main():
         copy(ROOT / "scripts" / s, stage / "tools/scripts" / s)
     copy_tree(ROOT / "schemas", stage / "tools/schemas")
     copy_tree(ROOT / "data", stage / "data", skip=("cache",))
+    # Root-level layout used by WorldBuilder's "engine location" and the original bake-off script
+    # (V1.1 validation finding 3/4): geo_worker/, assets/starter_materials.json, benchmarks/, scripts/guard*.py.
+    copy_tree(ROOT / "geo_worker", stage / "geo_worker", skip=("__pycache__",))
+    copy(ROOT / "assets/starter_materials.json", stage / "assets/starter_materials.json")
+    copy_tree(ROOT / "benchmarks", stage / "benchmarks", skip=("results",))
+    for s_ in ("guard.py", "guard_selftest.py", "guard_audit.py", "backend_bakeoff.ps1", "summarize_bakeoff.py", "fetch_materials.py"):
+        copy(ROOT / "scripts" / s_, stage / "scripts" / s_)
+    copy_tree(ROOT / "schemas", stage / "schemas")
+    copy_tree(ROOT / "tools/assetc", stage / "tools/assetc", skip=("__pycache__",))
 
     # Worlds: compiled stores plus provenance (raw GIS downloads are not redistributed).
     for world in ("castlefield", "synthetic"):
         wsrc = ROOT / "worlds" / world
         if not (wsrc / "store/active").exists():
             sys.exit(f"worlds/{world}/store has no active revision; publish it first")
+        # Editable source for WorldBuilder (git-tracked parts; textures are restored by fetch_materials.py
+        # + geo_worker/assemble.py, see docs).
+        tracked = subprocess.run(["git", "ls-files", f"worlds/{world}/source"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.split()
+        for t in tracked:
+            copy(ROOT / t, stage / t)
         for f in ("world.json", "provenance.json", "geo.json", "README.md"):
             if (wsrc / f).exists():
                 copy(wsrc / f, stage / "worlds" / world / f)
@@ -128,13 +147,15 @@ def main():
     # Documentation, evidence and licences.
     for name in ("QUICKSTART_WINDOWS.md", "CONTROLS.md", "BUILD_WINDOWS.md"):
         copy(ROOT / "release_kit" / name, stage / "docs" / name)
-    for d in ("IMPLEMENTATION_STATUS.md", "KNOWN_LIMITATIONS.md", "IMPLEMENTATION_GATES.md", "ASSET_CONTRACT_V1.md",
+    for d in ("V1.1_AUDIT_CORRECTIONS.md", "RELEASE_REPORT_V1.1.md", "IMPLEMENTATION_STATUS.md", "KNOWN_LIMITATIONS.md", "IMPLEMENTATION_GATES.md", "ASSET_CONTRACT_V1.md",
               "TOOLS_V1.md", "WORLDBUILDER_V1.md", "CASTLEFIELD_DATA.md", "SYNTHETIC_WORLD.md", "WAREHOUSE_INTERIOR.md",
               "REQUIREMENTS_TRACEABILITY.md"):
         if (ROOT / "docs" / d).exists():
             copy(ROOT / "docs" / d, stage / "docs" / d)
     copy(ROOT / "docs/decisions/REGISTER.md", stage / "docs/DECISIONS.md")
-    copy_tree(ROOT / "docs/evidence/v1", stage / "tests/evidence")
+    copy_tree(ROOT / "docs/evidence/v1", stage / "tests/evidence/v1.0-historical")
+    if (ROOT / "docs/evidence/v1.1").exists():
+        copy_tree(ROOT / "docs/evidence/v1.1", stage / "tests/evidence/v1.1")
     copy_tree(ROOT / "tests/routes", stage / "tests/routes")
     copy_tree(ROOT / "benchmarks", stage / "tests/benchmarks", skip=("results",))
     lic = stage / "LICENSES"
@@ -160,22 +181,24 @@ def main():
         if p.is_file():
             files.append({"path": p.relative_to(stage).as_posix(), "bytes": p.stat().st_size, "sha256": sha256(p)})
     status = json.loads((ROOT / "release_kit/status.json").read_text()) if (ROOT / "release_kit/status.json").exists() else {}
-    manifest = {"product": "Bobbin Mill", "version": "1.0.0-preview", "commit": commit,
+    manifest = {"product": "Bobbin Mill", "version": f"{args.version}.0-preview", "commit": commit,
                 "built_with": "x86_64-w64-mingw32 GCC 13 (posix), static; Diligent Vulkan backend",
                 "worlds": {w: (ROOT / "worlds" / w / "store/active").read_text().strip() for w in ("castlefield", "synthetic")},
                 "status": status, "files": files}
     (stage / "release_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
-    engine_zip = out / "Engine_V1.0.zip"
+    engine_zip = out / f"Engine_V{args.version}.zip"
     if engine_zip.exists():
         engine_zip.unlink()
     with zipfile.ZipFile(engine_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
         for p in sorted(stage.rglob("*")):
             if p.is_file():
-                z.write(p, Path("Engine_V1.0") / p.relative_to(stage))
-    wb = ROOT / "dist/WorldBuilder_V1.0.zip"
+                z.write(p, Path(f"Engine_V{args.version}") / p.relative_to(stage))
+    wb = ROOT / f"dist/WorldBuilder_V{args.version}.zip"
     if wb.exists():
-        shutil.copy2(wb, out / "WorldBuilder_V1.0.zip")
+        shutil.copy2(wb, out / f"WorldBuilder_V{args.version}.zip")
+    else:
+        print(f"warning: {wb} missing; build it with scripts/package_worldbuilder.py")
     with zipfile.ZipFile(engine_zip) as z:
         bad = z.testzip()
         if bad:

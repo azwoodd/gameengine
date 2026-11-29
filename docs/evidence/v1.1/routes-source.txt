@@ -1,0 +1,147 @@
+# B06 source-repository route run, 2026-11-29T23:35:39Z
+# commit c6d7284b5f2a71ce35d0711c75879e46a0610c4a (working tree: scripts/run_routes.py modified, uncommitted)
+# host: Linux 6.18.44-fc-v880 x86_64, Python 3.13.18
+# command (cwd /tmp): python3 -B /home/user/gameengine/scripts/run_routes.py --out /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/src_routes
+PASS  castlefield_drive: exit 0, 6/6 assertions passed, state hash 39def5dff09430ae, 0.3 s
+PASS  castlefield_exit_blocked: exit 0, 4/4 assertions passed, state hash 89fbccb19994eba1, 0.26 s
+PASS  castlefield_interior: exit 0, 9/9 assertions passed, state hash 3fba6fa30c29dd72, 0.49 s
+PASS  castlefield_save_load: exit 0, 3/3 assertions passed, state hash 9e7ac1742dfa83c5, 0.22 s
+PASS  castlefield_swim: exit 0, 6/6 assertions passed, state hash 4fbcffebdc2210b5, 0.28 s
+PASS  castlefield_walk_run_jump: exit 0, 10/10 assertions passed, state hash bcae6577c0d6a14a, 0.26 s
+root      /home/user/gameengine
+engine    /home/user/gameengine/build/linux/engine/BobbinMill
+world     /home/user/gameengine/worlds/castlefield
+discovered 6, selected 6, executed 6, passed 6, failed 0, errored 0, skipped 0
+assertions 38, failed assertions 0
+summary   /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/src_routes/summary.json
+RESULT: PASS (exit 0)
+# exit code: 0
+# summary.json (results[].command omitted)
+{
+ "tool": "run_routes",
+ "time_utc": "2026-11-29T23:35:39+00:00",
+ "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+ "python": "3.13.18",
+ "root": "/home/user/gameengine",
+ "routes_dir": "/home/user/gameengine/tests/routes",
+ "engine": "/home/user/gameengine/build/linux/engine/BobbinMill",
+ "world": "/home/user/gameengine/worlds/castlefield",
+ "data": "/home/user/gameengine/data",
+ "out": "/tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/src_routes",
+ "pattern": "castlefield_*",
+ "allow_partial": false,
+ "discovered": [
+  "castlefield_drive",
+  "castlefield_exit_blocked",
+  "castlefield_interior",
+  "castlefield_save_load",
+  "castlefield_swim",
+  "castlefield_walk_run_jump"
+ ],
+ "selected": [
+  "castlefield_drive",
+  "castlefield_exit_blocked",
+  "castlefield_interior",
+  "castlefield_save_load",
+  "castlefield_swim",
+  "castlefield_walk_run_jump"
+ ],
+ "skipped": [],
+ "missing_mandatory": [],
+ "executed": [
+  "castlefield_drive",
+  "castlefield_exit_blocked",
+  "castlefield_interior",
+  "castlefield_save_load",
+  "castlefield_swim",
+  "castlefield_walk_run_jump"
+ ],
+ "passed": [
+  "castlefield_drive",
+  "castlefield_exit_blocked",
+  "castlefield_interior",
+  "castlefield_save_load",
+  "castlefield_swim",
+  "castlefield_walk_run_jump"
+ ],
+ "failed": [],
+ "errored": [],
+ "total_assertions": 38,
+ "failed_assertions": 0,
+ "results": [
+  {
+   "route": "castlefield_drive",
+   "file": "/home/user/gameengine/tests/routes/castlefield_drive.json",
+   "status": "PASS",
+   "exit_code": 0,
+   "assertions": 6,
+   "failed_assertions": 0,
+   "failures": [],
+   "error": "",
+   "state_hash": "39def5dff09430ae",
+   "seconds": 0.3
+  },
+  {
+   "route": "castlefield_exit_blocked",
+   "file": "/home/user/gameengine/tests/routes/castlefield_exit_blocked.json",
+   "status": "PASS",
+   "exit_code": 0,
+   "assertions": 4,
+   "failed_assertions": 0,
+   "failures": [],
+   "error": "",
+   "state_hash": "89fbccb19994eba1",
+   "seconds": 0.26
+  },
+  {
+   "route": "castlefield_interior",
+   "file": "/home/user/gameengine/tests/routes/castlefield_interior.json",
+   "status": "PASS",
+   "exit_code": 0,
+   "assertions": 9,
+   "failed_assertions": 0,
+   "failures": [],
+   "error": "",
+   "state_hash": "3fba6fa30c29dd72",
+   "seconds": 0.49
+  },
+  {
+   "route": "castlefield_save_load",
+   "file": "/home/user/gameengine/tests/routes/castlefield_save_load.json",
+   "status": "PASS",
+   "exit_code": 0,
+   "assertions": 3,
+   "failed_assertions": 0,
+   "failures": [],
+   "error": "",
+   "state_hash": "9e7ac1742dfa83c5",
+   "seconds": 0.22
+  },
+  {
+   "route": "castlefield_swim",
+   "file": "/home/user/gameengine/tests/routes/castlefield_swim.json",
+   "status": "PASS",
+   "exit_code": 0,
+   "assertions": 6,
+   "failed_assertions": 0,
+   "failures": [],
+   "error": "",
+   "state_hash": "4fbcffebdc2210b5",
+   "seconds": 0.28
+  },
+  {
+   "route": "castlefield_walk_run_jump",
+   "file": "/home/user/gameengine/tests/routes/castlefield_walk_run_jump.json",
+   "status": "PASS",
+   "exit_code": 0,
+   "assertions": 10,
+   "failed_assertions": 0,
+   "failures": [],
+   "error": "",
+   "state_hash": "bcae6577c0d6a14a",
+   "seconds": 0.26
+  }
+ ],
+ "exit_code": 0,
+ "diagnostic": ""
+}

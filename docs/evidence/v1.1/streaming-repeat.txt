@@ -1,0 +1,5 @@
+# repeatability: 60 runs default affinity + 30 runs taskset -c 0
+# date: 2026-11-29T23:50:43Z  host: linux container, clang 18.1.3  base commit: c6d7284 + uncommitted working tree
+# NOTE: binary linked privately against HEAD engine/render/Renderer.cpp (tree Renderer.cpp mid-edit by lead, fails to compile: RenderDeviceVk.h VkDevice). All other objects from the current tree.
+default: 60 runs, 0 failed
+single core: 30 runs, 0 failed

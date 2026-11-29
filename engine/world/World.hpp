@@ -22,11 +22,22 @@ struct WorldTelemetry {
     std::uint32_t render_cells = 0, collision_cells = 0;
     std::uint32_t active_placements = 0, visible_instances = 0, shadow_instances = 0, culled = 0;
     std::uint32_t pending_meshes = 0, missing_meshes = 0;
-    std::uint32_t static_bodies = 0, pending_bodies = 0, failed_collisions = 0;
+    std::uint32_t static_bodies = 0, pending_bodies = 0, failed_collisions = 0;  // failed_collisions: cumulative events
+    std::uint32_t failed_bodies = 0;  // placements currently held without a body because their collision Failed
     std::uint32_t lod_histogram[8] = {};
     std::uint32_t collision_not_ready_events = 0;  // times gameplay had to wait for collision
     std::int32_t focus_cell_x = 0, focus_cell_z = 0;
     double streaming_ms = 0, render_build_ms = 0;
+};
+
+// Why collision near a point is not ready (B02 diagnostic for gameplay holds).
+struct CollisionBlocker {
+    std::uint32_t placement = 0xffffffffu;  // 0xffffffff when a whole cell is not streamed yet
+    std::string placement_id, asset_id, digest;
+    LoadState state = LoadState::Unloaded;
+    std::string error;
+    std::uint32_t attempts = 0;
+    bool permanent = false;  // collision Failed after retries / semantic error: needs leave + re-enter or a new revision
 };
 
 class World {
@@ -43,7 +54,12 @@ public:
     void update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame);
     void render(Renderer& renderer, const Camera& camera);
     // True when every collidable placement overlapping the disc (x,z,radius) has its body in the world.
+    // A placement whose asset has collision is "required": it blocks until its body exists, and a
+    // Failed collision keeps blocking (B02). Assets without collision never block.
     bool collision_ready(const DVec3& p, float radius) const;
+    // When collision near (p, radius) is not ready, returns true and describes the first blocker
+    // (a permanently failed one is preferred over a pending one); `reason` is a one-line summary.
+    bool collision_blocker(const DVec3& p, float radius, CollisionBlocker& out, std::string& reason) const;
     void note_collision_wait() { ++telemetry_.collision_not_ready_events; }
     const WorldTelemetry& telemetry() const { return telemetry_; }
 
@@ -94,6 +110,7 @@ private:
     std::unordered_set<std::uint64_t> render_cells_, collision_cells_;
     std::vector<std::uint32_t> always_;
     std::unordered_set<std::uint32_t> pending_bodies_;
+    std::unordered_set<std::uint32_t> failed_bodies_;  // collision acquired but Failed (still blocking)
     std::vector<std::vector<const GpuMaterial*>> materials_cache_;  // per asset, stable during a frame
     std::uint32_t frame_stamp_ = 0;
     std::uint64_t frame_ = 0;

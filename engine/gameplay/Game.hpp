@@ -8,6 +8,7 @@
 #include "gameplay/Save.hpp"
 #include "gameplay/Vehicle.hpp"
 #include "gameplay/Water.hpp"
+#include "core/Settings.hpp"
 #include "world/World.hpp"
 
 #include <deque>
@@ -64,7 +65,9 @@ public:
     void toggle_free_camera();
     bool collision_hold() const { return collision_hold_; }
     const std::string& last_message() const { return message_; }
-    float clock_rate = 30.f;  // game seconds per real second (48-minute day)
+    float clock_rate = 30.f;           // game seconds per real second (48-minute day)
+    UserSettings* settings = nullptr;  // owned by the application; saves carry invert-Y and volume
+    bool settings_changed = false;     // set when a loaded save changed settings (application re-applies/persists)
 
 private:
     void try_spawn();

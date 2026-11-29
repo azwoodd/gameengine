@@ -1,0 +1,57 @@
+# command: /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/r/streaming_tests . (tests/native/streaming_tests.cpp)
+# date: 2026-11-29T23:50:43Z  host: linux container, clang 18.1.3  base commit: c6d7284 + uncommitted working tree
+# NOTE: binary linked privately against HEAD engine/render/Renderer.cpp (tree Renderer.cpp mid-edit by lead, fails to compile: RenderDeviceVk.h VkDevice). All other objects from the current tree.
+[B01 collision lifecycle]
+  collision: cancelled=10 obsolete=6 evicted=4
+  ok
+[B01 mesh lifecycle]
+  mesh: cancelled=10 obsolete=6 evicted=4
+  ok
+[B01 world single body per placement]
+[    0.000] info  world: revision 3fb37e074418, 12 placements in 1 cells, 0 always resident
+  placements=12 bodies=12 cancelled=10 obsolete=2
+  ok
+[B01/B04 texture cache (headless bookkeeping)]
+  cached=0 referenced=0 retired=9 retired_bytes=356 retiring_now=0 obsolete=1
+  ok
+[B02 collision failures]
+[    0.025] info  world: revision afa5cca9022c, 1 placements in 1 cells, 0 always resident
+[    0.032] warn  collision 9184abd2bb31 failed after 3 attempt(s): cannot open /tmp/bobbin_streaming_tests_fail_missing/objects/9184abd2bb318731d717e972057240eae26cca202a8d35dbe9d2176f526886a0
+  missing: placement 00000000-0000-4000-8000-000000004002 (asset 00000000-0000-4000-8000-000000004001): collision 9184abd2bb31 failed after 3 attempt(s): cannot open /tmp/bobbin_streaming_tests_fail_missing/objects/9184abd2bb318731d717e972057240eae26cca202a8d35dbe9d2176f526886a0
+[    0.036] info  world: revision 4627f7f13d37, 3 placements in 1 cells, 0 always resident
+[    0.039] warn  collision dae7f1af69d9 failed after 1 attempt(s): object digest mismatch
+[    0.039] warn  collision b10cd739f243 failed after 1 attempt(s): COL1 degenerate triangle
+  semantic: placement 00000000-0000-4000-8000-000000005002 (asset 00000000-0000-4000-8000-000000005001): collision dae7f1af69d9 failed after 1 attempt(s): object digest mismatch
+[    0.041] info  world: revision 59f106128cfe, 1 placements in 1 cells, 0 always resident
+[    0.046] info  world: revision 5ba96a70d8b0, 1 placements in 1 cells, 0 always resident
+[    0.051] info  world: revision 7969301d40fc, 12 placements in 6 cells, 0 always resident
+[    0.053] warn  collision b10cd739f243 failed after 1 attempt(s): COL1 degenerate triangle
+  rapid movement: good=6 bodies=4 failed_held=4 failed_events=38 bad_reads=1
+[    0.059] info  world: revision c144019542ef, 1 placements in 1 cells, 0 always resident
+[    0.059] info  world: revision 0ff24f62ed6e, 1 placements in 1 cells, 0 always resident
+  ok
+[B05 queue limits + collision reserve + cancellation accounting]
+  max_queued=16 requests=100 peak_outstanding=12 peak_pending=88 backpressure_frames=8
+  saturated visuals: collision ready at frame 1011 with 38 meshes pending, completed=3
+  cancellation: cancelled=100 obsolete=2 outstanding=0
+  ok
+[B05 completed bytes cap + slow integration]
+  stalled integration: completed=5 completed_bytes=4423680 cap=3538944 bound=5308416
+  drained in 12 frames, peak_completed_bytes=4423680, max upload/frame=1769472
+  ok
+[B05 rapid transitions + corrupt objects + revision replacement]
+[    0.357] info  world: revision 46b14951a67d, 192 placements in 48 cells, 0 always resident
+[    0.366] warn  collision c5f1c6a373fb failed after 1 attempt(s): object digest mismatch
+[    0.366] warn  collision aca47623335d failed after 1 attempt(s): object digest mismatch
+[    0.366] warn  collision a463c4384ab3 failed after 1 attempt(s): object digest mismatch
+  rapid transitions: frames=300 worst_outstanding=32 (limit 32) worst_pending=86 peak_queued=32 bodies=49 failed_bodies=3 collisions_failed=3 cancelled=1280 obsolete=16 backpressure_frames=302
+[    0.383] info  world: revision 883e04459a15, 20 placements in 3 cells, 0 always resident
+  revision replacement: bodies=20 settled queue_depth=0 completed_bytes=0 peak_completed_bytes=41472
+  ok
+[B05 shutdown under load]
+  shutdown: full queue 0.002 s, held in-flight 0.050 s (arrivals=2)
+  ok
+[B03 preload_collision]
+  ok
+509 checks, 0 failures
+# exit=0

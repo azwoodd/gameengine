@@ -24,7 +24,9 @@
 #    include "RenderDeviceD3D12.h"
 #endif
 #if VULKAN_SUPPORTED
+#    include <volk.h>
 #    include "EngineFactoryVk.h"
+#    include "RenderDeviceVk.h"
 #endif
 #if defined(_WIN32)
 #    include <dxgi1_4.h>
@@ -178,6 +180,8 @@ struct Renderer::Impl {
     void draw_lines();
     void draw_ui();
     void query_vram();
+    void query_driver();
+    bool vk_budget_supported = false, vk_checked = false;
 };
 
 Renderer::Renderer() : d_(std::make_unique<Impl>()) {}
@@ -204,8 +208,16 @@ bool Renderer::init(SDL_Window* window, const RenderSettings& settings) {
     if (!d_->create_pipelines()) return false;
     const auto& ai = d_->device->GetAdapterInfo();
     d_->stats.adapter = ai.Description;
-    d_->stats.driver = format("vendor 0x%04x device 0x%04x, local %llu MiB, %s", unsigned(ai.VendorId), unsigned(ai.DeviceId),
-                              (unsigned long long)(ai.Memory.LocalMemory >> 20), backend_name(settings.backend));
+    d_->stats.api = backend_name(settings.backend);
+    d_->stats.driver = format("vendor 0x%04x device 0x%04x, adapter-reported local %llu MiB", unsigned(ai.VendorId), unsigned(ai.DeviceId),
+                              (unsigned long long)(ai.Memory.LocalMemory >> 20));
+    d_->stats.driver_version = "unavailable";
+    {
+        const auto& f = d_->device->GetDeviceInfo().Features;
+        d_->stats.capabilities = format("duration_queries=%d timestamp_queries=%d bc_compression=%d", int(f.DurationQueries),
+                                        int(f.TimestampQueries), int(f.TextureCompressionBC));
+    }
+    d_->query_driver();
     BM_INFO("renderer: %s on %s (%s)", backend_name(settings.backend), d_->stats.adapter.c_str(), d_->stats.driver.c_str());
     if (d_->device->GetDeviceInfo().Features.DurationQueries)
         d_->gpu_timer = std::make_unique<DurationQueryHelper>(d_->device, 4);
@@ -1113,7 +1125,65 @@ void Renderer::Impl::draw_ui() {
     }
 }
 
+void Renderer::Impl::query_driver() {
+#if VULKAN_SUPPORTED
+    if (settings.backend == Backend::Vulkan) {
+        RefCntAutoPtr<IRenderDeviceVk> vk(device, IID_RenderDeviceVk);
+        if (!vk || !vkGetPhysicalDeviceProperties2) return;
+        VkPhysicalDeviceDriverProperties drv{};
+        drv.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES;
+        VkPhysicalDeviceProperties2 props{};
+        props.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        props.pNext = &drv;
+        vkGetPhysicalDeviceProperties2(vk->GetVkPhysicalDevice(), &props);
+        std::uint32_t api = props.properties.apiVersion, dv = props.properties.driverVersion;
+        std::string raw = props.properties.vendorID == 0x10DE
+                              ? format("%u.%u.%u.%u", (dv >> 22) & 0x3ff, (dv >> 14) & 0xff, (dv >> 6) & 0xff, dv & 0x3f)  // NVIDIA packing
+                              : format("%u.%u.%u", VK_VERSION_MAJOR(dv), VK_VERSION_MINOR(dv), VK_VERSION_PATCH(dv));
+        stats.driver_version = format("%s %s (%s; raw 0x%08x; Vulkan %u.%u.%u)", drv.driverName, drv.driverInfo, raw.c_str(), dv,
+                                      VK_VERSION_MAJOR(api), VK_VERSION_MINOR(api), VK_VERSION_PATCH(api));
+        std::uint32_t n = 0;
+        vkEnumerateDeviceExtensionProperties(vk->GetVkPhysicalDevice(), nullptr, &n, nullptr);
+        std::vector<VkExtensionProperties> ext(n);
+        vkEnumerateDeviceExtensionProperties(vk->GetVkPhysicalDevice(), nullptr, &n, ext.data());
+        for (const auto& e : ext)
+            if (std::string(e.extensionName) == VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) vk_budget_supported = true;
+        stats.capabilities += vk_budget_supported ? " VK_EXT_memory_budget=1" : " VK_EXT_memory_budget=0";
+        vk_checked = true;
+    }
+#endif
+}
+
 void Renderer::Impl::query_vram() {
+#if VULKAN_SUPPORTED
+    if (settings.backend == Backend::Vulkan) {
+        RefCntAutoPtr<IRenderDeviceVk> vk(device, IID_RenderDeviceVk);
+        if (!vk || !vk_budget_supported || !vkGetPhysicalDeviceMemoryProperties2) {
+            stats.vram_valid = false;
+            stats.vram_source = "unavailable: VK_EXT_memory_budget not supported by this device/driver";
+            return;
+        }
+        VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{};
+        budget.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT;
+        VkPhysicalDeviceMemoryProperties2 props{};
+        props.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2;
+        props.pNext = &budget;
+        vkGetPhysicalDeviceMemoryProperties2(vk->GetVkPhysicalDevice(), &props);
+        std::uint64_t lu = 0, lb = 0, su = 0, sb = 0;
+        for (std::uint32_t h = 0; h < props.memoryProperties.memoryHeapCount; ++h) {
+            bool local = props.memoryProperties.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
+            (local ? lu : su) += budget.heapUsage[h];
+            (local ? lb : sb) += budget.heapBudget[h];
+        }
+        stats.vram_local_usage = lu;
+        stats.vram_local_budget = lb;
+        stats.vram_shared_usage = su;
+        stats.vram_shared_budget = sb;
+        stats.vram_valid = true;
+        stats.vram_source = "VK_EXT_memory_budget (process-wide heap usage/budget; device-local vs other heaps)";
+        return;
+    }
+#endif
 #if defined(_WIN32)
     LUID luid{};
     bool have = false;
@@ -1151,6 +1221,13 @@ void Renderer::Impl::query_vram() {
         stats.vram_local_usage = local.CurrentUsage;
         stats.vram_local_budget = local.Budget;
         stats.vram_shared_usage = shared.CurrentUsage;
+        stats.vram_shared_budget = shared.Budget;
+        stats.vram_valid = true;
+        stats.vram_source = "DXGI QueryVideoMemoryInfo";
+        LARGE_INTEGER umd{};
+        if (stats.driver_version == "unavailable" && SUCCEEDED(a3->CheckInterfaceSupport(__uuidof(IDXGIDevice), &umd)))
+            stats.driver_version = format("%u.%u.%u.%u (DXGI user-mode driver)", unsigned(HIWORD(umd.HighPart)), unsigned(LOWORD(umd.HighPart)),
+                                          unsigned(HIWORD(umd.LowPart)), unsigned(LOWORD(umd.LowPart)));
         a3->Release();
     }
     fac->Release();

@@ -95,8 +95,9 @@ Bytes RevisionStore::read_object(const std::string& digest) const {
     return Bytes(payload.begin(), payload.end());
 }
 
-void RevisionStore::write_ack(const std::string& digest, bool ok, const std::string& reason) const {
+void RevisionStore::write_ack(const std::string& digest, bool ok, const std::string& reason, const std::string& telemetry_json) const {
     json j = {{"revision", digest}, {"state", ok ? "active" : "rejected"}, {"reason", reason}};
+    if (!telemetry_json.empty()) j["telemetry"] = json::parse(telemetry_json);
     std::string s = j.dump(2);
     write_file_atomic(root_ / "runtime_ack.json", ByteSpan(reinterpret_cast<const std::uint8_t*>(s.data()), s.size()));
 }

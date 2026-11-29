@@ -1,6 +1,6 @@
-# Bobbin Mill V1.0 — Windows quick start (development preview)
+# Bobbin Mill V1.1 — Windows quick start (development preview)
 
-1. Extract `Engine_V1.0.zip` anywhere (paths with spaces are fine). No installer, no Visual Studio,
+1. Extract `Engine_V1.1.zip` anywhere (paths with spaces are fine). No installer, no Visual Studio,
    Python or Blender is needed to play.
 2. Double-click `Launch_Game.cmd`. You spawn on the Rochdale Canal towpath in Castlefield,
    Manchester (generated from Environment Agency LIDAR 2022 and OpenStreetMap-derived Overture data).

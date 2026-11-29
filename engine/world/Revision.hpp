@@ -124,7 +124,7 @@ public:
     fs::path object_path(const std::string& digest) const;
     // Reads, unwraps and returns the payload of a stored object, verifying the file name digest.
     Bytes read_object(const std::string& digest) const;
-    void write_ack(const std::string& digest, bool active, const std::string& reason) const;
+    void write_ack(const std::string& digest, bool active, const std::string& reason, const std::string& telemetry_json = {}) const;
 private:
     fs::path root_;
 };

@@ -1,0 +1,23 @@
+# 2026-11-29T23:43:14Z commit c6d7284b5f2a71ce35d0711c75879e46a0610c4a + uncommitted scripts/run_routes.py, tests/test_run_routes.py
+# command: python3 -B -m unittest tests.test_run_routes -v   (cwd /home/user/gameengine; Python 3.13.18)
+test_extracted_release_cwd_discovery (tests.test_run_routes.RealEngine.test_extracted_release_cwd_discovery) ... ok
+test_extracted_release_with_spaces_any_cwd (tests.test_run_routes.RealEngine.test_extracted_release_with_spaces_any_cwd) ... ok
+test_failing_expectation (tests.test_run_routes.RealEngine.test_failing_expectation) ... ok
+test_missing_mandatory_route (tests.test_run_routes.RealEngine.test_missing_mandatory_route) ... ok
+test_pattern_without_allow_partial_is_rejected (tests.test_run_routes.RealEngine.test_pattern_without_allow_partial_is_rejected) ... ok
+test_source_all_mandatory (tests.test_run_routes.RealEngine.test_source_all_mandatory) ... ok
+test_source_single_route_partial (tests.test_run_routes.RealEngine.test_source_single_route_partial) ... ok
+test_zero_assertion_route_is_error (tests.test_run_routes.RealEngine.test_zero_assertion_route_is_error) ... ok
+test_empty_route_dir (tests.test_run_routes.SetupErrors.test_empty_route_dir) ... ok
+test_engine_exit_codes (tests.test_run_routes.SetupErrors.test_engine_exit_codes) ... ok
+test_exit_code_contradicting_report (tests.test_run_routes.SetupErrors.test_exit_code_contradicting_report) ... ok
+test_missing_engine (tests.test_run_routes.SetupErrors.test_missing_engine) ... ok
+test_no_root_found (tests.test_run_routes.SetupErrors.test_no_root_found) ... ok
+test_pattern_matches_nothing (tests.test_run_routes.SetupErrors.test_pattern_matches_nothing) ... ok
+test_wrong_route_dir (tests.test_run_routes.SetupErrors.test_wrong_route_dir) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 5.397s
+
+OK
+# exit code: 0

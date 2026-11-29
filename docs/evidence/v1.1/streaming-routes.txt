@@ -1,0 +1,17 @@
+# command: python3 -B scripts/run_routes.py --engine /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/r/BobbinMill --out /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/r/routes
+# date: 2026-11-29T23:52:19Z  host: linux container, clang 18.1.3  base commit: c6d7284 + uncommitted working tree
+# NOTE: binary linked privately against HEAD engine/render/Renderer.cpp (tree Renderer.cpp mid-edit by lead, fails to compile: RenderDeviceVk.h VkDevice). All other objects from the current tree.
+PASS  castlefield_drive: exit 0, 6/6 assertions passed, state hash 39def5dff09430ae, 0.99 s
+PASS  castlefield_exit_blocked: exit 0, 4/4 assertions passed, state hash 7a0e56e2f07ea1d5, 0.83 s
+PASS  castlefield_interior: exit 0, 9/9 assertions passed, state hash 3fba6fa30c29dd72, 1.15 s
+PASS  castlefield_save_load: exit 0, 3/3 assertions passed, state hash 9e7ac1742dfa83c5, 0.82 s
+PASS  castlefield_swim: exit 0, 6/6 assertions passed, state hash 4fbcffebdc2210b5, 0.85 s
+PASS  castlefield_walk_run_jump: exit 0, 10/10 assertions passed, state hash bcae6577c0d6a14a, 0.89 s
+root      /home/user/gameengine
+engine    /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/r/BobbinMill
+world     /home/user/gameengine/worlds/castlefield
+discovered 6, selected 6, executed 6, passed 6, failed 0, errored 0, skipped 0
+assertions 38, failed assertions 0
+summary   /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/r/routes/summary.json
+RESULT: PASS (exit 0)
+# exit=0

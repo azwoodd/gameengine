@@ -3,11 +3,11 @@
   "G1": "PARTIAL",
   "G2": "PARTIAL",
   "G3": "PARTIAL",
-  "G4": "PASS",
+  "G4": "PARTIAL",
   "G5": "PARTIAL",
   "G6": "PARTIAL",
   "G7": "PARTIAL",
-  "label": "development preview",
+  "label": "development preview (V1.1)",
   "not_run": [
     "MSVC D3D11/D3D12 build",
     "D3D11 vs D3D12 GPU bake-off",

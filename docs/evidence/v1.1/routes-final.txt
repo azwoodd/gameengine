@@ -1,0 +1,2 @@
+summary   /tmp/claude-0/-home-user-gameengine/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/r11/summary.json
+RESULT: PASS (exit 0)

@@ -1,0 +1,22 @@
+................./home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+.....s..../home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+................................/home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+............................
+B03 runtime results: {
+ "missing": "mesh object ffffffffffff: cannot open /tmp/bobbin activation kjb1bbs6/store/obje",
+ "corrupt": "mesh object e45460f721ee: object digest mismatch",
+ "semantic": "mesh object e9af0c8aa8e4 is invalid: MSH2 counts",
+ "collision": "collision object 07080514b14c is invalid: COL1 degenerate triangle"
+}
+/usr/local/lib/python3.13/subprocess.py:1141: ResourceWarning: subprocess 13349 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+..s...........................................................
+----------------------------------------------------------------------
+Ran 149 tests in 109.033s
+
+OK (skipped=2)
+exit 0

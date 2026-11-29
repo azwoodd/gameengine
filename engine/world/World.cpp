@@ -47,6 +47,7 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
     collision_cells_.clear();
     always_.clear();
     pending_bodies_.clear();
+    failed_bodies_.clear();
     materials_cache_.clear();
     rev_ = std::move(rev);
     assets_.set_revision(rev_);
@@ -125,6 +126,7 @@ void World::deactivate_collision(std::uint32_t p) {
         s.body = kNoBody;
     }
     pending_bodies_.erase(p);
+    failed_bodies_.erase(p);
     if (s.collision_acquired) {
         assets_.release_collision(rev_->assets[rev_->placements[p].asset].collision);
         s.collision_acquired = false;
@@ -186,19 +188,40 @@ void World::update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame
 
     // Create bodies whose shapes have arrived. Bounded per frame; broad phase rebuilt after big batches.
     std::uint32_t added = 0;
+    // A failed collision can recover (preloaded by revision preparation, or re-requested): poll again.
+    for (auto it = failed_bodies_.begin(); it != failed_bodies_.end();) {
+        const auto* e = assets_.collision(rev_->assets[rev_->placements[*it].asset].collision);
+        if (e && e->state != LoadState::Failed) {
+            pending_bodies_.insert(*it);
+            it = failed_bodies_.erase(it);
+        } else {
+            ++it;
+        }
+    }
     for (auto it = pending_bodies_.begin(); it != pending_bodies_.end() && added < 4000;) {
         std::uint32_t p = *it;
         auto& s = state_[p];
         const auto& pl = rev_->placements[p];
         const auto& asset = rev_->assets[pl.asset];
         auto* e = assets_.collision(asset.collision);
-        if (!e || e->state == LoadState::Failed) {
+        if (!e) {  // entry lost while referenced (should not happen): request it again
+            assets_.acquire_collision(asset.collision, 0);
+            ++it;
+            continue;
+        }
+        if (e->state == LoadState::Failed) {
+            // Permanent failure: stop polling, but keep the placement blocking collision_ready().
             ++telemetry_.failed_collisions;
+            failed_bodies_.insert(p);
             it = pending_bodies_.erase(it);
             continue;
         }
         if (e->state != LoadState::Ready) {
             ++it;
+            continue;
+        }
+        if (s.body != kNoBody) {  // already has a body: never create a duplicate
+            it = pending_bodies_.erase(it);
             continue;
         }
         ShapeRef shape = PhysicsWorld::scaled(e->shape, pl.scale);
@@ -216,6 +239,7 @@ void World::update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame
     telemetry_.collision_cells = std::uint32_t(collision_cells_.size());
     telemetry_.static_bodies = physics_.static_body_count();
     telemetry_.pending_bodies = std::uint32_t(pending_bodies_.size());
+    telemetry_.failed_bodies = std::uint32_t(failed_bodies_.size());
     telemetry_.focus_cell_x = std::int32_t(std::floor(focus.x / c));
     telemetry_.focus_cell_z = std::int32_t(std::floor(-focus.z / c));
     std::uint32_t active = 0;
@@ -232,13 +256,58 @@ bool World::collision_ready(const DVec3& p, float radius) const {
         if (!collision_cells_.count(key)) return false;
         for (auto m : cells_.at(key).members) {
             const auto& asset = rev_->assets[rev_->placements[m].asset];
-            if (asset.collision.empty() || state_[m].body != kNoBody) continue;
-            const auto* e = const_cast<AssetManager&>(assets_).collision(asset.collision);
-            if (e && e->state == LoadState::Failed) continue;  // reported separately; never blocks forever
-            return false;
+            if (asset.collision.empty() || state_[m].body != kNoBody) continue;  // not required, or present
+            return false;  // pending or Failed: a required collision never counts as ready
         }
     }
     return true;
+}
+
+bool World::collision_blocker(const DVec3& p, float radius, CollisionBlocker& out, std::string& reason) const {
+    out = {};
+    reason.clear();
+    if (!rev_) {
+        reason = "no active revision";
+        return true;
+    }
+    std::vector<std::uint64_t> cells;
+    cells_in_radius(p.x, p.z, radius, cells);
+    bool found = false;
+    for (auto key : cells) {
+        if (!collision_cells_.count(key)) {
+            if (!found) {
+                found = true;
+                out = {};
+                reason = format("collision cell (%d, %d) not streamed yet", std::int32_t(key >> 32), std::int32_t(std::uint32_t(key)));
+            }
+            continue;
+        }
+        for (auto m : cells_.at(key).members) {
+            const auto& pl = rev_->placements[m];
+            const auto& asset = rev_->assets[pl.asset];
+            if (asset.collision.empty() || state_[m].body != kNoBody) continue;
+            const auto* e = const_cast<AssetManager&>(assets_).collision(asset.collision);
+            CollisionBlocker b;
+            b.placement = m;
+            b.placement_id = m < rev_->placement_ids.size() ? rev_->placement_ids[m] : std::string{};
+            b.asset_id = asset.id;
+            b.digest = asset.collision;
+            b.state = e ? e->state : LoadState::Unloaded;
+            b.error = e ? e->error : std::string{};
+            b.attempts = e ? e->attempts : 0;
+            b.permanent = e && e->state == LoadState::Failed;
+            if (found && !(b.permanent && !out.permanent)) continue;
+            found = true;
+            out = b;
+            reason = b.permanent ? format("placement %s (asset %s): collision %s failed after %u attempt(s): %s", b.placement_id.c_str(),
+                                          b.asset_id.c_str(), b.digest.substr(0, 12).c_str(), b.attempts, b.error.c_str())
+                                 : format("placement %s (asset %s): collision %s %s%s%s", b.placement_id.c_str(), b.asset_id.c_str(),
+                                          b.digest.substr(0, 12).c_str(), load_state_name(b.state),
+                                          b.error.empty() ? "" : ", retrying after: ", b.error.c_str());
+            if (b.permanent) return true;
+        }
+    }
+    return found;
 }
 
 void World::world_bounds(std::uint32_t p, Vec3& center, float& radius) const {

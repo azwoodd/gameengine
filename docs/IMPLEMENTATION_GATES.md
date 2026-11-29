@@ -2,6 +2,10 @@
 
 Each gate requires the previous gate to pass before promotion. Independent starter proofs may run earlier. PASS requires reproducible evidence, FAIL a measured defect, BLOCKED an unavailable prerequisite, NOT RUN no execution and PARTIAL a subset of checks. A failed run preserves the last accepted revision. Record its input, command, exit, log and the smallest corrective action, then rerun the affected case and regression suite.
 
+## Status vocabulary (V1.1)
+
+Gate status is the *overall* development gate. Individual feature checks and independent subsystem tests can pass while the gate stays PARTIAL, because a gate is only promoted once its own acceptance criteria and all prerequisite gates pass.
+
 ## G0 · Toolchain and backend
 
 **PARTIAL** (2026-11-29: pins locked, Linux + MinGW builds; MSVC build and D3D11/D3D12 bake-off NOT RUN — see IMPLEMENTATION_STATUS.md) · Owner lead. Prerequisite isolated checkout and resource preflight. Research pp. 64–66, 73.
@@ -42,7 +46,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G2 · Runtime foundation
 
-**PARTIAL** (2026-11-29: synthetic 1 km² streaming loops settle; GPU timing/VRAM on real hardware NOT RUN) · Owner world + renderer. Prerequisite G1. Research pp. 7–8, 71–72.
+**PARTIAL** (V1.1: audit found major streaming defects B01/B02/B04/B05 — see docs/V1.1_AUDIT_CORRECTIONS.md; GPU timing/VRAM on real hardware NOT RUN) · Owner world + renderer. Prerequisite G1. Research pp. 7–8, 71–72.
 
 - Synthetic 1 km² test environment.
 - World streaming.
@@ -79,7 +83,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G4 · Real Castlefield
 
-**PASS** (2026-11-29, with limitations in docs/CASTLEFIELD_DATA.md) · Owner geo_worker. Prerequisite G3. Research pp. 34–35, 67.
+**PARTIAL** (V1.1 correction: all geographic subsystem checks pass — real data, provenance gate, seams, reversed order, offline rerun — but gate promotion is blocked because prerequisite gates G0–G3 have not passed; limitations in docs/CASTLEFIELD_DATA.md) · Owner geo_worker. Prerequisite G3. Research pp. 34–35, 67.
 
 - Actual geographical data acquisition.
 - Provenance.

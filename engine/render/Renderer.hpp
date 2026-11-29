@@ -31,8 +31,12 @@ struct GpuStats {
     std::uint32_t meshes = 0, textures = 0, materials = 0;
     std::uint32_t draw_calls = 0, instances = 0, triangles = 0, shadow_draws = 0;
     double gpu_frame_ms = 0;          // timestamp query duration of the last completed frame
-    std::uint64_t vram_local_usage = 0, vram_local_budget = 0, vram_shared_usage = 0;  // OS-reported (DXGI)
-    std::string adapter, driver;
+    // OS/driver-reported device memory. Only meaningful when vram_valid is true (DXGI on D3D,
+    // VK_EXT_memory_budget on Vulkan); otherwise the values are 0 and vram_source says why.
+    std::uint64_t vram_local_usage = 0, vram_local_budget = 0, vram_shared_usage = 0, vram_shared_budget = 0;
+    bool vram_valid = false;
+    std::string vram_source = "not queried";
+    std::string api, adapter, driver, driver_version, capabilities;
 };
 
 struct GpuMeshImpl;

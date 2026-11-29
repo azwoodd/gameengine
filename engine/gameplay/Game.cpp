@@ -495,6 +495,10 @@ bool Game::save(const fs::path& path, std::string& error, SaveFault fault) {
     s.spawn = spawn_point_;
     s.time_seconds = time_s_;
     for (const auto& d : interiors_.doors()) s.doors.push_back({d.def->id, d.open});
+    if (settings) {
+        s.volume = settings->volume;
+        s.invert_y = settings->invert_y;
+    }
     bool ok = write_save(path, s, error, fault);
     log_event(ok ? "saved to " + path.filename().string() : "save failed: " + error);
     return ok;
@@ -528,6 +532,11 @@ bool Game::load(const fs::path& path, std::string& error) {
     // Apply (immutable world assets are untouched; only runtime state changes).
     if (s->world_revision != rev_->digest) log_event("note: save was written against revision " + s->world_revision.substr(0, 12));
     for (const auto& [id, open] : s->doors) interiors_.door(id)->open = open;
+    if (settings && (settings->invert_y != s->invert_y || settings->volume != s->volume)) {
+        settings->invert_y = s->invert_y;
+        settings->volume = s->volume;
+        settings_changed = true;
+    }
     spawn_point_ = s->spawn;
     time_s_ = s->time_seconds;
     teleport(s->position);

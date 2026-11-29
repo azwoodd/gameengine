@@ -1,0 +1,45 @@
+# command: python3 -B -m unittest discover -s tests   (exit=1)
+# 149 tests: 2 failures both in lead's new untracked tests/test_runtime_activation.py at assetc publish (source schema: missing fields ['cast_shadow']), not runtime streaming.
+................./home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+.....s..../home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+................................/home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+............................FFs...........................................................
+======================================================================
+FAIL: test_activation_rejection_rollback_and_rapid_candidates (test_runtime_activation.RevisionActivation.test_activation_rejection_rollback_and_rapid_candidates)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/gameengine/tests/test_runtime_activation.py", line 153, in test_activation_rejection_rollback_and_rapid_candidates
+    a = publish(store, src)
+  File "/home/user/gameengine/tests/test_runtime_activation.py", line 73, in publish
+    assert out.returncode == 0, out.stdout + out.stderr
+           ^^^^^^^^^^^^^^^^^^^
+AssertionError: {"error": "$.assets[0]: missing fields ['cast_shadow']", "exit": 1}
+
+
+======================================================================
+FAIL: test_settings_roundtrip_and_save_game (test_runtime_activation.SettingsPersistence.test_settings_roundtrip_and_save_game)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/gameengine/tests/test_runtime_activation.py", line 237, in test_settings_roundtrip_and_save_game
+    publish(world / "store", build_source(world))
+    ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/gameengine/tests/test_runtime_activation.py", line 73, in publish
+    assert out.returncode == 0, out.stdout + out.stderr
+           ^^^^^^^^^^^^^^^^^^^
+AssertionError: {"error": "$.assets[0]: missing fields ['cast_shadow']", "exit": 1}
+
+
+----------------------------------------------------------------------
+Ran 149 tests in 68.996s
+
+FAILED (failures=2, skipped=2)
+
+# pre-existing modules only (excluding new untracked test_runtime_activation / test_run_routes): exit=0
+......................s............................................................................................................
+----------------------------------------------------------------------
+Ran 131 tests in 60.146s
+
+OK (skipped=1)

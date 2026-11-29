@@ -1,0 +1,18 @@
+test_activation_rejection_rollback_and_rapid_candidates (tests.test_runtime_activation.RevisionActivation.test_activation_rejection_rollback_and_rapid_candidates) ... 
+B03 runtime results: {
+ "missing": "mesh object ffffffffffff: cannot open /tmp/bobbin activation chpz54ip/store/obje",
+ "corrupt": "mesh object e45460f721ee: object digest mismatch",
+ "semantic": "mesh object e9af0c8aa8e4 is invalid: MSH2 counts",
+ "collision": "collision object 07080514b14c is invalid: COL1 degenerate triangle"
+}
+/usr/local/lib/python3.13/subprocess.py:1141: ResourceWarning: subprocess 12981 is still running
+  _warn("subprocess %s is still running" % self.pid,
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_settings_roundtrip_and_save_game (tests.test_runtime_activation.SettingsPersistence.test_settings_roundtrip_and_save_game) ... ok
+test_repeated_material_revisions (tests.test_runtime_activation.TextureRetention.test_repeated_material_revisions) ... skipped 'rendered texture test: set BOBBIN_RENDER_TESTS=1 (needs xvfb-run + software Vulkan)'
+
+----------------------------------------------------------------------
+Ran 3 tests in 29.557s
+
+OK (skipped=1)
