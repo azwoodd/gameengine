@@ -59,6 +59,7 @@ assign = api("AssignProcessToJobObject", W.BOOL, H, H)
 resume = api("ResumeThread", D, H)
 close = api("CloseHandle", W.BOOL, H)
 kill = api("TerminateProcess", W.BOOL, H, W.UINT)
+terminate_job = api("TerminateJobObject", W.BOOL, H, W.UINT)
 wait = api("WaitForSingleObject", D, H, D)
 get_exit = api("GetExitCodeProcess", W.BOOL, H, ptr)
 new_mutex = api("CreateMutexW", H, ptr, W.BOOL, W.LPCWSTR)
@@ -88,11 +89,16 @@ def run(args):
             raise RuntimeError("Less than 4 GiB available physical memory")
         job = checked(new_job(None, None))
         limit = Extended()
-        limit.basic.flags = 0x2000 | 0x200  # kill on close, aggregate job commit
+        limit.basic.flags = 0x2000 | 0x200 | 8  # also bound active descendants
+        limit.basic.active = 32
         limit.job_memory = args.memory_mib * 1024**2
         checked(set_job(job, 9, C.byref(limit), C.sizeof(limit)))
-        cpu = (D * 2)(5, 6000)  # ENABLE | HARD_CAP, units of 1/100 percent
+        cpu = (D * 2)(5, args.cpu_percent * 100)
         checked(set_job(job, 15, cpu, C.sizeof(cpu)))
+        actual = (D * 2)()
+        checked(query_job(job, 15, C.byref(actual), C.sizeof(actual), None))
+        if list(actual) != list(cpu):
+            raise RuntimeError("Kernel CPU hard cap readback mismatch")
         si = Startup()
         si.size = C.sizeof(si)
         cmd = C.create_unicode_buffer(subprocess.list2cmdline(args.command))
@@ -103,23 +109,40 @@ def run(args):
         if resume(pi.thread) == 0xffffffff:
             raise C.WinError(C.get_last_error())
         start = time.monotonic()
-        log(event="start", pid=pi.pid, memory_mib=args.memory_mib, cpu_percent=60)
+        log(event="start", pid=pi.pid, memory_mib=args.memory_mib, cpu_percent=actual[1]/100)
         while True:
             status = wait(pi.process, 150)
             if status == 0:
                 break
             if status != 258:
                 raise C.WinError(C.get_last_error())
+            if getattr(args, "cancel_file", None) and args.cancel_file.exists():
+                raise RuntimeError("Cancellation requested")
             if time.monotonic() - start > args.timeout or available() < 4 * 1024**3:
                 raise RuntimeError("Timeout or physical memory pressure")
         result = D()
         checked(get_exit(pi.process, C.byref(result)))
         checked(query_job(job, 9, C.byref(limit), C.sizeof(limit), None))
-        log(event="finished", exit_code=result.value, peak_job_commit=limit.peak_job)
+        accounting = (C.c_longlong * 6)()  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
+        checked(query_job(job, 1, C.byref(accounting), C.sizeof(accounting), None))
+        log(event="finished", exit_code=result.value, peak_job_commit=limit.peak_job,
+            group_cpu_seconds=(accounting[0]+accounting[1])/1e7, elapsed=time.monotonic()-start)
         return result.value
     finally:
+        if assigned:
+            checked(terminate_job(job, 1))
+            deadline = time.monotonic() + 10
+            counts = (D * 12)()
+            while True:
+                checked(query_job(job, 1, C.byref(counts), C.sizeof(counts), None))
+                if counts[10] == 0:  # ActiveProcesses, offset 40
+                    break
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Job tree did not terminate")
+                time.sleep(0.01)
         if pi.process and not assigned:
-            kill(pi.process, 1)
+            checked(kill(pi.process, 1))
+            checked(wait(pi.process, 10000) == 0)
         for handle in (job, pi.thread, pi.process, mutex):
             if handle:
                 close(handle)
@@ -127,6 +150,8 @@ def run(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--cpu-percent", type=int, choices=range(1,61), default=60)
+    parser.add_argument("--cancel-file", type=Path, help="Stop the job tree when this file appears")
     parser.add_argument("--memory-mib", type=int, default=6144)
     parser.add_argument("command", nargs="+")
     options = parser.parse_args()

@@ -1,0 +1,17 @@
+{"event": "start", "pid": 20444, "memory_mib": 128, "cpu_percent": 60.0}
+reading fixtures\golden\maps\base.png (4x4 B8G8R8A8_UNORM 2D) as
+WARNING: using BC6H / BC7 CPU codec
+ (4x4,3 BC7_UNORM_SRGB 2D a:Opaque)
+writing build\v02-dds\base.dds
+{"event": "finished", "exit_code": 0, "peak_job_commit": 2457600, "group_cpu_seconds": 0.25, "elapsed": 0.031000000017229468}
+{"event": "start", "pid": 36384, "memory_mib": 128, "cpu_percent": 60.0}
+reading fixtures\golden\maps\orm.png (4x4 B8G8R8A8_UNORM 2D) as
+WARNING: using BC6H / BC7 CPU codec
+ (4x4,3 BC7_UNORM 2D a:Opaque)
+writing build\v02-dds\orm.dds
+{"event": "finished", "exit_code": 0, "peak_job_commit": 2469888, "group_cpu_seconds": 0.171875, "elapsed": 0.03200000000651926}
+{"event": "start", "pid": 33648, "memory_mib": 128, "cpu_percent": 60.0}
+reading fixtures\golden\maps\normal.png (4x4 B8G8R8A8_UNORM 2D) as (4x4,3 BC5_UNORM 2D)
+writing build\v02-dds\normal.dds
+{"event": "finished", "exit_code": 0, "peak_job_commit": 2445312, "group_cpu_seconds": 0.203125, "elapsed": 0.03200000000651926}
+PASS all three DDS files match baseline bytes

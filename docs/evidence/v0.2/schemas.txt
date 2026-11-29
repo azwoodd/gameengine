@@ -1,0 +1,5 @@
+PASS source
+PASS collection
+PASS interior
+PASS world
+PASS lock example and invalid digest rejection

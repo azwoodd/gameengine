@@ -7,6 +7,8 @@ try {
     $ctest = (Get-Command ctest.exe).Source
     & $py -B scripts/guard_selftest.py
     if ($LASTEXITCODE) { throw 'Guard self-test failed' }
+    & $py -B scripts/guard_audit.py
+    if ($LASTEXITCODE) { throw 'Guard assurance tests failed' }
     foreach ($step in @(
         @{exe=$cmake; arguments=@('--preset','windows')},
         @{exe=$cmake; arguments=@('--build','--preset','windows')},

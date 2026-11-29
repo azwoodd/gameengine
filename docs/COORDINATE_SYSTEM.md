@@ -49,3 +49,7 @@ Executed research checks
 
 16 illustrative assertions passed. These were small Python research checks, not Blender exports, C++ tests, graphics tests or
 engine implementation. Production schemas, matrix round-trip, collision, and actual GLB validation remain untested.
+
+## v0.2 supported extent
+
+Global project coordinates are binary64 metres in the inclusive interval ±2,000,000,000. This retains the billion-metre regression fixture and allows worldwide expansion. Cells span 1–10,000 m inclusive. Mathematical floor produces a signed 32-bit key; prospective serialized cell pairs use little-endian int32 east then north. GEO1 contains local float32 vertices only. The worker requires integral chunk/cell ratios and constrains its buffered window to the same project extent. Blender placement producers must validate against the source schema before publishing. H0 may be null for grid planning only. A real-data publisher must require a validated fixed datum.

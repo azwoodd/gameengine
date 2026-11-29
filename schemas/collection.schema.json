@@ -27,7 +27,9 @@
       "items": {
         "type": "array",
         "items": {
-          "type": "number"
+          "type": "number",
+          "minimum": -2000000000,
+          "maximum": 2000000000
         },
         "minItems": 3,
         "maxItems": 3

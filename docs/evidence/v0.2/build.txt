@@ -1,0 +1,4 @@
+[1/4] Building CXX object CMakeFiles\coordinate_test.dir\tests\coordinates.cpp.obj
+[2/4] Linking CXX executable coordinate_test.exe
+[3/4] Building CXX object CMakeFiles\bobbin.dir\engine\main.cpp.obj
+[4/4] Linking CXX executable bobbin.exe

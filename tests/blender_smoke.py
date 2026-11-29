@@ -48,6 +48,62 @@ with tempfile.TemporaryDirectory() as tmp:
             report = json.loads(subprocess.check_output([str(probe),str(compiled)],timeout=5))
             assert report == {"vertices":len(points),"indices":12}
             print("PASS actual Blender GLB -> assetc -> native OWPK reader", report)
+        obj.name = "renamed placement"
+        mesh.name = "renamed asset"
+        assert bpy.ops.bobbin.identify() == {"FINISHED"}
+        assert mesh["bobbin_asset_id"] == shared
+        def select_only(o):
+            bpy.ops.object.select_all(action="DESELECT")
+            o.select_set(True)
+            bpy.context.view_layer.objects.active = o
+        original_placement = obj["bobbin_placement_id"]
+        duplicate = obj.copy()
+        bpy.context.collection.objects.link(duplicate)
+        select_only(duplicate)
+        assert "copied object" in blender_addon.identity_error([duplicate])
+        assert bpy.ops.bobbin.copied_placement() == {"FINISHED"}
+        assert duplicate["bobbin_placement_id"] != original_placement
+        assert duplicate.data == mesh
+        copied = mesh.copy()
+        duplicate.data = copied
+        assert copied["bobbin_asset_id"] == shared
+        assert "distinct meshes" in blender_addon.identity_error([duplicate])
+        assert bpy.ops.bobbin.make_unique() == {"FINISHED"}
+        assert duplicate.data == copied and copied["bobbin_asset_id"] != shared
+        assert bpy.ops.bobbin.identify() == {"FINISHED"}
+        select_only(obj)
+        assert bpy.ops.bobbin.make_unique() == {"FINISHED"}
+        assert obj["bobbin_placement_id"] == original_placement
+        assert other.data == mesh and other.data["bobbin_asset_id"] == shared
+        assert obj.data != mesh and obj.data["bobbin_asset_id"] != shared
+        obj.data.vertices[0].co.x += 0.125
+        obj.data.update()
+        variant = obj.data["bobbin_asset_id"]
+        assert bpy.ops.bobbin.identify() == {"FINISHED"} and obj.data["bobbin_asset_id"] == variant
+        assert bpy.ops.export_scene.gltf(filepath=str(glb),use_selection=True,export_yup=True) == {"FINISHED"}
+        updated, _ = compile_fixture(manifest)
+        assert updated != meshes
+        ids = {o.name:(o["bobbin_placement_id"],o.data["bobbin_asset_id"]) for o in (obj,other,duplicate)}
+        fixture_path = Path(tmp)/"identity.blend"
+        assert bpy.ops.wm.save_as_mainfile(filepath=str(fixture_path)) == {"FINISHED"}
+        assert bpy.ops.wm.open_mainfile(filepath=str(fixture_path)) == {"FINISHED"}
+        for name,(placement,asset) in ids.items():
+            saved = bpy.data.objects[name]
+            assert saved["bobbin_placement_id"] == placement and saved.data["bobbin_asset_id"] == asset
+        library = Path(tmp)/"linked.blend"
+        linked_source = bpy.data.meshes.new("linked source")
+        linked_source["bobbin_asset_id"] = shared
+        bpy.data.libraries.write(str(library),{linked_source})
+        bpy.data.meshes.remove(linked_source)
+        with bpy.data.libraries.load(str(library),link=True) as (src,dst):
+            dst.meshes = ["linked source"]
+        linked_obj = bpy.data.objects.new("linked-reference",dst.meshes[0])
+        bpy.context.collection.objects.link(linked_obj)
+        assert "linked" in blender_addon.identity_error([linked_obj])
+        assert linked_obj.data["bobbin_asset_id"] == shared
+        print("PASS A04.1 copied placement, conflicting independent mesh, Make Unique, rename, edit, save/reopen and linked data")
     finally:
         blender_addon.unregister()
+    blender_addon.register()
+    blender_addon.unregister()
     print("PASS Blender ID lifecycle, shared mesh and actual GLB export/ingestion",bpy.app.version_string)

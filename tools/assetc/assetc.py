@@ -51,6 +51,9 @@ def basis(v):
     return [v[0], v[2], -v[1]]
 
 def cell(pos, size):
+    require(len(pos) == 3 and all(type(x) in (int,float) and -2_000_000_000 <= x <= 2_000_000_000
+                                  for x in pos), "position outside supported world")
+    require(type(size) in (int,float) and 1 <= size <= 10000, "invalid cell dimension")
     return [math.floor(pos[0]/size), math.floor(-pos[2]/size)]
 
 def envelope(payload):
@@ -81,17 +84,41 @@ def read_mesh(path):
         offset += n
     require([tag for tag, _ in chunks] == [b"JSON", b"BIN\0"], "GLB chunks")
     meta = json.loads(chunks[0][1], object_pairs_hook=distinct)
+    scene_index = meta.get("scene",0)
+    require(type(scene_index) is int and scene_index == 0 and len(meta.get("scenes",[])) == 1 and
+            meta["scenes"][0].get("nodes") == [0] and type(meta["scenes"][0]["nodes"][0]) is int,
+            "expected a single scene containing node zero")
+    require(not any(meta.get(k) for k in ("extensionsUsed","extensionsRequired","skins","animations")),
+            "extensions, skins and animations are unsupported")
+    def check_extensions(value):
+        if isinstance(value,dict):
+            require(not value.get("extensions"), "extension semantics unsupported")
+            for k,v in value.items():
+                if k != "extras":
+                    check_extensions(v)
+        elif isinstance(value,list):
+            for item in value:
+                check_extensions(item)
+    check_extensions(meta)
+    require(all("uri" not in image for image in meta.get("images",[])), "external image unsupported")
     blob = chunks[1][1]
     require(meta["asset"]["version"] == "2.0" and len(meta["buffers"]) == 1 and
             "uri" not in meta["buffers"][0] and not meta.get("extensionsRequired"), "GLB profile")
     declared = meta["buffers"][0]["byteLength"]
-    require(0 <= len(blob)-declared <= 3, "GLB buffer length")
+    require(type(declared) is int and declared > 0 and 0 <= len(blob)-declared <= 3, "GLB buffer length")
     nodes = meta.get("nodes", [])
-    require(len(nodes) == 1 and nodes[0].get("mesh") == 0 and
-            not ({"matrix","translation","rotation","scale","skin","children"} & nodes[0].keys()),
+    require(len(nodes) == 1 and type(nodes[0].get("mesh")) is int and nodes[0]["mesh"] == 0 and
+            not ({"matrix","translation","rotation","scale","skin","children","weights","camera"} & nodes[0].keys()),
             "fixture expects one identity mesh node")
     require(len(meta["meshes"]) == 1 and len(meta["meshes"][0]["primitives"]) == 1, "one primitive required")
     prim = meta["meshes"][0]["primitives"][0]
+    require("weights" not in meta["meshes"][0] and "targets" not in prim, "morph targets unsupported")
+    require("POSITION" in prim["attributes"] and set(prim["attributes"]) <=
+            {"POSITION","NORMAL","TANGENT","TEXCOORD_0","TEXCOORD_1","COLOR_0"},
+            "unsupported vertex attributes or missing POSITION")
+    if "material" in prim:
+        require(type(prim["material"]) is int and 0 <= prim["material"] < len(meta.get("materials",[])),
+                "invalid material reference")
     require(prim.get("mode",4) == 4, "triangles required")
     def accessor(index, shape, types):
         require(type(index) is int and 0 <= index < len(meta["accessors"]), "accessor index")
@@ -104,6 +131,11 @@ def read_mesh(path):
         fmt = struct.Struct(types[a["componentType"]])
         count, start, size = a["count"], v.get("byteOffset",0), v["byteLength"]
         local, stride = a.get("byteOffset",0), v.get("byteStride",fmt.size)
+        component = {5121:1,5123:2,5125:4,5126:4}[a["componentType"]]
+        require(all(type(n) is int for n in (local,stride,count,start,size)) and
+                local % component == 0 and (start+local) % component == 0 and
+                ("byteStride" not in v or (shape != "SCALAR" and stride % 4 == 0 and 4 <= stride <= 252)),
+                "accessor alignment or stride")
         require(0 < count <= 65536 and 0 <= start <= declared and 0 <= size <= declared-start
                 and 0 <= local and stride >= fmt.size and
                 local+(count-1)*stride+fmt.size <= size, "accessor range")
@@ -137,8 +169,23 @@ def shape(value, schema):
     if schema.get("format") == "uuid":
         require(str(uuid.UUID(value)) == value,"canonical UUID")
 
-def compile_fixture(path):
-    src = json.loads(bounded(path), object_pairs_hook=distinct)
+def compile_mesh(path):
+    points, indices = read_mesh(path)
+    mesh = struct.pack("<4sII",b"GEO1",len(points),len(indices))
+    mesh += b"".join(struct.pack("<3f",*p) for p in points)
+    mesh += b"".join(struct.pack("<I",i) for i in indices)
+    return mesh
+
+def compile_placement(p, cell_m):
+    q = p["rotation_xyzw"]
+    require(abs(sum(x*x for x in q)-1)<1e-5,"unit quaternion")
+    pos = basis(p["position_m"])
+    return dict(id=p["id"],asset=p["asset"],runtime_m=pos,
+                rotation_xyzw=basis(q)+[q[3]],scale=p["scale"],owner_cell=cell(pos,cell_m))
+
+def compile_fixture(path, *, src=None):
+    if src is None:
+        src = json.loads(bounded(path), object_pairs_hook=distinct)
     schema = Path(__file__).resolve().parents[2]/"schemas/source.schema.json"
     shape(src,json.loads(schema.read_text()))
     ids = set()
@@ -151,20 +198,11 @@ def compile_fixture(path):
         source = safe(path.parent,asset["glb"])
         total_bytes += source.stat().st_size
         require(total_bytes <= MAX_BYTES, "aggregate fixture budget")
-        points, indices = read_mesh(source)
-        mesh = struct.pack("<4sII",b"GEO1",len(points),len(indices))
-        mesh += b"".join(struct.pack("<3f",*p) for p in points)
-        mesh += b"".join(struct.pack("<I",i) for i in indices)
-        assets[asset["id"]] = mesh
+        assets[asset["id"]] = compile_mesh(source)
     records = []
     for p in src["placements"]:
         require(p["asset"] in assets,"missing asset")
-        q = p["rotation_xyzw"]
-        require(abs(sum(x*x for x in q)-1)<1e-5,"unit quaternion")
-        pos = basis(p["position_m"])
-        records.append(dict(id=p["id"],asset=p["asset"],runtime_m=pos,
-                            rotation_xyzw=basis(q)+[q[3]],scale=p["scale"],
-                            owner_cell=cell(pos,src["cell_m"])))
+        records.append(compile_placement(p,src["cell_m"]))
     return assets, records
 
 def main():
@@ -180,7 +218,8 @@ def main():
         assets, placements = compile_fixture(args.source)
         blobs = {key:envelope(value) for key,value in assets.items()}
         index = {key:hashlib.sha256(value).hexdigest()+".mesh" for key,value in blobs.items()}
-        result = dict(version=1,assets=index,placements=placements)
+        result = dict(version=1,assets=index,placements=placements,
+                      profile="geometry only: positions and triangle indices; shading data excluded")
         if args.action == "compile":
             # Output is private scratch staging. Existing directories are never reused.
             args.output.mkdir(exist_ok=False)

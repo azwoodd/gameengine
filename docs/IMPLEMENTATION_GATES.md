@@ -152,3 +152,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 **Procedure.** On clean supported Windows install the engine and extension archives, run offline, replay regression/benchmark routes and verify checksums.
 
 **Required evidence.** Two release archives, licence inventory, data provenance, benchmark logs, install and rollback records.
+
+## Collision dependency order
+
+G0 prepares the Jolt candidate, checks the licence, compiler and build options and records the sample build. Lock only dependencies exercised by that gate. G1 extends the lock after constructing a minimal Jolt shape from the fixture and comparing coordinates, bounds and support points. G2 adds the physics world, simulation, queries, dynamic bodies and streamed collision ownership. Ozz animation enters G6. Navigation, extra audio and Lua follow mandatory gates when needed.

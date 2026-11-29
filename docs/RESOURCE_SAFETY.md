@@ -39,3 +39,7 @@ gates. Use isolated worktrees only when useful; no two agents editing shared int
 propose changes to lead, which runs integration once.
 If subagents are unavailable or memory pressure is high, execute the same gates sequentially. Keep build logs, exact commands, exit
 codes and checkpoints. Stop on repeated OOM or failed prerequisites; no endless retry loops.
+
+## v0.2 assurance
+
+One Windows session per project; every heavy acquisition, build, Blender job, texture batch, GIS process or benchmark must use guard.py. Up to 32 active descendant processes within one job. Configure/build/test entry point runs guard_selftest.py and guard_audit.py. CPU settings are read back from the kernel. The audit measures aggregate job CPU time divided by elapsed time and available logical processors under a tighter 1% test cap. The guard terminates remaining descendants, checks ActiveProcesses reaches zero, then releases the mutex. --cancel-file PATH interrupts an active worker when PATH appears. Repeat on the intended host after environment changes.

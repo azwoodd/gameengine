@@ -56,7 +56,9 @@
             "minItems": 3,
             "maxItems": 3,
             "items": {
-              "type": "number"
+              "type": "number",
+              "minimum": -2000000000,
+              "maximum": 2000000000
             }
           },
           "rotation_xyzw": {
@@ -69,7 +71,7 @@
           },
           "scale": {
             "type": "number",
-            "minimum": 0.000001,
+            "minimum": 1e-06,
             "maximum": 10000
           }
         },

@@ -83,3 +83,37 @@ Status in the table refers to the enclosing gate. Individual tests actually exec
 | G7-07 | Known limitations. | 47, 71–74 | Must | QA + release | G7 | On clean supported Windows install the engine and extension archives, run offline, replay regression/benchmark routes and verify checksums. | NOT RUN at gate level |
 | G7-08 | Windows quick-start instructions. | 47, 71–74 | Must | QA + release | G7 | On clean supported Windows install the engine and extension archives, run offline, replay regression/benchmark routes and verify checksums. | NOT RUN at gate level |
 | G7-09 | Two release ZIPs. | 47, 71–74 | Must | QA + release | G7 | On clean supported Windows install the engine and extension archives, run offline, replay regression/benchmark routes and verify checksums. | NOT RUN at gate level |
+
+## Collision dependency order
+
+G0 prepares the Jolt candidate, checks the licence, compiler and build options and records the sample build. Lock only dependencies exercised by that gate. G1 extends the lock after constructing a minimal Jolt shape from the fixture and comparing coordinates, bounds and support points. G2 adds the physics world, simulation, queries, dynamic bodies and streamed collision ownership. Ozz animation enters G6. Navigation, extra audio and Lua follow mandatory gates when needed.
+
+## Individual acceptance checks
+
+| ID | Requirement | PDF pages | Priority | Gate | Procedure and pass condition | Status |
+|---|---|---|---|---|---|---|
+| AC-01 | camera-wall | 70–71 | Must | G6 | Slide the followed character alongside a solid wall; the near plane remains on the playable side in each captured frame. | NOT RUN (integrated V1 acceptance) |
+| AC-02 | camera-obstruction | 70–71 | Must | G6 | Insert then remove a pillar on the camera ray; record camera shortening and recovery to the configured distance. | NOT RUN (integrated V1 acceptance) |
+| AC-03 | camera-possession | 70–71 | Must | G6 | Enter and exit the car beside a wall. Both profiles keep a visible target; identical input replay with camera collision toggled yields identical physics snapshots. | NOT RUN (integrated V1 acceptance) |
+| AC-04 | fall-support | 70–71 | Must | G6 | Walk off a ledge and jump from level ground; both transitions reach falling at loss of support/downward velocity. | NOT RUN (integrated V1 acceptance) |
+| AC-05 | landing | 70–71 | Must | G6 | Replay at 30/60/144 render FPS. Verify matching fixed-tick landing within one tick and restored grounded movement. | NOT RUN (integrated V1 acceptance) |
+| AC-06 | ground-readiness | 69, 71–72 | Must | G2 | Delay the next tile's collision load. The player remains on the last supported surface during travel and teleport. | NOT RUN (integrated V1 acceptance) |
+| AC-07 | car-config | 70–71 | Must | G6 | Load two vehicle definitions with different mass, torque response, brake force and steering range. Measure each change without recompilation. | NOT RUN (integrated V1 acceptance) |
+| AC-08 | vehicle-invalid | 70–71 | Must | G6 | Reject nonpositive mass, invalid wheel indices and nonfinite settings before creating a body; retain previous definition. | NOT RUN (integrated V1 acceptance) |
+| AC-09 | seat-exit | 70–71 | Must | G6 | Block all exit markers. Character and player ID stay seated. Clear one exit, retry, verify safe collision and unchanged player ID. | NOT RUN (integrated V1 acceptance) |
+| AC-10 | door-portal | 70–71 | Must | G5 | Open/close an opaque door by its stable ID. Only the bound visibility edge changes; collision and unrelated contents remain available. | NOT RUN (integrated V1 acceptance) |
+| AC-11 | door-persistence | 70–71 | Must | G6 | Unload and reload the interior, then save, restart and restore. Compare the stable door ID and both open/closed states. | NOT RUN (integrated V1 acceptance) |
+| AC-12 | save-recovery | 70–71 | Must | G6 | Inject short writes and disk-full before replacement. Last complete slot remains loadable. Compare player, spawn, clock, settings and door overrides. | NOT RUN (integrated V1 acceptance) |
+| AC-13 | save-invalid | 70–71 | Must | G6 | Corrupt bytes, change major version and remove a referenced door. Report invalid/incompatible reference before applying; compare world payload hashes before/after. | NOT RUN (integrated V1 acceptance) |
+| AC-14 | water | 70–71 | Must | G6 | Cross land→wade→surface swim→marked exit; require grounded locomotion after exit on keyboard and gamepad. | NOT RUN (integrated V1 acceptance) |
+| AC-15 | controller | 70–71 | Must | G6 | Run the same movement/vehicle/interaction route with SDL gamepad including dead zone and disconnect/reconnect. | NOT RUN (integrated V1 acceptance) |
+| AC-16 | surface | 69, 71–72 | Must | G2 | Compare a fixed stopping test on two configured surfaces; validate material IDs and expected ordering of friction response. | NOT RUN (integrated V1 acceptance) |
+| AC-17 | ownership | 69, 71–72 | Must | G2 | Span cells with one bridge, unload in either order, count exactly one physical body and placement ID. | NOT RUN (integrated V1 acceptance) |
+| AC-18 | portal | 70–71 | Must | G5 | Exercise a cyclic graph and alternate visible windows; visible rooms conservatively included; a window alone grants no traversal. | NOT RUN (integrated V1 acceptance) |
+| AC-19 | override | 67, 71 | Must | G4 | Lock an edited boundary feature; generate two neighbouring tiles offline in reverse order. Compare seam and feature hashes; report conflicts. | NOT RUN (integrated V1 acceptance) |
+| AC-20 | dds-lod | 69, 71–72 | Must | G1 | Compare DDS format/mips and CPU-decoded channel values, then verify visual shading, preserved silhouette and collision overlay for each requested LOD. | NOT RUN (integrated V1 acceptance) |
+| AC-21 | eviction | 69, 71–72 | Must | G2 | Account for all mip blocks plus overlap during replacement; retire only after final CPU/GPU use. Compare settled residency across repeated loops. | NOT RUN (integrated V1 acceptance) |
+| AC-22 | publication | 70–71 | Must | G3 | Preview the affected collection, publish a transform-only delta and cancel a second change. Compare unrelated IDs, immutable objects and active revision. | NOT RUN (integrated V1 acceptance) |
+| AC-23 | provenance | 67, 71 | Must | G4 | Reject missing dataset licence, coverage, CRS, datum or archive digest before real world publication. | NOT RUN (integrated V1 acceptance) |
+| AC-24 | profile | 71–74 | Must | G7 | Run matched low native 1080p route on actual minimum hardware; record P50/P95/P99, hitch counts, working set, commit, local/shared VRAM, cold/warm stalls. | NOT RUN (integrated V1 acceptance) |
+| AC-25 | installation | 71–74 | Must | G7 | Install both named V1.0 ZIPs on a clean supported PC; verify standalone launch, offline route, extension install, publish, rollback and notices. | NOT RUN (integrated V1 acceptance) |

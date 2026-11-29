@@ -42,3 +42,5 @@ Make Unique, copy collection, compute bounds, validate, publish selection or col
 asset IDs separately from display names and filenames. Renames do not create new IDs. Duplicating a Blender
 object creates a new placement ID but may retain the asset ID. Linked assets and collection instances should
 preserve shared references through the exporter, not be baked into thousands of separate meshes.
+
+In starter v0.2, each independently copied mesh needs an independent canonical UUID; a Blender Object sharing the original Mesh keeps the same asset UUID. See BLENDER_ADDON_SPEC.md for copy resolution. ASSET_PIPELINE.md defines the bounded collection membership packet and its explicit detach and delete operations. The runtime index remains independent of Blender collection names.

@@ -40,3 +40,9 @@ and geometry compilation. Application timers poll status; Blender data access st
 cancellation, bounded logs, progress/error status and atomic staging. A failed operation must not corrupt .blend
 files or active world. Engine can use an editing FPS cap. Validate .blend compatibility, installation,
 registration/unregistration and repeated operations in a clean Blender profile. [37-39]
+
+## Starter v0.2 identity operations
+
+Asset UUIDs live on Blender Mesh datablocks. One Mesh can be shared by any number of Objects, each with its own placement UUID. Assign Missing IDs checks selected objects against all mesh and placement owners, then fills missing values. Renaming and editing an existing mesh retain its UUID. An edit that changes compiled geometry changes the payload digest.
+
+Blender object duplication copies custom properties. If it produces duplicate placement UUIDs, select only the intended copy and choose **Identify Copied Placement**. The operator assigns a fresh placement UUID on that object. **Make Unique** forks its mesh with a new asset UUID and keeps its placement UUID. When an independent, single-user Mesh copy already carries the original's asset UUID, Make Unique rekeys that selected mesh directly. Ambiguous multi-user conflicts require explicit author repair. Linked or library-override datablocks are reported without writes. Source library edits remain the owner's responsibility. See tests/blender_smoke.py for isolated rename, repeat-assignment, copied mesh, save/reopen and linked data checks.

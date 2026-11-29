@@ -1,0 +1,25 @@
+test_dds (test_contract.Geometry.test_dds) ... ok
+test_expected (test_contract.Geometry.test_expected) ... ok
+test_grid_seam (test_contract.Geometry.test_grid_seam) ... ok
+test_invalid_manifests (test_contract.Geometry.test_invalid_manifests) ... ok
+test_inverse_and_signed_cells (test_contract.Geometry.test_inverse_and_signed_cells) ... ok
+test_mesh (test_contract.Geometry.test_mesh) ... ok
+test_native_corruption_if_built (test_contract.Geometry.test_native_corruption_if_built) ... ok
+test_owpk_damage (test_contract.Geometry.test_owpk_damage) ... ok
+test_paths (test_contract.Geometry.test_paths) ... ok
+test_rotated_front (test_contract.Geometry.test_rotated_front) ... ok
+test_delta_stale_parent_and_rollback (test_contract.Revision.test_delta_stale_parent_and_rollback) ... ok
+test_coordinates (test_data_audit.AuditData.test_coordinates) ... ok
+test_glb_variants (test_data_audit.AuditData.test_glb_variants) ... ok
+test_grid (test_data_audit.AuditData.test_grid) ... ok
+test_common_coordinate_rows (test_interior.FixtureSemantics.test_common_coordinate_rows) ... ok
+test_room_cycle_window_and_door (test_interior.FixtureSemantics.test_room_cycle_window_and_door) ... ok
+test_corrupt_rollback_target_preserves_active (test_revision_delta.Publishing.test_corrupt_rollback_target_preserves_active) ... ok
+test_read_legacy_and_migrate (test_revision_delta.Publishing.test_read_legacy_and_migrate) ... ok
+test_reject_and_preserve (test_revision_delta.Publishing.test_reject_and_preserve) ... ok
+test_scoped_merge_and_rollback (test_revision_delta.Publishing.test_scoped_merge_and_rollback) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.933s
+
+OK

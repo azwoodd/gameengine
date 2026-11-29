@@ -1,0 +1,5 @@
+<workspace>\scripts\check_pixels.py:8: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  for a,b in zip(src.getdata(),dds.getdata(),strict=True):
+PASS base decoded channels 3
+PASS orm decoded channels 3
+PASS normal decoded channels 2

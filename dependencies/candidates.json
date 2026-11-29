@@ -22,10 +22,10 @@
   {
     "name": "JoltPhysics",
     "candidate": "5.6.0",
-    "purpose": "unified physics; double position mode",
+    "purpose": "G0 candidate build; G1 minimal shape validation; G2 runtime physics and streaming",
     "upstream": "https://github.com/jrouwe/JoltPhysics",
     "licence": "MIT",
-    "gate": "G2",
+    "gate": "G1",
     "acquisition": "pinned git checkout",
     "status": "candidate; integration untested"
   },

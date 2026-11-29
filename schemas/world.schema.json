@@ -14,28 +14,37 @@
       "const": "EPSG:27700"
     },
     "origin_e": {
-      "type": "number"
+      "type": "number",
+      "minimum": -2000000000,
+      "maximum": 2000000000
     },
     "origin_n": {
-      "type": "number"
+      "type": "number",
+      "minimum": -2000000000,
+      "maximum": 2000000000
     },
     "h0": {
       "type": [
         "number",
         "null"
-      ]
+      ],
+      "minimum": -2000000000,
+      "maximum": 2000000000
     },
     "chunk_m": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "minimum": 1,
+      "maximum": 100000
     },
     "cell_m": {
       "type": "number",
-      "exclusiveMinimum": 0
+      "minimum": 1,
+      "maximum": 10000
     },
     "buffer_m": {
       "type": "number",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 100000
     }
   },
   "required": [

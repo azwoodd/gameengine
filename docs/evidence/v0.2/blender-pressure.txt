@@ -1,0 +1,2 @@
+{"event": "start", "pid": 21036, "memory_mib": 1024, "cpu_percent": 60.0}
+{"event": "blocked", "reason": "Timeout or physical memory pressure"}

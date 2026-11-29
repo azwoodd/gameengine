@@ -5,6 +5,19 @@ from pathlib import Path
 
 def bounds(world, east, north):
     width = world["chunk_m"]
+    cell = world["cell_m"]
+    numbers = [width,cell,world["buffer_m"],world["origin_e"],world["origin_n"]]
+    if world["h0"] is not None:
+        numbers.append(world["h0"])
+    if not (all(type(n) in (int,float) for n in numbers) and type(east) is int and type(north) is int and
+            all(-2**31 <= i < 2**31 for i in (east,north)) and
+            1 <= cell <= 10000 and cell <= width <= 100000 and width % cell == 0 and
+            0 <= world["buffer_m"] <= width and all(-2e9 <= world[k] <= 2e9 for k in ("origin_e","origin_n"))
+            and (world["h0"] is None or -2e9 <= world["h0"] <= 2e9)):
+        raise ValueError("unsupported world grid or tile index")
+    if any(abs(edge) > 2e9 for index in (east,north) for edge in
+           (index*width-world["buffer_m"], (index+1)*width+world["buffer_m"])):
+        raise ValueError("buffered tile outside project extent")
     x = world["origin_e"] + east * width
     y = world["origin_n"] + north * width
     margin = world["buffer_m"]

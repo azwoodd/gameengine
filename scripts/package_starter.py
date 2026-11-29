@@ -8,8 +8,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "STARTER_FILE_MANIFEST.json"
-REPORT = "STARTER_AUDIT_REPORT.md"
-ZIP = "OpenWorldEngine_Starter_v0.1.zip"
+REPORT = "AUDIT_CORRECTION_REPORT.md"
+ZIP = "OpenWorldEngine_Starter_v0.2.zip"
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
@@ -43,6 +43,13 @@ def main(out):
     for name in (REPORT,MANIFEST):
         (out/name).write_bytes(files[name])
     (out/"STARTER_CHECKSUMS.txt").write_bytes((sha((out/ZIP).read_bytes())+"  "+ZIP+"\n").encode())
+    for name,source in [("WorldBuilder_Starter_v0.2.zip","packages/WorldBuilder_Starter_v0.2.zip"),
+                        ("STARTER_CHANGELOG_v0.2.md","STARTER_CHANGELOG_v0.2.md"),
+                        ("Update-BobbinMill.ps1","scripts/update-checkout.ps1")]:
+        (out/name).write_bytes(files[source])
+    with (out/"STARTER_CHECKSUMS.txt").open("ab") as stream:
+        name="WorldBuilder_Starter_v0.2.zip"
+        stream.write((sha((out/name).read_bytes())+"  "+name+"\n").encode())
     print(f"Verified {len(files)} files and ZIP CRCs. SHA-256 {sha((out/ZIP).read_bytes())}")
 
 if __name__=="__main__":

@@ -1,0 +1,27 @@
+{"event": "start", "pid": 27744, "memory_mib": 512, "cpu_percent": 60.0}
+Info: Identified 2 mesh placements
+Info: Identified 2 mesh placements
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_meshopt_bridge.dll
+12:18:56 | INFO: Starting glTF 2.0 export
+12:18:56 | INFO: Extracting primitive: wedge
+12:18:56 | INFO: Primitives created: 1
+12:18:56 | INFO: Finished glTF 2.0 export in 0.04675555229187012 s
+
+PASS actual Blender GLB -> assetc -> native OWPK reader {'vertices': 12, 'indices': 12}
+Info: Identified 1 mesh placements
+Info: Identified 1 mesh placements
+Info: Identified 1 mesh placements
+12:18:56 | INFO: Starting glTF 2.0 export
+12:18:56 | INFO: Extracting primitive: renamed asset.002
+12:18:56 | INFO: Primitives created: 1
+12:18:56 | INFO: Finished glTF 2.0 export in 0.0027027130126953125 s
+00:02.594  blend            | Read blend: "<user>\AppData\Local\Packages\openai.codex_2p2nqsd0c76g0\AC\sandbox\Temp\tmp392ct_3f\identity.blend"
+
+Info: Saved as "identity.blend"
+PASS A04.1 copied placement, conflicting independent mesh, Make Unique, rename, edit, save/reopen and linked data
+PASS Blender ID lifecycle, shared mesh and actual GLB export/ingestion 5.3.0
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 231448576, "group_cpu_seconds": 2.71875, "elapsed": 2.827999999979511}
