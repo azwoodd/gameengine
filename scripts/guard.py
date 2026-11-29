@@ -63,6 +63,7 @@ terminate_job = api("TerminateJobObject", W.BOOL, H, W.UINT)
 wait = api("WaitForSingleObject", D, H, D)
 get_exit = api("GetExitCodeProcess", W.BOOL, H, ptr)
 new_mutex = api("CreateMutexW", H, ptr, W.BOOL, W.LPCWSTR)
+release_mutex = api("ReleaseMutex", W.BOOL, H)
 memory = api("GlobalMemoryStatusEx", W.BOOL, ptr)
 
 def available():
@@ -74,6 +75,44 @@ def available():
 def log(**values):
     print(json.dumps(values), flush=True)
 
+def cleanup(job, pi, assigned, mutex, owned):
+    """Release everything acquired by run(). Every step is attempted even if an earlier one fails.
+
+    Closing the job handle keeps kill-on-close as the backstop when explicit termination fails.
+    The mutex is released only after the job handle is closed, so a second heavy job cannot start
+    while this tree may still be running. Returns the list of cleanup failures.
+    """
+    problems = []
+    def attempt(step, action):
+        try:
+            action()
+        except Exception as error:  # cleanup must continue; the caller reports every failure
+            problems.append(f"{step}: {error}")
+    if assigned:
+        attempt("terminate job", lambda: checked(terminate_job(job, 1)))
+        def drained():
+            deadline = time.monotonic() + 10
+            counts = (D * 12)()
+            while True:
+                checked(query_job(job, 1, C.byref(counts), C.sizeof(counts), None))
+                if counts[10] == 0:  # ActiveProcesses, offset 40
+                    return
+                if time.monotonic() >= deadline:
+                    raise RuntimeError("Job tree did not terminate")
+                time.sleep(0.01)
+        attempt("process accounting", drained)
+    if pi.process and not assigned:
+        attempt("terminate unassigned child", lambda: checked(kill(pi.process, 1)))
+        attempt("wait unassigned child", lambda: checked(wait(pi.process, 10000) == 0))
+    for name, handle in (("job", job), ("thread", pi.thread), ("process", pi.process)):
+        if handle:
+            attempt(f"close {name}", lambda handle=handle: checked(close(handle)))
+    if mutex:
+        if owned:
+            attempt("release mutex", lambda: checked(release_mutex(mutex)))
+        attempt("close mutex", lambda: checked(close(mutex)))
+    return problems
+
 def run(args):
     executable = Path(args.command[0])
     if not executable.is_absolute() or not executable.is_file():
@@ -82,9 +121,12 @@ def run(args):
     job = None
     pi = Process()
     assigned = False
+    owned = False
+    primary = None
     try:
         if wait(mutex, 0) not in (0, 0x80):
             raise RuntimeError("Another heavy job holds the project lock")
+        owned = True
         if available() < 4 * 1024**3:
             raise RuntimeError("Less than 4 GiB available physical memory")
         job = checked(new_job(None, None))
@@ -128,24 +170,17 @@ def run(args):
         log(event="finished", exit_code=result.value, peak_job_commit=limit.peak_job,
             group_cpu_seconds=(accounting[0]+accounting[1])/1e7, elapsed=time.monotonic()-start)
         return result.value
+    except BaseException as error:
+        primary = error
+        raise
     finally:
-        if assigned:
-            checked(terminate_job(job, 1))
-            deadline = time.monotonic() + 10
-            counts = (D * 12)()
-            while True:
-                checked(query_job(job, 1, C.byref(counts), C.sizeof(counts), None))
-                if counts[10] == 0:  # ActiveProcesses, offset 40
-                    break
-                if time.monotonic() >= deadline:
-                    raise RuntimeError("Job tree did not terminate")
-                time.sleep(0.01)
-        if pi.process and not assigned:
-            checked(kill(pi.process, 1))
-            checked(wait(pi.process, 10000) == 0)
-        for handle in (job, pi.thread, pi.process, mutex):
-            if handle:
-                close(handle)
+        problems = cleanup(job, pi, assigned, mutex, owned)
+        if problems:
+            if primary is not None:
+                # Keep the original failure; record cleanup problems alongside it.
+                primary.add_note("cleanup: " + "; ".join(problems))
+            else:
+                raise RuntimeError("Cleanup failed: " + "; ".join(problems))
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
@@ -160,5 +195,5 @@ if __name__ == "__main__":
     try:
         sys.exit(run(options))
     except (OSError, ValueError, RuntimeError) as error:
-        log(event="blocked", reason=str(error))
+        log(event="blocked", reason=str(error), cleanup=getattr(error, "__notes__", []))
         sys.exit(125)
