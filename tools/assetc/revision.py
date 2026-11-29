@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import stat
+import struct
 import sys
 import tempfile
 import uuid
@@ -19,6 +20,10 @@ except ImportError:  # POSIX development/CI hosts; Windows keeps its byte-range 
 
 from assetc import MAX_BYTES, bounded, cell, compile_fixture, compile_mesh, compile_placement
 from assetc import distinct, envelope, require, safe, shape, unwrap, validate_payload
+
+class ParentConflict(ValueError):
+    """The active revision is not the expected parent, or another writer holds the lock (exit code 4)."""
+
 
 SOURCE_PROPERTIES = json.loads((Path(__file__).resolve().parents[2]/"schemas/source.schema.json").read_text())["properties"]
 
@@ -80,10 +85,13 @@ def writer(root):
             handle.write(b"\0")
             handle.flush()
         handle.seek(0)
-        if msvcrt is not None:
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            fcntl.lockf(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
+        try:
+            if msvcrt is not None:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                fcntl.lockf(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
+        except OSError as error:
+            raise ParentConflict("writer lock held by another publisher") from error
         try:
             yield
         finally:
@@ -150,9 +158,15 @@ def validate(index):
             owned.add(member)
 
 def verify(root, rev):
-    raw = bounded(stored(root,"revisions",token(rev)))
+    import v3
+    raw = bounded(stored(root,"revisions",token(rev)), v3.INDEX_LIMIT)
     require(digest(raw)==rev, "invalid revision digest")
     index = json.loads(raw, object_pairs_hook=distinct)
+    if type(index) is dict and index.get("version") == 3:
+        # Version 3: larger limits, typed references (MSH2/GEO1 meshes, COL1 collision, DDS textures).
+        v3.validate_index(index)
+        return v3.verify_objects(root, index)
+    require(len(raw) <= MAX_BYTES, "fixture file limit")
     validate(index)
     total = 0
     for key in set(index["assets"].values()):
@@ -213,25 +227,46 @@ def apply_delta(index, document, directory):
     index["placements"] = list(placements.values())
     return payloads
 
-def change(root, expected, source=None, rollback=None, *, delta=None, collections=None):
+def change(root, expected, source=None, rollback=None, *, delta=None, collections=None,
+           cancel=None, tools=None, cache=None, progress=None):
+    """Publish one change. cancel: path whose existence cancels (checked between compile steps and before
+    pointer replacement); tools/cache: native tool and texture cache directories; progress: callable(dict)."""
+    import v3
+    from toolchain import Context
     require(sum(x is not None for x in (source, rollback, delta))==1, "choose exactly one operation")
     require(collections is None or source is not None, "collection snapshot requires full source")
     if expected != "none":
         token(expected)
+    ctx = Context(tools=tools, cache=cache, cancel=cancel, progress=progress)
+    ctx.checkpoint("compile")
     # Compilation may fail without touching the store. One writer installs changes.
+    modern = False
     if source is not None:
-        document = read_json(source)
-        meshes, placements = compile_fixture(source,src=document)
-        group_snapshot = read_json(collections) if collections else None
+        document, size = v3.read_document(source)
+        modern = type(document) is dict and document.get("version") == 2
+        if modern:
+            require(collections is None, "version-2 sources carry their own collections")
+            ctx.emit("stage", stage="compile", source=str(source))
+            parts, compiled = v3.compile_source(ctx, source, document)
+        else:
+            require(size <= MAX_BYTES, "fixture file limit")
+            meshes, placements = compile_fixture(source,src=document)
+            group_snapshot = read_json(collections) if collections else None
     with writer(root):
-        require(current(root)==expected, "parent conflict")
+        if current(root) != expected:
+            raise ParentConflict("parent conflict")
         if rollback is not None:
             rev = token(rollback)
         else:
             prior = verify(root,expected) if expected != "none" else None
             for folder in ("objects","revisions"):
                 stored(root,folder).mkdir(exist_ok=True)
-            if source is not None:
+            if source is not None and modern:
+                index = v3.snapshot_index(parts, document, prior, expected)
+                payloads = compiled
+            elif source is not None:
+                require(not prior or prior["version"] < 3,
+                        "store is at revision version 3; publish a version-2 source manifest")
                 payloads, keys = {}, {}
                 for asset,mesh in meshes.items():
                     data = envelope(mesh)
@@ -252,19 +287,32 @@ def change(root, expected, source=None, rollback=None, *, delta=None, collection
                          "world":document["id"],"cell_m":document["cell_m"],
                          "collections":group_snapshot if group_snapshot is not None else groups}
             else:
-                require(prior and prior["version"]==2, "publish a complete version-2 snapshot first")
-                index = prior
-                index["parent"] = expected
-                payloads = apply_delta(index,read_json(delta),delta.parent)
-            validate(index)
+                packet, size = v3.read_document(delta)
+                if type(packet) is dict and packet.get("version") == 2:
+                    index, payloads = v3.apply_packet(ctx, prior, expected, packet, delta.parent)
+                else:
+                    require(size <= MAX_BYTES, "fixture file limit")
+                    require(not prior or prior["version"] != 3,
+                            "version-3 revisions take version-2 delta packets")
+                    require(prior and prior["version"]==2, "publish a complete version-2 snapshot first")
+                    index = prior
+                    index["parent"] = expected
+                    payloads = apply_delta(index,packet,delta.parent)
+            if index["version"] == 3:
+                v3.validate_index(index)
+            else:
+                validate(index)
+            ctx.checkpoint("store")
             for key, data in payloads.items():
                 immutable(stored(root,"objects",key),data)
             raw = json.dumps(index,sort_keys=True,separators=(",",":"),allow_nan=False).encode()
-            require(len(raw)<=MAX_BYTES, "revision index limit")
+            require(len(raw)<=(v3.INDEX_LIMIT if index["version"] == 3 else MAX_BYTES), "revision index limit")
             rev = digest(raw)
             immutable(stored(root,"revisions",rev),raw)
         verify(root,rev)
+        ctx.checkpoint("pointer replacement")
         atomically_write(stored(root,"active"),rev.encode()+b"\n")
+        ctx.emit("selected", revision=rev, **ctx.stats)
         return rev
 
 if __name__ == "__main__":
@@ -276,10 +324,28 @@ if __name__ == "__main__":
     group.add_argument("--rollback")
     group.add_argument("--delta",type=Path)
     p.add_argument("--collections",type=Path,help="initial collection UUID to placement UUID-list mapping")
+    p.add_argument("--cancel-file",type=Path,help="cancel (exit 5) if this path exists at a checkpoint")
+    p.add_argument("--tools-dir",type=Path,help="directory holding bobbin_meshtool/bobbin_texc")
+    p.add_argument("--cache-dir",type=Path,help="compile cache directory (default build/assetc-cache)")
+    p.add_argument("--progress",action="store_true",help="JSON-lines progress events on stderr")
     args = p.parse_args()
+    from toolchain import Cancelled, CompileError
+    def report(event):
+        print(json.dumps(event,sort_keys=True),file=sys.stderr,flush=True)
     try:
         print(json.dumps({"active":change(args.store,args.expected,args.source,args.rollback,
-                                          delta=args.delta,collections=args.collections)}))
-    except (ValueError, OSError, KeyError, TypeError, IndexError, OverflowError, RecursionError) as error:
-        print(json.dumps({"error":str(error)}))
+                                          delta=args.delta,collections=args.collections,
+                                          cancel=args.cancel_file,tools=args.tools_dir,cache=args.cache_dir,
+                                          progress=report if args.progress else None)}))
+    except ParentConflict as error:
+        print(json.dumps({"error":str(error),"exit":4}))
+        sys.exit(4)
+    except Cancelled as error:
+        print(json.dumps({"error":str(error),"exit":5}))
+        sys.exit(5)
+    except (CompileError, OSError) as error:
+        print(json.dumps({"error":str(error),"exit":6}))
+        sys.exit(6)
+    except (ValueError, KeyError, TypeError, IndexError, OverflowError, RecursionError, struct.error) as error:
+        print(json.dumps({"error":str(error),"exit":1}))
         sys.exit(1)

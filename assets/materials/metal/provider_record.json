@@ -1,0 +1,104 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "type": 1,
+  "tags": [
+   "rust",
+   "old",
+   "weathered",
+   "painted"
+  ],
+  "date_published": 1542071519,
+  "name": "Rusty Metal 02",
+  "old_id": 172,
+  "categories": [
+   "metal",
+   "man made",
+   "dirty",
+   "wall",
+   "indoor",
+   "outdoor"
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   1000,
+   1000
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "2595fd56a6313da94557337a298aff4b162e7704",
+  "description": "Free 8K texture of weathered painted metal with orange-brown rust speckles, flaking paint, subtle pitting and a rough, slightly matte finish.",
+  "category_id": "733fc0a1-302e-50f0-bd83-79d7fd8f3f1e",
+  "category": "Metal/Sheet & Corrugated/Flat Sheet",
+  "attributes": {
+   "surface_use": "wall",
+   "condition": [
+    "weathered",
+    "rusted",
+    "painted"
+   ],
+   "origin": "man_made",
+   "setting": "either"
+  },
+  "img_version": "d9ab12e4",
+  "download_count": 214695,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/rusty_metal_02.png?width=256&height=256&format=webp&v=d9ab12e4"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 1952454,
+    "md5": "385195f8de0117418d99dc1d06b7ff38",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_diff_2k.jpg"
+   },
+   "png": {
+    "size": 6323414,
+    "md5": "e7dc606c454c6f6f5dd91c64a6378ec7",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rusty_metal_02/rusty_metal_02_diff_2k.png"
+   },
+   "exr": {
+    "size": 5477084,
+    "md5": "44b80faf261a40f63fd9670f4d0626db",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/rusty_metal_02/rusty_metal_02_diff_2k.exr"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 1307478,
+    "md5": "9d55427ccd90c8f54293232c87e36933",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_nor_gl_2k.jpg"
+   },
+   "png": {
+    "size": 3897537,
+    "md5": "ffbde4a17f2977baebcec7d3c3301b29",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rusty_metal_02/rusty_metal_02_nor_gl_2k.png"
+   },
+   "exr": {
+    "size": 3189250,
+    "md5": "cefe3e4d71da714ab0eff302adf714a7",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/rusty_metal_02/rusty_metal_02_nor_gl_2k.exr"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 705888,
+    "md5": "d28c9c1446e2373ff48d0d9c3e7f2ebb",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_arm_2k.jpg"
+   },
+   "png": {
+    "size": 5067593,
+    "md5": "b844a82aff1adb28453411dd94d40556",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rusty_metal_02/rusty_metal_02_arm_2k.png"
+   },
+   "exr": {
+    "size": 5846744,
+    "md5": "07c1b6fbfbc925624511aba81e73c741",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/rusty_metal_02/rusty_metal_02_arm_2k.exr"
+   }
+  }
+ }
+}

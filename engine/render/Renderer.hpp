@@ -1,0 +1,141 @@
+// Forward PBR renderer on Diligent Core. One render submission owner (the main thread), bounded
+// per-frame dynamic uploads, GPU resources released through Diligent's deferred release queues.
+#pragma once
+#include "assets/Payloads.hpp"
+#include "core/Math.hpp"
+#include "world/Revision.hpp"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+struct SDL_Window;
+
+namespace bm {
+
+enum class Backend { D3D11, D3D12, Vulkan };
+const char* backend_name(Backend b);
+
+struct RenderSettings {
+    Backend backend = Backend::D3D11;
+    bool vsync = true;
+    int shadow_resolution = 1536;  // per cascade
+    float shadow_distance = 220.f;
+    float lod_pixel_error = 1.0f;  // projected geometric error threshold for LOD choice
+    float fov_y_deg = 60.f;
+    bool validation = false;
+};
+
+struct GpuStats {
+    std::uint64_t mesh_bytes = 0, texture_bytes = 0, other_bytes = 0;
+    std::uint32_t meshes = 0, textures = 0, materials = 0;
+    std::uint32_t draw_calls = 0, instances = 0, triangles = 0, shadow_draws = 0;
+    double gpu_frame_ms = 0;          // timestamp query duration of the last completed frame
+    std::uint64_t vram_local_usage = 0, vram_local_budget = 0, vram_shared_usage = 0;  // OS-reported (DXGI)
+    std::string adapter, driver;
+};
+
+struct GpuMeshImpl;
+struct GpuTextureImpl;
+struct GpuMaterialImpl;
+
+struct GpuMesh {
+    std::unique_ptr<GpuMeshImpl> impl;
+    std::vector<std::uint32_t> material_slots;
+    std::vector<MeshLod> lods;
+    AABB bounds;
+    float radius = 0;
+    std::uint64_t bytes = 0;
+    ~GpuMesh();
+};
+struct GpuTexture {
+    std::unique_ptr<GpuTextureImpl> impl;
+    std::uint32_t width = 0, height = 0, mips = 0;
+    std::uint32_t first_mip = 0;  // source mip level this resource starts at (0 = full resolution)
+    std::uint64_t bytes = 0;
+    ~GpuTexture();
+};
+struct GpuMaterial {
+    std::unique_ptr<GpuMaterialImpl> impl;
+    AlphaMode alpha = AlphaMode::Opaque;
+    std::shared_ptr<GpuTexture> base, normal, orm;  // keep alive while bound
+    ~GpuMaterial();
+};
+
+struct Camera {
+    DVec3 position;      // world
+    Vec3 forward{0, 0, -1};
+    Vec3 up{0, 1, 0};
+    float fov_y = 60.f * kPi / 180.f;
+    float near_m = 0.1f, far_m = 3000.f;
+    // Derived each frame by the renderer:
+    Mat4 view, proj, view_proj;
+    Frustum frustum;
+};
+
+struct Lighting {
+    Vec3 sun_dir = normalize(Vec3{0.45f, 0.75f, 0.35f});  // towards the sun
+    Vec3 sun_color{1.0f, 0.95f, 0.86f};
+    float sun_intensity = 3.2f;
+    Vec3 sky_zenith{0.22f, 0.42f, 0.78f}, sky_horizon{0.66f, 0.76f, 0.88f}, ground{0.28f, 0.26f, 0.23f};
+    float exposure = 1.0f, fog_density = 0.0012f, ambient = 1.0f, shadow_strength = 1.0f;
+    int debug_view = 0;  // 0 lit, 1 normals, 2 albedo
+};
+
+// One instance of one mesh LOD. `materials` holds one material per mesh material slot.
+struct DrawInstance {
+    const GpuMesh* mesh = nullptr;
+    std::uint32_t lod = 0;
+    const std::vector<const GpuMaterial*>* materials = nullptr;
+    float rows[12];        // 3x4 affine (camera-relative world), rows: x, y, z
+    float extra[4] = {0, 0, 0, 0};
+    Vec3 center;           // camera-relative bounding sphere for shadow culling
+    float radius = 0;
+    bool cast_shadow = true;
+    bool visible = true;   // in the camera view (shadow-only casters have visible = false)
+};
+
+class Renderer {
+public:
+    Renderer();
+    ~Renderer();
+    bool init(SDL_Window* window, const RenderSettings& settings);
+    void shutdown();
+    void resize(int width, int height);
+    int width() const;
+    int height() const;
+    const RenderSettings& settings() const;
+    RenderSettings& settings();
+
+    std::shared_ptr<GpuMesh> create_mesh(const MeshData& data, const std::string& name);
+    std::shared_ptr<GpuTexture> create_texture(const DdsImage& image, const std::string& name, std::uint32_t source_first_mip);
+    std::shared_ptr<GpuMaterial> create_material(const MaterialDef& def, std::shared_ptr<GpuTexture> base,
+                                                 std::shared_ptr<GpuTexture> normal, std::shared_ptr<GpuTexture> orm);
+    // Rebinds textures of an existing material (texture residency change). Old textures are released
+    // after the GPU has finished with them (Diligent deferred release).
+    void update_material_textures(GpuMaterial& m, std::shared_ptr<GpuTexture> base,
+                                  std::shared_ptr<GpuTexture> normal, std::shared_ptr<GpuTexture> orm);
+    std::shared_ptr<GpuMaterial> create_water_material(const float rgba[4]);
+
+    // Frame: begin -> submit -> end. The caller performs visibility and LOD selection.
+    void begin_frame(Camera& camera, const Lighting& lighting, double time_s);
+    void submit(const DrawInstance& instance);
+    void submit_water(const GpuMesh* mesh, const GpuMaterial* material, const float rows[12], const float extra[4]);
+    void line(const Vec3& a, const Vec3& b, std::uint32_t abgr);
+    void box(const AABB& local, const Mat4& to_camera_relative, std::uint32_t abgr);
+    void end_frame();  // shadows, opaque, mask, sky, water, blend, lines, UI, present
+    // Copy the next presented frame to the CPU (RGBA8). Used by automated visual checks.
+    void request_capture();
+    bool take_capture(std::vector<std::uint8_t>& rgba, int& w, int& h);
+
+    const GpuStats& stats() const;
+    bool imgui_ready() const;
+    // Converts a projected LOD error threshold into the farthest distance at which a given error is ok.
+    float lod_distance(float error_m) const;
+
+    struct Impl;
+private:
+    std::unique_ptr<Impl> d_;
+};
+
+}  // namespace bm

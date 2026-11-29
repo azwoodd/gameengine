@@ -1,0 +1,778 @@
+{
+  "version": 1,
+  "note": "Starter CC0 material set for Castlefield. Paths are repository-relative. Source maps are kept unmodified; runtime DDS files are produced by tools/native bobbin_texc via tools/assetc. 'stone' maps double as canal masonry.",
+  "materials": [
+    {
+      "name": "brick",
+      "provider": "Poly Haven",
+      "provider_id": "brick_wall_001",
+      "provider_name": "Brick Wall 001",
+      "page": "https://polyhaven.com/a/brick_wall_001",
+      "api_info": "https://api.polyhaven.com/info/brick_wall_001",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_diffuse_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/brick_wall_001/brick_wall_001_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brick_wall_001/brick_wall_001_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Rob Tuytel": "Processing",
+        "Dimitrios Savva": "Photography"
+      },
+      "files": {
+        "base": "assets/materials/brick/brick_wall_001_diffuse_2k.jpg",
+        "normal": "assets/materials/brick/brick_wall_001_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/brick/brick_wall_001_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "aefa7f3743282de2c7df4e4282c868de204239ac3c94e818b1ef74f2a2d74f1a",
+        "normal": "186647594418f425a3bb757f444144c01a1eda7a9f109c49b9a09400b3ff8607",
+        "arm": "0d6c6a14399c34350e4152680d95ed636a9bbd36db8e5ae05f68272d3f9520e2"
+      },
+      "provider_md5": {
+        "base": "0f478f67d252a1fa7b351460a19965bd",
+        "normal": "150673fc4074ae533f7a940ef7cf6ce5",
+        "arm": "0f0ba5357b1c62fd76945e63d2a6e58e"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 3.0,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "brick",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Primary warehouse red brick (selected in assets/materials.json).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "sandstone",
+      "provider": "Poly Haven",
+      "provider_id": "sandstone_blocks_04",
+      "provider_name": "Sandstone Blocks 04",
+      "page": "https://polyhaven.com/a/sandstone_blocks_04",
+      "api_info": "https://api.polyhaven.com/info/sandstone_blocks_04",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sandstone_blocks_04/sandstone_blocks_04_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sandstone_blocks_04/sandstone_blocks_04_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sandstone_blocks_04/sandstone_blocks_04_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "files": {
+        "base": "assets/materials/sandstone/sandstone_blocks_04_diff_2k.jpg",
+        "normal": "assets/materials/sandstone/sandstone_blocks_04_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/sandstone/sandstone_blocks_04_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "4571ff357e041bacb75ab06ad1958e74a0b396e0f3d8b9dc9d4717f704996304",
+        "normal": "bcecbeb0ce57280cf25e27125ab364e6399426ad00112839bd2e69229bb04bf2",
+        "arm": "69530a3f6ca25cea7d4b42066d4d7191cfee4c237b2719d0cffcc8f859218fac"
+      },
+      "provider_md5": {
+        "base": "39ac3bfa91d59f767113b6856301a72a",
+        "normal": "70df039b2e4c448a3dda43a399421463",
+        "arm": "2b7986180a9c4d7f3cf7cc3203c3e516"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 3.0,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "stone",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Canal retaining walls and masonry bases (selected).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "slate",
+      "provider": "Poly Haven",
+      "provider_id": "roof_slates_03",
+      "provider_name": "Roof Slates 03",
+      "page": "https://polyhaven.com/a/roof_slates_03",
+      "api_info": "https://api.polyhaven.com/info/roof_slates_03",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_03/roof_slates_03_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/roof_slates_03/roof_slates_03_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_03/roof_slates_03_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "files": {
+        "base": "assets/materials/slate/roof_slates_03_diff_2k.jpg",
+        "normal": "assets/materials/slate/roof_slates_03_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/slate/roof_slates_03_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "955eb467fc609e4509c2354f0b88755ffa137dac352b651efed95026f4a6aa5c",
+        "normal": "697447fb11b1b7743afb28556af24ab930ecc9ea5bdbef577b1d83549521214e",
+        "arm": "d3bae518a1eb1473dc1d6636a5c9c9358e3869739de6d50453ddd9de18a98023"
+      },
+      "provider_md5": {
+        "base": "ac4940aeb369dd8c8919d3233cb42023",
+        "normal": "9332978ced2e5a8f7642e1ce51f8679a",
+        "arm": "bd5ccc76e0a5be82e53d7fb371128395"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 3.0,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "stone",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Pitched roofs (selected).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "cobble",
+      "provider": "Poly Haven",
+      "provider_id": "cobblestone_pavement",
+      "provider_name": "Cobblestone Pavement",
+      "page": "https://polyhaven.com/a/cobblestone_pavement",
+      "api_info": "https://api.polyhaven.com/info/cobblestone_pavement",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_pavement/cobblestone_pavement_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/cobblestone_pavement/cobblestone_pavement_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/cobblestone_pavement/cobblestone_pavement_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Charlotte Baglioni": "All"
+      },
+      "files": {
+        "base": "assets/materials/cobble/cobblestone_pavement_diff_2k.jpg",
+        "normal": "assets/materials/cobble/cobblestone_pavement_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/cobble/cobblestone_pavement_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "e4c9917cd32faecd56986e029c63d8662ab99075448e5b3f0d862493577b731a",
+        "normal": "28166816f5d6be0fc960ac7c9f8f449472da7e51395f19ee7d1d6f1481c74ef3",
+        "arm": "5c7623d9f780b8b404e95d75738c7372354b206b1e6dc20c8c8195a46d4a5431"
+      },
+      "provider_md5": {
+        "base": "7e1a36a54633669eb8a0f53dfee3683c",
+        "normal": "924bc0c9f557c776d248b5d5a9fc9f1b",
+        "arm": "108b924ff708e4b5f998ced9d466194b"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 2.5,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "cobble",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Setts and cobbled streets (selected).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "asphalt",
+      "provider": "Poly Haven",
+      "provider_id": "asphalt_01",
+      "provider_name": "Asphalt 01",
+      "page": "https://polyhaven.com/a/asphalt_01",
+      "api_info": "https://api.polyhaven.com/info/asphalt_01",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/asphalt_01/asphalt_01_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Dario Barresi": "Processing ",
+        "Charlotte Baglioni": "Photography"
+      },
+      "files": {
+        "base": "assets/materials/asphalt/asphalt_01_diff_2k.jpg",
+        "normal": "assets/materials/asphalt/asphalt_01_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/asphalt/asphalt_01_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "10fe1dafe34fec51397dbe9011f798c68c4e3fc16abfd4d7aea0123122db8993",
+        "normal": "079b635831819468a078f341ff445f2b6427d26b07536d797d91ac9fa00ccc6d",
+        "arm": "4db10d1e7a965951a418b96819e11f7eef810d99c7ba6bf5e3d9a89a8fd60aff"
+      },
+      "provider_md5": {
+        "base": "1a982193e0137381402a60cbd5892474",
+        "normal": "6944fe5e9adc820a6172f4ade2f03a0b",
+        "arm": "ad49fe39a5457449eeddb77701b1f6af"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 2.08,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "asphalt",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Road surface. Substitute for ambientCG Asphalt012: ambientCG archives redirect to acg-download.struffelproductions.com, which the acquisition proxy blocks. Catalogued reserve.",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "concrete",
+      "provider": "Poly Haven",
+      "provider_id": "concrete_pavement",
+      "provider_name": "Concrete Pavement",
+      "page": "https://polyhaven.com/a/concrete_pavement",
+      "api_info": "https://api.polyhaven.com/info/concrete_pavement",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement/concrete_pavement_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/concrete_pavement/concrete_pavement_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement/concrete_pavement_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Charlotte Baglioni": "All"
+      },
+      "files": {
+        "base": "assets/materials/concrete/concrete_pavement_diff_2k.jpg",
+        "normal": "assets/materials/concrete/concrete_pavement_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/concrete/concrete_pavement_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "e5a1cecfe7765cc0b24a6ab0abf492bd21c9e7af64e97fc46ef6021d0645fbd3",
+        "normal": "f321f48798e0fa82c8f846a6df4dc9c5880d4945703878504cc53bc798520643",
+        "arm": "1ee3ab8013a6204c739b40ef9b87ccfdff32711525bccf94ee9b3c171aa731f6"
+      },
+      "provider_md5": {
+        "base": "f7cdc6f38538e2739d48fbb4f1507ddb",
+        "normal": "071f94a17a4d5f8456ef2450a2da0669",
+        "arm": "850a6ac811d73e993555058cc21471a1"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 1.8,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "concrete",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Generic rough exterior concrete (catalogued reserve).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "pavement",
+      "provider": "Poly Haven",
+      "provider_id": "precast_stone_paving",
+      "provider_name": "Precast Stone Paving",
+      "page": "https://polyhaven.com/a/precast_stone_paving",
+      "api_info": "https://api.polyhaven.com/info/precast_stone_paving",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/precast_stone_paving/precast_stone_paving_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/precast_stone_paving/precast_stone_paving_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/precast_stone_paving/precast_stone_paving_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Dimitrios Savva": "All"
+      },
+      "files": {
+        "base": "assets/materials/pavement/precast_stone_paving_diff_2k.jpg",
+        "normal": "assets/materials/pavement/precast_stone_paving_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/pavement/precast_stone_paving_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "85279cf14266da8d4e4bacd2caa33236d10c7f4a2a34eee155584e80289894ef",
+        "normal": "85b8fe8a3e828f24f726155db4df792d0a0f81adc7a98698a4aeb70bace1409a",
+        "arm": "cb400ab36814bc05584f737feed8fecb796e0b204b639e29ad690051afb2c9ae"
+      },
+      "provider_md5": {
+        "base": "6eaa701fcb48a3672ec1cf5b94922a02",
+        "normal": "ee69a948fd9c47bd32a78a5ae762ccfb",
+        "arm": "6cc623bf67bf61e9ceee362cc4aa1fc1"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 2.24,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "concrete",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Pavement paving slabs (not in the 41-link catalogue; chosen as UK-style precast flags).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "metal",
+      "provider": "Poly Haven",
+      "provider_id": "rusty_metal_02",
+      "provider_name": "Rusty Metal 02",
+      "page": "https://polyhaven.com/a/rusty_metal_02",
+      "api_info": "https://api.polyhaven.com/info/rusty_metal_02",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rusty_metal_02/rusty_metal_02_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rusty_metal_02/rusty_metal_02_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "files": {
+        "base": "assets/materials/metal/rusty_metal_02_diff_2k.jpg",
+        "normal": "assets/materials/metal/rusty_metal_02_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/metal/rusty_metal_02_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "4c887dd400ed8a5964377c65e20654262307d6888443eae85feb80cc6e72287a",
+        "normal": "6ad252152bc4baecfe3553e0a5472d96e895d39c4f77f9ef059be5ba22ae0e6f",
+        "arm": "500189e41e84d017937608171370b18e862d2c6d808c2b98963b8e23642b1cd4"
+      },
+      "provider_md5": {
+        "base": "385195f8de0117418d99dc1d06b7ff38",
+        "normal": "ffbde4a17f2977baebcec7d3c3301b29",
+        "arm": "d28c9c1446e2373ff48d0d9c3e7f2ebb"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 1.0,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "metal",
+      "runtime_max_size": 512,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 1.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Weathered painted/rusty metal for small props and shutters (catalogued reserve).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "grass",
+      "provider": "Poly Haven",
+      "provider_id": "sparse_grass",
+      "provider_name": "Sparse Grass",
+      "page": "https://polyhaven.com/a/sparse_grass",
+      "api_info": "https://api.polyhaven.com/info/sparse_grass",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sparse_grass/sparse_grass_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sparse_grass/sparse_grass_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sparse_grass/sparse_grass_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Amal Kumar": "All"
+      },
+      "files": {
+        "base": "assets/materials/grass/sparse_grass_diff_2k.jpg",
+        "normal": "assets/materials/grass/sparse_grass_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/grass/sparse_grass_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "3b655de96161164bf2324e136b3409ad8417c9f94750bc008e9c93ee507c2fac",
+        "normal": "3295cf5ca9db4ed1888d94ebf7e69295c1c6607beeb1e3bd5373c7cd20c9318e",
+        "arm": "f498dcdbfd1c29b6c36232fc56e69d467be7d6d1d180d2a294138d9c725d6b66"
+      },
+      "provider_md5": {
+        "base": "b181e9c61bae87c1bb9b14eecd767d65",
+        "normal": "890a75197a9aa1e44a29a0af64634576",
+        "arm": "d30e667f7d576bc19fface66e98f7ce2"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 2.0,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "grass",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Verges and parks. Substitute for ambientCG Grass001 (archive host blocked). Catalogued reserve.",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "soil",
+      "provider": "Poly Haven",
+      "provider_id": "brown_mud_02",
+      "provider_name": "Brown Mud 02",
+      "page": "https://polyhaven.com/a/brown_mud_02",
+      "api_info": "https://api.polyhaven.com/info/brown_mud_02",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/brown_mud_02/brown_mud_02_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "files": {
+        "base": "assets/materials/soil/brown_mud_02_diff_2k.jpg",
+        "normal": "assets/materials/soil/brown_mud_02_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/soil/brown_mud_02_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "5c735b1df784ab1990f4e209c55d27fa4e7a19508e40484ed5aa783266783726",
+        "normal": "78e01270b222a96cc1433c8d4ba2b6fbbe24b296934b45d1ff6aa30cad647888",
+        "arm": "3a36675669ede2c2a85062b0201372acbafdfe14ae5e48efae3a2af85b039212"
+      },
+      "provider_md5": {
+        "base": "a2dd06f0df9ce45cc0c5abdd6c1629b2",
+        "normal": "04c379fb559dc3920f0ecfa6ce1f3a2c",
+        "arm": "1fda11c430cca29b3dcd51636f088557"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 1.3,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "soil",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Soil/ground. Substitute for ambientCG Ground037 (archive host blocked). Not in the catalogue.",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "wood",
+      "provider": "Poly Haven",
+      "provider_id": "wood_floor_worn",
+      "provider_name": "Wood Floor Worn",
+      "page": "https://polyhaven.com/a/wood_floor_worn",
+      "api_info": "https://api.polyhaven.com/info/wood_floor_worn",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_floor_worn/wood_floor_worn_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/wood_floor_worn/wood_floor_worn_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_floor_worn/wood_floor_worn_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Dimitrios Savva": "All"
+      },
+      "files": {
+        "base": "assets/materials/wood/wood_floor_worn_diff_2k.jpg",
+        "normal": "assets/materials/wood/wood_floor_worn_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/wood/wood_floor_worn_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "aff7c4037c3d4d900d2702d9f676ea86338099e98f69fc91b3e3c5de9f488cbf",
+        "normal": "043389579bee075423984b5556c7e28aa1d90e88b84b016ca74385b069aff896",
+        "arm": "fc4ea76de51603812ce83bc5e0c2a47d8de0925cd79571c9e4c80564e145d581"
+      },
+      "provider_md5": {
+        "base": "980427517934e2e6441da8915b0b2283",
+        "normal": "d76a5105e916ee82ebcb4c39fdef494a",
+        "arm": "ff9b1f053c508c9c6cd7f375399d0bf9"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 2.0,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "wood",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Interior wood floor planks (catalogued reserve).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "stone",
+      "provider": "Poly Haven",
+      "provider_id": "mossy_sandstone",
+      "provider_name": "Mossy Sandstone",
+      "page": "https://polyhaven.com/a/mossy_sandstone",
+      "api_info": "https://api.polyhaven.com/info/mossy_sandstone",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_sandstone/mossy_sandstone_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_sandstone/mossy_sandstone_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_sandstone/mossy_sandstone_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Dimitrios Savva": "All"
+      },
+      "files": {
+        "base": "assets/materials/stone/mossy_sandstone_diff_2k.jpg",
+        "normal": "assets/materials/stone/mossy_sandstone_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/stone/mossy_sandstone_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "f35f783253d4e24d3b68cb8300d0993f6c9bc02cc0d8f9c41591b60e393e76b6",
+        "normal": "ee953aa466ce8b0affa5faefbe7d16305102a3c04a5d01e372a4a97d85e5e150",
+        "arm": "3fca753f37cd103fb7074622d50186888b5dcd928b42aa5453e904ae8dc47dca"
+      },
+      "provider_md5": {
+        "base": "57e86ce79e3d82db2bdbd1fce50e26f2",
+        "normal": "bdc1dc918653144c8fc6d319316efb34",
+        "arm": "f7e1297d5cd54953f7bd380ff181bc2d"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 1.89,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "stone",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Mossy canal masonry / weathered stone (catalogued reserve).",
+      "acquired": "2026-11-29",
+      "source_resolution": 2048
+    },
+    {
+      "name": "glass",
+      "provider": null,
+      "page": null,
+      "licence": "n/a (constants only)",
+      "files": {
+        "base": null,
+        "normal": null,
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": null
+      },
+      "sha256": {},
+      "tile_m": null,
+      "surface": "glass",
+      "runtime_max_size": null,
+      "constants": {
+        "base_color": [
+          0.85,
+          0.9,
+          0.9,
+          0.25
+        ],
+        "metallic": 0.0,
+        "roughness": 0.05
+      },
+      "alpha": "blend",
+      "use": "Plain window glass; constants only, no texture.",
+      "acquired": null
+    },
+    {
+      "name": "water_edge",
+      "provider": null,
+      "page": null,
+      "licence": "n/a (constants only)",
+      "files": {
+        "base": null,
+        "normal": null,
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": null
+      },
+      "sha256": {},
+      "tile_m": null,
+      "surface": "water_edge",
+      "runtime_max_size": null,
+      "constants": {
+        "base_color": [
+          0.16,
+          0.15,
+          0.13,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.35
+      },
+      "alpha": "opaque",
+      "use": "Wet canal edge; constants only (canal water itself is shader-side). May reuse the 'stone' maps with these constants.",
+      "acquired": null
+    }
+  ]
+}

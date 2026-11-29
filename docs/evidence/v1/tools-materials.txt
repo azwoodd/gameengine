@@ -1,0 +1,41 @@
+# command: flock /tmp/bobbin-heavy.lock nice -n 10 python3 -B tools/assetc/starter.py --quality quick --threads 2
+# date: 2026-11-29T13:38:22Z  host: Linux x86_64 container (4 cores), g++ 13.3, Release build of tools/native
+# thresholds: base/ORM PSNR > 30 dB vs the resized uncompressed mip 0; normal mean angular error < 5 deg
+brick      base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 42.52 dB (srgb8)  ok  sha256 38e3ba5f112e4797
+brick      normal fmt 83 1024x1024 mips 11  1398276 B  mean 1.09 deg p99 4.85 deg  ok  sha256 eb8f84013145827f
+brick      orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 45.44 dB (linear8)  ok  sha256 597cd39df88862cf
+sandstone  base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 46.50 dB (srgb8)  ok  sha256 4d781165a096c7cf
+sandstone  normal fmt 83 1024x1024 mips 11  1398276 B  mean 0.47 deg p99 1.64 deg  ok  sha256 9a61c537dda78f1a
+sandstone  orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 38.95 dB (linear8)  ok  sha256 d2061564588f7ffb
+slate      base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 46.70 dB (srgb8)  ok  sha256 a47e0ee284cb1953
+slate      normal fmt 83 1024x1024 mips 11  1398276 B  mean 0.59 deg p99 3.06 deg  ok  sha256 ded32610c9807419
+slate      orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 38.99 dB (linear8)  ok  sha256 01f35c5b6a2ceaae
+cobble     base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 46.16 dB (srgb8)  ok  sha256 c950483f64d351b6
+cobble     normal fmt 83 1024x1024 mips 11  1398276 B  mean 0.37 deg p99 2.06 deg  ok  sha256 02f621e26945efd2
+cobble     orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 48.88 dB (linear8)  ok  sha256 e142f348f24f9e43
+asphalt    base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 47.75 dB (srgb8)  ok  sha256 f8f240719a8eb9fc
+asphalt    normal fmt 83 1024x1024 mips 11  1398276 B  mean 1.49 deg p99 3.97 deg  ok  sha256 e6997e42697f1df6
+asphalt    orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 43.77 dB (linear8)  ok  sha256 5355b6c2a7bb34c7
+concrete   base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 43.39 dB (srgb8)  ok  sha256 2f71c8eb556f18d7
+concrete   normal fmt 83 1024x1024 mips 11  1398276 B  mean 1.34 deg p99 3.17 deg  ok  sha256 969c9b5d010a11f1
+concrete   orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 45.26 dB (linear8)  ok  sha256 d0c18ee91f354654
+pavement   base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 46.76 dB (srgb8)  ok  sha256 bdb791d8ce57cea1
+pavement   normal fmt 83 1024x1024 mips 11  1398276 B  mean 0.43 deg p99 1.75 deg  ok  sha256 71b2279ebde57847
+pavement   orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 45.64 dB (linear8)  ok  sha256 7f19f35e2c578ab1
+metal      base   fmt 99 512x512 mips 10   349700 B  PSNR 41.38 dB (srgb8)  ok  sha256 183a91e13697a59e
+metal      normal fmt 83 512x512 mips 10   349700 B  mean 0.32 deg p99 0.77 deg  ok  sha256 17782cb60f865f78
+metal      orm    fmt 98 512x512 mips 10   349700 B  PSNR 42.36 dB (linear8)  ok  sha256 2fba9d6937f28d73
+grass      base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 39.71 dB (srgb8)  ok  sha256 e3694c50b28af4b0
+grass      normal fmt 83 1024x1024 mips 11  1398276 B  mean 2.33 deg p99 5.86 deg  ok  sha256 ed55582ab7228c17
+grass      orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 43.15 dB (linear8)  ok  sha256 8e78544ff912bb8c
+soil       base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 46.04 dB (srgb8)  ok  sha256 45ca6ce536e9ebbb
+soil       normal fmt 83 1024x1024 mips 11  1398276 B  mean 2.05 deg p99 6.61 deg  ok  sha256 4eb8c6875c576655
+soil       orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 37.13 dB (linear8)  ok  sha256 03d16dd18adaee19
+wood       base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 45.28 dB (srgb8)  ok  sha256 723622f80edf06a3
+wood       normal fmt 83 1024x1024 mips 11  1398276 B  mean 0.35 deg p99 1.46 deg  ok  sha256 74cc573606239b95
+wood       orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 46.92 dB (linear8)  ok  sha256 965560e2bcc81df7
+stone      base   fmt 99 1024x1024 mips 11  1398276 B  PSNR 44.31 dB (srgb8)  ok  sha256 113ab78062b6f927
+stone      normal fmt 83 1024x1024 mips 11  1398276 B  mean 1.01 deg p99 3.35 deg  ok  sha256 5a8a9bd86b03917a
+stone      orm    fmt 98 1024x1024 mips 11  1398276 B  PSNR 47.03 dB (linear8)  ok  sha256 f39c23819050b6e3
+36 textures, 0 failures
+# exit code: 0

@@ -1,0 +1,110 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "name": "Concrete Pavement",
+  "type": 1,
+  "tags": [
+   "rough",
+   "urban",
+   "concrete",
+   "floor",
+   "rough  ",
+   "exterior",
+   "pavers",
+   "outdoor flooring",
+   "cement",
+   "flat",
+   "coarse",
+   "pavement",
+   "sidewalk"
+  ],
+  "authors": {
+   "Charlotte Baglioni": "All"
+  },
+  "info": null,
+  "dimensions": [
+   1800.0000715255737,
+   1800.0000715255737
+  ],
+  "staging": null,
+  "date_published": 1708387200,
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "13659c72c1314d12b0c5cd809f89ccc9fec09cbf",
+  "description": "Free 8K concrete texture of rough, coarse rectangular pavement pavers with sandy aggregate, subtle wear and flat matte finish in warm gray-beige tones.",
+  "categories": [
+   "floor",
+   "man made",
+   "concrete",
+   "plaster-concrete"
+  ],
+  "category_id": "3d66fbeb-75a0-5a98-97b4-d2630544da3f",
+  "category": "Brick & Block/Concrete Block & Paver",
+  "attributes": {
+   "surface_use": "paving",
+   "condition": [
+    "worn"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor"
+  },
+  "img_version": "5ab61f2c",
+  "download_count": 54902,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/concrete_pavement.png?width=256&height=256&format=webp&v=5ab61f2c"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 3817566,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement/concrete_pavement_diff_2k.jpg",
+    "md5": "f7cdc6f38538e2739d48fbb4f1507ddb"
+   },
+   "png": {
+    "size": 23044616,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/concrete_pavement/concrete_pavement_diff_2k.png",
+    "md5": "0a69cc3daa5ef2cef3008e66043f25c9"
+   },
+   "exr": {
+    "size": 6742354,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/concrete_pavement/concrete_pavement_diff_2k.exr",
+    "md5": "a57c8d983a5f89afcbbe153307cf67e1"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 5179971,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement/concrete_pavement_nor_gl_2k.jpg",
+    "md5": "0b6ff8180e61242be0b89e8fe1d6fda7"
+   },
+   "png": {
+    "size": 23876585,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/concrete_pavement/concrete_pavement_nor_gl_2k.png",
+    "md5": "071f94a17a4d5f8456ef2450a2da0669"
+   },
+   "exr": {
+    "size": 10066366,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/concrete_pavement/concrete_pavement_nor_gl_2k.exr",
+    "md5": "6fac35089701da72d3b6a4ca90a518d8"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 3465289,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_pavement/concrete_pavement_arm_2k.jpg",
+    "md5": "850a6ac811d73e993555058cc21471a1"
+   },
+   "png": {
+    "size": 17691011,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/concrete_pavement/concrete_pavement_arm_2k.png",
+    "md5": "15611a3f170bcc8c335a58758e8afaec"
+   },
+   "exr": {
+    "size": 6681476,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/concrete_pavement/concrete_pavement_arm_2k.exr",
+    "md5": "3dabe2ed5d7c46d8698b895cc057b2e9"
+   }
+  }
+ }
+}

@@ -1,0 +1,109 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "scale": "1,2",
+  "type": 1,
+  "date_published": 1529359200,
+  "name": "Brown Mud 02",
+  "old_id": 78,
+  "categories": [
+   "terrain",
+   "natural",
+   "outdoor"
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   1299.996018409729,
+   1299.996018409729
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "6a62cb727f45d057bef755785ef55144c0523e23",
+  "tags": [
+   "mud",
+   "dirt",
+   "stones",
+   "dry",
+   "ground",
+   "footprints",
+   "soil",
+   "compact soil",
+   "wet soil",
+   "plant debris",
+   "roots",
+   "sticks",
+   "earth"
+  ],
+  "description": "Free 8K texture of brown mud featuring compact and wet patches, coarse clods, embedded stones, roots, sticks and plant debris with footprint marks.",
+  "category_id": "12aa7954-48be-5855-812b-7dc4aca856fd",
+  "category": "Ground & Terrain/Soil & Mud/Wet Mud",
+  "attributes": {
+   "surface_use": "ground",
+   "condition": [
+    "weathered"
+   ],
+   "origin": "natural",
+   "setting": "outdoor"
+  },
+  "img_version": "e736736c",
+  "download_count": 83430,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/brown_mud_02.png?width=256&height=256&format=webp&v=e736736c"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 2163682,
+    "md5": "a2dd06f0df9ce45cc0c5abdd6c1629b2",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_diff_2k.jpg"
+   },
+   "png": {
+    "size": 7351489,
+    "md5": "ef770d3bdde5f6356d2bb71f7f52fef7",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/brown_mud_02/brown_mud_02_diff_2k.png"
+   },
+   "exr": {
+    "size": 5355486,
+    "md5": "945b6c2532042100a8fc55b54ccc12fe",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/brown_mud_02/brown_mud_02_diff_2k.exr"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 4234657,
+    "md5": "4b3d0c1b97e25041c988ee3000c5aac4",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_nor_gl_2k.jpg"
+   },
+   "png": {
+    "size": 8869082,
+    "md5": "04c379fb559dc3920f0ecfa6ce1f3a2c",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/brown_mud_02/brown_mud_02_nor_gl_2k.png"
+   },
+   "exr": {
+    "size": 9009575,
+    "md5": "8264b4d68ccb9391838c527c63f34cc0",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/brown_mud_02/brown_mud_02_nor_gl_2k.exr"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 1008909,
+    "md5": "1fda11c430cca29b3dcd51636f088557",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/brown_mud_02/brown_mud_02_arm_2k.jpg"
+   },
+   "png": {
+    "size": 5984516,
+    "md5": "5fb6425a5f1d0ecca50d0df67b0bf4b6",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/brown_mud_02/brown_mud_02_arm_2k.png"
+   },
+   "exr": {
+    "size": 6715940,
+    "md5": "60fab463cb3364d2d8acde3dbf6a7279",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/brown_mud_02/brown_mud_02_arm_2k.exr"
+   }
+  }
+ }
+}

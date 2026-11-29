@@ -1,0 +1,104 @@
+// World streaming: spatial cells, placement activation, LOD, culling and streamed collision.
+#pragma once
+#include "world/AssetManager.hpp"
+
+#include <functional>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace bm {
+
+struct StreamingConfig {
+    float render_radius = 650.f;     // cells whose rectangle is within this distance stream visuals
+    float collision_radius = 170.f;  // cells within this distance stream collision
+    float unload_margin = 60.f;      // hysteresis before a cell is released
+    float predict_seconds = 1.5f;    // velocity look-ahead for loading
+    float max_draw_distance = 1200.f;
+    float shadow_distance = 220.f;
+    float lod_hysteresis = 0.2f;     // fraction beyond the switching distance before changing LOD again
+};
+
+struct WorldTelemetry {
+    std::uint32_t render_cells = 0, collision_cells = 0;
+    std::uint32_t active_placements = 0, visible_instances = 0, shadow_instances = 0, culled = 0;
+    std::uint32_t pending_meshes = 0, missing_meshes = 0;
+    std::uint32_t static_bodies = 0, pending_bodies = 0, failed_collisions = 0;
+    std::uint32_t lod_histogram[8] = {};
+    std::uint32_t collision_not_ready_events = 0;  // times gameplay had to wait for collision
+    std::int32_t focus_cell_x = 0, focus_cell_z = 0;
+    double streaming_ms = 0, render_build_ms = 0;
+};
+
+class World {
+public:
+    World(AssetManager& assets, PhysicsWorld& physics, StreamingConfig cfg = {});
+    ~World();
+    // Replaces the active revision. All streamed bodies of the previous revision are removed and
+    // its placements released; caller guarantees this happens at a safe frame boundary.
+    void set_revision(std::shared_ptr<const Revision> rev);
+    const Revision* revision() const { return rev_.get(); }
+    std::shared_ptr<const Revision> revision_ptr() const { return rev_; }
+    StreamingConfig& config() { return cfg_; }
+
+    void update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame);
+    void render(Renderer& renderer, const Camera& camera);
+    // True when every collidable placement overlapping the disc (x,z,radius) has its body in the world.
+    bool collision_ready(const DVec3& p, float radius) const;
+    void note_collision_wait() { ++telemetry_.collision_not_ready_events; }
+    const WorldTelemetry& telemetry() const { return telemetry_; }
+
+    // Gameplay hooks.
+    void set_kinematic(std::uint32_t placement, bool kinematic);
+    void set_override(std::uint32_t placement, const DVec3& pos, const Quat& rot);
+    bool placement_transform(std::uint32_t placement, DVec3& pos, Quat& rot, float& scale) const;
+    std::uint32_t placement_body(std::uint32_t placement) const;
+    std::function<bool(std::uint32_t placement)> visibility_filter;  // false = do not draw (portals)
+    std::uint32_t highlight = 0xffffffffu;
+    bool draw_cell_grid = false, draw_bounds = false;
+    // Placement under a world-space ray (render bounds), for the developer inspector.
+    std::uint32_t pick(const DVec3& origin, const Vec3& dir, float max_dist) const;
+    std::uint64_t cell_key(std::int32_t x, std::int32_t z) const { return (std::uint64_t(std::uint32_t(x)) << 32) | std::uint32_t(z); }
+    std::vector<std::uint32_t> placements_in_cell(std::int32_t x, std::int32_t z) const;
+    double cell_size() const { return rev_ ? rev_->cell_m : 125.0; }
+
+private:
+    struct PState {
+        std::uint16_t render_refs = 0, collision_refs = 0;
+        bool mesh_acquired = false, collision_acquired = false;
+        std::uint32_t body = 0xffffffffu;
+        std::uint8_t lod = 0;
+        std::uint32_t seen = 0;
+        bool kinematic = false, has_override = false;
+        DVec3 override_pos;
+        Quat override_rot;
+    };
+    struct CellInfo {
+        std::vector<std::uint32_t> members;
+        float min_y = 1e30f, max_y = -1e30f;
+        std::uint32_t pending_collision = 0;
+    };
+    void activate_render(std::uint32_t p, float priority);
+    void deactivate_render(std::uint32_t p);
+    void activate_collision(std::uint32_t p, float priority);
+    void deactivate_collision(std::uint32_t p);
+    void cells_in_radius(double x, double z, float radius, std::vector<std::uint64_t>& out) const;
+    std::uint64_t cell_of(double x, double z) const;
+    void world_bounds(std::uint32_t p, Vec3& center_rel_origin, float& radius) const;
+
+    AssetManager& assets_;
+    PhysicsWorld& physics_;
+    StreamingConfig cfg_;
+    std::shared_ptr<const Revision> rev_;
+    std::unordered_map<std::uint64_t, CellInfo> cells_;
+    std::vector<PState> state_;
+    std::unordered_set<std::uint64_t> render_cells_, collision_cells_;
+    std::vector<std::uint32_t> always_;
+    std::unordered_set<std::uint32_t> pending_bodies_;
+    std::vector<std::vector<const GpuMaterial*>> materials_cache_;  // per asset, stable during a frame
+    std::uint32_t frame_stamp_ = 0;
+    std::uint64_t frame_ = 0;
+    WorldTelemetry telemetry_;
+    DVec3 focus_;
+};
+
+}  // namespace bm

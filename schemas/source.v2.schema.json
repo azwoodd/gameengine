@@ -1,0 +1,698 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bobbin-mill/source.v2",
+  "description": "Bobbin Mill source manifest version 2 (docs/ASSET_CONTRACT_V1.md section 2). Authoring axes (+X east, +Y north, +Z up). Checked by tools/assetc/v3.py (structure) plus semantic rules.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "cell_m": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "materials": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 16384,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "base_color": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "metallic": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "roughness": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "alpha": {
+            "enum": [
+              "opaque",
+              "mask",
+              "blend"
+            ]
+          },
+          "alpha_cutoff": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "surface": {
+            "enum": [
+              "default",
+              "asphalt",
+              "concrete",
+              "cobble",
+              "grass",
+              "soil",
+              "wood",
+              "metal",
+              "brick",
+              "glass",
+              "stone",
+              "water_edge"
+            ]
+          },
+          "max_size": {
+            "type": "integer",
+            "minimum": 4,
+            "maximum": 4096
+          },
+          "textures": {
+            "type": "object",
+            "properties": {
+              "base": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 240
+              },
+              "normal": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 240
+              },
+              "orm": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 240
+              },
+              "ao": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 240
+              },
+              "roughness": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 240
+              },
+              "metallic": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 240
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "base_color",
+          "metallic",
+          "roughness",
+          "alpha",
+          "alpha_cutoff",
+          "surface",
+          "textures"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "assets": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 16384,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "glb": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "materials": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "collision": {
+            "enum": [
+              "mesh",
+              "convex",
+              "box",
+              "none"
+            ]
+          },
+          "lod": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "ratios": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 7,
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "exclusiveMaximum": 1
+                }
+              },
+              "max_error": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "required": [
+              "ratios",
+              "max_error"
+            ],
+            "additionalProperties": false
+          },
+          "cast_shadow": {
+            "type": "boolean"
+          },
+          "streaming": {
+            "enum": [
+              "cell",
+              "always"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "glb",
+          "materials",
+          "collision",
+          "lod",
+          "cast_shadow"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "placements": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 262144,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "asset": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "position_m": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -2000000000,
+              "maximum": 2000000000
+            }
+          },
+          "rotation_xyzw": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "type": "number",
+              "minimum": -1.00001,
+              "maximum": 1.00001
+            }
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 1e-06,
+            "maximum": 10000
+          }
+        },
+        "required": [
+          "id",
+          "asset",
+          "position_m",
+          "rotation_xyzw",
+          "scale"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "collections": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "maxProperties": 16384,
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 0,
+        "maxItems": 262144,
+        "items": {
+          "type": "string",
+          "format": "uuid"
+        }
+      }
+    },
+    "features": {
+      "type": "object",
+      "properties": {
+        "spawns": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "position_m": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "minimum": -2000000000,
+                  "maximum": 2000000000
+                }
+              },
+              "yaw_deg": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360
+              }
+            },
+            "required": [
+              "id",
+              "position_m",
+              "yaw_deg"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "water": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "polygon_m": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 256,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": -2000000000,
+                    "maximum": 2000000000
+                  }
+                }
+              },
+              "surface_z_m": {
+                "type": "number",
+                "minimum": -1000000.0,
+                "maximum": 1000000.0
+              },
+              "bottom_z_m": {
+                "type": "number",
+                "minimum": -1000000.0,
+                "maximum": 1000000.0
+              },
+              "exits": {
+                "type": "array",
+                "minItems": 0,
+                "maxItems": 64,
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -2000000000,
+                    "maximum": 2000000000
+                  }
+                }
+              }
+            },
+            "required": [
+              "id",
+              "polygon_m",
+              "surface_z_m",
+              "bottom_z_m"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "interiors": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "shell": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "rooms": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4096,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "bounds": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "items": {
+                          "type": "number",
+                          "minimum": -1000000000.0,
+                          "maximum": 1000000000.0
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "bounds"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "portals": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 4096,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "a": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "b": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "polygon": {
+                      "type": "array",
+                      "minItems": 3,
+                      "maxItems": 16,
+                      "items": {
+                        "type": "array",
+                        "minItems": 3,
+                        "maxItems": 3,
+                        "items": {
+                          "type": "number",
+                          "minimum": -1000000000.0,
+                          "maximum": 1000000000.0
+                        }
+                      }
+                    },
+                    "see": {
+                      "type": "boolean"
+                    },
+                    "walk": {
+                      "type": "boolean"
+                    },
+                    "door": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "a",
+                    "b",
+                    "polygon",
+                    "see",
+                    "walk",
+                    "door"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "shell",
+              "rooms",
+              "portals"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "doors": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "placement": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "hinge_local_m": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "minimum": -1000000000.0,
+                  "maximum": 1000000000.0
+                }
+              },
+              "open_deg": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              },
+              "portal": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "uuid"
+              },
+              "open": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "placement",
+              "hinge_local_m",
+              "open_deg",
+              "portal",
+              "open"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "vehicles": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "definition": {
+                "type": "string",
+                "maxLength": 240
+              },
+              "position_m": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "type": "number",
+                  "minimum": -2000000000,
+                  "maximum": 2000000000
+                }
+              },
+              "yaw_deg": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360
+              }
+            },
+            "required": [
+              "id",
+              "definition",
+              "position_m",
+              "yaw_deg"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "roads": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 256
+              },
+              "lanes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16
+              },
+              "oneway": {
+                "type": "boolean"
+              },
+              "width_m": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "exclusiveMinimum": 0
+              },
+              "layer": {
+                "type": "integer",
+                "minimum": -10,
+                "maximum": 10
+              },
+              "points_m": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 4096,
+                "items": {
+                  "type": "array",
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "number",
+                    "minimum": -2000000000,
+                    "maximum": 2000000000
+                  }
+                }
+              },
+              "source": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "name",
+              "lanes",
+              "oneway",
+              "width_m",
+              "points_m"
+            ],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "cell_m",
+    "materials",
+    "assets",
+    "placements"
+  ],
+  "additionalProperties": false
+}

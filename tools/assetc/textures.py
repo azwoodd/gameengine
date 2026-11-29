@@ -1,0 +1,83 @@
+"""Source-v2 material -> DDS textures via bobbin_texc, with a content-hash cache.
+
+Cache key = (compiler version, texc executable SHA-256 + --version, role, every input file's SHA-256 and map name,
+all settings). Same input bytes and settings reuse the cached DDS without running the tool; a rebuilt tool or any
+changed byte recompiles. Cached entries are re-hashed and re-validated on every hit.
+"""
+import hashlib
+from pathlib import Path
+import tempfile
+
+from assetc import bounded, require, safe
+from payloads import SRGB_FORMATS, validate_dds
+from toolchain import COMPILER_VERSION, CompileError, cache_key, run_tool, tool_identity
+
+TEXTURE_SOURCE_LIMIT = 256 << 20
+ROLE_FORMATS = {"base": SRGB_FORMATS, "normal": {83}, "orm": {98}}
+
+
+def compile_texture(ctx, role, maps, settings):
+    """maps: {map name: Path}; settings: dict of tool options. Returns (dds bytes, report)."""
+    tool = ctx.tool("bobbin_texc")
+    inputs = []
+    for name in sorted(maps):
+        data = bounded(maps[name], TEXTURE_SOURCE_LIMIT)
+        inputs.append((name, hashlib.sha256(data).hexdigest()))
+    settings = dict(settings, quality=ctx.texc_quality)
+    key = cache_key("texture", COMPILER_VERSION, tool_identity(tool), role, inputs, settings)
+    hit = ctx.cache_get("texture", key)
+    if hit is not None:
+        data, meta = hit
+        info = validate_dds(data)
+        if info["format"] in ROLE_FORMATS[role]:
+            ctx.stats["texture_cache_hits"] += 1
+            ctx.emit("texture", role=role, cache="hit", key=key)
+            return data, dict(meta["report"], cache="hit")
+    command = [tool, "--role", role, "--max-size", str(settings["max_size"]), "--quality", ctx.texc_quality,
+               "--threads", str(ctx.texc_threads)]
+    for name in sorted(maps):
+        command += [f"--{name}", maps[name]]
+    for option in ("alpha", "alpha_cutoff", "ao_const", "roughness_const", "metallic_const", "format"):
+        if option in settings:
+            command += ["--" + option.replace("_", "-"), str(settings[option])]
+    with tempfile.TemporaryDirectory(prefix="bobbin-tex-") as tmp:
+        out = Path(tmp)/"out.dds"
+        ctx.emit("texture", role=role, cache="miss", key=key)
+        report = run_tool(command + ["--out", out], timeout=3600)
+        data = out.read_bytes()
+    info = validate_dds(data)
+    if info["format"] not in ROLE_FORMATS[role] or report.get("sha256") != hashlib.sha256(data).hexdigest():
+        raise CompileError(f"bobbin_texc produced an unexpected {role} texture")
+    report.pop("sources", None)  # absolute paths do not belong in the cache metadata
+    ctx.cache_put("texture", key, data, {"report": report, "inputs": inputs, "settings": settings})
+    ctx.stats["texture_compiles"] += 1
+    return data, dict(report, cache="miss")
+
+
+def compile_material(ctx, root, material):
+    """Return (runtime material record without digests, {role: dds payload})."""
+    textures = material.get("textures") or {}
+    size = material.get("max_size", 1024)
+    path = lambda key: safe(root, textures[key]) if textures.get(key) else None  # noqa: E731
+    out = {}
+    base = path("base")
+    if base is not None:
+        settings = {"max_size": size, "alpha": material["alpha"]}
+        if material["alpha"] == "mask":
+            settings["alpha_cutoff"] = material["alpha_cutoff"]
+        out["base"] = compile_texture(ctx, "base", {"base": base}, settings)[0]
+    normal = path("normal")
+    if normal is not None:
+        out["normal"] = compile_texture(ctx, "normal", {"normal": normal}, {"max_size": size})[0]
+    orm = path("orm")
+    channels = {k: path(k) for k in ("ao", "roughness", "metallic") if textures.get(k)}
+    if orm is not None:
+        require(not channels, "material textures: orm excludes separate ao/roughness/metallic maps")
+        out["orm"] = compile_texture(ctx, "orm", {"orm": orm}, {"max_size": size})[0]
+    elif channels:
+        settings = {"max_size": size, "ao_const": 1.0, "roughness_const": float(material["roughness"]),
+                    "metallic_const": float(material["metallic"])}
+        out["orm"] = compile_texture(ctx, "orm", channels, settings)[0]
+    record = {k: material[k] for k in ("name", "base_color", "metallic", "roughness", "alpha", "alpha_cutoff",
+                                       "surface")}
+    return record, out

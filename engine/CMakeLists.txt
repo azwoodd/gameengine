@@ -1,0 +1,47 @@
+# Bobbin Mill runtime. bobbin_core has no graphics dependency (headless tests, tools); bobbin_runtime
+# adds the Diligent renderer, SDL input and gameplay.
+add_library(bobbin_core STATIC
+  core/Core.cpp core/Math.cpp
+  assets/Payloads.cpp
+  world/Revision.cpp
+)
+target_include_directories(bobbin_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(bobbin_core PUBLIC bobbin_json)
+target_compile_features(bobbin_core PUBLIC cxx_std_20)
+if(WIN32)
+  target_compile_definitions(bobbin_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+  target_link_libraries(bobbin_core PUBLIC psapi)
+endif()
+
+add_library(bobbin_runtime STATIC
+  physics/Physics.cpp
+  world/AssetManager.cpp world/World.cpp
+  render/Renderer.cpp
+  anim/CharacterAnim.cpp
+  gameplay/Input.cpp gameplay/Character.cpp gameplay/Vehicle.cpp gameplay/CameraRig.cpp
+  gameplay/Interiors.cpp gameplay/Water.cpp gameplay/Save.cpp gameplay/Game.cpp
+  app/Diagnostics.cpp app/Benchmark.cpp
+)
+target_link_libraries(bobbin_runtime PUBLIC bobbin_core Jolt ozz_animation ozz_animation_offline ozz_base bobbin_imgui
+  SDL3::SDL3-static Diligent-GraphicsTools Diligent-Common)
+if(WIN32)
+  target_link_libraries(bobbin_runtime PUBLIC Diligent-GraphicsEngineD3D11-static Diligent-GraphicsEngineD3D12-static dxgi)
+else()
+  target_link_libraries(bobbin_runtime PUBLIC Diligent-GraphicsEngineVk-static)
+endif()
+
+add_executable(BobbinMill app/main.cpp)
+target_link_libraries(BobbinMill PRIVATE bobbin_runtime)
+target_include_directories(BobbinMill PRIVATE "${BOBBIN_TP}/stb")
+if(WIN32)
+  # Console subsystem keeps logs visible during development; Launch_Game.cmd starts it normally.
+  set_target_properties(BobbinMill PROPERTIES VS_DEBUGGER_WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}")
+endif()
+
+# Headless probe for revision stores (no GPU): validates every object and reports a JSON summary.
+add_executable(bobbin_probe app/probe.cpp)
+target_link_libraries(bobbin_probe PRIVATE bobbin_runtime)
+
+add_executable(runtime_tests ../tests/native/runtime_tests.cpp)
+target_link_libraries(runtime_tests PRIVATE bobbin_runtime)
+add_test(NAME runtime_tests COMMAND runtime_tests "${CMAKE_SOURCE_DIR}")

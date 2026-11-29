@@ -16,10 +16,10 @@ def require(test, message):
     if not test:
         raise ValueError(message)
 
-def bounded(path):
+def bounded(path, limit=MAX_BYTES):
     with path.open("rb") as stream:
-        data = stream.read(MAX_BYTES + 1)
-    require(len(data) <= MAX_BYTES, "fixture file limit")
+        data = stream.read(limit + 1)
+    require(len(data) <= limit, "fixture file limit")
     return data
 
 def distinct(pairs):
@@ -60,12 +60,12 @@ def envelope(payload):
     return HEADER.pack(b"OWPK", 1, 0, 64, 0, 64, len(payload),
                        hashlib.sha256(payload).digest()) + payload
 
-def unwrap(data):
+def unwrap(data, limit=MAX_BYTES):
     require(len(data) >= 64, "short envelope")
     magic, major, minor, size, flags, offset, length, digest = HEADER.unpack_from(data)
     require((magic, major, minor, size, flags, offset) == (b"OWPK", 1, 0, 64, 0, 64),
             "unsupported envelope")
-    require(length == len(data)-offset and length <= MAX_BYTES, "payload range")
+    require(length == len(data)-offset and length <= limit, "payload range")
     payload = data[offset:]
     require(hashlib.sha256(payload).digest() == digest, "payload digest")
     return payload
@@ -91,6 +91,14 @@ def validate_geo1(payload):
 # Validators for each compiled payload type, keyed by its four-byte magic.
 # Extend this table when a new production asset type is introduced.
 PAYLOAD_VALIDATORS = {b"GEO1": validate_geo1}
+
+# V1 production payloads (docs/ASSET_CONTRACT_V1.md section 1) live in payloads.py.
+try:
+    from . import payloads as _payloads
+except ImportError:  # loaded as a top-level module with tools/assetc on sys.path
+    import payloads as _payloads
+PAYLOAD_VALIDATORS.update({b"MSH2": _payloads.validate_msh2, b"COL1": _payloads.validate_col1,
+                           b"DDS ": _payloads.validate_dds})
 
 def validate_payload(payload):
     validator = PAYLOAD_VALIDATORS.get(bytes(payload[:4]))
@@ -241,7 +249,20 @@ def main():
         op.add_argument("source",type=Path)
         if action == "compile":
             op.add_argument("output",type=Path)
+    for action in ("inspect-v2","compile-v2"):
+        op = cmd.add_parser(action, help="version-2 source manifest -> MSH2/COL1/DDS objects + v3 index")
+        op.add_argument("source",type=Path)
+        if action == "compile-v2":
+            op.add_argument("output",type=Path)
+        op.add_argument("--tools-dir",type=Path,help="directory holding bobbin_meshtool/bobbin_texc")
+        op.add_argument("--cache-dir",type=Path,help="texture cache directory")
     args = ap.parse_args()
+    if args.action.endswith("-v2"):
+        try:
+            from . import v3 as _v3
+        except ImportError:
+            import v3 as _v3
+        return _v3.cli_compile(args)
     try:
         assets, placements = compile_fixture(args.source)
         blobs = {key:envelope(value) for key,value in assets.items()}

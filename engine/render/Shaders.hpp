@@ -1,0 +1,415 @@
+// HLSL sources, compiled by Diligent for D3D11/D3D12 (native) and Vulkan (HLSL -> SPIR-V).
+// Conventions: camera-relative world space (runtime axes), reversed-Z main depth, standard-Z shadows.
+#pragma once
+
+namespace bm::shaders {
+
+inline constexpr const char* kCommon = R"(
+cbuffer cbFrame
+{
+    float4x4 g_ViewProj;
+    float4x4 g_ShadowViewProj[3];
+    float4   g_CascadeEnd;      // view-space depth where each cascade ends
+    float4   g_SunDir;          // xyz: direction towards the sun, w: sun intensity
+    float4   g_SunColor;
+    float4   g_SkyZenith;
+    float4   g_SkyHorizon;
+    float4   g_Ground;
+    float4   g_Params;          // x: time s, y: exposure, z: shadow texel (uv), w: fog density
+    float4   g_ViewForward;     // xyz camera forward, w: camera world height (m)
+    float4   g_Params2;         // x: ambient scale, y: debug view mode, z: water time, w: shadow strength
+};
+
+static const float PI = 3.14159265;
+
+float3 SkyColor(float3 dir)
+{
+    float h = dir.y;
+    float3 sky = lerp(g_SkyHorizon.rgb, g_SkyZenith.rgb, pow(saturate(h), 0.45));
+    float3 below = lerp(g_SkyHorizon.rgb, g_Ground.rgb, saturate(-h * 4.0));
+    float3 c = h >= 0.0 ? sky : below;
+    float sun = saturate(dot(dir, g_SunDir.xyz));
+    c += g_SunColor.rgb * (pow(sun, 900.0) * 30.0 + pow(sun, 8.0) * 0.25) * g_SunDir.w * 0.25;
+    return c;
+}
+
+float3 Tonemap(float3 x)
+{
+    x *= g_Params.y;
+    const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;  // ACES (Narkowicz)
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+float3 ApplyFog(float3 color, float3 wpos)
+{
+    float dist = length(wpos);
+    float3 dir = wpos / max(dist, 1e-3);
+    float heightFalloff = exp(-max(wpos.y + g_ViewForward.w, 0.0) * 0.02);
+    float f = 1.0 - exp(-dist * g_Params.w * heightFalloff);
+    return lerp(color, SkyColor(float3(dir.x, max(dir.y, 0.02), dir.z)), saturate(f));
+}
+)";
+
+inline constexpr const char* kMeshVS = R"(
+struct VSIn
+{
+    float3 Pos   : ATTRIB0;
+    float3 Nrm   : ATTRIB1;
+    float4 Tan   : ATTRIB2;
+    float2 UV    : ATTRIB3;
+    float4 R0    : ATTRIB4;
+    float4 R1    : ATTRIB5;
+    float4 R2    : ATTRIB6;
+    float4 Extra : ATTRIB7;
+};
+struct PSIn
+{
+    float4 Pos   : SV_POSITION;
+    float3 WPos  : WORLD_POS;
+    float3 Nrm   : NORMAL;
+    float4 Tan   : TANGENT;
+    float2 UV    : TEXCOORD;
+    float4 Extra : EXTRA;
+};
+void main(in VSIn i, out PSIn o)
+{
+    float4 p = float4(i.Pos, 1.0);
+    float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p));
+    float3 n = float3(dot(i.R0.xyz, i.Nrm), dot(i.R1.xyz, i.Nrm), dot(i.R2.xyz, i.Nrm));
+    float3 t = float3(dot(i.R0.xyz, i.Tan.xyz), dot(i.R1.xyz, i.Tan.xyz), dot(i.R2.xyz, i.Tan.xyz));
+    o.Pos = mul(float4(w, 1.0), g_ViewProj);
+    o.WPos = w;
+    o.Nrm = normalize(n);
+    o.Tan = float4(normalize(t), i.Tan.w);
+    o.UV = i.UV;
+    o.Extra = i.Extra;
+}
+)";
+
+inline constexpr const char* kMeshPS = R"(
+cbuffer cbMaterial
+{
+    float4 g_BaseColor;
+    float4 g_Material;   // x metallic, y roughness, z alpha cutoff, w unused
+};
+Texture2D g_Base;
+Texture2D g_Normal;
+Texture2D g_ORM;
+SamplerState g_Base_sampler;
+SamplerState g_Normal_sampler;
+SamplerState g_ORM_sampler;
+Texture2D g_Shadow;
+SamplerComparisonState g_Shadow_sampler;
+
+struct PSIn
+{
+    float4 Pos   : SV_POSITION;
+    float3 WPos  : WORLD_POS;
+    float3 Nrm   : NORMAL;
+    float4 Tan   : TANGENT;
+    float2 UV    : TEXCOORD;
+    float4 Extra : EXTRA;
+};
+
+float ShadowFactor(float3 wpos, float3 n)
+{
+    float depth = dot(wpos, g_ViewForward.xyz);
+    int c = depth < g_CascadeEnd.x ? 0 : (depth < g_CascadeEnd.y ? 1 : 2);
+    if (depth > g_CascadeEnd.z)
+        return 1.0;
+    float3 offsetPos = wpos + n * (0.04 + 0.06 * c);
+    float4 sp = mul(float4(offsetPos, 1.0), g_ShadowViewProj[c]);
+    float2 uv = sp.xy * float2(0.5, -0.5) + 0.5;
+    if (any(uv < 0.0) || any(uv > 1.0) || sp.z > 1.0)
+        return 1.0;
+    uv.x = (uv.x + c) / 3.0;
+    float d = sp.z - 0.0015;
+    float2 texel = float2(g_Params.z / 3.0, g_Params.z);
+    float s = 0.0;
+    [unroll] for (int y = -1; y <= 1; ++y)
+        [unroll] for (int x = -1; x <= 1; ++x)
+            s += g_Shadow.SampleCmpLevelZero(g_Shadow_sampler, uv + float2(x, y) * texel, d);
+    s /= 9.0;
+    float fade = saturate((g_CascadeEnd.z - depth) / (g_CascadeEnd.z * 0.1));
+    return lerp(1.0, s, fade * g_Params2.w);
+}
+
+float D_GGX(float NoH, float a)
+{
+    float a2 = a * a;
+    float f = (NoH * a2 - NoH) * NoH + 1.0;
+    return a2 / (PI * f * f);
+}
+float V_SmithGGX(float NoV, float NoL, float a)
+{
+    float a2 = a * a;
+    float gv = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);
+    float gl = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-5);
+}
+float3 F_Schlick(float3 f0, float VoH)
+{
+    return f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
+}
+
+float4 Shade(PSIn i, bool frontFace)
+{
+    float4 base = g_Base.Sample(g_Base_sampler, i.UV) * g_BaseColor;
+#if ALPHA_MASK
+    if (base.a < g_Material.z)
+        discard;
+#endif
+    float3 orm = g_ORM.Sample(g_ORM_sampler, i.UV).rgb;
+    float ao = orm.r;
+    float rough = clamp(orm.g * g_Material.y, 0.045, 1.0);
+    float metal = saturate(orm.b * g_Material.x);
+    float2 nxy = g_Normal.Sample(g_Normal_sampler, i.UV).rg * 2.0 - 1.0;
+    float3 nt = float3(nxy, sqrt(saturate(1.0 - dot(nxy, nxy))));
+    float3 N = normalize(i.Nrm);
+    if (!frontFace)
+        N = -N;
+    float3 T = normalize(i.Tan.xyz - N * dot(N, i.Tan.xyz));
+    // Contract (ASSET_CONTRACT_V1 1.1): B = w * cross(N, T) points towards image-up (decreasing v),
+    // so the +Y (OpenGL/glTF) green channel maps directly onto B, as in the glTF sample viewer.
+    float3 B = cross(N, T) * i.Tan.w;
+    N = normalize(T * nt.x + B * nt.y + N * nt.z);
+
+    float3 V = normalize(-i.WPos);
+    float3 L = g_SunDir.xyz;
+    float3 H = normalize(V + L);
+    float NoV = max(dot(N, V), 1e-4), NoL = saturate(dot(N, L)), NoH = saturate(dot(N, H)), VoH = saturate(dot(V, H));
+    float3 albedo = base.rgb;
+    float3 f0 = lerp(0.04.xxx, albedo, metal);
+    float a = rough * rough;
+    float3 F = F_Schlick(f0, VoH);
+    float3 spec = D_GGX(NoH, a) * V_SmithGGX(NoV, NoL, a) * F;
+    float3 diff = (1.0 - F) * (1.0 - metal) * albedo / PI;
+    float shadow = ShadowFactor(i.WPos, normalize(i.Nrm));
+    float3 radiance = g_SunColor.rgb * g_SunDir.w;
+    float3 color = (diff + spec) * radiance * NoL * shadow;
+
+    // Ambient: hemisphere irradiance plus a blurred sky reflection (no baked IBL in V1).
+    float3 up = float3(0, 1, 0);
+    float hemi = dot(N, up) * 0.5 + 0.5;
+    float3 irradiance = lerp(g_Ground.rgb, lerp(g_SkyHorizon.rgb, g_SkyZenith.rgb, 0.5), hemi);
+    float3 R = reflect(-V, N);
+    float3 envSpec = lerp(SkyColor(R), irradiance, rough);
+    float3 Fa = f0 + (max((1.0 - rough).xxx, f0) - f0) * pow(1.0 - NoV, 5.0);
+    float3 ambient = ((1.0 - Fa) * (1.0 - metal) * albedo * irradiance + Fa * envSpec * (1.0 - rough * 0.7)) * ao * g_Params2.x;
+    color += ambient;
+    color += i.Extra.rgb;  // editor/debug highlight
+    color = ApplyFog(color, i.WPos);
+    if (g_Params2.y == 1.0)
+        return float4(N * 0.5 + 0.5, 1.0);
+    if (g_Params2.y == 2.0)
+        return float4(albedo, 1.0);
+    return float4(Tonemap(color), base.a);
+}
+
+float4 main(in PSIn i, bool frontFace : SV_IsFrontFace) : SV_TARGET
+{
+    return Shade(i, frontFace);
+}
+)";
+
+inline constexpr const char* kShadowVS = R"(
+cbuffer cbShadowPass
+{
+    float4x4 g_LightViewProj;
+};
+struct VSIn
+{
+    float3 Pos   : ATTRIB0;
+    float3 Nrm   : ATTRIB1;
+    float4 Tan   : ATTRIB2;
+    float2 UV    : ATTRIB3;
+    float4 R0    : ATTRIB4;
+    float4 R1    : ATTRIB5;
+    float4 R2    : ATTRIB6;
+    float4 Extra : ATTRIB7;
+};
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float2 UV  : TEXCOORD;
+};
+void main(in VSIn i, out PSIn o)
+{
+    float4 p = float4(i.Pos, 1.0);
+    float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p));
+    o.Pos = mul(float4(w, 1.0), g_LightViewProj);
+    o.UV = i.UV;
+}
+)";
+
+inline constexpr const char* kShadowMaskPS = R"(
+cbuffer cbMaterial
+{
+    float4 g_BaseColor;
+    float4 g_Material;
+};
+Texture2D g_Base;
+SamplerState g_Base_sampler;
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float2 UV  : TEXCOORD;
+};
+void main(in PSIn i)
+{
+    if (g_Base.Sample(g_Base_sampler, i.UV).a * g_BaseColor.a < g_Material.z)
+        discard;
+}
+)";
+
+inline constexpr const char* kSkyVS = R"(
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float2 NDC : NDC;
+};
+void main(in uint id : SV_VertexID, out PSIn o)
+{
+    float2 uv = float2((id << 1) & 2, id & 2);
+    o.NDC = uv * float2(2.0, -2.0) + float2(-1.0, 1.0);
+    o.Pos = float4(o.NDC, 0.0, 1.0);
+}
+)";
+
+inline constexpr const char* kSkyPS = R"(
+cbuffer cbSky
+{
+    float4x4 g_InvViewProj;
+};
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float2 NDC : NDC;
+};
+float4 main(in PSIn i) : SV_TARGET
+{
+    float4 far = mul(float4(i.NDC, 0.0001, 1.0), g_InvViewProj);
+    float3 dir = normalize(far.xyz / far.w);
+    return float4(Tonemap(SkyColor(dir)), 1.0);
+}
+)";
+
+inline constexpr const char* kWaterPS = R"(
+cbuffer cbMaterial
+{
+    float4 g_BaseColor;
+    float4 g_Material;
+};
+struct PSIn
+{
+    float4 Pos   : SV_POSITION;
+    float3 WPos  : WORLD_POS;
+    float3 Nrm   : NORMAL;
+    float4 Tan   : TANGENT;
+    float2 UV    : TEXCOORD;
+    float4 Extra : EXTRA;
+};
+float2 Hash2(float2 p)
+{
+    p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3)));
+    return frac(sin(p) * 43758.5453) * 2.0 - 1.0;
+}
+float Noise(float2 p)
+{
+    float2 i = floor(p), f = frac(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(dot(Hash2(i), f), dot(Hash2(i + float2(1, 0)), f - float2(1, 0)), u.x),
+                lerp(dot(Hash2(i + float2(0, 1)), f - float2(0, 1)), dot(Hash2(i + float2(1, 1)), f - float2(1, 1)), u.x), u.y);
+}
+float4 main(in PSIn i) : SV_TARGET
+{
+    // Absolute world XZ for stable ripples: Extra.xy carries the camera world XZ modulo 1024.
+    float2 p = i.WPos.xz + i.Extra.xy;
+    float t = g_Params2.z;
+    float2 g = float2(Noise(p * 0.35 + t * 0.12) - Noise(p * 0.35 + float2(3.1, 7.7) - t * 0.09),
+                      Noise(p * 0.8 + float2(5.2, 1.3) + t * 0.2) - Noise(p * 0.8 - t * 0.17));
+    float3 N = normalize(float3(g.x * 0.12, 1.0, g.y * 0.12));
+    float3 V = normalize(-i.WPos);
+    float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(N, V)), 5.0);
+    float3 refl = SkyColor(reflect(-V, N));
+    float3 H = normalize(V + g_SunDir.xyz);
+    float spec = pow(saturate(dot(N, H)), 400.0) * 6.0 * g_SunDir.w;
+    float3 deep = g_BaseColor.rgb;
+    float3 color = lerp(deep * (0.3 + 0.7 * saturate(g_SunDir.y)), refl, fres) + g_SunColor.rgb * spec;
+    color = ApplyFog(color, i.WPos);
+    return float4(Tonemap(color), lerp(g_BaseColor.a, 1.0, fres));
+}
+)";
+
+inline constexpr const char* kLineVS = R"(
+struct VSIn
+{
+    float3 Pos : ATTRIB0;
+    float4 Col : ATTRIB1;
+};
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float4 Col : COLOR;
+};
+void main(in VSIn i, out PSIn o)
+{
+    o.Pos = mul(float4(i.Pos, 1.0), g_ViewProj);
+    o.Col = i.Col;
+}
+)";
+
+inline constexpr const char* kLinePS = R"(
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float4 Col : COLOR;
+};
+float4 main(in PSIn i) : SV_TARGET
+{
+    return i.Col;
+}
+)";
+
+inline constexpr const char* kImGuiVS = R"(
+cbuffer cbUI
+{
+    float4x4 g_Proj;
+};
+struct VSIn
+{
+    float2 Pos : ATTRIB0;
+    float2 UV  : ATTRIB1;
+    float4 Col : ATTRIB2;
+};
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float4 Col : COLOR;
+    float2 UV  : TEXCOORD;
+};
+void main(in VSIn i, out PSIn o)
+{
+    o.Pos = mul(float4(i.Pos, 0.0, 1.0), g_Proj);
+    o.Col = i.Col;
+    o.UV = i.UV;
+}
+)";
+
+inline constexpr const char* kImGuiPS = R"(
+Texture2D g_Texture;
+SamplerState g_Texture_sampler;
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float4 Col : COLOR;
+    float2 UV  : TEXCOORD;
+};
+float4 main(in PSIn i) : SV_TARGET
+{
+    float4 c = i.Col * g_Texture.Sample(g_Texture_sampler, i.UV);
+    return c;
+}
+)";
+
+}  // namespace bm::shaders

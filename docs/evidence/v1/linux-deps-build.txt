@@ -1,0 +1,279 @@
+[0/2] Re-checking globbed directories...
+[1/269] Linking C static library tp/SDL/libSDL3.a
+[2/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/allocator.cpp for CXX dependencies
+[3/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/clusterizer.cpp for CXX dependencies
+[4/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/indexanalyzer.cpp for CXX dependencies
+[5/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/indexcodec.cpp for CXX dependencies
+[6/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/indexgenerator.cpp for CXX dependencies
+[7/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/meshletcodec.cpp for CXX dependencies
+[8/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/meshletutils.cpp for CXX dependencies
+[9/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/opacitymap.cpp for CXX dependencies
+[10/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/overdrawoptimizer.cpp for CXX dependencies
+[11/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/partition.cpp for CXX dependencies
+[12/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/quantization.cpp for CXX dependencies
+[13/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/rasterizer.cpp for CXX dependencies
+[14/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/remesher.cpp for CXX dependencies
+[15/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/simplifier.cpp for CXX dependencies
+[16/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/spatialorder.cpp for CXX dependencies
+[17/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/stripifier.cpp for CXX dependencies
+[18/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/tangentspace.cpp for CXX dependencies
+[19/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/vcacheoptimizer.cpp for CXX dependencies
+[20/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/vertexcodec.cpp for CXX dependencies
+[21/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/vertexfilter.cpp for CXX dependencies
+[22/269] Scanning /home/user/gameengine/third_party/checkouts/meshoptimizer/src/vfetchoptimizer.cpp for CXX dependencies
+[23/269] Generating CXX dyndep file tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/CXX.dd
+[24/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/memory/allocator.cc for CXX dependencies
+[25/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/allocator.cpp.o
+[26/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/indexanalyzer.cpp.o
+[27/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/indexcodec.cpp.o
+[28/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/clusterizer.cpp.o
+[29/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/indexgenerator.cpp.o
+[30/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/cmake_pch.hxx.pch
+[31/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/meshletcodec.cpp.o
+[32/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/AABBTree/AABBTreeBuilder.cpp.o
+[33/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Compute/ComputeSystem.cpp.o
+[34/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/meshletutils.cpp.o
+[35/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/IssueReporting.cpp.o
+[36/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/Color.cpp.o
+[37/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/JobSystemSingleThreaded.cpp.o
+[38/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/Factory.cpp.o
+[39/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/JobSystemWithBarrier.cpp.o
+[40/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/Memory.cpp.o
+[41/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/JobSystemThreadPool.cpp.o
+[42/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/LinearCurve.cpp.o
+[43/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/RTTI.cpp.o
+[44/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/Profiler.cpp.o
+[45/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/Semaphore.cpp.o
+[46/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/TickCounter.cpp.o
+[47/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Geometry/ConvexHullBuilder2D.cpp.o
+[48/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Core/StringTools.cpp.o
+[49/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Geometry/OrientedBox.cpp.o
+[50/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Geometry/Indexify.cpp.o
+[51/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Math/Vec3.cpp.o
+[52/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/SerializableObject.cpp.o
+[53/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Geometry/ConvexHullBuilder.cpp.o
+[54/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Body/Body.cpp.o
+[55/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Body/BodyCreationSettings.cpp.o
+[56/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Body/MassProperties.cpp.o
+[57/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Body/MotionProperties.cpp.o
+[58/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Body/BodyInterface.cpp.o
+[59/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Character/CharacterBase.cpp.o
+[60/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Body/BodyManager.cpp.o
+[61/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/BroadPhase/BroadPhase.cpp.o
+[62/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Character/Character.cpp.o
+[63/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/BroadPhase/BroadPhaseBruteForce.cpp.o
+[64/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/BroadPhase/BroadPhaseQuadTree.cpp.o
+[65/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/CastConvexVsTriangles.cpp.o
+[66/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/BroadPhase/QuadTree.cpp.o
+[67/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/CastSphereVsTriangles.cpp.o
+[68/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Character/CharacterVirtual.cpp.o
+[69/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/CollideSphereVsTriangles.cpp.o
+[70/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/CollisionDispatch.cpp.o
+[71/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/CollideConvexVsTriangles.cpp.o
+[72/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/CollisionGroup.cpp.o
+[73/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/GroupFilter.cpp.o
+[74/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/EstimateCollisionResponse.cpp.o
+[75/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/GroupFilterTable.cpp.o
+[76/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/NarrowPhaseStats.cpp.o
+[77/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/ManifoldBetweenTwoFaces.cpp.o
+[78/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/PhysicsMaterial.cpp.o
+[79/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/NarrowPhaseQuery.cpp.o
+[80/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/PhysicsMaterialSimple.cpp.o
+[81/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/BoxShape.cpp.o
+[82/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/CapsuleShape.cpp.o
+[83/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/CompoundShape.cpp.o
+[84/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/CylinderShape.cpp.o
+[85/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/ConvexHullShape.cpp.o
+[86/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/DecoratedShape.cpp.o
+[87/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/ConvexShape.cpp.o
+[88/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/EmptyShape.cpp.o
+[89/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/MutableCompoundShape.cpp.o
+[90/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.cpp.o
+[91/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/PlaneShape.cpp.o
+[92/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/MeshShape.cpp.o
+[93/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/RotatedTranslatedShape.cpp.o
+[94/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/ScaledShape.cpp.o
+[95/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/HeightFieldShape.cpp.o
+[96/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/SphereShape.cpp.o
+[97/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/Shape.cpp.o
+[98/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/TaperedCapsuleShape.cpp.o
+[99/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/TaperedCylinderShape.cpp.o
+[100/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/StaticCompoundShape.cpp.o
+[101/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/Shape/TriangleShape.cpp.o
+[102/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Collision/TransformedShape.cpp.o
+[103/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/Constraint.cpp.o
+[104/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/ConstraintManager.cpp.o
+[105/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/ConeConstraint.cpp.o
+[106/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/DistanceConstraint.cpp.o
+[107/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/FixedConstraint.cpp.o
+[108/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/GearConstraint.cpp.o
+[109/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/MotorSettings.cpp.o
+[110/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/HingeConstraint.cpp.o
+[111/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/PathConstraintPath.cpp.o
+[112/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/PathConstraint.cpp.o
+[113/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/PathConstraintPathHermite.cpp.o
+[114/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/PulleyConstraint.cpp.o
+[115/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/PointConstraint.cpp.o
+[116/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/ContactConstraintManager.cpp.o
+[117/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/RackAndPinionConstraint.cpp.o
+[118/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/SpringSettings.cpp.o
+[119/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/SliderConstraint.cpp.o
+[120/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/SixDOFConstraint.cpp.o
+[121/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/DeterminismLog.cpp.o
+[122/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/TwoBodyConstraint.cpp.o
+[123/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Constraints/SwingTwistConstraint.cpp.o
+[124/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Hair/HairShaders.cpp.o
+[125/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Hair/RegisterHair.cpp.o
+[126/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/IslandBuilder.cpp.o
+[127/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Hair/Hair.cpp.o
+[128/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/LargeIslandSplitter.cpp.o
+[129/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Hair/HairSettings.cpp.o
+[130/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/PhysicsUpdateContext.cpp.o
+[131/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/PhysicsScene.cpp.o
+[132/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/SoftBody/SoftBodyCreationSettings.cpp.o
+[133/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Ragdoll/Ragdoll.cpp.o
+[134/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/SoftBody/SoftBodyShape.cpp.o
+[135/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/PhysicsSystem.cpp.o
+[136/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/StateRecorderImpl.cpp.o
+[137/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/SoftBody/SoftBodyMotionProperties.cpp.o
+[138/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/MotorcycleController.cpp.o
+[139/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleAntiRollBar.cpp.o
+[140/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/TrackedVehicleController.cpp.o
+[141/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleCollisionTester.cpp.o
+[142/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleController.cpp.o
+[143/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleDifferential.cpp.o
+[144/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleEngine.cpp.o
+[145/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleTrack.cpp.o
+[146/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleConstraint.cpp.o
+[147/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/VehicleTransmission.cpp.o
+[148/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/Wheel.cpp.o
+[149/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/SoftBody/SoftBodySharedSettings.cpp.o
+[150/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/RegisterTypes.cpp.o
+[151/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Renderer/DebugRendererPlayback.cpp.o
+[152/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Physics/Vehicle/WheeledVehicleController.cpp.o
+[153/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Renderer/DebugRendererSimple.cpp.o
+[154/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Renderer/DebugRendererRecorder.cpp.o
+[155/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Renderer/DebugRenderer.cpp.o
+[156/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Skeleton/SkeletonMapper.cpp.o
+[157/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Skeleton/Skeleton.cpp.o
+[158/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Skeleton/SkeletalAnimation.cpp.o
+[159/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/TriangleSplitter/TriangleSplitter.cpp.o
+[160/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/Skeleton/SkeletonPose.cpp.o
+[161/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/TriangleSplitter/TriangleSplitterBinning.cpp.o
+[162/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/TriangleSplitter/TriangleSplitterMean.cpp.o
+[163/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/ObjectStream.cpp.o
+[164/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/ObjectStreamBinaryOut.cpp.o
+[165/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/ObjectStreamBinaryIn.cpp.o
+[166/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/ObjectStreamOut.cpp.o
+[167/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/ObjectStreamIn.cpp.o
+[168/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/ObjectStreamTextIn.cpp.o
+[169/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/ObjectStreamTextOut.cpp.o
+[170/269] Building CXX object tp/Jolt/CMakeFiles/Jolt.dir/__/Jolt/ObjectStream/TypeDeclarations.cpp.o
+[171/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/overdrawoptimizer.cpp.o
+[172/269] Linking CXX static library tp/Jolt/libJolt.a
+[173/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/opacitymap.cpp.o
+[174/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/quantization.cpp.o
+[175/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/rasterizer.cpp.o
+[176/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/partition.cpp.o
+[177/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/spatialorder.cpp.o
+[178/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/stripifier.cpp.o
+[179/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/remesher.cpp.o
+[180/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vcacheoptimizer.cpp.o
+[181/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/tangentspace.cpp.o
+[182/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/simplifier.cpp.o
+[183/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vfetchoptimizer.cpp.o
+[184/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/platform.cc for CXX dependencies
+[185/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/log.cc for CXX dependencies
+[186/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vertexcodec.cpp.o
+[187/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/encode/group_varint.cc for CXX dependencies
+[188/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/containers/string_archive.cc for CXX dependencies
+[189/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/io/archive.cc for CXX dependencies
+[190/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/io/stream.cc for CXX dependencies
+[191/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/maths/box.cc for CXX dependencies
+[192/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/maths/simd_math.cc for CXX dependencies
+[193/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/maths/math_archive.cc for CXX dependencies
+[194/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/maths/soa_math_archive.cc for CXX dependencies
+[195/269] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vertexfilter.cpp.o
+[196/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/base/maths/simd_math_archive.cc for CXX dependencies
+[197/269] Generating CXX dyndep file tp/ozz/src/base/CMakeFiles/ozz_base.dir/CXX.dd
+[198/269] Linking CXX static library tp/meshoptimizer/libmeshoptimizer.a
+[199/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/animation.cc for CXX dependencies
+[200/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/platform.cc.o
+[201/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/memory/allocator.cc.o
+[202/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/encode/group_varint.cc.o
+[203/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/io/archive.cc.o
+[204/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/log.cc.o
+[205/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/containers/string_archive.cc.o
+[206/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/io/stream.cc.o
+[207/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/maths/box.cc.o
+[208/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/maths/simd_math.cc.o
+/home/user/gameengine/third_party/checkouts/ozz-animation/src/base/maths/simd_math.cc:58:9: warning: Ozz libraries were built with SSE2 math implementation [-W#pragma-messages]
+   58 | #pragma message("Ozz libraries were built with " _OZZ_SIMD_IMPLEMENTATION \
+      |         ^
+1 warning generated.
+[209/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/maths/math_archive.cc.o
+[210/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/animation_utils.cc for CXX dependencies
+[211/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/maths/soa_math_archive.cc.o
+[212/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/blending_job.cc for CXX dependencies
+[213/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/ik_aim_job.cc for CXX dependencies
+[214/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/ik_two_bone_job.cc for CXX dependencies
+[215/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/motion_blending_job.cc for CXX dependencies
+[216/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/local_to_model_job.cc for CXX dependencies
+[217/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/sampling_job.cc for CXX dependencies
+[218/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/skeleton.cc for CXX dependencies
+[219/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/skeleton_utils.cc for CXX dependencies
+[220/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/track.cc for CXX dependencies
+[221/269] Building CXX object tp/ozz/src/base/CMakeFiles/ozz_base.dir/maths/simd_math_archive.cc.o
+[222/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/track_sampling_job.cc for CXX dependencies
+[223/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/runtime/track_triggering_job.cc for CXX dependencies
+[224/269] Generating CXX dyndep file tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/CXX.dd
+[225/269] Linking CXX static library tp/ozz/src/base/libozz_base_r.a
+[226/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/raw_animation.cc for CXX dependencies
+[227/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/animation_utils.cc.o
+[228/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/ik_aim_job.cc.o
+[229/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/blending_job.cc.o
+[230/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/animation.cc.o
+[231/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/local_to_model_job.cc.o
+[232/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/ik_two_bone_job.cc.o
+[233/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/motion_blending_job.cc.o
+[234/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/sampling_job.cc.o
+[235/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/skeleton_utils.cc.o
+[236/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/skeleton.cc.o
+[237/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/track_sampling_job.cc.o
+[238/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/raw_animation_archive.cc for CXX dependencies
+[239/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/raw_animation_utils.cc for CXX dependencies
+[240/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/animation_builder.cc for CXX dependencies
+[241/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/track_triggering_job.cc.o
+[242/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/additive_animation_builder.cc for CXX dependencies
+[243/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/animation_optimizer.cc for CXX dependencies
+[244/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/raw_skeleton.cc for CXX dependencies
+[245/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/motion_extractor.cc for CXX dependencies
+[246/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/raw_skeleton_archive.cc for CXX dependencies
+[247/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/skeleton_builder.cc for CXX dependencies
+[248/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/raw_track.cc for CXX dependencies
+[249/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/raw_track_utils.cc for CXX dependencies
+[250/269] Building CXX object tp/ozz/src/animation/runtime/CMakeFiles/ozz_animation.dir/track.cc.o
+[251/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/track_optimizer.cc for CXX dependencies
+[252/269] Scanning /home/user/gameengine/third_party/checkouts/ozz-animation/src/animation/offline/track_builder.cc for CXX dependencies
+[253/269] Linking CXX static library tp/ozz/src/animation/runtime/libozz_animation_r.a
+[254/269] Generating CXX dyndep file tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/CXX.dd
+[255/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/raw_animation.cc.o
+[256/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/raw_animation_archive.cc.o
+[257/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/raw_animation_utils.cc.o
+[258/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/additive_animation_builder.cc.o
+[259/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/animation_optimizer.cc.o
+[260/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/raw_skeleton.cc.o
+[261/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/motion_extractor.cc.o
+[262/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/animation_builder.cc.o
+[263/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/raw_skeleton_archive.cc.o
+[264/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/skeleton_builder.cc.o
+[265/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/raw_track_utils.cc.o
+[266/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/raw_track.cc.o
+[267/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/track_builder.cc.o
+[268/269] Building CXX object tp/ozz/src/animation/offline/CMakeFiles/ozz_animation_offline.dir/track_optimizer.cc.o
+[269/269] Linking CXX static library tp/ozz/src/animation/offline/libozz_animation_offline_r.a
+
+real	0m28.611s
+user	1m17.367s
+sys	0m5.647s
+exit 0

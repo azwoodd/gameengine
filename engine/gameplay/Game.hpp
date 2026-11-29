@@ -1,0 +1,106 @@
+// Gameplay orchestration: player possession (on foot / driving), interaction, doors, water,
+// day clock, save/load and revision activation. Fixed-tick simulation, interpolated presentation.
+#pragma once
+#include "anim/CharacterAnim.hpp"
+#include "gameplay/CameraRig.hpp"
+#include "gameplay/Character.hpp"
+#include "gameplay/Interiors.hpp"
+#include "gameplay/Save.hpp"
+#include "gameplay/Vehicle.hpp"
+#include "gameplay/Water.hpp"
+#include "world/World.hpp"
+
+#include <deque>
+
+namespace bm {
+
+enum class Possession { OnFoot, Driving };
+
+struct GameEvent {
+    double t;
+    std::string text;
+};
+
+class Game {
+public:
+    static constexpr const char* kPlayerId = "5b0b6d3e-7a52-4c55-9a0f-000000000001";
+    Game(Renderer* renderer, PhysicsWorld& physics, AssetManager& assets, World& world, fs::path data_dir);
+    ~Game();
+
+    // Activates a revision (initial or hot swap). The player keeps their position and identity.
+    void activate(std::shared_ptr<const Revision> rev);
+    void fixed_tick(float dt, const InputState& in);
+    void frame(float dt, float alpha, const InputState& in, Camera& cam);
+    void render(Renderer& r, const Camera& cam, float alpha);
+
+    // Possession and interaction.
+    Possession possession() const { return possession_; }
+    bool enter_vehicle();
+    bool exit_vehicle(std::string& reason);
+    bool interact();
+    // Persistence.
+    bool save(const fs::path& path, std::string& error, SaveFault fault = SaveFault::None);
+    bool load(const fs::path& path, std::string& error);
+    void teleport(const DVec3& feet);
+
+    // State for streaming focus, diagnostics and route assertions.
+    DVec3 focus() const;
+    Vec3 focus_velocity() const;
+    bool spawned() const { return spawned_; }
+    Character& character() { return *character_; }
+    Vehicle* vehicle() { return vehicle_ && vehicle_->valid() ? vehicle_.get() : nullptr; }
+    CameraRig& camera_rig() { return rig_; }
+    Interiors& interiors() { return interiors_; }
+    WaterSystem& water() { return water_; }
+    CharacterAnimator& animator() { return animator_; }
+    const std::deque<GameEvent>& events() const { return events_; }
+    void log_event(const std::string& text);
+    double time_seconds() const { return time_s_; }
+    double sim_time() const { return sim_time_; }
+    float time_of_day_hours() const;
+    void set_time_of_day(float hours);
+    Lighting lighting() const;
+    bool free_camera() const { return rig_.mode() == CameraMode::Free; }
+    void toggle_free_camera();
+    bool collision_hold() const { return collision_hold_; }
+    const std::string& last_message() const { return message_; }
+    float clock_rate = 30.f;  // game seconds per real second (48-minute day)
+
+private:
+    void try_spawn();
+    void build_meshes(Renderer& r);
+    DVec3 ground_below(const DVec3& p, bool& ok) const;
+
+    Renderer* renderer_;
+    PhysicsWorld& physics_;
+    AssetManager& assets_;
+    World& world_;
+    fs::path data_dir_;
+    std::shared_ptr<const Revision> rev_;
+    std::unique_ptr<Character> character_;
+    std::unique_ptr<Vehicle> vehicle_;
+    VehicleDef vehicle_def_;
+    DVec3 vehicle_spawn_;
+    float vehicle_yaw_ = 0;
+    bool vehicle_pending_ = false;
+    CharacterAnimator animator_;
+    CameraRig rig_;
+    Interiors interiors_;
+    WaterSystem water_;
+    Possession possession_ = Possession::OnFoot;
+    bool spawned_ = false, collision_hold_ = false;
+    DVec3 spawn_point_;
+    float spawn_yaw_ = 0;
+    DVec3 last_focus_;
+    double time_s_ = 8.5 * 3600 / 30.0;  // game clock in real seconds (08:30 at start)
+    double sim_time_ = 0;
+    std::deque<GameEvent> events_;
+    std::string message_;
+    // Procedural presentation meshes (original placeholder content).
+    std::shared_ptr<GpuMesh> unit_box_, car_body_, car_wheel_;
+    std::vector<std::shared_ptr<GpuMaterial>> body_materials_, car_materials_, wheel_materials_;
+    std::vector<std::vector<const GpuMaterial*>> part_material_lists_;
+    std::vector<const GpuMaterial*> car_material_list_, wheel_material_list_;
+};
+
+}  // namespace bm

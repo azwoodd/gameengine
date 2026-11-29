@@ -1,0 +1,105 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "type": 1,
+  "tags": [
+   "rough",
+   "sandstone",
+   "flat",
+   "uneven",
+   "old"
+  ],
+  "date_published": 1547368261,
+  "name": "Sandstone Blocks 04",
+  "old_id": 185,
+  "categories": [
+   "wall",
+   "man made",
+   "outdoor",
+   "clean",
+   "brick"
+  ],
+  "dimensions": [
+   3000,
+   3000
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "sponsors": [
+   "20953239"
+  ],
+  "files_hash": "9f7a07ce2305d23e0773f9fd18b66e2a9c1279db",
+  "description": "Free 8K texture of weathered sandstone blocks with rough, uneven faces, soft beige tones, thin block joints and subtle erosion on a flat wall surface.",
+  "category_id": "711f00d1-14a5-537f-addc-52bc3da7cd0e",
+  "category": "Brick & Block/Stone Block & Paver/Sandstone Brick & Block",
+  "attributes": {
+   "surface_use": "wall",
+   "condition": [
+    "weathered"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor"
+  },
+  "img_version": "e2f2a20a",
+  "download_count": 42473,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/sandstone_blocks_04.png?width=256&height=256&format=webp&v=e2f2a20a"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 2066659,
+    "md5": "39ac3bfa91d59f767113b6856301a72a",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sandstone_blocks_04/sandstone_blocks_04_diff_2k.jpg"
+   },
+   "png": {
+    "size": 6962192,
+    "md5": "b602c2ec9e8b25c8336951e3b0b6d6f7",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sandstone_blocks_04/sandstone_blocks_04_diff_2k.png"
+   },
+   "exr": {
+    "size": 5549343,
+    "md5": "1ec7a0fd4ad3548fa763a59027ebeaeb",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/sandstone_blocks_04/sandstone_blocks_04_diff_2k.exr"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 2182355,
+    "md5": "b1ee056aedf467dc930335afaf9ce08a",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sandstone_blocks_04/sandstone_blocks_04_nor_gl_2k.jpg"
+   },
+   "png": {
+    "size": 6086672,
+    "md5": "70df039b2e4c448a3dda43a399421463",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sandstone_blocks_04/sandstone_blocks_04_nor_gl_2k.png"
+   },
+   "exr": {
+    "size": 6254367,
+    "md5": "ff9a70d96e44053209c6df9dd3327a1a",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/sandstone_blocks_04/sandstone_blocks_04_nor_gl_2k.exr"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 833744,
+    "md5": "2b7986180a9c4d7f3cf7cc3203c3e516",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sandstone_blocks_04/sandstone_blocks_04_arm_2k.jpg"
+   },
+   "png": {
+    "size": 6035395,
+    "md5": "845f8afae74f61bb01c6d904385527ae",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sandstone_blocks_04/sandstone_blocks_04_arm_2k.png"
+   },
+   "exr": {
+    "size": 6435955,
+    "md5": "9a566366074598d98d05b906370467f6",
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/sandstone_blocks_04/sandstone_blocks_04_arm_2k.exr"
+   }
+  }
+ }
+}

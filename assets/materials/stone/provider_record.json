@@ -1,0 +1,114 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "name": "Mossy Sandstone",
+  "type": 1,
+  "tags": [
+   "rough",
+   "weathered",
+   "uneven",
+   "old",
+   "worn",
+   "wall",
+   "mosscovered",
+   "mossy",
+   "mossy ",
+   "outdoor",
+   "rock",
+   "timeworn",
+   "weatherbeaten",
+   "fortress walls",
+   "moss",
+   "rocks"
+  ],
+  "authors": {
+   "Dimitrios Savva": "All"
+  },
+  "info": null,
+  "dimensions": [
+   1889.9996280670166,
+   1889.9996280670166
+  ],
+  "date_published": 1698883200,
+  "staging": null,
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "787b2e588f6dc6ec9fb0a33333189ddae5627e77",
+  "description": "Free 8K mossy sandstone texture: rough, weathered fortress wall blocks with uneven, timeworn stone and subtle green moss in crevices.",
+  "categories": [
+   "wall",
+   "man made",
+   "sandstone"
+  ],
+  "category_id": "711f00d1-14a5-537f-addc-52bc3da7cd0e",
+  "category": "Brick & Block/Stone Block & Paver/Sandstone Brick & Block",
+  "attributes": {
+   "surface_use": "wall",
+   "condition": [
+    "weathered",
+    "mossy",
+    "worn"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor"
+  },
+  "img_version": "31593055",
+  "download_count": 11876,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/mossy_sandstone.png?width=256&height=256&format=webp&v=31593055"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 2968054,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_sandstone/mossy_sandstone_diff_2k.jpg",
+    "md5": "57e86ce79e3d82db2bdbd1fce50e26f2"
+   },
+   "png": {
+    "size": 21820015,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_sandstone/mossy_sandstone_diff_2k.png",
+    "md5": "109713639b78485c49ff7b5a598562eb"
+   },
+   "exr": {
+    "size": 5549942,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/mossy_sandstone/mossy_sandstone_diff_2k.exr",
+    "md5": "a0ca3e35120ec236bc384b1afcda588a"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 4249813,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_sandstone/mossy_sandstone_nor_gl_2k.jpg",
+    "md5": "1a0e638c4953f042a3f24ab8e943990b"
+   },
+   "png": {
+    "size": 23104118,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_sandstone/mossy_sandstone_nor_gl_2k.png",
+    "md5": "bdc1dc918653144c8fc6d319316efb34"
+   },
+   "exr": {
+    "size": 8898679,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/mossy_sandstone/mossy_sandstone_nor_gl_2k.exr",
+    "md5": "26e70477724329de93974a90bb07fb1f"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 2536245,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/mossy_sandstone/mossy_sandstone_arm_2k.jpg",
+    "md5": "f7e1297d5cd54953f7bd380ff181bc2d"
+   },
+   "png": {
+    "size": 16814512,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_sandstone/mossy_sandstone_arm_2k.png",
+    "md5": "f629232244f9212fdf5c33a1b3fdc7be"
+   },
+   "exr": {
+    "size": 4853532,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/mossy_sandstone/mossy_sandstone_arm_2k.exr",
+    "md5": "88e99bba3102c64a77d952d3154a9802"
+   }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+# command: python3 -B <scratch>/rev_demo.py <tmpdir>  (drives tools/assetc/revision.py with the test world of tests/test_revision_v3.py)
+# date: 2026-11-29T17:36:12Z
+$ revision.py STORE none --source $W/world.json
+  exit 0: {"active": "0ff831abf9b29545ffdf217ca971e6fd0f43cbfb38eb1ff7ac82350e7abca8a6"}
+  index version 3 assets 2 materials 2 objects 7
+$ revision.py STORE 0ff831abf9b29545ffdf217ca971e6fd0f43cbfb38eb1ff7ac82350e7abca8a6 --delta $W/move.json
+  exit 0: {"active": "50564dbefba6a7140962e1866edcad2fddcfc955eb8b23151692eb8a80f26a85"}
+  objects after transform-only delta: 7
+$ revision.py STORE 50564dbefba6a7140962e1866edcad2fddcfc955eb8b23151692eb8a80f26a85 --delta $W/tx.json
+  exit 1: {"error": "portal b0bb1e00-0000-4000-8000-00000000002d door missing", "exit": 1}
+$ revision.py STORE 50564dbefba6a7140962e1866edcad2fddcfc955eb8b23151692eb8a80f26a85 --delta $W/tx.json
+  exit 0: {"active": "cbcbb2a2a2afaab4431321f50147547d6506ae6b9477508b7b7a0eda9fb2ea61"}
+$ revision.py STORE 0ff831abf9b29545ffdf217ca971e6fd0f43cbfb38eb1ff7ac82350e7abca8a6 --delta $W/move.json
+  exit 4: {"error": "parent conflict", "exit": 4}
+$ revision.py STORE cbcbb2a2a2afaab4431321f50147547d6506ae6b9477508b7b7a0eda9fb2ea61 --delta $W/move.json
+  exit 5: {"error": "cancelled before compile", "exit": 5}
+$ revision.py STORE cbcbb2a2a2afaab4431321f50147547d6506ae6b9477508b7b7a0eda9fb2ea61 --source $W/world.json
+  exit 6: {"error": "native tool bobbin_texc not found in $W/none. Build it with: cmake -S tools/native -B build/tools -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build build/tools -j2, or set BOBBIN_TOOLS_DIR (or --tools-dir) to the directory that holds it", "exit": 6}
+$ revision.py STORE cbcbb2a2a2afaab4431321f50147547d6506ae6b9477508b7b7a0eda9fb2ea61 --rollback 0ff831abf9b29545ffdf217ca971e6fd0f43cbfb38eb1ff7ac82350e7abca8a6
+  exit 0: {"active": "0ff831abf9b29545ffdf217ca971e6fd0f43cbfb38eb1ff7ac82350e7abca8a6"}
+  active: True
+# exit code: 0

@@ -1,0 +1,104 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "name": "Asphalt 01",
+  "categories": [
+   "asphalt",
+   "floor",
+   "outdoor",
+   "road"
+  ],
+  "type": 1,
+  "tags": [
+   "rough",
+   "dirty",
+   "asphalt",
+   "road",
+   "worn"
+  ],
+  "authors": {
+   "Dario Barresi": "Processing ",
+   "Charlotte Baglioni": "Photography"
+  },
+  "info": null,
+  "date_published": 1664841600,
+  "staging": null,
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   2079.9994468688965,
+   2079.9996852874756
+  ],
+  "files_hash": "61bdb4dc064585ce3e749a4dcaf13216575ae794",
+  "description": "Free 8K asphalt texture: worn, dirty road surface with a coarse, rough aggregate, compacted bumps and subtle grime discoloration.",
+  "category_id": "8871debe-40cf-5e4d-a5e5-1ddfe979f14f",
+  "category": "Asphalt & Bitumen/Asphalt/Worn Road Surface",
+  "attributes": {
+   "surface_use": "floor",
+   "condition": [
+    "weathered",
+    "worn"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor"
+  },
+  "img_version": "da942cee",
+  "download_count": 73346,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/asphalt_01.png?width=256&height=256&format=webp&v=da942cee"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 3118607,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_diff_2k.jpg",
+    "md5": "1a982193e0137381402a60cbd5892474"
+   },
+   "png": {
+    "size": 22239734,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/asphalt_01/asphalt_01_diff_2k.png",
+    "md5": "7531f55436ba06b6898fdd1049182164"
+   },
+   "exr": {
+    "size": 5282162,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/asphalt_01/asphalt_01_diff_2k.exr",
+    "md5": "0dd4eb0adaff8126902cd320cb69983b"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 4845665,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_nor_gl_2k.jpg",
+    "md5": "8b513a75b434f95ca268436265742638"
+   },
+   "png": {
+    "size": 23437377,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/asphalt_01/asphalt_01_nor_gl_2k.png",
+    "md5": "6944fe5e9adc820a6172f4ade2f03a0b"
+   },
+   "exr": {
+    "size": 9571338,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/asphalt_01/asphalt_01_nor_gl_2k.exr",
+    "md5": "7b7a39b1c3a23a4397c952543b0b2cf4"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 4169097,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_01/asphalt_01_arm_2k.jpg",
+    "md5": "ad49fe39a5457449eeddb77701b1f6af"
+   },
+   "png": {
+    "size": 17511322,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/asphalt_01/asphalt_01_arm_2k.png",
+    "md5": "f798da1eb2a72dc191dc56e2241bb437"
+   },
+   "exr": {
+    "size": 7736414,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/asphalt_01/asphalt_01_arm_2k.exr",
+    "md5": "70816f448f1244cd46491d968a211913"
+   }
+  }
+ }
+}

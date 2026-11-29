@@ -1,0 +1,109 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "name": "Sparse Grass",
+  "categories": [
+   "floor",
+   "natural"
+  ],
+  "type": 1,
+  "tags": [
+   "grass",
+   "nature",
+   "sparse",
+   "roots",
+   "root",
+   "vegetation",
+   "greenery",
+   "landscape",
+   "soil",
+   "environment",
+   "dirt",
+   "plants",
+   "ground",
+   "growth",
+   "flora"
+  ],
+  "authors": {
+   "Amal Kumar": "All"
+  },
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   2000,
+   2000
+  ],
+  "date_published": 1725926400,
+  "staging": null,
+  "files_hash": "1293431c7316b89282b883ff760be963802f9000",
+  "description": "Free 8K texture of sparse grass: thin green tufts and visible roots over rough, damp soil, with subtle height detail and organic, earthy brown-green tones.",
+  "category_id": "e9516d71-1efd-51d6-b3c4-ce945ee92604",
+  "category": "Ground & Terrain/Grass & Vegetation/Dry & Sparse Grass",
+  "attributes": {
+   "surface_use": "ground",
+   "origin": "natural",
+   "setting": "outdoor",
+   "condition": [
+    "clean"
+   ]
+  },
+  "img_version": "96b0ccb9",
+  "download_count": 49698,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/sparse_grass.png?width=256&height=256&format=webp&v=96b0ccb9"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 3733797,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sparse_grass/sparse_grass_diff_2k.jpg",
+    "md5": "b181e9c61bae87c1bb9b14eecd767d65"
+   },
+   "png": {
+    "size": 22593728,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sparse_grass/sparse_grass_diff_2k.png",
+    "md5": "7de88637c54d5fa32953e89b9a31af67"
+   },
+   "exr": {
+    "size": 8372383,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/sparse_grass/sparse_grass_diff_2k.exr",
+    "md5": "14ff15a82a2ab815c550b88dcf31744e"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 5892473,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sparse_grass/sparse_grass_nor_gl_2k.jpg",
+    "md5": "8ec54ff3b639e6e044ea83792d7c49b0"
+   },
+   "png": {
+    "size": 24333251,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sparse_grass/sparse_grass_nor_gl_2k.png",
+    "md5": "890a75197a9aa1e44a29a0af64634576"
+   },
+   "exr": {
+    "size": 10958407,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/sparse_grass/sparse_grass_nor_gl_2k.exr",
+    "md5": "a1c52b55751433729f21240b52aca682"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 3835537,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/sparse_grass/sparse_grass_arm_2k.jpg",
+    "md5": "d30e667f7d576bc19fface66e98f7ce2"
+   },
+   "png": {
+    "size": 15077462,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/sparse_grass/sparse_grass_arm_2k.png",
+    "md5": "a956382aab773678ca3ee079c6a9fd04"
+   },
+   "exr": {
+    "size": 7063488,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/sparse_grass/sparse_grass_arm_2k.exr",
+    "md5": "1fb2a846750d5931ba50c46bff4cdd8d"
+   }
+  }
+ }
+}

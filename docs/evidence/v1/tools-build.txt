@@ -1,0 +1,96 @@
+# commands (clean build directory build/tools-evidence, removed afterwards; build/tools is built identically):
+#   cmake -S tools/native -B build/tools-evidence -G Ninja -DCMAKE_BUILD_TYPE=Release
+#   cmake --build build/tools-evidence -j2
+# date: 2026-11-29T17:32:22Z
+cmake version 3.31.10
+1.11.1
+g++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0
+# meshoptimizer 9e1f07b159d3cb777f1c67ed31fc11fd117986f4
+# DirectXTex 4feb3e11a020f35b796fc769a74216a555d4f5ef
+# DirectXMath 5618277fa077ab65c60bb677c0275bbccd95914d
+# DirectX-Headers 6064ae312901a77e8700e84a2341470d050fcbca
+# stb 6b5799bae8a1fe3792691ef4b72ae26434c3e799
+-- The C compiler identification is GNU 13.3.0
+-- The CXX compiler identification is GNU 13.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/cc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/c++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+-- Installing header package DirectXMath into /home/user/gameengine/build/tools-evidence/prefix
+-- Installing header package DirectX-Headers into /home/user/gameengine/build/tools-evidence/prefix
+-- Using DirectXMath package
+-- Using DirectX-Headers package
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD
+-- Performing Test CMAKE_HAVE_LIBC_PTHREAD - Success
+-- Found Threads: TRUE
+-- Configuring done (13.8s)
+-- Generating done (0.0s)
+-- Build files have been written to: /home/user/gameengine/build/tools-evidence
+[1/44] Building CXX object CMakeFiles/bobbin_meshtool.dir/src/meshtool.cpp.o
+[2/44] Building CXX object CMakeFiles/bobbin_texc.dir/src/texc.cpp.o
+In file included from /home/user/gameengine/tools/native/src/texc.cpp:18:
+/home/user/gameengine/third_party/checkouts/DirectXTex/DirectXTex/DirectXTex.h:1045:106: warning: ignoring attributes on template argument ‘void(const DirectX::XMVECTOR*, size_t, size_t)’ {aka ‘void(const DirectX::XMVECTOR*, long unsigned int, long unsigned int)’} [-Wignored-attributes]
+ 1045 |         _In_ std::function<void __cdecl(_In_reads_(width) const XMVECTOR* pixels, size_t width, size_t y)> pixelFunc);
+      |                                                                                                          ^
+/home/user/gameengine/third_party/checkouts/DirectXTex/DirectXTex/DirectXTex.h:1048:106: warning: ignoring attributes on template argument ‘void(const DirectX::XMVECTOR*, size_t, size_t)’ {aka ‘void(const DirectX::XMVECTOR*, long unsigned int, long unsigned int)’} [-Wignored-attributes]
+ 1048 |         _In_ std::function<void __cdecl(_In_reads_(width) const XMVECTOR* pixels, size_t width, size_t y)> pixelFunc);
+      |                                                                                                          ^
+/home/user/gameengine/third_party/checkouts/DirectXTex/DirectXTex/DirectXTex.h:1053:80: warning: ignoring attributes on template argument ‘void(DirectX::XMVECTOR*, const DirectX::XMVECTOR*, size_t, size_t)’ {aka ‘void(DirectX::XMVECTOR*, const DirectX::XMVECTOR*, long unsigned int, long unsigned int)’} [-Wignored-attributes]
+ 1053 |             _In_reads_(width) const XMVECTOR* inPixels, size_t width, size_t y)> pixelFunc,
+      |                                                                                ^
+/home/user/gameengine/third_party/checkouts/DirectXTex/DirectXTex/DirectXTex.h:1058:80: warning: ignoring attributes on template argument ‘void(DirectX::XMVECTOR*, const DirectX::XMVECTOR*, size_t, size_t)’ {aka ‘void(DirectX::XMVECTOR*, const DirectX::XMVECTOR*, long unsigned int, long unsigned int)’} [-Wignored-attributes]
+ 1058 |             _In_reads_(width) const XMVECTOR* inPixels, size_t width, size_t y)> pixelFunc,
+      |                                                                                ^
+[3/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/allocator.cpp.o
+[4/44] Building CXX object CMakeFiles/bobbin_texc.dir/src/stb_impl.cpp.o
+[5/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/indexanalyzer.cpp.o
+[6/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/clusterizer.cpp.o
+[7/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/indexcodec.cpp.o
+[8/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/indexgenerator.cpp.o
+[9/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/meshletcodec.cpp.o
+[10/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/meshletutils.cpp.o
+[11/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/opacitymap.cpp.o
+[12/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/overdrawoptimizer.cpp.o
+[13/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/quantization.cpp.o
+[14/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/rasterizer.cpp.o
+[15/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/partition.cpp.o
+[16/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/remesher.cpp.o
+[17/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/spatialorder.cpp.o
+[18/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/stripifier.cpp.o
+[19/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/tangentspace.cpp.o
+[20/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vcacheoptimizer.cpp.o
+[21/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/simplifier.cpp.o
+[22/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vertexfilter.cpp.o
+[23/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vfetchoptimizer.cpp.o
+[24/44] Building CXX object tp/meshoptimizer/CMakeFiles/meshoptimizer.dir/src/vertexcodec.cpp.o
+[25/44] Linking CXX static library tp/meshoptimizer/libmeshoptimizer.a
+[26/44] Linking CXX executable bobbin_meshtool
+[27/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/cmake_pch.hxx.gch
+[28/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/BC4BC5.cpp.o
+[29/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/BC.cpp.o
+[30/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexCompress.cpp.o
+[31/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/BC6HBC7.cpp.o
+[32/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexConvert.cpp.o
+[33/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexHDR.cpp.o
+[34/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexDDS.cpp.o
+[35/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexImage.cpp.o
+[36/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexMisc.cpp.o
+[37/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexNormalMaps.cpp.o
+[38/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexPMAlpha.cpp.o
+[39/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexMipmaps.cpp.o
+[40/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexResize.cpp.o
+[41/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexUtil.cpp.o
+[42/44] Building CXX object tp/DirectXTex/CMakeFiles/DirectXTex.dir/DirectXTex/DirectXTexTGA.cpp.o
+[43/44] Linking CXX static library lib/libDirectXTex.a
+[44/44] Linking CXX executable bobbin_texc
+# exit code: 0 (35 s)
+{"tool":"bobbin_meshtool","version":1,"meshoptimizer":1030}
+{"tool":"bobbin_texc","version":1,"directxtex":211,"stb_image":"2.34"}
+a433444baf1d35e61044c93603307e7fee3297bd5baadf0e0186f5e4f9523ad1  build/tools-evidence/bobbin_meshtool
+23d5cb19d94d8f1008a2a471bf36b83b81e7597e611ad89bcae4ae5fe2aacc5d  build/tools-evidence/bobbin_texc

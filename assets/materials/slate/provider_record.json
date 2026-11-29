@@ -1,0 +1,108 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "scale": "3M x 3M",
+  "type": 1,
+  "date_published": 1568080540,
+  "name": "Roof Slates 03",
+  "old_id": 223,
+  "categories": [
+   "roofing",
+   "man made",
+   "outdoor",
+   "clean"
+  ],
+  "authors": {
+   "Rob Tuytel": "All"
+  },
+  "dimensions": [
+   3000,
+   3000
+  ],
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "6204617ef742eae58702d256650233ef5629d4ef",
+  "tags": [
+   "slates",
+   "even",
+   "tiles",
+   "slate",
+   "roof tiles",
+   "overlapping",
+   "roofing material",
+   "aged",
+   "durable roofing",
+   "slate roofing",
+   "traditional roof tiles"
+  ],
+  "description": "Free 8K texture of traditional overlapping slate roof tiles, even aged gray slates with chipped edges, subtle dirt and a rough stone surface with low sheen.",
+  "category_id": "0dc6c67b-4dfa-5355-ad12-9918fc376459",
+  "category": "Stone/Slabs & Tiles/Slate",
+  "attributes": {
+   "surface_use": "roof",
+   "condition": [
+    "weathered"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor"
+  },
+  "img_version": "2e9176ac",
+  "download_count": 82857,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/roof_slates_03.png?width=256&height=256&format=webp&v=2e9176ac"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "exr": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/roof_slates_03/roof_slates_03_diff_2k.exr",
+    "md5": "f7f1e426841a38c0af9b1152ec6d15ae",
+    "size": 3178867
+   },
+   "jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_03/roof_slates_03_diff_2k.jpg",
+    "md5": "ac4940aeb369dd8c8919d3233cb42023",
+    "size": 2083015
+   },
+   "png": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/roof_slates_03/roof_slates_03_diff_2k.png",
+    "md5": "995189e1bf1a116e8db9b945f8aee2c7",
+    "size": 23900804
+   }
+  },
+  "nor_gl": {
+   "exr": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/roof_slates_03/roof_slates_03_nor_gl_2k.exr",
+    "md5": "8bd2ead786093ae8d92c25b475e19bc7",
+    "size": 5870063
+   },
+   "jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_03/roof_slates_03_nor_gl_2k.jpg",
+    "md5": "3d52d34312b0e44096ce0db7ad9ee3d2",
+    "size": 2741713
+   },
+   "png": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/roof_slates_03/roof_slates_03_nor_gl_2k.png",
+    "md5": "9332978ced2e5a8f7642e1ce51f8679a",
+    "size": 20734470
+   }
+  },
+  "arm": {
+   "exr": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/roof_slates_03/roof_slates_03_arm_2k.exr",
+    "md5": "ded1078ee4e0b5e29b7a75f2e9045718",
+    "size": 6528611
+   },
+   "jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/roof_slates_03/roof_slates_03_arm_2k.jpg",
+    "md5": "bd5ccc76e0a5be82e53d7fb371128395",
+    "size": 3128318
+   },
+   "png": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/roof_slates_03/roof_slates_03_arm_2k.png",
+    "md5": "7a27596eb050a8dc8fd68d865c37e1a6",
+    "size": 17443497
+   }
+  }
+ }
+}

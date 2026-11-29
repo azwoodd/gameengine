@@ -135,7 +135,8 @@ Written by `tools/assetc/revision.py`, read by the runtime (engine/world/Revisio
 ```json
 {"version": 3, "parent": "none|<digest>", "world": "<uuid>", "cell_m": 125,
  "assets": {"<uuid>": {"mesh": "<digest>", "collision": "<digest>|null",
-                       "materials": ["<material uuid>"], "cast_shadow": true}},
+                       "materials": ["<material uuid>"], "cast_shadow": true,
+                       "bounds": [minx, miny, minz, maxx, maxy, maxz], "streaming": "cell|always"}},
  "materials": {"<uuid>": {"name": "...", "base_color": [r,g,b,a], "metallic": m, "roughness": r,
                           "alpha": "opaque|mask|blend", "alpha_cutoff": c, "surface": "brick",
                           "textures": {"base": "<digest>|null", "normal": "<digest>|null", "orm": "<digest>|null"}}},

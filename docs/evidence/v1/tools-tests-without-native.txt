@@ -1,0 +1,12 @@
+# command: BOBBIN_TOOLS_DIR=/nonexistent python3 -B -m unittest discover -s tests
+# purpose: native-tool tests must skip cleanly when the tools are not built
+----------------------------------------------------------------------
+Ran 83 tests in 47.958s
+
+OK (skipped=26)
+# exit code: 0
+# test_compile_v2_cli (test_assetc_v2.LODGeneration.test_compile_v2_cli) ... skipped 'native tools not built: cmake -S tools/native -B build/tools -G Ninja && cmake --build build/tools -j2'
+# test_lods_reduce_and_errors_increase (test_assetc_v2.LODGeneration.test_lods_reduce_and_errors_increase) ... skipped 'native tools not built: cmake -S tools/native -B build/tools -G Ninja && cmake --build build/tools -j2'
+# test_no_copy_lods (test_assetc_v2.LODGeneration.test_no_copy_lods) ... skipped 'native tools not built: cmake -S tools/native -B build/tools -G Ninja && cmake --build build/tools -j2'
+# test_native_corruption_if_built (test_contract.Geometry.test_native_corruption_if_built) ... skipped 'Build Windows probe first'
+# test_malformed_inputs (test_native_tools.MeshTool.test_malformed_inputs) ... skipped 'native tools not built: cmake -S tools/native -B build/tools -G Ninja && cmake --build build/tools -j2'

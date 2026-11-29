@@ -1,0 +1,530 @@
+#include "Game.hpp"
+
+#include <nlohmann/json.hpp>
+
+namespace bm {
+
+namespace {
+
+// Unit box (half extents 1) with per-face normals, tangents and UVs; CCW front faces (right-handed).
+void add_box(MeshData& m, std::uint32_t slot_index, const Vec3& center, const Vec3& half, std::vector<std::vector<std::uint32_t>>& per_slot) {
+    const Vec3 normals[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    const Vec3 tangents[6] = {{0, 0, -1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {-1, 0, 0}};
+    for (int f = 0; f < 6; ++f) {
+        Vec3 n = normals[f], t = tangents[f], b = cross(n, t);
+        std::uint32_t base = std::uint32_t(m.vertices.size());
+        const float sx[4] = {-1, 1, 1, -1}, sy[4] = {-1, -1, 1, 1};
+        for (int k = 0; k < 4; ++k) {
+            Vec3 p = (n + t * sx[k] + b * sy[k]) * half + center;
+            MeshVertex v{};
+            v.px = p.x; v.py = p.y; v.pz = p.z;
+            v.nx = n.x; v.ny = n.y; v.nz = n.z;
+            v.tx = t.x; v.ty = t.y; v.tz = t.z; v.tw = 1;
+            v.u = (sx[k] + 1) * 0.5f;
+            v.v = (1 - sy[k]) * 0.5f;
+            m.vertices.push_back(v);
+            m.bounds.add(p);
+        }
+        for (std::uint32_t i : {0u, 1u, 2u, 0u, 2u, 3u}) per_slot[slot_index].push_back(base + i);
+    }
+}
+
+void add_cylinder_x(MeshData& m, float radius, float half_width, int segments, std::uint32_t tread_slot, std::uint32_t cap_slot,
+                    std::vector<std::vector<std::uint32_t>>& per_slot) {
+    for (int s = 0; s <= segments; ++s) {
+        float a = 2 * kPi * float(s) / segments;
+        Vec3 n{0, std::cos(a), std::sin(a)};
+        for (float x : {-half_width, half_width}) {
+            MeshVertex v{};
+            v.px = x; v.py = n.y * radius; v.pz = n.z * radius;
+            v.nx = 0; v.ny = n.y; v.nz = n.z;
+            v.tx = 1; v.tw = 1;
+            v.u = x > 0 ? 1.f : 0.f;
+            v.v = float(s) / segments * 4.f;
+            m.vertices.push_back(v);
+            m.bounds.add({v.px, v.py, v.pz});
+        }
+    }
+    for (int s = 0; s < segments; ++s) {
+        std::uint32_t a = std::uint32_t(2 * s), b = a + 2;
+        // Outward-facing quad (a: -x, a+1: +x).
+        for (std::uint32_t i : {a, b, b + 1, a, b + 1, a + 1}) per_slot[tread_slot].push_back(i);
+    }
+    for (float side : {-1.f, 1.f}) {
+        std::uint32_t center = std::uint32_t(m.vertices.size());
+        MeshVertex c{};
+        c.px = side * half_width;
+        c.nx = side;
+        c.tz = side > 0 ? -1.f : 1.f;
+        c.tw = 1;
+        c.u = c.v = 0.5f;
+        m.vertices.push_back(c);
+        for (int s = 0; s <= segments; ++s) {
+            float a = 2 * kPi * float(s) / segments;
+            MeshVertex v = c;
+            v.py = std::cos(a) * radius * 0.92f;
+            v.pz = std::sin(a) * radius * 0.92f;
+            v.u = 0.5f + std::cos(a) * 0.5f;
+            v.v = 0.5f + std::sin(a) * 0.5f;
+            m.vertices.push_back(v);
+        }
+        for (int s = 0; s < segments; ++s) {
+            std::uint32_t a = center + 1 + std::uint32_t(s), b = a + 1;
+            if (side > 0) for (std::uint32_t i : {center, a, b}) per_slot[cap_slot].push_back(i);
+            else for (std::uint32_t i : {center, b, a}) per_slot[cap_slot].push_back(i);
+        }
+    }
+}
+
+void finish_mesh(MeshData& m, std::vector<std::vector<std::uint32_t>>& per_slot) {
+    m.lods.assign(1, MeshLod{});
+    for (std::uint32_t s = 0; s < per_slot.size(); ++s) {
+        m.material_slots.push_back(s);
+        m.lods[0].submeshes.push_back({std::uint32_t(m.indices.size()), std::uint32_t(per_slot[s].size())});
+        m.indices.insert(m.indices.end(), per_slot[s].begin(), per_slot[s].end());
+    }
+    m.radius = length(m.bounds.extent());
+}
+
+MaterialDef constant_material(const char* name, float r, float g, float b, float metallic, float roughness, AlphaMode a = AlphaMode::Opaque,
+                              float alpha = 1) {
+    MaterialDef d;
+    d.name = name;
+    d.base_color[0] = r; d.base_color[1] = g; d.base_color[2] = b; d.base_color[3] = alpha;
+    d.metallic = metallic;
+    d.roughness = roughness;
+    d.alpha = a;
+    return d;
+}
+
+void rows_from(const Mat4& m, float rows[12]) {
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 4; ++c) rows[r * 4 + c] = m.m[c][r];
+}
+
+Mat4 scale_matrix(const Vec3& s) {
+    Mat4 m;
+    m.m[0][0] = s.x; m.m[1][1] = s.y; m.m[2][2] = s.z;
+    return m;
+}
+
+float quat_yaw(const Quat& q) {
+    Vec3 f = q.rotate({0, 0, -1});
+    return std::atan2(-f.x, -f.z);
+}
+
+}  // namespace
+
+Game::Game(Renderer* renderer, PhysicsWorld& physics, AssetManager& assets, World& world, fs::path data_dir)
+    : renderer_(renderer), physics_(physics), assets_(assets), world_(world), data_dir_(std::move(data_dir)) {
+    character_ = std::make_unique<Character>(physics_);
+    vehicle_ = std::make_unique<Vehicle>(physics_);
+    if (renderer_) build_meshes(*renderer_);
+}
+
+Game::~Game() = default;
+
+void Game::log_event(const std::string& text) {
+    events_.push_back({sim_time_, text});
+    if (events_.size() > 400) events_.pop_front();
+    BM_INFO("event: %s", text.c_str());
+}
+
+void Game::build_meshes(Renderer& r) {
+    {
+        MeshData m;
+        std::vector<std::vector<std::uint32_t>> slots(1);
+        add_box(m, 0, {0, 0, 0}, {1, 1, 1}, slots);
+        finish_mesh(m, slots);
+        unit_box_ = r.create_mesh(m, "unit box");
+    }
+    const MaterialDef parts[] = {constant_material("skin", 0.78f, 0.6f, 0.48f, 0, 0.6f),
+                                 constant_material("shirt", 0.12f, 0.28f, 0.5f, 0, 0.8f),
+                                 constant_material("trousers", 0.1f, 0.1f, 0.12f, 0, 0.85f),
+                                 constant_material("shoes", 0.05f, 0.04f, 0.04f, 0, 0.5f),
+                                 constant_material("hair", 0.1f, 0.07f, 0.04f, 0, 0.7f)};
+    for (const auto& p : parts) {
+        body_materials_.push_back(r.create_material(p, nullptr, nullptr, nullptr));
+        part_material_lists_.push_back({body_materials_.back().get()});
+    }
+}
+
+void Game::activate(std::shared_ptr<const Revision> rev) {
+    bool first = rev_ == nullptr;
+    std::vector<std::pair<std::string, bool>> doors;
+    for (const auto& d : interiors_.doors()) doors.push_back({d.def->id, d.open});
+    world_.set_revision(rev);
+    water_.set_revision(rev.get(), renderer_);
+    interiors_.set_revision(rev.get(), &world_);
+    for (const auto& [id, open] : doors)
+        if (auto* d = interiors_.door(id)) d->open = open;  // persistent door state survives republishing
+    rev_ = rev;
+    log_event("revision " + rev->digest.substr(0, 12) + " active");
+    if (!first) return;
+    if (!rev->spawns.empty()) {
+        spawn_point_ = rev->spawns[0].position;
+        spawn_yaw_ = rev->spawns[0].yaw_deg * kPi / 180.f;
+    } else if (!rev->placements.empty()) {
+        spawn_point_ = rev->placements[0].position + DVec3{2, 0, 2};
+    }
+    std::string def_text;
+    if (!rev->vehicles.empty()) {
+        def_text = rev->vehicles[0].definition_json;
+        vehicle_spawn_ = rev->vehicles[0].position;
+        vehicle_yaw_ = rev->vehicles[0].yaw_deg * kPi / 180.f;
+    } else {
+        def_text = read_text(data_dir_ / "vehicles" / "hatchback.json", 1 << 20);
+        vehicle_spawn_ = spawn_point_ + DVec3{4.0, 0, -3.0};
+        vehicle_yaw_ = spawn_yaw_;
+    }
+    try {
+        vehicle_def_ = parse_vehicle(def_text);
+        vehicle_pending_ = true;
+    } catch (const std::exception& e) {
+        log_event(std::string("vehicle definition rejected: ") + e.what());
+    }
+    rig_.set_yaw(spawn_yaw_);
+}
+
+DVec3 Game::ground_below(const DVec3& p, bool& ok) const {
+    RayHit hit;
+    ok = physics_.raycast(p + DVec3{0, 40, 0}, {0, -120, 0}, hit, false);
+    return ok ? hit.point : p;
+}
+
+void Game::try_spawn() {
+    if (!world_.collision_ready(spawn_point_, 4.f)) return;
+    bool ok = false;
+    DVec3 g = ground_below(spawn_point_ + DVec3{0, 2, 0}, ok);
+    DVec3 feet = ok ? g + DVec3{0, 0.05, 0} : spawn_point_;
+    character_->spawn(feet, spawn_yaw_);
+    spawned_ = true;
+    last_focus_ = feet;
+    log_event(format("player %s spawned at (%.2f, %.2f, %.2f)%s", kPlayerId, feet.x, feet.y, feet.z, ok ? "" : " (no ground found)"));
+}
+
+void Game::fixed_tick(float dt, const InputState& in) {
+    sim_time_ += dt;
+    time_s_ += dt;
+    if (!rev_) return;
+    if (!spawned_) try_spawn();
+    if (vehicle_pending_ && world_.collision_ready(vehicle_spawn_, 5.f)) {
+        bool ok = false;
+        DVec3 g = ground_below(vehicle_spawn_ + DVec3{0, 2, 0}, ok);
+        vehicle_->create(vehicle_def_, (ok ? g : vehicle_spawn_) + DVec3{0, 0.55, 0}, vehicle_yaw_);
+        vehicle_pending_ = false;
+        log_event("vehicle '" + vehicle_def_.name + "' ready");
+    }
+    interiors_.tick(dt);
+    if (!spawned_) return;
+    if (in.interact_pressed) interact();
+    DVec3 f = focus();
+    float look = 4.f + std::min(30.f, length(focus_velocity()) * 0.6f);
+    bool ready = world_.collision_ready(f, look);
+    if (!ready && !collision_hold_) log_event("collision not ready ahead; holding position");
+    if (!ready) world_.note_collision_wait();
+    collision_hold_ = !ready;
+    if (possession_ == Possession::OnFoot) {
+        character_->tick(dt, in, rig_.yaw(), water_, ready);
+    } else if (auto* v = vehicle()) {
+        v->store_previous();
+        if (ready) v->drive(in.throttle, in.brake, in.steer, in.handbrake);
+        else v->drive(0, 0, 0, true);  // hold with the handbrake until collision ahead exists
+        DVec3 p;
+        Quat q;
+        v->transform(p, q);
+        character_->place(v->seat_position() - DVec3{0, 0.56, 0}, quat_yaw(q));
+    }
+    last_focus_ = f;
+}
+
+DVec3 Game::focus() const {
+    if (possession_ == Possession::Driving && vehicle_ && vehicle_->valid()) {
+        DVec3 p;
+        Quat q;
+        vehicle_->transform(p, q);
+        return p;
+    }
+    return spawned_ ? character_->position() : spawn_point_;
+}
+
+Vec3 Game::focus_velocity() const {
+    if (possession_ == Possession::Driving && vehicle_ && vehicle_->valid()) {
+        DVec3 p;
+        Quat q;
+        vehicle_->transform(p, q);
+        return Vec3(p - vehicle_->prev_pos) * 60.f;
+    }
+    return character_->velocity();
+}
+
+bool Game::interact() {
+    if (!spawned_) return false;
+    if (possession_ == Possession::Driving) {
+        std::string reason;
+        return exit_vehicle(reason);
+    }
+    if (auto* v = vehicle()) {
+        DVec3 door = v->to_world(v->def().seat + Vec3{0.9f, -0.6f, 0});
+        DVec3 c = character_->position();
+        if (std::hypot(door.x - c.x, door.z - c.z) < 2.2 && std::fabs(door.y - c.y) < 1.5) return enter_vehicle();
+    }
+    if (auto* d = interiors_.nearest_door(character_->position(), 2.0f)) {
+        interiors_.toggle_door(d->def->id);
+        log_event("door " + d->def->id + (d->open ? " opened" : " closed"));
+        return true;
+    }
+    return false;
+}
+
+bool Game::enter_vehicle() {
+    auto* v = vehicle();
+    if (!v || possession_ == Possession::Driving) return false;
+    possession_ = Possession::Driving;
+    character_->set_enabled(false);
+    rig_.set_mode(CameraMode::Vehicle);
+    log_event(std::string("player ") + kPlayerId + " entered vehicle '" + v->def().name + "' (driver seat)");
+    return true;
+}
+
+bool Game::exit_vehicle(std::string& reason) {
+    auto* v = vehicle();
+    if (!v || possession_ != Possession::Driving) {
+        reason = "not driving";
+        return false;
+    }
+    const auto& cfg = character_->config();
+    float half = 0.5f * (cfg.height - 2 * cfg.radius);
+    DVec3 exit;
+    if (!v->find_exit(half, cfg.radius, exit)) {
+        reason = "all exits blocked";
+        message_ = "Cannot exit: all exits are blocked";
+        log_event(std::string("player ") + kPlayerId + " exit refused: all exits blocked (remains seated)");
+        return false;
+    }
+    character_->set_enabled(true);
+    character_->teleport(exit);
+    possession_ = Possession::OnFoot;
+    rig_.set_mode(CameraMode::Follow);
+    log_event(format("player %s exited vehicle at (%.2f, %.2f, %.2f)", kPlayerId, exit.x, exit.y, exit.z));
+    return true;
+}
+
+void Game::teleport(const DVec3& feet) {
+    if (possession_ == Possession::Driving) {
+        character_->set_enabled(true);
+        possession_ = Possession::OnFoot;
+        rig_.set_mode(CameraMode::Follow);
+    }
+    if (!spawned_) {
+        spawn_point_ = feet;
+        return;
+    }
+    character_->teleport(feet);
+    log_event(format("teleport to (%.1f, %.1f, %.1f)", feet.x, feet.y, feet.z));
+}
+
+void Game::toggle_free_camera() {
+    if (rig_.mode() == CameraMode::Free) {
+        rig_.set_mode(possession_ == Possession::Driving ? CameraMode::Vehicle : CameraMode::Follow);
+    } else {
+        rig_.set_free_position(rig_.position());
+        rig_.set_mode(CameraMode::Free);
+    }
+}
+
+float Game::time_of_day_hours() const { return float(std::fmod(time_s_ * clock_rate / 3600.0, 24.0)); }
+void Game::set_time_of_day(float hours) { time_s_ = double(hours) * 3600.0 / clock_rate; }
+
+Lighting Game::lighting() const {
+    Lighting L;
+    // Approximate solar position for Manchester (53.48 N) with a late-spring declination.
+    const float lat = 53.48f * kPi / 180.f, dec = 12.f * kPi / 180.f;
+    float H = (time_of_day_hours() - 12.f) * 15.f * kPi / 180.f;
+    float sin_el = std::sin(lat) * std::sin(dec) + std::cos(lat) * std::cos(dec) * std::cos(H);
+    float el = std::asin(clampf(sin_el, -1, 1));
+    float az = std::atan2(-std::sin(H), std::tan(dec) * std::cos(lat) - std::sin(lat) * std::cos(H));  // from north, clockwise
+    Vec3 sun{std::cos(el) * std::sin(az), std::sin(el), -std::cos(el) * std::cos(az)};
+    float day = clampf((sin_el + 0.08f) / 0.25f, 0, 1);  // smooth twilight
+    if (sin_el > 0.02f) {
+        L.sun_dir = normalize(sun);
+        L.sun_intensity = 3.2f * clampf(sin_el / 0.3f, 0.2f, 1.f);
+        float warm = clampf(1.f - sin_el / 0.35f, 0, 1);
+        L.sun_color = lerp(Vec3{1.0f, 0.95f, 0.88f}, Vec3{1.0f, 0.62f, 0.35f}, warm);
+    } else {
+        // Night: dim cool moonlight from the opposite side of the sky.
+        L.sun_dir = normalize(Vec3{-sun.x, std::max(0.35f, -sun.y), -sun.z});
+        L.sun_intensity = 0.12f;
+        L.sun_color = {0.6f, 0.7f, 1.0f};
+    }
+    L.sky_zenith = lerp(Vec3{0.01f, 0.015f, 0.04f}, Vec3{0.22f, 0.42f, 0.78f}, day);
+    L.sky_horizon = lerp(Vec3{0.03f, 0.04f, 0.08f}, Vec3{0.66f, 0.74f, 0.86f}, day);
+    L.ground = lerp(Vec3{0.02f, 0.02f, 0.025f}, Vec3{0.28f, 0.26f, 0.23f}, day);
+    L.ambient = 0.35f + 0.65f * day;
+    L.exposure = 1.0f + (1 - day) * 1.5f;
+    return L;
+}
+
+void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
+    if (in.toggle_free_camera) toggle_free_camera();
+    DVec3 target;
+    float target_yaw = 0;
+    std::uint32_t ignore = 0xffffffffu;
+    if (possession_ == Possession::Driving && vehicle()) {
+        DVec3 p;
+        Quat q;
+        vehicle_->transform(p, q);
+        target = lerp(vehicle_->prev_pos, p, double(alpha));
+        target_yaw = quat_yaw(q);
+        ignore = vehicle_->body();
+    } else {
+        target = lerp(character_->previous_position(), character_->position(), double(alpha));
+    }
+    rig_.update(dt, in, target, target_yaw, &physics_, ignore);
+    rig_.fill(cam);
+    // Matrices for portal visibility (the renderer recomputes them with the real aspect ratio).
+    float aspect = renderer_ && renderer_->height() > 0 ? float(renderer_->width()) / float(renderer_->height()) : 16.f / 9.f;
+    cam.view = Mat4::look_to({0, 0, 0}, cam.forward, cam.up);
+    cam.proj = Mat4::perspective_reversed(cam.fov_y, aspect, cam.near_m, cam.far_m);
+    cam.view_proj = cam.view * cam.proj;
+    cam.frustum = Frustum::from(cam.view_proj, true);
+    interiors_.update_visibility(cam);
+    const auto& c = *character_;
+    animator_.update(dt, c.state(), c.horizontal_speed(), c.velocity().y, c.config().walk_speed, c.config().run_speed);
+}
+
+void Game::render(Renderer& r, const Camera& cam, float alpha) {
+    water_.render(r, cam);
+    if (spawned_ && unit_box_) {
+        DVec3 feet = lerp(character_->previous_position(), character_->position(), double(alpha));
+        float yaw = character_->previous_yaw() + wrap_angle(character_->yaw() - character_->previous_yaw()) * alpha;
+        Mat4 world = Mat4::trs(Vec3(feet - cam.position), Quat::yaw(yaw), 1.f);
+        const auto& models = animator_.model_matrices();
+        for (const auto& part : animator_.parts()) {
+            Mat4 m = scale_matrix(part.half_extents) * Mat4::translation(part.offset) * models[size_t(part.joint)] * world;
+            DrawInstance di;
+            di.mesh = unit_box_.get();
+            di.materials = &part_material_lists_[size_t(part.material)];
+            rows_from(m, di.rows);
+            di.center = m.transform_point({0, 0, 0});
+            di.radius = length(part.half_extents);
+            di.visible = cam.frustum.sphere_visible(di.center, di.radius);
+            di.cast_shadow = true;
+            r.submit(di);
+        }
+    }
+    if (auto* v = vehicle(); v && renderer_) {
+        if (!car_body_) {
+            // Build the placeholder car meshes from the vehicle definition (original geometry).
+            const auto& d = v->def();
+            MeshData m;
+            std::vector<std::vector<std::uint32_t>> slots(3);
+            Vec3 h = d.body_half_extents;
+            add_box(m, 0, d.body_offset + Vec3{0, -0.12f, 0}, {h.x, h.y * 0.55f, h.z}, slots);                 // lower body
+            add_box(m, 1, d.body_offset + Vec3{0, h.y * 0.55f, 0.25f}, {h.x * 0.88f, h.y * 0.45f, h.z * 0.5f}, slots);  // glasshouse
+            add_box(m, 0, d.body_offset + Vec3{0, h.y, 0.25f}, {h.x * 0.86f, 0.04f, h.z * 0.46f}, slots);          // roof
+            add_box(m, 2, d.body_offset + Vec3{0, -0.3f, -h.z}, {h.x * 0.98f, 0.1f, 0.06f}, slots);              // front bumper
+            add_box(m, 2, d.body_offset + Vec3{0, -0.3f, h.z}, {h.x * 0.98f, 0.1f, 0.06f}, slots);               // rear bumper
+            finish_mesh(m, slots);
+            car_body_ = r.create_mesh(m, "car body");
+            MeshData w;
+            std::vector<std::vector<std::uint32_t>> ws(2);
+            add_cylinder_x(w, d.wheel_radius, d.wheel_width * 0.5f, 20, 0, 1, ws);
+            finish_mesh(w, ws);
+            car_wheel_ = r.create_mesh(w, "car wheel");
+            car_materials_ = {r.create_material(constant_material("paint", d.paint[0], d.paint[1], d.paint[2], 0.4f, 0.35f), nullptr, nullptr, nullptr),
+                              r.create_material(constant_material("car glass", 0.05f, 0.07f, 0.09f, 0.0f, 0.08f), nullptr, nullptr, nullptr),
+                              r.create_material(constant_material("trim", 0.03f, 0.03f, 0.03f, 0.0f, 0.6f), nullptr, nullptr, nullptr)};
+            wheel_materials_ = {r.create_material(constant_material("tyre", 0.02f, 0.02f, 0.02f, 0, 0.9f), nullptr, nullptr, nullptr),
+                                r.create_material(constant_material("hub", 0.6f, 0.6f, 0.62f, 1.0f, 0.35f), nullptr, nullptr, nullptr)};
+            for (auto& mm : car_materials_) car_material_list_.push_back(mm.get());
+            for (auto& mm : wheel_materials_) wheel_material_list_.push_back(mm.get());
+        }
+        DVec3 p;
+        Quat q;
+        v->transform(p, q);
+        DVec3 ip = lerp(v->prev_pos, p, double(alpha));
+        Quat iq = slerp(v->prev_rot, q, alpha);
+        DrawInstance di;
+        di.mesh = car_body_.get();
+        di.materials = &car_material_list_;
+        rows_from(Mat4::trs(Vec3(ip - cam.position), iq, 1.f), di.rows);
+        di.center = Vec3(ip - cam.position) + iq.rotate(car_body_->bounds.center());
+        di.radius = car_body_->radius;
+        di.visible = cam.frustum.sphere_visible(di.center, di.radius);
+        r.submit(di);
+        for (std::size_t i = 0; i < v->wheel_count(); ++i) {
+            DVec3 wp;
+            Quat wq;
+            v->wheel_transform(i, wp, wq);
+            DrawInstance wd;
+            wd.mesh = car_wheel_.get();
+            wd.materials = &wheel_material_list_;
+            rows_from(Mat4::trs(Vec3(wp - cam.position), wq, 1.f), wd.rows);
+            wd.center = Vec3(wp - cam.position);
+            wd.radius = car_wheel_->radius;
+            wd.visible = cam.frustum.sphere_visible(wd.center, wd.radius);
+            r.submit(wd);
+        }
+    }
+}
+
+bool Game::save(const fs::path& path, std::string& error, SaveFault fault) {
+    if (!rev_ || !spawned_) {
+        error = "nothing to save yet";
+        return false;
+    }
+    SaveGame s;
+    s.world = rev_->world.empty() ? "00000000-0000-0000-0000-000000000000" : rev_->world;
+    s.world_revision = rev_->digest;
+    s.player = kPlayerId;
+    s.position = character_->position();
+    if (possession_ == Possession::Driving && vehicle()) {
+        DVec3 exit;
+        const auto& cfg = character_->config();
+        if (vehicle_->find_exit(0.5f * (cfg.height - 2 * cfg.radius), cfg.radius, exit)) s.position = exit;
+    }
+    s.spawn = spawn_point_;
+    s.time_seconds = time_s_;
+    for (const auto& d : interiors_.doors()) s.doors.push_back({d.def->id, d.open});
+    bool ok = write_save(path, s, error, fault);
+    log_event(ok ? "saved to " + path.filename().string() : "save failed: " + error);
+    return ok;
+}
+
+bool Game::load(const fs::path& path, std::string& error) {
+    bool backup = false;
+    auto s = read_save(path, error, &backup);
+    if (!s) {
+        log_event("load rejected: " + error);
+        return false;
+    }
+    std::string world = rev_->world.empty() ? "00000000-0000-0000-0000-000000000000" : rev_->world;
+    if (s->world != world) {
+        error = "save belongs to a different world";
+        log_event("load rejected: " + error);
+        return false;
+    }
+    for (const auto& [id, open] : s->doors) {
+        if (!interiors_.door(id)) {
+            error = "save references unknown door " + id;
+            log_event("load rejected: " + error);
+            return false;  // validated before applying anything
+        }
+    }
+    if (s->player != kPlayerId) {
+        error = "save belongs to another player profile";
+        log_event("load rejected: " + error);
+        return false;
+    }
+    // Apply (immutable world assets are untouched; only runtime state changes).
+    if (s->world_revision != rev_->digest) log_event("note: save was written against revision " + s->world_revision.substr(0, 12));
+    for (const auto& [id, open] : s->doors) interiors_.door(id)->open = open;
+    spawn_point_ = s->spawn;
+    time_s_ = s->time_seconds;
+    teleport(s->position);
+    log_event(std::string("loaded ") + path.filename().string() + (backup ? " (from backup)" : ""));
+    return true;
+}
+
+}  // namespace bm

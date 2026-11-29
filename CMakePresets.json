@@ -9,6 +9,25 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TRY_COMPILE_CONFIGURATION": "Release"
       }
+    },
+    {
+      "name": "windows-runtime",
+      "inherits": "windows",
+      "binaryDir": "${sourceDir}/build/windows-runtime",
+      "cacheVariables": {
+        "BOBBIN_RUNTIME": "ON"
+      }
+    },
+    {
+      "name": "linux-runtime",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/linux",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BOBBIN_RUNTIME": "ON",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++"
+      }
     }
   ],
   "buildPresets": [
@@ -16,12 +35,36 @@
       "name": "windows",
       "configurePreset": "windows",
       "jobs": 2
+    },
+    {
+      "name": "windows-runtime",
+      "configurePreset": "windows-runtime",
+      "jobs": 2
+    },
+    {
+      "name": "linux-runtime",
+      "configurePreset": "linux-runtime",
+      "jobs": 3
     }
   ],
   "testPresets": [
     {
       "name": "windows",
       "configurePreset": "windows",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "windows-runtime",
+      "configurePreset": "windows-runtime",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-runtime",
+      "configurePreset": "linux-runtime",
       "output": {
         "outputOnFailure": true
       }

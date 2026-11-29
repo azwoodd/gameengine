@@ -1,0 +1,115 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "name": "Wood Floor Worn",
+  "categories": [
+   "floor",
+   "wood",
+   "man made"
+  ],
+  "type": 1,
+  "tags": [
+   "old",
+   "weathered",
+   "rough",
+   "worn",
+   "discolored",
+   "flat",
+   "pine",
+   "wood",
+   "planks",
+   "wooden flooring ",
+   "wooden planks",
+   "aged",
+   "antique",
+   "timber",
+   "rustic"
+  ],
+  "authors": {
+   "Dimitrios Savva": "All"
+  },
+  "info": null,
+  "dimensions": [
+   1999.9996423721313,
+   1999.9996423721313
+  ],
+  "date_published": 1701734400,
+  "staging": null,
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "files_hash": "275a525261d4c4d1f488b870ee610448a96201cc",
+  "description": "Free 8K texture of worn pine floor planks - aged, weathered surface with knots, nail holes, discoloration, scratches and a subtle varnish sheen.",
+  "sponsors": [
+   "3237733",
+   "7934315"
+  ],
+  "category_id": "30ac2613-5076-5364-b4da-130117ad592d",
+  "category": "Wood/Boards & Planks/Weathered Planks",
+  "attributes": {
+   "surface_use": "floor",
+   "condition": [
+    "weathered",
+    "worn"
+   ],
+   "origin": "man_made"
+  },
+  "img_version": "6f2a13b1",
+  "download_count": 119911,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/wood_floor_worn.png?width=256&height=256&format=webp&v=6f2a13b1"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 2531019,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_floor_worn/wood_floor_worn_diff_2k.jpg",
+    "md5": "980427517934e2e6441da8915b0b2283"
+   },
+   "png": {
+    "size": 20932502,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/wood_floor_worn/wood_floor_worn_diff_2k.png",
+    "md5": "d96ad5076dc9a80b56239de663443e13"
+   },
+   "exr": {
+    "size": 5062959,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/wood_floor_worn/wood_floor_worn_diff_2k.exr",
+    "md5": "764e8627addde76ad0d8321bff4d7f6c"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 2894278,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_floor_worn/wood_floor_worn_nor_gl_2k.jpg",
+    "md5": "e45c1601f170ea0eb4cd9bb10240899f"
+   },
+   "png": {
+    "size": 21481266,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/wood_floor_worn/wood_floor_worn_nor_gl_2k.png",
+    "md5": "d76a5105e916ee82ebcb4c39fdef494a"
+   },
+   "exr": {
+    "size": 6735317,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/wood_floor_worn/wood_floor_worn_nor_gl_2k.exr",
+    "md5": "a8cbdbaa29a05bdbe65672e471c9db0e"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 2943250,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/wood_floor_worn/wood_floor_worn_arm_2k.jpg",
+    "md5": "ff9b1f053c508c9c6cd7f375399d0bf9"
+   },
+   "png": {
+    "size": 16589205,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/wood_floor_worn/wood_floor_worn_arm_2k.png",
+    "md5": "dcb3055f11b475e5e869328954660336"
+   },
+   "exr": {
+    "size": 5682698,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/wood_floor_worn/wood_floor_worn_arm_2k.exr",
+    "md5": "1ab815054b3be9962c925e4728cf6265"
+   }
+  }
+ }
+}

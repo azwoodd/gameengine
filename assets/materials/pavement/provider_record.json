@@ -1,0 +1,110 @@
+{
+ "retrieved": "2026-11-29",
+ "info": {
+  "name": "Precast Stone Paving",
+  "type": 1,
+  "tags": [
+   "worn",
+   "concrete",
+   "patterned concrete",
+   "floor",
+   "outdoor",
+   "outdoor walkway",
+   "outdoor flooring",
+   "precast",
+   "pavers",
+   "paving",
+   "stone paving",
+   "walkway design",
+   "stamped concrete"
+  ],
+  "authors": {
+   "Dimitrios Savva": "All"
+  },
+  "max_resolution": [
+   8192,
+   8192
+  ],
+  "dimensions": [
+   2240.000009536743,
+   2240.000009536743
+  ],
+  "date_published": 1716854400,
+  "staging": null,
+  "files_hash": "c144ffb843530ee2813286ca2cd048bb1a3a7c74",
+  "description": "Free 8K texture of worn precast stone paving: patterned concrete pavers with cracked, stained faces and moss-filled joints, rough matte stone surface.",
+  "categories": [
+   "floor",
+   "man made",
+   "outdoor"
+  ],
+  "category_id": "ce26ba57-ef4b-54d4-a954-9a85bb053b9e",
+  "category": "Brick & Block/Concrete Block & Paver/Interlocking Pavers",
+  "attributes": {
+   "surface_use": "paving",
+   "condition": [
+    "weathered",
+    "cracked",
+    "mossy"
+   ],
+   "origin": "man_made",
+   "setting": "outdoor"
+  },
+  "img_version": "69b71de8",
+  "download_count": 8540,
+  "thumbnail_url": "https://cdn.polyhaven.com/asset_img/thumbs/precast_stone_paving.png?width=256&height=256&format=webp&v=69b71de8"
+ },
+ "files_2k": {
+  "Diffuse": {
+   "jpg": {
+    "size": 2730938,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/precast_stone_paving/precast_stone_paving_diff_2k.jpg",
+    "md5": "6eaa701fcb48a3672ec1cf5b94922a02"
+   },
+   "png": {
+    "size": 21749317,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/precast_stone_paving/precast_stone_paving_diff_2k.png",
+    "md5": "a0120f398ba4c25ba3ed79305260977a"
+   },
+   "exr": {
+    "size": 4439345,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/precast_stone_paving/precast_stone_paving_diff_2k.exr",
+    "md5": "c25b6a7ebbb7d2c9113eccc0a65c9337"
+   }
+  },
+  "nor_gl": {
+   "jpg": {
+    "size": 3001000,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/precast_stone_paving/precast_stone_paving_nor_gl_2k.jpg",
+    "md5": "6e9e2145ee6aa4004d04a1f9dd89adb8"
+   },
+   "png": {
+    "size": 21480716,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/precast_stone_paving/precast_stone_paving_nor_gl_2k.png",
+    "md5": "ee69a948fd9c47bd32a78a5ae762ccfb"
+   },
+   "exr": {
+    "size": 6766487,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/precast_stone_paving/precast_stone_paving_nor_gl_2k.exr",
+    "md5": "5cc44804dcd87b4df075e53dce01a067"
+   }
+  },
+  "arm": {
+   "jpg": {
+    "size": 2495130,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/precast_stone_paving/precast_stone_paving_arm_2k.jpg",
+    "md5": "6cc623bf67bf61e9ceee362cc4aa1fc1"
+   },
+   "png": {
+    "size": 16869906,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/precast_stone_paving/precast_stone_paving_arm_2k.png",
+    "md5": "f78429c1f94129cf2d8fe206ffa86e66"
+   },
+   "exr": {
+    "size": 4731129,
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/exr/2k/precast_stone_paving/precast_stone_paving_arm_2k.exr",
+    "md5": "89c8383ebba1f0322dc70fe001e74518"
+   }
+  }
+ }
+}

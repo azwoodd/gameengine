@@ -1,0 +1,97 @@
+# command: flock /tmp/bobbin-heavy.lock nice -n 10 python3 -B -m unittest discover -s tests -v
+# date: 2026-11-29T17:33:10Z  python: Python 3.13.18  numpy: 2.5.3  BOBBIN_TOOLS_DIR unset (default build/tools)
+test_compiler_removes_degenerate_triangles (test_assetc_v2.COL1Validator.test_compiler_removes_degenerate_triangles) ... ok
+test_malformed (test_assetc_v2.COL1Validator.test_malformed) ... ok
+test_valid_kinds (test_assetc_v2.COL1Validator.test_valid_kinds) ... ok
+test_golden_placements_unchanged (test_assetc_v2.Coordinates.test_golden_placements_unchanged) ... ok
+test_placement_basis_and_cells_match_golden_table (test_assetc_v2.Coordinates.test_placement_basis_and_cells_match_golden_table) ... ok
+test_golden_and_synthetic_valid (test_assetc_v2.DDSValidator.test_golden_and_synthetic_valid) ... ok
+test_malformed (test_assetc_v2.DDSValidator.test_malformed) ... ok
+test_multi_primitive_and_ignorable_extensions (test_assetc_v2.GLBProfile.test_multi_primitive_and_ignorable_extensions) ... ok
+test_rejections (test_assetc_v2.GLBProfile.test_rejections) ... ok
+test_compile_v2_cli (test_assetc_v2.LODGeneration.test_compile_v2_cli) ... ok
+test_lods_reduce_and_errors_increase (test_assetc_v2.LODGeneration.test_lods_reduce_and_errors_increase) ... ok
+test_no_copy_lods (test_assetc_v2.LODGeneration.test_no_copy_lods) ... ok
+test_malformed (test_assetc_v2.MSH2Validator.test_malformed) ... ok
+test_valid (test_assetc_v2.MSH2Validator.test_valid) ... ok
+test_generated_normals_and_existing_tangents_kept (test_assetc_v2.VertexAttributes.test_generated_normals_and_existing_tangents_kept) ... ok
+test_tangent_convention (test_assetc_v2.VertexAttributes.test_tangent_convention) ... ok
+test_dds (test_contract.Geometry.test_dds) ... ok
+test_expected (test_contract.Geometry.test_expected) ... /home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+ok
+test_grid_seam (test_contract.Geometry.test_grid_seam) ... ok
+test_invalid_manifests (test_contract.Geometry.test_invalid_manifests) ... ok
+test_inverse_and_signed_cells (test_contract.Geometry.test_inverse_and_signed_cells) ... ok
+test_mesh (test_contract.Geometry.test_mesh) ... ok
+test_native_corruption_if_built (test_contract.Geometry.test_native_corruption_if_built) ... skipped 'Build Windows probe first'
+test_owpk_damage (test_contract.Geometry.test_owpk_damage) ... ok
+test_paths (test_contract.Geometry.test_paths) ... ok
+test_rotated_front (test_contract.Geometry.test_rotated_front) ... ok
+test_delta_stale_parent_and_rollback (test_contract.Revision.test_delta_stale_parent_and_rollback) ... ok
+test_coordinates (test_data_audit.AuditData.test_coordinates) ... /home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+ok
+test_glb_variants (test_data_audit.AuditData.test_glb_variants) ... ok
+test_grid (test_data_audit.AuditData.test_grid) ... ok
+test_h0_fixed_from_dtm (test_geo_castlefield.CastlefieldCacheTests.test_h0_fixed_from_dtm) ... ok
+test_order_independence_and_offline_rerun (test_geo_castlefield.CastlefieldCacheTests.test_order_independence_and_offline_rerun) ... ok
+test_provenance_gate (test_geo_castlefield.CastlefieldCacheTests.test_provenance_gate) ... ok
+test_building_centroid_ownership_and_unique_ids (test_geo_worker.GenerationTests.test_building_centroid_ownership_and_unique_ids) ... ok
+test_order_independence_and_seams (test_geo_worker.GenerationTests.test_order_independence_and_seams) ... ok
+test_refuse_overwrite_and_overrides (test_geo_worker.GenerationTests.test_refuse_overwrite_and_overrides) ... ok
+test_water_bridge_trees_spawn (test_geo_worker.GenerationTests.test_water_bridge_trees_spawn) ... ok
+test_rejects_bad (test_geo_worker.GlbTests.test_rejects_bad) ... ok
+test_roundtrip_profile (test_geo_worker.GlbTests.test_roundtrip_profile) ... ok
+test_castlefield_windows (test_geo_worker.GridTests.test_castlefield_windows) ... ok
+test_grid_cli_unchanged (test_geo_worker.GridTests.test_grid_cli_unchanged) ... ok
+test_half_open_ownership_negative (test_geo_worker.GridTests.test_half_open_ownership_negative) ... ok
+test_stable_ids (test_geo_worker.IdTests.test_stable_ids) ... ok
+test_accepts_good (test_geo_worker.ProvenanceTests.test_accepts_good) ... ok
+test_digest_mismatch (test_geo_worker.ProvenanceTests.test_digest_mismatch) ... ok
+test_rejections (test_geo_worker.ProvenanceTests.test_rejections) ... ok
+test_split_vertex_shared (test_geo_worker.SplitTests.test_split_vertex_shared) ... ok
+test_accounting_failure_still_closes_every_handle (test_guard_cleanup.Cleanup.test_accounting_failure_still_closes_every_handle) ... ok
+test_close_failure_continues (test_guard_cleanup.Cleanup.test_close_failure_continues) ... ok
+test_original_failure_preserved_when_cleanup_fails (test_guard_cleanup.Cleanup.test_original_failure_preserved_when_cleanup_fails) ... ok
+test_terminate_failure_still_closes_every_handle (test_guard_cleanup.Cleanup.test_terminate_failure_still_closes_every_handle) ... ok
+test_unowned_mutex_is_not_released (test_guard_cleanup.Cleanup.test_unowned_mutex_is_not_released) ... ok
+test_common_coordinate_rows (test_interior.FixtureSemantics.test_common_coordinate_rows) ... ok
+test_room_cycle_window_and_door (test_interior.FixtureSemantics.test_room_cycle_window_and_door) ... ok
+test_malformed_inputs (test_native_tools.MeshTool.test_malformed_inputs) ... ok
+test_usage_and_io (test_native_tools.MeshTool.test_usage_and_io) ... ok
+test_valid_and_version (test_native_tools.MeshTool.test_valid_and_version) ... ok
+test_rejections (test_native_tools.TexTool.test_rejections) ... ok
+test_version (test_native_tools.TexTool.test_version) ... ok
+test_corrupt_rollback_target_preserves_active (test_revision_delta.Publishing.test_corrupt_rollback_target_preserves_active) ... /home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+ok
+test_read_legacy_and_migrate (test_revision_delta.Publishing.test_read_legacy_and_migrate) ... ok
+test_reject_and_preserve (test_revision_delta.Publishing.test_reject_and_preserve) ... ok
+test_scoped_merge_and_rollback (test_revision_delta.Publishing.test_scoped_merge_and_rollback) ... ok
+test_v2_store_migrates_to_v3_and_rolls_back (test_revision_v3.MigrationV2toV3.test_v2_store_migrates_to_v3_and_rolls_back) ... ok
+test_cli_exit_codes (test_revision_v3.RevisionV3.test_cli_exit_codes) ... ok
+test_feature_and_material_deltas_and_delete (test_revision_v3.RevisionV3.test_feature_and_material_deltas_and_delete) ... ok
+test_forged_revisions_cannot_activate (test_revision_v3.RevisionV3.test_forged_revisions_cannot_activate) ... ok
+test_omitted_ids_and_version_mixing_rejected (test_revision_v3.RevisionV3.test_omitted_ids_and_version_mixing_rejected) ... ok
+test_snapshot_records_and_object_types (test_revision_v3.RevisionV3.test_snapshot_records_and_object_types) ... ok
+test_stale_parent_cancel_and_compiler_failure_preserve_active (test_revision_v3.RevisionV3.test_stale_parent_cancel_and_compiler_failure_preserve_active) ... ok
+test_transaction_is_atomic (test_revision_v3.RevisionV3.test_transaction_is_atomic) ... ok
+test_transform_only_reuses_objects_and_cache (test_revision_v3.RevisionV3.test_transform_only_reuses_objects_and_cache) ... ok
+test_golden_fixture_still_valid (test_semantic_payload.PayloadSemantics.test_golden_fixture_still_valid) ... ok
+test_malformed_rejected (test_semantic_payload.PayloadSemantics.test_malformed_rejected) ... ok
+test_forged_revision_cannot_activate (test_semantic_payload.RevisionActivation.test_forged_revision_cannot_activate) ... ok
+test_alpha_mask_coverage_preserved (test_textures.TextureCompiler.test_alpha_mask_coverage_preserved) ... ok
+test_base_colour_filtered_in_linear_space (test_textures.TextureCompiler.test_base_colour_filtered_in_linear_space) ... ok
+test_cache_reuses_identical_inputs (test_textures.TextureCompiler.test_cache_reuses_identical_inputs) ... ok
+test_dds_header_is_dx10 (test_textures.TextureCompiler.test_dds_header_is_dx10) ... ok
+test_odd_sizes_round_to_blocks (test_textures.TextureCompiler.test_odd_sizes_round_to_blocks) ... ok
+test_orm_packing_with_constants (test_textures.TextureCompiler.test_orm_packing_with_constants) ... ok
+test_real_material_round_trip (test_textures.TextureCompiler.test_real_material_round_trip) ... ok
+test_sixteen_bit_normal_map (test_textures.TextureCompiler.test_sixteen_bit_normal_map) ... ok
+
+----------------------------------------------------------------------
+Ran 83 tests in 61.303s
+
+OK (skipped=1)
+# exit code: 0

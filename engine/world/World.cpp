@@ -1,0 +1,400 @@
+#include "World.hpp"
+
+#include <algorithm>
+
+namespace bm {
+
+namespace {
+constexpr std::uint32_t kNoBody = 0xffffffffu;
+constexpr std::uint64_t kPlacementUserTag = 1ull << 40;
+
+void make_rows(const DVec3& pos, const Quat& rot, float scale, const DVec3& camera, float rows[12]) {
+    Vec3 ax = rot.rotate({1, 0, 0}) * scale, ay = rot.rotate({0, 1, 0}) * scale, az = rot.rotate({0, 0, 1}) * scale;
+    DVec3 t = pos - camera;
+    rows[0] = ax.x; rows[1] = ay.x; rows[2] = az.x; rows[3] = float(t.x);
+    rows[4] = ax.y; rows[5] = ay.y; rows[6] = az.y; rows[7] = float(t.y);
+    rows[8] = ax.z; rows[9] = ay.z; rows[10] = az.z; rows[11] = float(t.z);
+}
+}  // namespace
+
+World::World(AssetManager& assets, PhysicsWorld& physics, StreamingConfig cfg) : assets_(assets), physics_(physics), cfg_(cfg) {}
+
+World::~World() { set_revision(nullptr); }
+
+std::uint64_t World::cell_of(double x, double z) const {
+    double c = cell_size();
+    return cell_key(std::int32_t(std::floor(x / c)), std::int32_t(std::floor(-z / c)));
+}
+
+void World::set_revision(std::shared_ptr<const Revision> rev) {
+    // Release everything held for the previous revision.
+    if (rev_) {
+        for (std::uint32_t p = 0; p < state_.size(); ++p) {
+            auto& s = state_[p];
+            if (s.body != kNoBody) physics_.remove(s.body);
+            s.body = kNoBody;
+            const auto& asset = rev_->assets[rev_->placements[p].asset];
+            if (s.mesh_acquired) {
+                assets_.release_mesh(asset.mesh);
+                for (auto m : asset.materials) assets_.release_material(m);
+            }
+            if (s.collision_acquired) assets_.release_collision(asset.collision);
+        }
+    }
+    cells_.clear();
+    state_.clear();
+    render_cells_.clear();
+    collision_cells_.clear();
+    always_.clear();
+    pending_bodies_.clear();
+    materials_cache_.clear();
+    rev_ = std::move(rev);
+    assets_.set_revision(rev_);
+    telemetry_ = {};
+    if (!rev_) return;
+    state_.resize(rev_->placements.size());
+    double c = rev_->cell_m;
+    for (std::uint32_t p = 0; p < rev_->placements.size(); ++p) {
+        const auto& pl = rev_->placements[p];
+        const auto& asset = rev_->assets[pl.asset];
+        if (asset.always_resident) {
+            always_.push_back(p);
+            continue;
+        }
+        double minx = pl.position.x, maxx = minx, minz = pl.position.z, maxz = minz, miny = pl.position.y, maxy = miny;
+        if (asset.has_bounds) {
+            for (int i = 0; i < 8; ++i) {
+                Vec3 corner{i & 1 ? asset.bounds.max.x : asset.bounds.min.x, i & 2 ? asset.bounds.max.y : asset.bounds.min.y,
+                            i & 4 ? asset.bounds.max.z : asset.bounds.min.z};
+                Vec3 w = pl.rotation.rotate(corner * pl.scale);
+                minx = std::min(minx, pl.position.x + w.x); maxx = std::max(maxx, pl.position.x + w.x);
+                miny = std::min(miny, pl.position.y + w.y); maxy = std::max(maxy, pl.position.y + w.y);
+                minz = std::min(minz, pl.position.z + w.z); maxz = std::max(maxz, pl.position.z + w.z);
+            }
+        }
+        // Overlapping cells: x index from X, north index from -Z. Capped at 16 x 16 cells per placement.
+        std::int32_t x0 = std::int32_t(std::floor(minx / c)), x1 = std::int32_t(std::floor(maxx / c));
+        std::int32_t n0 = std::int32_t(std::floor(-maxz / c)), n1 = std::int32_t(std::floor(-minz / c));
+        if (x1 - x0 > 15 || n1 - n0 > 15) { x0 = x1 = pl.cell_x; n0 = n1 = pl.cell_z; }
+        for (std::int32_t x = x0; x <= x1; ++x)
+            for (std::int32_t n = n0; n <= n1; ++n) {
+                auto& cell = cells_[cell_key(x, n)];
+                cell.members.push_back(p);
+                cell.min_y = std::min(cell.min_y, float(miny));
+                cell.max_y = std::max(cell.max_y, float(maxy));
+            }
+    }
+    for (auto p : always_) {
+        activate_render(p, 0);
+        activate_collision(p, 0);
+    }
+    BM_INFO("world: revision %s, %zu placements in %zu cells, %zu always resident", rev_->digest.substr(0, 12).c_str(),
+            rev_->placements.size(), cells_.size(), always_.size());
+}
+
+void World::activate_render(std::uint32_t p, float priority) {
+    auto& s = state_[p];
+    if (s.render_refs++ > 0) return;
+    const auto& asset = rev_->assets[rev_->placements[p].asset];
+    assets_.acquire_mesh(asset.mesh, priority);
+    for (auto m : asset.materials) assets_.acquire_material(m);
+    s.mesh_acquired = true;
+}
+void World::deactivate_render(std::uint32_t p) {
+    auto& s = state_[p];
+    if (s.render_refs == 0 || --s.render_refs > 0) return;
+    const auto& asset = rev_->assets[rev_->placements[p].asset];
+    assets_.release_mesh(asset.mesh);
+    for (auto m : asset.materials) assets_.release_material(m);
+    s.mesh_acquired = false;
+}
+void World::activate_collision(std::uint32_t p, float priority) {
+    auto& s = state_[p];
+    if (s.collision_refs++ > 0) return;
+    const auto& asset = rev_->assets[rev_->placements[p].asset];
+    if (asset.collision.empty()) return;
+    assets_.acquire_collision(asset.collision, priority);
+    s.collision_acquired = true;
+    pending_bodies_.insert(p);
+}
+void World::deactivate_collision(std::uint32_t p) {
+    auto& s = state_[p];
+    if (s.collision_refs == 0 || --s.collision_refs > 0) return;
+    if (s.body != kNoBody) {
+        physics_.remove(s.body);
+        s.body = kNoBody;
+    }
+    pending_bodies_.erase(p);
+    if (s.collision_acquired) {
+        assets_.release_collision(rev_->assets[rev_->placements[p].asset].collision);
+        s.collision_acquired = false;
+    }
+}
+
+void World::cells_in_radius(double x, double z, float radius, std::vector<std::uint64_t>& out) const {
+    double c = cell_size();
+    std::int32_t x0 = std::int32_t(std::floor((x - radius) / c)), x1 = std::int32_t(std::floor((x + radius) / c));
+    std::int32_t n0 = std::int32_t(std::floor((-z - radius) / c)), n1 = std::int32_t(std::floor((-z + radius) / c));
+    for (std::int32_t cx = x0; cx <= x1; ++cx)
+        for (std::int32_t cn = n0; cn <= n1; ++cn) {
+            // Distance from the point to the cell rectangle (x east, n north = -z).
+            double rx0 = cx * c, rx1 = rx0 + c, rn0 = cn * c, rn1 = rn0 + c;
+            double dx = std::max({rx0 - x, 0.0, x - rx1}), dn = std::max({rn0 - (-z), 0.0, -z - rn1});
+            if (dx * dx + dn * dn > double(radius) * radius) continue;
+            auto key = cell_key(cx, cn);
+            if (cells_.count(key)) out.push_back(key);
+        }
+}
+
+void World::update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame) {
+    if (!rev_) return;
+    Stopwatch sw;
+    frame_ = frame;
+    focus_ = focus;
+    DVec3 predicted = focus + DVec3(velocity) * double(cfg_.predict_seconds);
+    double c = cell_size();
+    auto cell_distance = [&](std::uint64_t key) {
+        std::int32_t cx = std::int32_t(key >> 32), cn = std::int32_t(std::uint32_t(key));
+        double rx0 = cx * c, rx1 = rx0 + c, rn0 = cn * c, rn1 = rn0 + c;
+        double dx = std::max({rx0 - focus.x, 0.0, focus.x - rx1}), dn = std::max({rn0 + focus.z, 0.0, -focus.z - rn1});
+        return float(std::sqrt(dx * dx + dn * dn));
+    };
+    auto update_set = [&](std::unordered_set<std::uint64_t>& current, float radius, bool collision) {
+        std::vector<std::uint64_t> want;
+        cells_in_radius(focus.x, focus.z, radius, want);
+        if (!collision || true) cells_in_radius(predicted.x, predicted.z, radius * (collision ? 1.f : 0.6f), want);
+        std::unordered_set<std::uint64_t> wanted(want.begin(), want.end());
+        // Release cells outside radius + margin (hysteresis).
+        std::vector<std::uint64_t> drop;
+        for (auto key : current)
+            if (!wanted.count(key) && cell_distance(key) > radius + cfg_.unload_margin) drop.push_back(key);
+        for (auto key : drop) {
+            current.erase(key);
+            for (auto p : cells_[key].members) collision ? deactivate_collision(p) : deactivate_render(p);
+        }
+        std::vector<std::pair<float, std::uint64_t>> add;
+        for (auto key : wanted)
+            if (!current.count(key)) add.push_back({cell_distance(key), key});
+        std::sort(add.begin(), add.end());
+        for (auto& [d, key] : add) {
+            current.insert(key);
+            for (auto p : cells_[key].members) collision ? activate_collision(p, d) : activate_render(p, d);
+        }
+    };
+    update_set(render_cells_, cfg_.render_radius, false);
+    update_set(collision_cells_, cfg_.collision_radius, true);
+
+    // Create bodies whose shapes have arrived. Bounded per frame; broad phase rebuilt after big batches.
+    std::uint32_t added = 0;
+    for (auto it = pending_bodies_.begin(); it != pending_bodies_.end() && added < 4000;) {
+        std::uint32_t p = *it;
+        auto& s = state_[p];
+        const auto& pl = rev_->placements[p];
+        const auto& asset = rev_->assets[pl.asset];
+        auto* e = assets_.collision(asset.collision);
+        if (!e || e->state == LoadState::Failed) {
+            ++telemetry_.failed_collisions;
+            it = pending_bodies_.erase(it);
+            continue;
+        }
+        if (e->state != LoadState::Ready) {
+            ++it;
+            continue;
+        }
+        ShapeRef shape = PhysicsWorld::scaled(e->shape, pl.scale);
+        DVec3 pos = s.has_override ? s.override_pos : pl.position;
+        Quat rot = s.has_override ? s.override_rot : pl.rotation;
+        std::uint64_t user = kPlacementUserTag | p;
+        s.body = s.kinematic ? physics_.add_kinematic(shape, pos, rot, surface_friction(e->surface), user)
+                             : physics_.add_static(shape, pos, rot, surface_friction(e->surface), user);
+        ++added;
+        it = pending_bodies_.erase(it);
+    }
+    if (added > 200) physics_.optimize_broadphase();
+
+    telemetry_.render_cells = std::uint32_t(render_cells_.size());
+    telemetry_.collision_cells = std::uint32_t(collision_cells_.size());
+    telemetry_.static_bodies = physics_.static_body_count();
+    telemetry_.pending_bodies = std::uint32_t(pending_bodies_.size());
+    telemetry_.focus_cell_x = std::int32_t(std::floor(focus.x / c));
+    telemetry_.focus_cell_z = std::int32_t(std::floor(-focus.z / c));
+    std::uint32_t active = 0;
+    for (const auto& s : state_) active += s.render_refs > 0;
+    telemetry_.active_placements = active;
+    telemetry_.streaming_ms = sw.ms();
+}
+
+bool World::collision_ready(const DVec3& p, float radius) const {
+    if (!rev_) return false;
+    std::vector<std::uint64_t> cells;
+    cells_in_radius(p.x, p.z, radius, cells);
+    for (auto key : cells) {
+        if (!collision_cells_.count(key)) return false;
+        for (auto m : cells_.at(key).members) {
+            const auto& asset = rev_->assets[rev_->placements[m].asset];
+            if (asset.collision.empty() || state_[m].body != kNoBody) continue;
+            const auto* e = const_cast<AssetManager&>(assets_).collision(asset.collision);
+            if (e && e->state == LoadState::Failed) continue;  // reported separately; never blocks forever
+            return false;
+        }
+    }
+    return true;
+}
+
+void World::world_bounds(std::uint32_t p, Vec3& center, float& radius) const {
+    const auto& pl = rev_->placements[p];
+    const auto& asset = rev_->assets[pl.asset];
+    Vec3 local = asset.has_bounds ? asset.bounds.center() : Vec3{};
+    center = pl.rotation.rotate(local * pl.scale);
+    radius = asset.has_bounds ? length(asset.bounds.extent()) * pl.scale : 1.f;
+}
+
+void World::render(Renderer& r, const Camera& cam) {
+    if (!rev_) return;
+    Stopwatch sw;
+    ++frame_stamp_;
+    telemetry_.visible_instances = telemetry_.shadow_instances = telemetry_.culled = 0;
+    telemetry_.pending_meshes = telemetry_.missing_meshes = 0;
+    std::fill(std::begin(telemetry_.lod_histogram), std::end(telemetry_.lod_histogram), 0u);
+    auto& materials_cache = materials_cache_;
+    if (materials_cache.size() != rev_->assets.size()) materials_cache.assign(rev_->assets.size(), {});
+    double c = cell_size();
+    const float hyst = cfg_.lod_hysteresis;
+    auto draw_placement = [&](std::uint32_t p) {
+        auto& s = state_[p];
+        if (s.seen == frame_stamp_) return;
+        s.seen = frame_stamp_;
+        if (visibility_filter && !visibility_filter(p)) return;
+        const auto& pl = rev_->placements[p];
+        const auto& asset = rev_->assets[pl.asset];
+        auto* me = assets_.mesh(asset.mesh);
+        if (!me || me->state != LoadState::Ready || !me->gpu) {
+            ++(me && me->state == LoadState::Failed ? telemetry_.missing_meshes : telemetry_.pending_meshes);
+            return;
+        }
+        me->last_used_frame = frame_;
+        const GpuMesh* mesh = me->gpu.get();
+        DVec3 pos = s.has_override ? s.override_pos : pl.position;
+        Quat rot = s.has_override ? s.override_rot : pl.rotation;
+        Vec3 center = Vec3(pos - cam.position) + rot.rotate(mesh->bounds.center() * pl.scale);
+        float radius = mesh->radius * pl.scale;
+        float dist = std::max(0.f, length(center) - radius);
+        if (dist > cfg_.max_draw_distance) { ++telemetry_.culled; return; }
+        bool visible = cam.frustum.sphere_visible(center, radius);
+        bool shadow = asset.cast_shadow && dist < cfg_.shadow_distance;
+        if (!visible && !shadow) { ++telemetry_.culled; return; }
+        // LOD: coarsest level whose projected error stays below the pixel threshold, with hysteresis.
+        std::uint32_t target = 0;
+        for (std::uint32_t l = 1; l < mesh->lods.size(); ++l)
+            if (r.lod_distance(mesh->lods[l].error_m * pl.scale) < dist) target = l;
+        std::uint32_t cur = std::min<std::uint32_t>(s.lod, std::uint32_t(mesh->lods.size() - 1));
+        if (target > cur && dist < r.lod_distance(mesh->lods[target].error_m * pl.scale) * (1 + hyst)) target = cur;
+        if (target < cur && dist > r.lod_distance(mesh->lods[cur].error_m * pl.scale) * (1 - hyst)) target = cur;
+        s.lod = std::uint8_t(target);
+        auto& mats = materials_cache[pl.asset];
+        if (mats.empty()) {
+            for (auto m : asset.materials) mats.push_back(assets_.material(m));
+            if (mats.empty() || std::find(mats.begin(), mats.end(), nullptr) != mats.end()) { mats.clear(); return; }
+        }
+        for (auto m : asset.materials) assets_.touch_material(m, dist);
+        DrawInstance di;
+        di.mesh = mesh;
+        di.lod = target;
+        di.materials = &mats;
+        make_rows(pos, rot, pl.scale, cam.position, di.rows);
+        if (p == highlight) { di.extra[0] = 0.35f; di.extra[1] = 0.25f; }
+        di.center = center;
+        di.radius = radius;
+        di.cast_shadow = shadow;
+        di.visible = visible;
+        r.submit(di);
+        if (visible) {
+            ++telemetry_.visible_instances;
+            ++telemetry_.lod_histogram[std::min<std::uint32_t>(target, 7)];
+        } else {
+            ++telemetry_.shadow_instances;
+        }
+        if (draw_bounds && visible && dist < 150.f)
+            r.box(mesh->bounds, Mat4::trs(Vec3(pos - cam.position), rot, pl.scale), p == highlight ? 0xff00ffffu : 0xff808080u);
+    };
+    for (auto key : render_cells_) {
+        const auto& cell = cells_[key];
+        std::int32_t cx = std::int32_t(key >> 32), cn = std::int32_t(std::uint32_t(key));
+        // Coarse cell test (skipped near the camera so shadow casters are kept).
+        Vec3 cc{float(cx * c + c * 0.5 - cam.position.x), float((cell.min_y + cell.max_y) * 0.5 - cam.position.y),
+                float(-(cn * c + c * 0.5) - cam.position.z)};
+        float cr = float(c * 0.7072) + (cell.max_y - cell.min_y) * 0.5f + 60.f;  // margin for members overhanging the cell
+        float cd = length(cc) - cr;
+        if (cd > cfg_.shadow_distance && !cam.frustum.sphere_visible(cc, cr)) {
+            telemetry_.culled += std::uint32_t(cell.members.size());
+            continue;
+        }
+        for (auto p : cell.members) draw_placement(p);
+        if (draw_cell_grid) {
+            float y = float(focus_.y - cam.position.y) + 0.3f;
+            Vec3 a{float(cx * c - cam.position.x), y, float(-cn * c - cam.position.z)};
+            Vec3 b{float((cx + 1) * c - cam.position.x), y, float(-(cn + 1) * c - cam.position.z)};
+            std::uint32_t col = collision_cells_.count(key) ? 0xff00c0ffu : 0xff606060u;
+            r.line(a, {b.x, y, a.z}, col);
+            r.line({b.x, y, a.z}, b, col);
+            r.line(b, {a.x, y, b.z}, col);
+            r.line({a.x, y, b.z}, a, col);
+        }
+    }
+    for (auto p : always_) draw_placement(p);
+    telemetry_.render_build_ms = sw.ms();
+}
+
+void World::set_kinematic(std::uint32_t p, bool k) {
+    if (p < state_.size()) state_[p].kinematic = k;
+}
+
+void World::set_override(std::uint32_t p, const DVec3& pos, const Quat& rot) {
+    if (p >= state_.size()) return;
+    auto& s = state_[p];
+    s.has_override = true;
+    s.override_pos = pos;
+    s.override_rot = rot;
+    if (s.body != kNoBody && s.kinematic) physics_.move_kinematic(s.body, pos, rot, 1.f / 60.f);
+}
+
+bool World::placement_transform(std::uint32_t p, DVec3& pos, Quat& rot, float& scale) const {
+    if (!rev_ || p >= state_.size()) return false;
+    const auto& s = state_[p];
+    const auto& pl = rev_->placements[p];
+    pos = s.has_override ? s.override_pos : pl.position;
+    rot = s.has_override ? s.override_rot : pl.rotation;
+    scale = pl.scale;
+    return true;
+}
+
+std::uint32_t World::placement_body(std::uint32_t p) const { return p < state_.size() ? state_[p].body : kNoBody; }
+
+std::uint32_t World::pick(const DVec3& origin, const Vec3& dir, float max_dist) const {
+    if (!rev_) return kNoBody;
+    std::uint32_t best = kNoBody;
+    float best_t = max_dist;
+    for (std::uint32_t p = 0; p < state_.size(); ++p) {
+        if (!state_[p].render_refs) continue;
+        Vec3 center;
+        float radius;
+        world_bounds(p, center, radius);
+        Vec3 oc = Vec3(rev_->placements[p].position - origin) + center;
+        float t = dot(oc, dir);
+        if (t < 0 || t - radius > best_t) continue;
+        float d2 = dot(oc, oc) - t * t;
+        if (d2 > radius * radius) continue;
+        if (t < best_t) {
+            best_t = t;
+            best = p;
+        }
+    }
+    return best;
+}
+
+std::vector<std::uint32_t> World::placements_in_cell(std::int32_t x, std::int32_t z) const {
+    auto it = cells_.find(cell_key(x, z));
+    return it == cells_.end() ? std::vector<std::uint32_t>{} : it->second.members;
+}
+
+}  // namespace bm

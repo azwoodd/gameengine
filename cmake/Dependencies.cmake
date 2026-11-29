@@ -60,6 +60,11 @@ set(CPP_EXCEPTIONS_ENABLED ON CACHE BOOL "" FORCE)
 set(DEBUG_RENDERER_IN_DEBUG_AND_RELEASE ON CACHE BOOL "" FORCE)
 set(PROFILER_IN_DEBUG_AND_RELEASE OFF CACHE BOOL "" FORCE)
 set(GENERATE_DEBUG_SYMBOLS OFF CACHE BOOL "" FORCE)
+# Jolt 5.6 GPU compute (hair) backends are not used; they would also compile shaders into the source tree.
+set(JPH_USE_DX12 OFF CACHE BOOL "" FORCE)
+set(JPH_USE_VK OFF CACHE BOOL "" FORCE)
+set(JPH_USE_MTL OFF CACHE BOOL "" FORCE)
+set(JPH_USE_CPU_COMPUTE OFF CACHE BOOL "" FORCE)
 add_subdirectory("${BOBBIN_TP}/JoltPhysics/Build" "${CMAKE_BINARY_DIR}/tp/Jolt" EXCLUDE_FROM_ALL)
 
 # ---- meshoptimizer (offline LOD tool) --------------------------------------------------------------

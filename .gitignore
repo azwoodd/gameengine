@@ -4,3 +4,10 @@ __pycache__/
 *.pyc
 .cache/
 third_party/checkouts/
+# Source PBR maps are restored by scripts/fetch_materials.py (manifest + SHA-256 are committed).
+assets/materials/**/*.jpg
+assets/materials/**/*.png
+data/cache/
+worlds/*/store/
+worlds/*/saves/
+worlds/*/source/tex/
