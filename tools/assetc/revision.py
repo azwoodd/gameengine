@@ -3,7 +3,6 @@ import argparse
 from contextlib import contextmanager
 import hashlib
 import json
-import msvcrt
 import os
 from pathlib import Path
 import re
@@ -12,18 +11,28 @@ import sys
 import tempfile
 import uuid
 
+try:
+    import msvcrt
+except ImportError:  # POSIX development/CI hosts; Windows keeps its byte-range lock.
+    msvcrt = None
+    import fcntl
+
 from assetc import MAX_BYTES, bounded, cell, compile_fixture, compile_mesh, compile_placement
-from assetc import distinct, envelope, require, safe, shape, unwrap
+from assetc import distinct, envelope, require, safe, shape, unwrap, validate_payload
 
 SOURCE_PROPERTIES = json.loads((Path(__file__).resolve().parents[2]/"schemas/source.schema.json").read_text())["properties"]
 
 def no_reparse(path):
     """The store is private. Reject existing links, including unrecognised Windows reparse tags."""
     try:
-        attrs = path.lstat().st_file_attributes
+        info = path.lstat()
     except FileNotFoundError:
         return path
-    require(not (attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT), f"reparse point in store: {path.name}")
+    if hasattr(info, "st_file_attributes"):
+        require(not (info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT),
+                f"reparse point in store: {path.name}")
+    else:
+        require(not stat.S_ISLNK(info.st_mode), f"symbolic link in store: {path.name}")
     return path
 
 def stored(root, *parts):
@@ -71,12 +80,18 @@ def writer(root):
             handle.write(b"\0")
             handle.flush()
         handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        if msvcrt is not None:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.lockf(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB, 1, 0)
         try:
             yield
         finally:
             handle.seek(0)
-            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            if msvcrt is not None:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.lockf(handle.fileno(), fcntl.LOCK_UN, 1, 0)
 
 def token(value):
     require(isinstance(value,str) and re.fullmatch("[0-9a-f]{64}", value), "invalid revision ID")
@@ -146,7 +161,8 @@ def verify(root, rev):
         require(total <= MAX_BYTES, "aggregate revision payload limit")
         data = bounded(path)
         require(digest(data)==key, "object digest mismatch")
-        unwrap(data)
+        # Integrity is not validity: the runtime must be able to load every active payload.
+        validate_payload(unwrap(data))
     return index
 
 def apply_delta(index, document, directory):

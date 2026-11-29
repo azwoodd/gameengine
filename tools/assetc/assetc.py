@@ -70,6 +70,33 @@ def unwrap(data):
     require(hashlib.sha256(payload).digest() == digest, "payload digest")
     return payload
 
+GEO1_MAX_VERTICES = 65536
+GEO1_MAX_INDICES = 65536
+
+def validate_geo1(payload):
+    """Semantic GEO1 check matching engine/main.cpp. A matching digest is not proof of a valid mesh."""
+    payload = bytes(payload)
+    require(len(payload) >= 12 and payload[:4] == b"GEO1", "GEO1 magic")
+    points, count = struct.unpack_from("<II", payload, 4)
+    require(0 < points <= GEO1_MAX_VERTICES and 0 < count <= GEO1_MAX_INDICES, "GEO1 count limit")
+    require(count % 3 == 0, "GEO1 triangle-list topology")
+    # Counts are bounded above, so these products cannot overflow; compare exact lengths.
+    require(len(payload) == 12 + 12*points + 4*count, "GEO1 payload length")
+    require(all(math.isfinite(x) for x in struct.unpack_from(f"<{3*points}f", payload, 12)),
+            "GEO1 nonfinite vertex")
+    indices = struct.unpack_from(f"<{count}I", payload, 12 + 12*points)
+    require(max(indices) < points, "GEO1 index range")
+    return points, count
+
+# Validators for each compiled payload type, keyed by its four-byte magic.
+# Extend this table when a new production asset type is introduced.
+PAYLOAD_VALIDATORS = {b"GEO1": validate_geo1}
+
+def validate_payload(payload):
+    validator = PAYLOAD_VALIDATORS.get(bytes(payload[:4]))
+    require(validator is not None, "unknown compiled payload type")
+    return validator(payload)
+
 def read_mesh(path):
     data = bounded(path)
     require(len(data) >= 28 and struct.unpack_from("<4sII", data) ==
@@ -174,6 +201,7 @@ def compile_mesh(path):
     mesh = struct.pack("<4sII",b"GEO1",len(points),len(indices))
     mesh += b"".join(struct.pack("<3f",*p) for p in points)
     mesh += b"".join(struct.pack("<I",i) for i in indices)
+    validate_geo1(mesh)
     return mesh
 
 def compile_placement(p, cell_m):

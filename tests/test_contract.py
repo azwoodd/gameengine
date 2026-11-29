@@ -109,7 +109,6 @@ class Geometry(unittest.TestCase):
             self.assertEqual(json.loads(subprocess.check_output([str(exe),str(G/"wedge.mesh")])),
                              {"vertices":4,"indices":12})
 
-@unittest.skipUnless(sys.platform=="win32","Windows writer lock")
 class Revision(unittest.TestCase):
     def test_delta_stale_parent_and_rollback(self):
         from revision import change,current

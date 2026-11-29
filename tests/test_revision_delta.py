@@ -17,7 +17,6 @@ GOLDEN = ROOT/"fixtures/golden"
 def uid(n):
     return str(uuid.UUID(int=n))
 
-@unittest.skipUnless(sys.platform == "win32","Windows revision writer lock")
 class Publishing(unittest.TestCase):
     def setUp(self):
         from revision import change, current, verify
