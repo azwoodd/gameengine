@@ -1,0 +1,11 @@
+................./home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+.....s..../home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+................................/home/user/gameengine/tools/assetc/assetc.py:35: DeprecationWarning: pathlib.PurePath.is_reserved() is deprecated and scheduled for removal in Python 3.15. Use os.path.isreserved() to detect reserved paths on Windows.
+  and not part.endswith(".") and not PureWindowsPath(part).is_reserved(),
+........................................................................
+----------------------------------------------------------------------
+Ran 131 tests in 61.451s
+
+OK (skipped=1)

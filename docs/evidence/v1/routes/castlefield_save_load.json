@@ -170,7 +170,7 @@
   ],
   "metrics": {
     "average_fps": 60.00000000000016,
-    "cpu_frame_ms": 0.5347025927977834,
+    "cpu_frame_ms": 0.5070921634349029,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
@@ -181,13 +181,13 @@
     "over_50_ms": 0,
     "p95_ms": 16.666666666666668,
     "p99_ms": 16.666666666666668,
-    "peak_private_commit_bytes": 105783296,
-    "peak_working_set_bytes": 46710784,
-    "private_commit_bytes": 105783296,
+    "peak_private_commit_bytes": 105656320,
+    "peak_working_set_bytes": 46358528,
+    "private_commit_bytes": 105656320,
     "resident_geometry_bytes": 16282272,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 46710784
+    "working_set_bytes": 46358528
   },
   "placements": 452,
   "render": {

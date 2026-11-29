@@ -1,10 +1,23 @@
 [0/2] Re-checking globbed directories...
-[1/4] Linking CXX executable coordinate_test.exe
-[2/4] Linking CXX executable engine/bobbin_probe.exe
-[3/4] Linking CXX executable engine/BobbinMill.exe
-[4/4] Linking CXX executable engine/runtime_tests.exe
+[1/13] Building CXX object engine/CMakeFiles/bobbin_runtime.dir/gameplay/Character.cpp.obj
+[2/13] Building CXX object engine/CMakeFiles/bobbin_runtime.dir/anim/CharacterAnim.cpp.obj
+In file included from /home/user/gameengine/engine/anim/CharacterAnim.cpp:8:
+/home/user/gameengine/third_party/checkouts/ozz-animation/include/ozz/animation/runtime/blending_job.h:101:32: warning: ignoring attributes on template argument ‘const ozz::math::SimdFloat4’ {aka ‘const __m128’} [-Wignored-attributes]
+  101 |     span<const math::SimdFloat4> joint_weights;
+      |                                ^
+[3/13] Building CXX object engine/CMakeFiles/bobbin_runtime.dir/gameplay/CameraRig.cpp.obj
+[4/13] Building CXX object engine/CMakeFiles/bobbin_runtime.dir/gameplay/Interiors.cpp.obj
+[5/13] Building CXX object engine/CMakeFiles/bobbin_runtime.dir/gameplay/Input.cpp.obj
+[6/13] Building CXX object engine/CMakeFiles/bobbin_runtime.dir/gameplay/Game.cpp.obj
+[7/13] Building CXX object engine/CMakeFiles/bobbin_runtime.dir/app/Diagnostics.cpp.obj
+[8/13] Linking CXX static library engine/libbobbin_runtime.a
+[9/13] Linking CXX executable engine/bobbin_probe.exe
+[10/13] Building CXX object engine/CMakeFiles/runtime_tests.dir/__/tests/native/runtime_tests.cpp.obj
+[11/13] Linking CXX executable engine/runtime_tests.exe
+[12/13] Building CXX object engine/CMakeFiles/BobbinMill.dir/app/main.cpp.obj
+[13/13] Linking CXX executable engine/BobbinMill.exe
 
-real	0m8.984s
-user	0m1.625s
-sys	0m0.499s
+real	0m15.476s
+user	0m33.520s
+sys	0m2.156s
 exit 0

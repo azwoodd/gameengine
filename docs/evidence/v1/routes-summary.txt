@@ -1,0 +1,6 @@
+castlefield_drive: exit 0, 6/6 checks passed, state hash 39def5dff09430ae
+castlefield_exit_blocked: exit 0, 4/4 checks passed, state hash 89fbccb19994eba1
+castlefield_interior: exit 0, 9/9 checks passed, state hash 3fba6fa30c29dd72
+castlefield_save_load: exit 0, 3/3 checks passed, state hash 9e7ac1742dfa83c5
+castlefield_swim: exit 0, 6/6 checks passed, state hash 4fbcffebdc2210b5
+castlefield_walk_run_jump: exit 0, 10/10 checks passed, state hash bcae6577c0d6a14a
