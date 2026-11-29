@@ -110,7 +110,12 @@ TEXTURE_FORMAT to_diligent(DxgiFormat f) {
     return TEX_FORMAT_UNKNOWN;
 }
 
-void store(float* dst, const Mat4& m) { std::memcpy(dst, &m.m[0][0], 64); }
+// HLSL cbuffer matrices are column-major by default; our matrices are row-major with row vectors
+// (mul(v, M)), so upload the transpose (as Diligent's samples do).
+void store(float* dst, const Mat4& m) {
+    Mat4 t = m.transposed();
+    std::memcpy(dst, &t.m[0][0], 64);
+}
 void store4(float* dst, Vec3 v, float w) { dst[0] = v.x; dst[1] = v.y; dst[2] = v.z; dst[3] = w; }
 
 enum class Pass { Opaque, Mask, Blend };
@@ -436,6 +441,9 @@ bool Renderer::Impl::create_pipelines() {
         ci.GraphicsPipeline.DepthStencilDesc.DepthEnable = True;
         ci.GraphicsPipeline.DepthStencilDesc.DepthFunc = COMPARISON_FUNC_GREATER_EQUAL;  // reversed Z
         ci.PSODesc.ResourceLayout.DefaultVariableType = SHADER_RESOURCE_VARIABLE_TYPE_STATIC;
+        // glTF/Blender front faces are counter-clockwise as seen by the viewer; D3D's default would
+        // treat them as back faces. (Facing is visual orientation, independent of axis conventions.)
+        ci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise = True;
     };
 
     // Lit mesh pipelines.
@@ -453,7 +461,9 @@ bool Renderer::Impl::create_pipelines() {
         GraphicsPipelineStateCreateInfo ci;
         base_pipeline(ci, names[p]);
         ci.GraphicsPipeline.InputLayout = {mesh_layout, 8};
-        ci.GraphicsPipeline.RasterizerDesc.CullMode = p == 0 ? CULL_MODE_BACK : CULL_MODE_NONE;
+        // BOBBIN_CULL_NONE=1 disables back-face culling (diagnosing winding issues in imported content).
+        static const bool cull_none = std::getenv("BOBBIN_CULL_NONE") != nullptr;
+        ci.GraphicsPipeline.RasterizerDesc.CullMode = p == 0 && !cull_none ? CULL_MODE_BACK : CULL_MODE_NONE;
         ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = p != 2;
         if (p == 2) {
             auto& rt = ci.GraphicsPipeline.BlendDesc.RenderTargets[0];

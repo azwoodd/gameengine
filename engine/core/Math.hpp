@@ -118,7 +118,8 @@ struct Mat4 {
     static Mat4 translation(const Vec3& t) { return trs(t, {}, 1.f); }
     // The world is right-handed (X east, Y up, Z south). View space is left-handed (camera looks down
     // +Z, X right, Y up) as Diligent/D3D expect, so screen-right is cross(forward, up). The image is not
-    // mirrored; counter-clockwise glTF front faces become clockwise on the render target (D3D default).
+    // mirrored, so glTF counter-clockwise front faces stay counter-clockwise on screen; the pipelines set
+    // FrontCounterClockwise accordingly.
     static Mat4 look_to(const Vec3& eye, const Vec3& forward, const Vec3& up_hint) {
         Vec3 f = normalize(forward);
         Vec3 r = normalize(cross(f, up_hint));

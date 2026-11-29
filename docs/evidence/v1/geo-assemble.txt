@@ -1,0 +1,51 @@
+# geo-provenance + assemble (2026-11-29)
+$ python -B geo_worker/provenance.py build --world worlds/castlefield
+{"datasets": 8, "unavailable": 1}
+exit 0
+$ python -B geo_worker/provenance.py validate --world worlds/castlefield
+{
+ "publishable": true,
+ "reasons": []
+}
+exit 0
+$ (negative) validate a copy with the DTM licence removed
+{
+ "publishable": false,
+ "reasons": [
+  "ea_dsm: missing vertical_datum",
+  "ea_dtm: missing licence"
+ ]
+}
+exit 1
+
+$ python -B geo_worker/assemble.py --world worlds/castlefield
+{
+ "chunks": [
+  [
+   0,
+   0
+  ],
+  [
+   1,
+   0
+  ]
+ ],
+ "materials": 14,
+ "assets": 414,
+ "placements": 437,
+ "collections": 2,
+ "features": {
+  "spawns": 1,
+  "water": 5,
+  "interiors": 0,
+  "doors": 0,
+  "vehicles": 0,
+  "roads": 318
+ },
+ "texture_notes": []
+}
+exit 0
+$ sha256sum worlds/castlefield/source/manifest.json
+5398cd0faa64167b55eb25119bc55f557d4973a7e1e2cd392626d0e0dede1912  worlds/castlefield/source/manifest.json
+$ assetc.safe() over every manifest path
+paths checked 450

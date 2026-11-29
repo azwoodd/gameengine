@@ -1,0 +1,12 @@
+# geo-order-test: AC-19 generation-order independence on the real cache (2026-11-29)
+$ python -B geo_worker/generate.py --world worlds/castlefield --order-test 0 0 1 0 --offline
+{
+ "identical_outputs": true,
+ "differing_files": [],
+ "files": 420,
+ "terrain_east_west_equal": true,
+ "road_split_vertices_shared": 16,
+ "road_split_vertices_only_one_side_on_shared_edge": [],
+ "duplicate_ids_across_chunks": []
+}
+exit 0

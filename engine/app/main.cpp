@@ -39,6 +39,11 @@ struct Options {
     double virtual_fps = 0, duration = 0, screenshot_at = 3.0;
     float lod_pixel_error = 1.0f;
     std::string benchmark = "manual";
+    bool fixed_camera = false;
+    double cam_x = 0, cam_y = 0, cam_z = 0, cam_yaw = 0, cam_pitch = 0;
+    bool cull_none = false;
+    int debug_view = 0;
+    float time_of_day = -1;
 };
 
 fs::path exe_dir(const char* argv0) {
@@ -86,6 +91,13 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--log") o.log = next();
         else if (a == "--save") o.save_path = next();
         else if (a == "--lod-error") o.lod_pixel_error = std::stof(next());
+        else if (a == "--debug-view") o.debug_view = std::stoi(next());
+        else if (a == "--time") o.time_of_day = std::stof(next());
+        else if (a == "--camera") {  // fixed inspection camera: X Y Z YAW_DEG PITCH_DEG (runtime axes)
+            o.fixed_camera = true;
+            o.cam_x = std::stod(next()); o.cam_y = std::stod(next()); o.cam_z = std::stod(next());
+            o.cam_yaw = std::stod(next()); o.cam_pitch = std::stod(next());
+        }
         else if (a == "--help" || a == "-h") {
             std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
@@ -395,6 +407,8 @@ int main(int argc, char** argv) {
     bench.start(opt.duration > 20 ? 5.0 : 0.0);
     FrameTimes times;
     Lighting ui_light;
+    ui_light.debug_view = opt.debug_view;
+    if (opt.time_of_day >= 0) game.set_time_of_day(opt.time_of_day);
     Camera cam;
     const double tick = 1.0 / 60.0;
     double acc = 0, wall = 0, sim_t = 0;
@@ -499,9 +513,14 @@ int main(int argc, char** argv) {
         }
 
         // Streaming and presentation.
-        world.update(game.focus(), game.focus_velocity(), frame);
+        world.update(opt.fixed_camera ? DVec3{opt.cam_x, opt.cam_y, opt.cam_z} : game.focus(), game.focus_velocity(), frame);
         assets.update(frame, true);
         game.frame(float(frame_dt), alpha, in, cam);
+        if (opt.fixed_camera) {
+            float yaw = float(opt.cam_yaw) * kPi / 180.f, pitch = float(opt.cam_pitch) * kPi / 180.f;
+            cam.position = {opt.cam_x, opt.cam_y, opt.cam_z};
+            cam.forward = {-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)};
+        }
         if (renderer) {
             Lighting L = game.lighting();
             L.debug_view = ui_light.debug_view;
@@ -581,10 +600,23 @@ int main(int argc, char** argv) {
                      {"script_results", script.results},
                      {"script_failed", script.failed},
                      {"collision_waits", world.telemetry().collision_not_ready_events},
+                     {"streaming", {{"render_cells", world.telemetry().render_cells}, {"visible", world.telemetry().visible_instances},
+                                {"culled", world.telemetry().culled}, {"pending_meshes", world.telemetry().pending_meshes},
+                                {"active_placements", world.telemetry().active_placements}, {"static_bodies", world.telemetry().static_bodies}}},
+                     {"render", {{"draws", renderer ? renderer->stats().draw_calls : 0}, {"instances", renderer ? renderer->stats().instances : 0},
+                                 {"triangles", renderer ? renderer->stats().triangles : 0}}},
                      {"assets", {{"meshes_ready", assets.stats().meshes_ready}, {"meshes_failed", assets.stats().meshes_failed},
                                  {"collisions_failed", assets.stats().collisions_failed}, {"textures_ready", assets.stats().textures_ready},
                                  {"textures_failed", assets.stats().textures_failed}, {"cancelled", assets.stats().cancelled},
                                  {"evicted", assets.stats().evicted}}}};
+        json mats = json::array();
+        if (r)
+            for (size_t i = 0; i < assets.materials().size(); ++i) {
+                const auto& me = assets.materials()[i];
+                mats.push_back({{"name", r->materials[i].name}, {"refs", me.refs}, {"resident", me.resident_level},
+                                {"desired", me.desired_level}, {"pending", me.pending_level}});
+            }
+        meta["materials"] = mats;
         json ev = json::array();
         for (const auto& e : game.events()) ev.push_back({{"t", e.t}, {"text", e.text}});
         meta["events"] = ev;

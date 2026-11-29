@@ -1,0 +1,18 @@
+{
+ "version": 1,
+ "assets": [
+  {
+   "id": "1749f31c-e7da-52dc-b630-81a61fa8869e",
+   "glb": "shared/tree_broadleaf.glb",
+   "materials": [
+    "grass",
+    "wood"
+   ],
+   "collision": "none",
+   "lod": null,
+   "cast_shadow": true,
+   "sha256": "4f37ae3e30c09b9ee019962bc3c9358ec6e745c4ffb595fc2c52f40465fb52f5",
+   "note": "original low-poly broadleaf tree (bobbin-mill geo_worker), 8 m nominal; collision none (V1: trunks are not solid)"
+  }
+ ]
+}

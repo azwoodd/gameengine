@@ -1,0 +1,82 @@
+# geo-acquisition: provider data actually acquired (2026-11-29)
+
+## EA LIDAR Composite (Defra Data Services Platform, environment.data.gov.uk)
+Catalogue search: POST https://environment.data.gov.uk/tiles/collections/survey/search (application/geo+json, WGS84 AOI)
+$ python -B geo_worker/acquire.py ea --world worlds/castlefield
+aoi_bng [382875, 397375, 383625, 397875]
+aoi_wgs84 [-2.259492, 53.472825, -2.248166, 53.477343]
+dsm lidar_composite_first_return_dsm 2022 SJ89nw SJ8095
+  uri https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_first_return_dsm/2022/1/SJ8095
+  archive data/cache/ea/lidar_composite_first_return_dsm-2022-1m-SJ89nw.zip 70554101 bytes sha256 c44818c1e627c6565779c1fb35f4ad0a9dae03c79b2755f3df984e77313af499
+    SJ89nw_FZ_DSM_1m.tfw 6ed161d165edece652190430aebe0f7618796971856fccd34d6139a44ddca495
+    SJ89nw_FZ_DSM_1m.tif fe618723e5275284acec38cb3f43a998d7c5fd2341706d756c77f065bf912874
+    SJ89nw_FZ_DSM_1m.tif.aux.xml fcffe3ed6ebb53ef5bed8cfe7bb418adb9f4cb036c7fc2ee1427eac32f0c18d4
+    SJ89nw_FZ_DSM_1m.tif.xml 98e1b01b5ce2465cf4599c7acb42957b8193cb7105fa079bc0b67c66616a8d18
+    SJ89nw_FZ_DSM_1m_Metadata.gpkg 07aa896f621ddd4452e09be4c2ec42a1488768848ff95500075c4df0045cb5d3
+dtm lidar_composite_dtm 2022 SJ89nw SJ8095
+  uri https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_dtm/2022/1/SJ8095
+  archive data/cache/ea/lidar_composite_dtm-2022-1m-SJ89nw.zip 62109753 bytes sha256 d3a7f7c606bb708d8b97bc474ef5f61392ae7707c30bbe569cc4c875aa085034
+    SJ89nw_DTM_1m.tfw 6ed161d165edece652190430aebe0f7618796971856fccd34d6139a44ddca495
+    SJ89nw_DTM_1m.tif cb8bfc8852f07d9d2a61231234329a37295c71fec15c1e774d9b58ace19dc24c
+    SJ89nw_DTM_1m.tif.aux.xml 4a74294c4880f8c976a1b06ae8350d5e108b20da24ca8fe5a9a025a316021f78
+    SJ89nw_DTM_1m.tif.xml d05921c48702d2675ae50d7174d1d744161c70b08d91d55c3c9b33702f353b5f
+    SJ89nw_DTM_1m_Metadata.gpkg 5d811dfe4c70b7616426d901d8e3b9dda18b70d9b0e732ea73446efac94485af
+$ gdalinfo summary
+Size is 5000, 5000
+    ID["EPSG",27700]]
+Origin = (380000.000000000000000,400000.000000000000000)
+Pixel Size = (1.000000000000000,-1.000000000000000)
+  COMPRESSION=LZW
+  Min=19.857 Max=73.271 
+  NoData Value=-3.4028235e+38
+Size is 5000, 5000
+    ID["EPSG",27700]]
+Origin = (380000.000000000000000,400000.000000000000000)
+Pixel Size = (1.000000000000000,-1.000000000000000)
+  COMPRESSION=LZW
+  Min=10.772 Max=230.753 
+  NoData Value=-3.4028235e+38
+Survey vintage (metadata gpkg, lidar_used_in_merging_process over the AOI): F_DTM_P_10661 / FZ_DSM_P_10661 flown 2020-02-05..2020-03-10
+Vertical datum (tif.xml abstract): metres referenced to Ordnance Survey Newlyn via OSTN15/OSGM15; +/-15 cm RMSE
+
+## Overture Maps release 2026-11-18.0 (public bucket overturemaps-us-west-2.s3.amazonaws.com)
+$ python -B geo_worker/acquire.py overture --world worlds/castlefield
+buildings/building 221 features; bytes so far 67066879
+transportation/segment 769 features; bytes so far 105583826
+base/water 54 features; bytes so far 128366202
+base/land_use 87 features; bytes so far 162039986
+base/land 44 features; bytes so far 204130143
+base/infrastructure 813 features; bytes so far 226603099
+{"overture": {"buildings/building": 221, "transportation/segment": 769, "base/water": 54, "base/land_use": 87, "base/land": 44, "base/infrastructure": 813}, "bytes_downloaded": 226603099}
+exit 0
+base/infrastructure features 813 sha256 9413023eb2346c593420b1b9f6e3b18d5ac9cb944c1a2c8df7680d0a45cc2941
+    part-00006-6bbd0a0a-9d5a-54df-a625-3719f73e61ab-c000.zstd.parquet etag 120770968cb1f0a75d1a22f2e86a42e8-14 row_groups [86, 203, 204, 207]
+    part-00007-e97a6053-759a-505c-942b-5fee82e3a157-c000.zstd.parquet etag 5d59c193b629469951bb015edfb9d26c-15 row_groups [171]
+base/land features 44 sha256 02c8aeb773b3cfcab0f62ece822e80a0d3c3944622fd706f36a4894175ead05a
+    part-00028-283a974a-9460-5e6e-b0b4-2eb7dad86a54-c000.zstd.parquet etag b09049f3820062818012b1b89e142344-3 row_groups [63]
+    part-00030-c4db0df1-0dde-531a-85a8-77663f20ea32-c000.zstd.parquet etag 04ef9c874afa42412ab1d5c5b7218452-4 row_groups [32, 34, 35, 56]
+base/land_use features 87 sha256 23c7457d0cb485e6fdd437dc202a54808033bd2296a155dc5130b47cccc2a9fb
+    part-00015-b3a43371-4fcb-5dc2-bd34-f6596a914c1a-c000.zstd.parquet etag 6c25d1e261a7d668b66bfd8c95a257dd-9 row_groups [8, 9, 16, 58]
+base/water features 54 sha256 7f5b1ea4183a6e5523ca4edaca9bbd6a046fa9eb7603b91998044ffb74aff488
+    part-00020-921940c7-0812-5a4e-b4dc-8d803c5a3407-c000.zstd.parquet etag 57968c64c6f547da47e40bb5afff7fd6-14 row_groups [117]
+    part-00021-48bc295d-2222-55a8-b0a2-1dadc06959d9-c000.zstd.parquet etag ed6342d29f573e81cce33d996afb0657-11 row_groups [58, 59]
+buildings/building features 221 sha256 d8f2d3b07ab40941cac0bca740eca2209e3ccbf438c2fd3d9166cfb106cd8382
+    part-00119-a01b303c-cab4-5880-91bd-fe7bf4a4f1fe-c000.zstd.parquet etag 81bb34e72b88c77d0c529c3e338ee6e6-10 row_groups [167]
+transportation/segment features 769 sha256 722165a17a28cd6ab8c751a038c1b8c806f14882370f20ad2253d26d5af5a1ae
+    part-00049-0b0652c6-3a63-5268-920a-0ba82ae552fb-c000.zstd.parquet etag 06f9d3d3969c92289aae22938797c962-9 row_groups [118, 119]
+    part-00055-58905760-066c-5e58-8c5e-152c33840431-c000.zstd.parquet etag 60f4824936db1a958b4f08172d551ef0-9 row_groups [58]
+
+## OpenStreetMap via Overpass: FAILED
+url https://overpass-api.de/api/interpreter status failed error ConnectionError: ('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer')) attempts 3
+Earlier probes (3 attempts with backoff) also failed: agent proxy reported overpass-api.de:443 ws_closed_mid_exchange (tunnel closed).
+
+## Hosts refused by the egress proxy (HTTP 403) during acquisition
+cdn.proj.org (OSTN15 grid uk_os_OSTN15_NTv2_OSGBtoETRS.tif) -> Helmert WGS84->OSGB36 used + measured offset
+stac.overturemaps.org (Overture STAC index) -> partial-footer probing of the bucket instead
+extensions.duckdb.org/httpfs install failed (connection could not be established) -> pyarrow range reads instead
+
+## Total bytes downloaded: EA 62,109,753 + 70,554,101; Overture range reads 226,603,099 (incl. footer probes)
+
+## Alignment calibration
+$ python -B geo_worker/calibrate.py --world worlds/castlefield --write
+[-0.5, -2.5] {'method': 'grid search maximising IoU(building footprints, DSM-DTM>3 m) over the acquisition area; coarse +-6 m at 0.5 m, refined at 0.25 m', 'buildings': 221, 'iou_at_zero': 0.5187, 'iou_at_offset': 0.5565}

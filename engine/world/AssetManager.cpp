@@ -202,7 +202,7 @@ void AssetManager::update_textures(std::uint64_t frame) {
         if (t.state == LoadState::Unloaded) {
             t.state = LoadState::Queued;
             t.first_mip = std::uint32_t(level);
-            enqueue({Kind::Texture, digest, std::uint32_t(level), float(level) * 50.f});
+            enqueue({Kind::Texture, digest, std::uint32_t(level), level >= 3 ? 0.f : float(3 - level) * 40.f});
         }
         return t.state == LoadState::Ready || t.state == LoadState::Failed;
     };
@@ -251,11 +251,14 @@ void AssetManager::update_textures(std::uint64_t frame) {
             if (m.pending_level >= 0) { drop_level(def, m.pending_level); m.pending_level = -1; }
             continue;
         }
-        if (m.resident_level < 0) ++stats_.fallback_materials;
+        if (m.resident_level < 0 && m.refs) ++stats_.fallback_materials;
         if (want == m.resident_level) {
             if (m.pending_level >= 0 && m.pending_level != want) { drop_level(def, m.pending_level); m.pending_level = -1; }
             continue;
         }
+        // Progressive residency: with nothing resident yet, fetch a small mip first (fast, tiny) so
+        // surfaces do not stay on constant fallbacks, then refine to the wanted level.
+        if (m.resident_level < 0 && want < 3) want = 3;
         if (m.pending_level != want) {
             if (m.pending_level >= 0) drop_level(def, m.pending_level);
             m.pending_level = want;

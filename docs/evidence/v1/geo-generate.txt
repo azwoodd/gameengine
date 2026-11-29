@@ -1,0 +1,131 @@
+# geo-generate: Castlefield chunks (0,0) and (1,0) from the local cache (2026-11-29)
+$ python3 --version; numpy/shapely/rasterio/pyproj versions
+Python 3.13.18
+numpy 2.5.3 shapely 2.2.0 GEOS 3.14.1 rasterio 1.5.2 GDAL 3.12.2 pyproj 3.8.0 PROJ 9.8.1 pyarrow 26.0.1 requests 2.34.2
+
+$ python -B geo_worker/generate.py --world worlds/castlefield --chunk 0 0 --offline   (already complete)
+chunk (0,0) is complete; refusing to overwrite without --force
+exit 1
+
+$ sha256 of published chunk trees before forced offline rerun
+8e2ad00527ee33f0a177c818683da0c299f87fddd17a0c3c2815e53c95d4d0ff  -
+
+$ python -B geo_worker/generate.py --world worlds/castlefield --chunk 0 0 --chunk 1 0 --offline --force
+{"chunk": [0, 0], "counts": {"terrain_cells": 4, "buildings": 26, "road_pieces": 109, "bridges": 26, "road_features": 127, "water_features": 2, "water_walls": 2, "trees": 14, "trees_procedural": 4, "spawns": 1, "steps": 0}, "conflicts": 0, "records": 311}
+{"chunk": [1, 0], "counts": {"terrain_cells": 4, "buildings": 43, "road_pieces": 151, "bridges": 45, "road_features": 191, "water_features": 3, "water_walls": 3, "trees": 10, "trees_procedural": 2, "spawns": 0, "steps": 0}, "conflicts": 0, "records": 450}
+exit 0
+
+$ sha256 of published chunk trees after forced offline rerun (must equal the value above)
+8e2ad00527ee33f0a177c818683da0c299f87fddd17a0c3c2815e53c95d4d0ff  -
+
+$ per-chunk reports
+c_0_0 {
+ "counts": {
+  "bridges": 26,
+  "buildings": 26,
+  "road_features": 127,
+  "road_pieces": 109,
+  "spawns": 1,
+  "steps": 0,
+  "terrain_cells": 4,
+  "trees": 14,
+  "trees_procedural": 4,
+  "water_features": 2,
+  "water_walls": 2
+ },
+ "coverage": {
+  "building_footprint_percent": 14.36,
+  "dsm_nodata_percent": 0.0,
+  "dtm_nodata_percent": 0.0,
+  "dtm_samples": 62500,
+  "elevated_without_footprint_percent": 25.02,
+  "footprint_not_elevated_percent": 1.47,
+  "lidar_elevated_percent": 37.91,
+  "note": "elevated = first-return DSM - DTM > 3 m; elevated area without a footprint includes trees, viaducts, vehicles and unmapped buildings"
+ },
+ "seams": {
+  "east": {
+   "max": 11.927,
+   "min": 3.929,
+   "samples": 252,
+   "sha256_f32": "fa446198acc771bfa83ecf595e601e4071bfe7420a0ddef4a69bde936a943c01"
+  },
+  "north": {
+   "max": 11.583,
+   "min": 1.74,
+   "samples": 252,
+   "sha256_f32": "b20d8b2d1bc39bb360ac222dbe1e3de7d3965ba1edf47d371facab735d62443a"
+  },
+  "south": {
+   "max": 7.701,
+   "min": 1.74,
+   "samples": 252,
+   "sha256_f32": "33bf35a8faa4ed00127c916fd155922b6e5d1d5bd849ad9162fa809bfa1dab55"
+  },
+  "west": {
+   "max": 6.127,
+   "min": 1.74,
+   "samples": 252,
+   "sha256_f32": "edb9dd858e31a63d1cfe764b28dfd831c7148d5cec345cd136d10e4dec1cf79e"
+  }
+ },
+ "road_boundary_vertices": 47,
+ "swim_exits": "natural low-bank exits present",
+ "manual_review": 14,
+ "uncertain": 7
+}
+c_1_0 {
+ "counts": {
+  "bridges": 45,
+  "buildings": 43,
+  "road_features": 191,
+  "road_pieces": 151,
+  "spawns": 0,
+  "steps": 0,
+  "terrain_cells": 4,
+  "trees": 10,
+  "trees_procedural": 2,
+  "water_features": 3,
+  "water_walls": 3
+ },
+ "coverage": {
+  "building_footprint_percent": 28.68,
+  "dsm_nodata_percent": 0.0,
+  "dtm_nodata_percent": 0.0,
+  "dtm_samples": 62500,
+  "elevated_without_footprint_percent": 26.44,
+  "footprint_not_elevated_percent": 2.37,
+  "lidar_elevated_percent": 52.75,
+  "note": "elevated = first-return DSM - DTM > 3 m; elevated area without a footprint includes trees, viaducts, vehicles and unmapped buildings"
+ },
+ "seams": {
+  "east": {
+   "max": 13.778,
+   "min": 6.71,
+   "samples": 252,
+   "sha256_f32": "2439e76ba0f09b20cf71398b57c8c2f46c828417d4257fae7778aa9d62ca70f1"
+  },
+  "north": {
+   "max": 13.578,
+   "min": 11.417,
+   "samples": 252,
+   "sha256_f32": "f189566de4372d27ab5c29e11bc0cf2afbf296e480dd4707655b3ae26170569f"
+  },
+  "south": {
+   "max": 10.672,
+   "min": 1.74,
+   "samples": 252,
+   "sha256_f32": "f35b8753feffb7a0af64c393525359c014f2a4cf32afca1412299b31d576db7a"
+  },
+  "west": {
+   "max": 11.927,
+   "min": 3.929,
+   "samples": 252,
+   "sha256_f32": "fa446198acc771bfa83ecf595e601e4071bfe7420a0ddef4a69bde936a943c01"
+  }
+ },
+ "road_boundary_vertices": 59,
+ "swim_exits": null,
+ "manual_review": 26,
+ "uncertain": 7
+}

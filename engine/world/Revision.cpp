@@ -47,6 +47,13 @@ std::string digest_or_empty(const json& j, const char* what) {
     require(j.is_string() && is_hex_digest(j.get<std::string>()), std::string("invalid digest: ") + what);
     return j.get<std::string>();
 }
+// Optional text field: absent or null -> default.
+std::string text_or(const json& o, const char* key, const std::string& def = {}) {
+    auto it = o.find(key);
+    if (it == o.end() || it->is_null()) return def;
+    require(it->is_string(), std::string("expected string: ") + key);
+    return it->get<std::string>();
+}
 const json& field(const json& o, const char* key) {
     auto it = o.find(key);
     require(it != o.end(), std::string("missing field: ") + key);
@@ -122,7 +129,7 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             MaterialDef d;
             d.id = uuid_of(json(key), "material");
             unique(d.id);
-            d.name = m.value("name", std::string{});
+            d.name = text_or(m, "name");
             const json& bc = field(m, "base_color");
             require(bc.is_array() && bc.size() == 4, "base_color");
             for (int i = 0; i < 4; ++i) d.base_color[i] = float(number(bc[i], "base_color", 0, 1));
@@ -132,7 +139,7 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             require(alpha == "opaque" || alpha == "mask" || alpha == "blend", "alpha mode");
             d.alpha = alpha == "opaque" ? AlphaMode::Opaque : alpha == "mask" ? AlphaMode::Mask : AlphaMode::Blend;
             d.alpha_cutoff = float(number(m.value("alpha_cutoff", json(0.5)), "alpha_cutoff", 0, 1));
-            d.surface = surface_from_name(m.value("surface", std::string("default")));
+            d.surface = surface_from_name(text_or(m, "surface", "default"));
             const json& t = field(m, "textures");
             d.tex_base = digest_or_empty(field(t, "base"), "texture");
             d.tex_normal = digest_or_empty(field(t, "normal"), "texture");
@@ -345,10 +352,10 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             RoadRecord rd;
             rd.id = uuid_of(field(r, "id"), "road");
             unique(rd.id);
-            rd.kind = r.value("kind", std::string{});
-            rd.name = r.value("name", std::string{});
-            rd.lanes = r.value("lanes", 1);
-            rd.oneway = r.value("oneway", false);
+            rd.kind = text_or(r, "kind");
+            rd.name = text_or(r, "name");
+            rd.lanes = r.contains("lanes") && r["lanes"].is_number() ? r["lanes"].get<int>() : 1;
+            rd.oneway = r.contains("oneway") && r["oneway"].is_boolean() && r["oneway"].get<bool>();
             rd.width_m = float(number(r.value("width_m", json(6)), "width", 0.5, 100));
             for (const auto& pt : field(r, "points_m")) rd.points.push_back(dvec3(pt, "road point"));
             rev->roads.push_back(std::move(rd));

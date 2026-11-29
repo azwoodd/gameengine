@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "note": "Geographic worker configuration for Castlefield (not part of schemas/world.schema.json). h0 lives in world.json.",
+  "h0_reason": "Rounded minimum of the EA LIDAR Composite 1 m DTM 2022 (SJ89nw) over the buffered contexts of chunks (0,0) and (1,0): min 22.357 m ODN -> H0 = 22.0 m above Ordnance Datum Newlyn. Fixed for the whole world; never reset per tile.",
+  "vertical_datum": "Ordnance Datum Newlyn (OSGM15), metres",
+  "driving_side": "left",
+  "acquisition_date": "2026-11-29",
+  "acquire_chunks": [
+    [
+      0,
+      0
+    ],
+    [
+      1,
+      0
+    ]
+  ],
+  "acquire_margin_m": 100,
+  "ea_products": {
+    "dtm": "lidar_composite_dtm",
+    "dsm": "lidar_composite_first_return_dsm"
+  },
+  "overture_release": "2026-11-18.0",
+  "overture_types": [
+    "buildings/building",
+    "transportation/segment",
+    "base/water",
+    "base/land_use",
+    "base/land",
+    "base/infrastructure"
+  ],
+  "terrain_spacing_m": 1.0,
+  "vector_alignment_offset_m": [
+    -0.5,
+    -2.5
+  ],
+  "vector_alignment_evidence": {
+    "method": "grid search maximising IoU(building footprints, DSM-DTM>3 m) over the acquisition area; coarse +-6 m at 0.5 m, refined at 0.25 m",
+    "buildings": 221,
+    "iou_at_zero": 0.5187,
+    "iou_at_offset": 0.5565
+  }
+}

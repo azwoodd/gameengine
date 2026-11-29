@@ -1,0 +1,413 @@
+{
+ "version": 1,
+ "world": "b0682fd8-4ac7-4461-a097-a3cda8af455f",
+ "crs": "EPSG:27700",
+ "h0": 22.0,
+ "h0_reason": "Rounded minimum of the EA LIDAR Composite 1 m DTM 2022 (SJ89nw) over the buffered contexts of chunks (0,0) and (1,0): min 22.357 m ODN -> H0 = 22.0 m above Ordnance Datum Newlyn. Fixed for the whole world; never reset per tile.",
+ "acquisition_bounds_bng": [
+  382875,
+  397375,
+  383625,
+  397875
+ ],
+ "acquisition_chunks": [
+  [
+   0,
+   0
+  ],
+  [
+   1,
+   0
+  ]
+ ],
+ "datasets": [
+  {
+   "key": "ea_dsm",
+   "provider": "Environment Agency (Defra Data Services Platform)",
+   "dataset": "LIDAR Composite First Return DSM",
+   "product_id": "lidar_composite_first_return_dsm",
+   "version": "2022 composite, 1 m, tile SJ89nw (survey flown 2020-02-05..2020-03-10)",
+   "licence": "OGL-UK-3.0",
+   "licence_url": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "attribution": "© Environment Agency copyright and/or database right 2022. All rights reserved. Contains Environment Agency information licensed under the Open Government Licence v3.0.",
+   "crs": "EPSG:27700",
+   "vertical_datum": "Ordnance Datum Newlyn (OSGM15/OSTN15), metres; vertical accuracy +/-15 cm RMSE (EA metadata)",
+   "coverage_bounds": [
+    380000.0,
+    395000.0,
+    385000.0,
+    400000.0
+   ],
+   "coverage_crs": "EPSG:27700",
+   "nodata_value": -3.4028234663852886e+38,
+   "nodata_percent_in_acquisition_area": 0.0,
+   "raster_transform": [
+    1.0,
+    0.0,
+    380000.0,
+    0.0,
+    -1.0,
+    400000.0
+   ],
+   "acquired": "2026-11-29",
+   "source_url": "https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_first_return_dsm/2022/1/SJ8095",
+   "catalogue_search": "https://environment.data.gov.uk/tiles/collections/survey/search",
+   "file": "data/cache/ea/lidar_composite_first_return_dsm-2022-1m-SJ89nw.zip",
+   "sha256": "c44818c1e627c6565779c1fb35f4ad0a9dae03c79b2755f3df984e77313af499",
+   "bytes": 70554101,
+   "members_sha256": {
+    "SJ89nw_FZ_DSM_1m.tfw": "6ed161d165edece652190430aebe0f7618796971856fccd34d6139a44ddca495",
+    "SJ89nw_FZ_DSM_1m.tif": "fe618723e5275284acec38cb3f43a998d7c5fd2341706d756c77f065bf912874",
+    "SJ89nw_FZ_DSM_1m.tif.aux.xml": "fcffe3ed6ebb53ef5bed8cfe7bb418adb9f4cb036c7fc2ee1427eac32f0c18d4",
+    "SJ89nw_FZ_DSM_1m.tif.xml": "98e1b01b5ce2465cf4599c7acb42957b8193cb7105fa079bc0b67c66616a8d18",
+    "SJ89nw_FZ_DSM_1m_Metadata.gpkg": "07aa896f621ddd4452e09be4c2ec42a1488768848ff95500075c4df0045cb5d3"
+   }
+  },
+  {
+   "key": "ea_dtm",
+   "provider": "Environment Agency (Defra Data Services Platform)",
+   "dataset": "LIDAR Composite DTM",
+   "product_id": "lidar_composite_dtm",
+   "version": "2022 composite, 1 m, tile SJ89nw (survey flown 2020-02-05..2020-03-10)",
+   "licence": "OGL-UK-3.0",
+   "licence_url": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+   "attribution": "© Environment Agency copyright and/or database right 2020. All rights reserved. Contains Environment Agency information licensed under the Open Government Licence v3.0.",
+   "crs": "EPSG:27700",
+   "vertical_datum": "Ordnance Datum Newlyn (OSGM15/OSTN15), metres; vertical accuracy +/-15 cm RMSE (EA metadata)",
+   "coverage_bounds": [
+    380000.0,
+    395000.0,
+    385000.0,
+    400000.0
+   ],
+   "coverage_crs": "EPSG:27700",
+   "nodata_value": -3.4028234663852886e+38,
+   "nodata_percent_in_acquisition_area": 0.0,
+   "raster_transform": [
+    1.0,
+    0.0,
+    380000.0,
+    0.0,
+    -1.0,
+    400000.0
+   ],
+   "acquired": "2026-11-29",
+   "source_url": "https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_dtm/2022/1/SJ8095",
+   "catalogue_search": "https://environment.data.gov.uk/tiles/collections/survey/search",
+   "file": "data/cache/ea/lidar_composite_dtm-2022-1m-SJ89nw.zip",
+   "sha256": "d3a7f7c606bb708d8b97bc474ef5f61392ae7707c30bbe569cc4c875aa085034",
+   "bytes": 62109753,
+   "members_sha256": {
+    "SJ89nw_DTM_1m.tfw": "6ed161d165edece652190430aebe0f7618796971856fccd34d6139a44ddca495",
+    "SJ89nw_DTM_1m.tif": "cb8bfc8852f07d9d2a61231234329a37295c71fec15c1e774d9b58ace19dc24c",
+    "SJ89nw_DTM_1m.tif.aux.xml": "4a74294c4880f8c976a1b06ae8350d5e108b20da24ca8fe5a9a025a316021f78",
+    "SJ89nw_DTM_1m.tif.xml": "d05921c48702d2675ae50d7174d1d744161c70b08d91d55c3c9b33702f353b5f",
+    "SJ89nw_DTM_1m_Metadata.gpkg": "5d811dfe4c70b7616426d901d8e3b9dda18b70d9b0e732ea73446efac94485af"
+   }
+  },
+  {
+   "key": "overture_base_infrastructure",
+   "provider": "Overture Maps Foundation",
+   "dataset": "Overture base/infrastructure",
+   "version": "release 2026-11-18.0",
+   "licence": "ODbL-1.0",
+   "licence_note": "Overture attribution page lists Buildings, Transportation and Base themes as ODbL; per-source licences found in this extract: {\"OpenStreetMap\": [\"ODbL-1.0\"]}",
+   "source_licences": [
+    "ODbL-1.0"
+   ],
+   "attribution": "© Overture Maps Foundation (2026-11-18.0); © OpenStreetMap contributors, available under the Open Database Licence (ODbL) v1.0.",
+   "crs": "OGC:CRS84 (WGS84 lon/lat); converted to EPSG:27700 with pyproj Helmert (OSTN15 grid unavailable) plus measured alignment offset [-0.5, -2.5] m",
+   "vertical_datum": "not applicable (2D vector data; heights from EA LIDAR)",
+   "coverage_bounds": [
+    382875,
+    397375,
+    383625,
+    397875
+   ],
+   "coverage_crs": "EPSG:27700",
+   "coverage_bounds_wgs84": [
+    -2.2594919555421384,
+    53.47282488269635,
+    -2.248165506351478,
+    53.47734308420105
+   ],
+   "nodata_percent_in_acquisition_area": null,
+   "feature_count": 813,
+   "acquired": "2026-11-29",
+   "source_url": "https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-11-18.0/theme=base/type=infrastructure/",
+   "source_files": [
+    {
+     "key": "release/2026-11-18.0/theme=base/type=infrastructure/part-00006-6bbd0a0a-9d5a-54df-a625-3719f73e61ab-c000.zstd.parquet",
+     "etag": "120770968cb1f0a75d1a22f2e86a42e8-14",
+     "row_groups": [
+      86,
+      203,
+      204,
+      207
+     ]
+    },
+    {
+     "key": "release/2026-11-18.0/theme=base/type=infrastructure/part-00007-e97a6053-759a-505c-942b-5fee82e3a157-c000.zstd.parquet",
+     "etag": "5d59c193b629469951bb015edfb9d26c-15",
+     "row_groups": [
+      171
+     ]
+    }
+   ],
+   "file": "data/cache/overture/2026-11-18.0/base-infrastructure/features.geojson",
+   "sha256": "9413023eb2346c593420b1b9f6e3b18d5ac9cb944c1a2c8df7680d0a45cc2941"
+  },
+  {
+   "key": "overture_base_land",
+   "provider": "Overture Maps Foundation",
+   "dataset": "Overture base/land",
+   "version": "release 2026-11-18.0",
+   "licence": "ODbL-1.0",
+   "licence_note": "Overture attribution page lists Buildings, Transportation and Base themes as ODbL; per-source licences found in this extract: {\"OpenStreetMap\": [\"ODbL-1.0\"]}",
+   "source_licences": [
+    "ODbL-1.0"
+   ],
+   "attribution": "© Overture Maps Foundation (2026-11-18.0); © OpenStreetMap contributors, available under the Open Database Licence (ODbL) v1.0.",
+   "crs": "OGC:CRS84 (WGS84 lon/lat); converted to EPSG:27700 with pyproj Helmert (OSTN15 grid unavailable) plus measured alignment offset [-0.5, -2.5] m",
+   "vertical_datum": "not applicable (2D vector data; heights from EA LIDAR)",
+   "coverage_bounds": [
+    382875,
+    397375,
+    383625,
+    397875
+   ],
+   "coverage_crs": "EPSG:27700",
+   "coverage_bounds_wgs84": [
+    -2.2594919555421384,
+    53.47282488269635,
+    -2.248165506351478,
+    53.47734308420105
+   ],
+   "nodata_percent_in_acquisition_area": null,
+   "feature_count": 44,
+   "acquired": "2026-11-29",
+   "source_url": "https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-11-18.0/theme=base/type=land/",
+   "source_files": [
+    {
+     "key": "release/2026-11-18.0/theme=base/type=land/part-00028-283a974a-9460-5e6e-b0b4-2eb7dad86a54-c000.zstd.parquet",
+     "etag": "b09049f3820062818012b1b89e142344-3",
+     "row_groups": [
+      63
+     ]
+    },
+    {
+     "key": "release/2026-11-18.0/theme=base/type=land/part-00030-c4db0df1-0dde-531a-85a8-77663f20ea32-c000.zstd.parquet",
+     "etag": "04ef9c874afa42412ab1d5c5b7218452-4",
+     "row_groups": [
+      32,
+      34,
+      35,
+      56
+     ]
+    }
+   ],
+   "file": "data/cache/overture/2026-11-18.0/base-land/features.geojson",
+   "sha256": "02c8aeb773b3cfcab0f62ece822e80a0d3c3944622fd706f36a4894175ead05a"
+  },
+  {
+   "key": "overture_base_land_use",
+   "provider": "Overture Maps Foundation",
+   "dataset": "Overture base/land_use",
+   "version": "release 2026-11-18.0",
+   "licence": "ODbL-1.0",
+   "licence_note": "Overture attribution page lists Buildings, Transportation and Base themes as ODbL; per-source licences found in this extract: {\"OpenStreetMap\": [\"ODbL-1.0\"]}",
+   "source_licences": [
+    "ODbL-1.0"
+   ],
+   "attribution": "© Overture Maps Foundation (2026-11-18.0); © OpenStreetMap contributors, available under the Open Database Licence (ODbL) v1.0.",
+   "crs": "OGC:CRS84 (WGS84 lon/lat); converted to EPSG:27700 with pyproj Helmert (OSTN15 grid unavailable) plus measured alignment offset [-0.5, -2.5] m",
+   "vertical_datum": "not applicable (2D vector data; heights from EA LIDAR)",
+   "coverage_bounds": [
+    382875,
+    397375,
+    383625,
+    397875
+   ],
+   "coverage_crs": "EPSG:27700",
+   "coverage_bounds_wgs84": [
+    -2.2594919555421384,
+    53.47282488269635,
+    -2.248165506351478,
+    53.47734308420105
+   ],
+   "nodata_percent_in_acquisition_area": null,
+   "feature_count": 87,
+   "acquired": "2026-11-29",
+   "source_url": "https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-11-18.0/theme=base/type=land_use/",
+   "source_files": [
+    {
+     "key": "release/2026-11-18.0/theme=base/type=land_use/part-00015-b3a43371-4fcb-5dc2-bd34-f6596a914c1a-c000.zstd.parquet",
+     "etag": "6c25d1e261a7d668b66bfd8c95a257dd-9",
+     "row_groups": [
+      8,
+      9,
+      16,
+      58
+     ]
+    }
+   ],
+   "file": "data/cache/overture/2026-11-18.0/base-land_use/features.geojson",
+   "sha256": "23c7457d0cb485e6fdd437dc202a54808033bd2296a155dc5130b47cccc2a9fb"
+  },
+  {
+   "key": "overture_base_water",
+   "provider": "Overture Maps Foundation",
+   "dataset": "Overture base/water",
+   "version": "release 2026-11-18.0",
+   "licence": "ODbL-1.0",
+   "licence_note": "Overture attribution page lists Buildings, Transportation and Base themes as ODbL; per-source licences found in this extract: {\"OpenStreetMap\": [\"ODbL-1.0\"]}",
+   "source_licences": [
+    "ODbL-1.0"
+   ],
+   "attribution": "© Overture Maps Foundation (2026-11-18.0); © OpenStreetMap contributors, available under the Open Database Licence (ODbL) v1.0.",
+   "crs": "OGC:CRS84 (WGS84 lon/lat); converted to EPSG:27700 with pyproj Helmert (OSTN15 grid unavailable) plus measured alignment offset [-0.5, -2.5] m",
+   "vertical_datum": "not applicable (2D vector data; heights from EA LIDAR)",
+   "coverage_bounds": [
+    382875,
+    397375,
+    383625,
+    397875
+   ],
+   "coverage_crs": "EPSG:27700",
+   "coverage_bounds_wgs84": [
+    -2.2594919555421384,
+    53.47282488269635,
+    -2.248165506351478,
+    53.47734308420105
+   ],
+   "nodata_percent_in_acquisition_area": null,
+   "feature_count": 54,
+   "acquired": "2026-11-29",
+   "source_url": "https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-11-18.0/theme=base/type=water/",
+   "source_files": [
+    {
+     "key": "release/2026-11-18.0/theme=base/type=water/part-00020-921940c7-0812-5a4e-b4dc-8d803c5a3407-c000.zstd.parquet",
+     "etag": "57968c64c6f547da47e40bb5afff7fd6-14",
+     "row_groups": [
+      117
+     ]
+    },
+    {
+     "key": "release/2026-11-18.0/theme=base/type=water/part-00021-48bc295d-2222-55a8-b0a2-1dadc06959d9-c000.zstd.parquet",
+     "etag": "ed6342d29f573e81cce33d996afb0657-11",
+     "row_groups": [
+      58,
+      59
+     ]
+    }
+   ],
+   "file": "data/cache/overture/2026-11-18.0/base-water/features.geojson",
+   "sha256": "7f5b1ea4183a6e5523ca4edaca9bbd6a046fa9eb7603b91998044ffb74aff488"
+  },
+  {
+   "key": "overture_buildings_building",
+   "provider": "Overture Maps Foundation",
+   "dataset": "Overture buildings/building",
+   "version": "release 2026-11-18.0",
+   "licence": "ODbL-1.0",
+   "licence_note": "Overture attribution page lists Buildings, Transportation and Base themes as ODbL; per-source licences found in this extract: {\"Microsoft ML Buildings\": [\"ODbL-1.0\"], \"OpenStreetMap\": [\"ODbL-1.0\"]}",
+   "source_licences": [
+    "ODbL-1.0"
+   ],
+   "attribution": "© Overture Maps Foundation (2026-11-18.0); © OpenStreetMap contributors, available under the Open Database Licence (ODbL) v1.0. Includes Microsoft ML building footprints (ODbL).",
+   "crs": "OGC:CRS84 (WGS84 lon/lat); converted to EPSG:27700 with pyproj Helmert (OSTN15 grid unavailable) plus measured alignment offset [-0.5, -2.5] m",
+   "vertical_datum": "not applicable (2D vector data; heights from EA LIDAR)",
+   "coverage_bounds": [
+    382875,
+    397375,
+    383625,
+    397875
+   ],
+   "coverage_crs": "EPSG:27700",
+   "coverage_bounds_wgs84": [
+    -2.2594919555421384,
+    53.47282488269635,
+    -2.248165506351478,
+    53.47734308420105
+   ],
+   "nodata_percent_in_acquisition_area": null,
+   "feature_count": 221,
+   "acquired": "2026-11-29",
+   "source_url": "https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-11-18.0/theme=buildings/type=building/",
+   "source_files": [
+    {
+     "key": "release/2026-11-18.0/theme=buildings/type=building/part-00119-a01b303c-cab4-5880-91bd-fe7bf4a4f1fe-c000.zstd.parquet",
+     "etag": "81bb34e72b88c77d0c529c3e338ee6e6-10",
+     "row_groups": [
+      167
+     ]
+    }
+   ],
+   "file": "data/cache/overture/2026-11-18.0/buildings-building/features.geojson",
+   "sha256": "d8f2d3b07ab40941cac0bca740eca2209e3ccbf438c2fd3d9166cfb106cd8382"
+  },
+  {
+   "key": "overture_transportation_segment",
+   "provider": "Overture Maps Foundation",
+   "dataset": "Overture transportation/segment",
+   "version": "release 2026-11-18.0",
+   "licence": "ODbL-1.0",
+   "licence_note": "Overture attribution page lists Buildings, Transportation and Base themes as ODbL; per-source licences found in this extract: {\"OpenStreetMap\": [\"ODbL-1.0\"], \"TomTom\": [\"ODbL-1.0\"]}",
+   "source_licences": [
+    "ODbL-1.0"
+   ],
+   "attribution": "© Overture Maps Foundation (2026-11-18.0); © OpenStreetMap contributors, available under the Open Database Licence (ODbL) v1.0.",
+   "crs": "OGC:CRS84 (WGS84 lon/lat); converted to EPSG:27700 with pyproj Helmert (OSTN15 grid unavailable) plus measured alignment offset [-0.5, -2.5] m",
+   "vertical_datum": "not applicable (2D vector data; heights from EA LIDAR)",
+   "coverage_bounds": [
+    382875,
+    397375,
+    383625,
+    397875
+   ],
+   "coverage_crs": "EPSG:27700",
+   "coverage_bounds_wgs84": [
+    -2.2594919555421384,
+    53.47282488269635,
+    -2.248165506351478,
+    53.47734308420105
+   ],
+   "nodata_percent_in_acquisition_area": null,
+   "feature_count": 769,
+   "acquired": "2026-11-29",
+   "source_url": "https://overturemaps-us-west-2.s3.amazonaws.com/release/2026-11-18.0/theme=transportation/type=segment/",
+   "source_files": [
+    {
+     "key": "release/2026-11-18.0/theme=transportation/type=segment/part-00049-0b0652c6-3a63-5268-920a-0ba82ae552fb-c000.zstd.parquet",
+     "etag": "06f9d3d3969c92289aae22938797c962-9",
+     "row_groups": [
+      118,
+      119
+     ]
+    },
+    {
+     "key": "release/2026-11-18.0/theme=transportation/type=segment/part-00055-58905760-066c-5e58-8c5e-152c33840431-c000.zstd.parquet",
+     "etag": "60f4824936db1a958b4f08172d551ef0-9",
+     "row_groups": [
+      58
+     ]
+    }
+   ],
+   "file": "data/cache/overture/2026-11-18.0/transportation-segment/features.geojson",
+   "sha256": "722165a17a28cd6ab8c751a038c1b8c806f14882370f20ad2253d26d5af5a1ae"
+  }
+ ],
+ "unavailable": [
+  {
+   "provider": "OpenStreetMap via Overpass",
+   "url": "https://overpass-api.de/api/interpreter",
+   "status": "failed",
+   "error": "ConnectionError: ('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer'))",
+   "attempted": "2026-11-29",
+   "consequence": "Overture used instead (contains OSM-derived ODbL data)"
+  }
+ ],
+ "notes": [
+  "No dataset here is an exact survey of buildings or roads; generated geometry is an estimate (see per-record confidence in chunk.json)."
+ ]
+}

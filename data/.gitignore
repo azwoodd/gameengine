@@ -1,0 +1,11 @@
+# Raw provider downloads and extracted rasters/vectors are large and reproducible via
+# geo_worker/acquire.py; keep only the small indices, search responses and attempt logs.
+*.zip
+*.part
+*.tif
+*.tfw
+*.gpkg
+*.xml
+*.aux.xml
+features.geojson
+probe.json

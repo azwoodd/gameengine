@@ -1,0 +1,25 @@
+# geo-tests (2026-11-29)
+$ python -B -m unittest tests.test_geo_worker tests.test_geo_castlefield -v
+test_building_centroid_ownership_and_unique_ids (tests.test_geo_worker.GenerationTests.test_building_centroid_ownership_and_unique_ids) ... ok
+test_order_independence_and_seams (tests.test_geo_worker.GenerationTests.test_order_independence_and_seams) ... ok
+test_refuse_overwrite_and_overrides (tests.test_geo_worker.GenerationTests.test_refuse_overwrite_and_overrides) ... ok
+test_water_bridge_trees_spawn (tests.test_geo_worker.GenerationTests.test_water_bridge_trees_spawn) ... ok
+test_rejects_bad (tests.test_geo_worker.GlbTests.test_rejects_bad) ... ok
+test_roundtrip_profile (tests.test_geo_worker.GlbTests.test_roundtrip_profile) ... ok
+test_castlefield_windows (tests.test_geo_worker.GridTests.test_castlefield_windows) ... ok
+test_grid_cli_unchanged (tests.test_geo_worker.GridTests.test_grid_cli_unchanged) ... ok
+test_half_open_ownership_negative (tests.test_geo_worker.GridTests.test_half_open_ownership_negative) ... ok
+test_stable_ids (tests.test_geo_worker.IdTests.test_stable_ids) ... ok
+test_accepts_good (tests.test_geo_worker.ProvenanceTests.test_accepts_good) ... ok
+test_digest_mismatch (tests.test_geo_worker.ProvenanceTests.test_digest_mismatch) ... ok
+test_rejections (tests.test_geo_worker.ProvenanceTests.test_rejections) ... ok
+test_split_vertex_shared (tests.test_geo_worker.SplitTests.test_split_vertex_shared) ... ok
+test_h0_fixed_from_dtm (tests.test_geo_castlefield.CastlefieldCacheTests.test_h0_fixed_from_dtm) ... ok
+test_order_independence_and_offline_rerun (tests.test_geo_castlefield.CastlefieldCacheTests.test_order_independence_and_offline_rerun) ... ok
+test_provenance_gate (tests.test_geo_castlefield.CastlefieldCacheTests.test_provenance_gate) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 41.534s
+
+OK
+exit 0
