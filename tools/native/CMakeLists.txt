@@ -35,6 +35,11 @@ add_subdirectory("${BOBBIN_TP}/meshoptimizer" "${CMAKE_BINARY_DIR}/tp/meshoptimi
 # ---- DirectXMath / DirectX-Headers packages (non-Windows only) -------------------------------------
 if(MINGW OR NOT WIN32)
   set(BOBBIN_DX_PREFIX "${CMAKE_BINARY_DIR}/prefix")
+  # Cross builds: configure the header packages for the target too (no WSL stubs on MinGW).
+  set(bobbin_dep_toolchain "")
+  if(CMAKE_TOOLCHAIN_FILE)
+    set(bobbin_dep_toolchain "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+  endif()
   foreach(dep DirectXMath DirectX-Headers)
     set(stamp "${BOBBIN_DX_PREFIX}/.${dep}.installed")
     if(NOT EXISTS "${stamp}")
@@ -44,6 +49,7 @@ if(MINGW OR NOT WIN32)
         COMMAND "${CMAKE_COMMAND}" -S "${BOBBIN_TP}/${dep}" -B "${dep_build}" -G "${CMAKE_GENERATOR}"
                 "-DCMAKE_INSTALL_PREFIX=${BOBBIN_DX_PREFIX}" -DCMAKE_BUILD_TYPE=Release
                 "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}" "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}"
+                ${bobbin_dep_toolchain}
                 -DBUILD_TESTING=OFF -DDXHEADERS_BUILD_TEST=OFF -DDXHEADERS_BUILD_GOOGLE_TEST=OFF
                 -DDXHEADERS_INSTALL=ON
         RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE out)
@@ -75,8 +81,8 @@ set(ENABLE_LIBJPEG_SUPPORT OFF CACHE BOOL "" FORCE)
 set(ENABLE_LIBPNG_SUPPORT OFF CACHE BOOL "" FORCE)
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 add_subdirectory("${BOBBIN_TP}/DirectXTex" "${CMAKE_BINARY_DIR}/tp/DirectXTex" EXCLUDE_FROM_ALL)
-if(MINGW OR NOT WIN32)
-  # DirectXMath includes <sal.h>, which only the Windows SDK ships; supply empty annotation macros.
+if(NOT WIN32)
+  # DirectXMath includes <sal.h>, which only the Windows SDK (and MinGW) ship; supply empty annotation macros.
   target_include_directories(DirectXTex SYSTEM PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/compat>")
 endif()
 

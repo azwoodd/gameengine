@@ -1,0 +1,12 @@
+{"description": "G2 rapid streaming loop over the synthetic 1 km2 city: perimeter at ~45 m/s, diagonal, a near-instant 700 m jump (teleport-like), 180-degree turns, back to start. Loop period 60 s.",
+ "loop": true,
+ "points": [
+  {"t": 0,     "pos": [60, 25, -60],    "yaw": -90, "pitch": -10},
+  {"t": 15,    "pos": [940, 25, -60],   "yaw": -90, "pitch": -10},
+  {"t": 16,    "pos": [940, 25, -60],   "yaw": 90,  "pitch": -10},
+  {"t": 30,    "pos": [940, 25, -940],  "yaw": 0,   "pitch": -10},
+  {"t": 30.2,  "pos": [240, 25, -240],  "yaw": 0,   "pitch": -10},
+  {"t": 45,    "pos": [760, 40, -760],  "yaw": 45,  "pitch": -20},
+  {"t": 46,    "pos": [760, 40, -760],  "yaw": -135, "pitch": -20},
+  {"t": 60,    "pos": [60, 25, -60],    "yaw": -90, "pitch": -10}
+ ]}

@@ -1,0 +1,210 @@
+{
+  "adapter": "none",
+  "asset_revision": "c0936f8bdaff29b3ef20dc05fc572620122a86d899402e9a017d80802ceaa0d4",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 733,
+    "meshes_failed": 0,
+    "meshes_ready": 149,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 5676,
+  "driver": "none",
+  "duration_s": 181.99999999999224,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision c0936f8bdaff active"
+    },
+    {
+      "t": 30.116668237373233,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (500.00, 9.89, -473.90)"
+    },
+    {
+      "t": 30.116668237373233,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 30.21666824258864,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 42.25000220350921,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 55.48333622701466,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 90.21667137183249,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 102.25000533275306,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 115.48333935625851,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 150.21667450107634,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 162.2500084619969,
+      "text": "collision not ready ahead; holding position"
+    },
+    {
+      "t": 175.48334248550236,
+      "text": "collision not ready ahead; holding position"
+    }
+  ],
+  "final": {
+    "position": [
+      500.0,
+      9.839226738401674,
+      -473.8999999993453
+    ],
+    "possession": "on_foot",
+    "state": "idle"
+  },
+  "frames": 5460,
+  "materials": [
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 39,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 41,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "sandstone",
+      "pending": -1,
+      "refs": 248,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "concrete",
+      "pending": -1,
+      "refs": 233,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "brick",
+      "pending": -1,
+      "refs": 213,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "stone",
+      "pending": -1,
+      "refs": 175,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "wood",
+      "pending": -1,
+      "refs": 1196,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "slate",
+      "pending": -1,
+      "refs": 208,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "metal",
+      "pending": -1,
+      "refs": 2017,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "glass",
+      "pending": -1,
+      "refs": 1467,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "soil",
+      "pending": -1,
+      "refs": 39,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "grass",
+      "pending": -1,
+      "refs": 617,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 30.00000000000128,
+    "cpu_frame_ms": 0.4250590930402936,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_local_bytes": 0,
+    "median_ms": 33.333333333333336,
+    "over_100_ms": 0,
+    "over_33_3_ms": 5460,
+    "over_50_ms": 0,
+    "p95_ms": 33.333333333333336,
+    "p99_ms": 33.333333333333336,
+    "peak_private_commit_bytes": 112197632,
+    "peak_working_set_bytes": 53727232,
+    "private_commit_bytes": 112197632,
+    "resident_geometry_bytes": 55481856,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 2838,
+    "working_set_bytes": 53727232
+  },
+  "placements": 4628,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [],
+  "sim_seconds": 182.00000000003698,
+  "state_hash": "ec248b52e1440d98",
+  "streaming": {
+    "active_placements": 2920,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 39,
+    "static_bodies": 577,
+    "visible": 0
+  },
+  "virtual_fps": 30.0,
+  "world": "synthetic"
+}

@@ -4,7 +4,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G0 · Toolchain and backend
 
-**PARTIAL** · Owner lead. Prerequisite isolated checkout and resource preflight. Research pp. 64–66, 73.
+**PARTIAL** (2026-11-29: pins locked, Linux + MinGW builds; MSVC build and D3D11/D3D12 bake-off NOT RUN — see IMPLEMENTATION_STATUS.md) · Owner lead. Prerequisite isolated checkout and resource preflight. Research pp. 64–66, 73.
 
 - Isolated workspace.
 - Verified operating environment.
@@ -23,7 +23,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G1 · Golden fixture
 
-**PARTIAL** · Owner assetc + runtime. Prerequisite G0. Research pp. 39–41, 68–69.
+**PARTIAL** (2026-11-29: all pipeline checks pass on Linux/Vulkan; promotion waits for G0) · Owner assetc + runtime. Prerequisite G0. Research pp. 39–41, 68–69.
 
 - Blender interchange export.
 - Compiler ingestion.
@@ -42,7 +42,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G2 · Runtime foundation
 
-**NOT RUN** · Owner world + renderer. Prerequisite G1. Research pp. 7–8, 71–72.
+**PARTIAL** (2026-11-29: synthetic 1 km² streaming loops settle; GPU timing/VRAM on real hardware NOT RUN) · Owner world + renderer. Prerequisite G1. Research pp. 7–8, 71–72.
 
 - Synthetic 1 km² test environment.
 - World streaming.
@@ -61,7 +61,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G3 · WorldBuilder
 
-**PARTIAL** · Owner tools. Prerequisite G2. Research pp. 13–17, 42–44.
+**PARTIAL** (2026-11-29: full flow passes in Blender 5.3.0 and 4.5.17 on Linux; Windows Blender NOT RUN) · Owner tools. Prerequisite G2. Research pp. 13–17, 42–44.
 
 - Clean Blender extension installation.
 - Source editing.
@@ -79,7 +79,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G4 · Real Castlefield
 
-**BLOCKED** · Owner geo_worker. Prerequisite G3. Research pp. 34–35, 67.
+**PASS** (2026-11-29, with limitations in docs/CASTLEFIELD_DATA.md) · Owner geo_worker. Prerequisite G3. Research pp. 34–35, 67.
 
 - Actual geographical data acquisition.
 - Provenance.
@@ -100,7 +100,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G5 · Interiors
 
-**NOT RUN** · Owner world + gameplay. Prerequisite G4. Research pp. 15, 43, 70.
+**PARTIAL** (2026-11-29: warehouse route + portal unit tests pass; hardware captures NOT RUN) · Owner world + gameplay. Prerequisite G4. Research pp. 15, 43, 70.
 
 - Fictional accessible building.
 - At least two rooms.
@@ -117,7 +117,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G6 · Playable prototype
 
-**NOT RUN** · Owner physics + gameplay. Prerequisite G5. Research pp. 18–19, 60, 70.
+**PARTIAL** (2026-11-29: scripted routes pass; physical keyboard/gamepad play-test NOT RUN) · Owner physics + gameplay. Prerequisite G5. Research pp. 18–19, 60, 70.
 
 - Third-person character.
 - Walking and running.
@@ -137,7 +137,7 @@ Each gate requires the previous gate to pass before promotion. Independent start
 
 ## G7 · Release
 
-**NOT RUN** · Owner QA + release. Prerequisite G6. Research pp. 47, 71–74.
+**PARTIAL** (2026-11-29: development-preview archives built; clean Windows install NOT RUN) · Owner QA + release. Prerequisite G6. Research pp. 47, 71–74.
 
 - Regression tests.
 - Performance logs.

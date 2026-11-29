@@ -1,0 +1,18 @@
+{
+  "G0": "PARTIAL",
+  "G1": "PARTIAL",
+  "G2": "PARTIAL",
+  "G3": "PARTIAL",
+  "G4": "PASS",
+  "G5": "PARTIAL",
+  "G6": "PARTIAL",
+  "G7": "PARTIAL",
+  "label": "development preview",
+  "not_run": [
+    "MSVC D3D11/D3D12 build",
+    "D3D11 vs D3D12 GPU bake-off",
+    "clean Windows install",
+    "minimum-spec hardware",
+    "physical gamepad play-test"
+  ]
+}
