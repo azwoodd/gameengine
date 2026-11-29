@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "note": "Exact tags chosen from dependencies/candidates.json. 'commit' is the peeled tag commit verified on every fetch. Lock results are written to dependencies/lock.json.",
+  "entries": [
+    {
+      "name": "DiligentCore",
+      "url": "https://github.com/DiligentGraphics/DiligentCore",
+      "tag": "v2.5.6",
+      "commit": "b036337d68be2353c9950a85929acf796b9a6d50",
+      "submodules": true,
+      "licence": "Apache-2.0",
+      "gate": "G0"
+    },
+    {
+      "name": "SDL",
+      "url": "https://github.com/libsdl-org/SDL",
+      "tag": "release-3.4.20",
+      "commit": "f00dc919ca35b9756316e86c4777392de442f9b2",
+      "submodules": false,
+      "licence": "Zlib",
+      "gate": "G0"
+    },
+    {
+      "name": "JoltPhysics",
+      "url": "https://github.com/jrouwe/JoltPhysics",
+      "tag": "v5.6.0",
+      "commit": "e77f175595e64cb44218cc9d9d56fc365ad0e36a",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G1"
+    },
+    {
+      "name": "meshoptimizer",
+      "url": "https://github.com/zeux/meshoptimizer",
+      "tag": "v1.3",
+      "commit": "9e1f07b159d3cb777f1c67ed31fc11fd117986f4",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G1"
+    },
+    {
+      "name": "imgui",
+      "url": "https://github.com/ocornut/imgui",
+      "tag": "v1.93.1",
+      "commit": "1ddd7ee13d12cf2663ca175141e38398fab39711",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G2"
+    },
+    {
+      "name": "json",
+      "url": "https://github.com/nlohmann/json",
+      "tag": "v3.12.0",
+      "commit": "55f93686c01528224f448c19128836e7df245f72",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G1"
+    },
+    {
+      "name": "ozz-animation",
+      "url": "https://github.com/guillaumeblanc/ozz-animation",
+      "tag": "0.17.0",
+      "commit": "744eb9d99f606eda849acb0b1204f7a3dc20bca1",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G6"
+    },
+    {
+      "name": "DirectXTex",
+      "url": "https://github.com/microsoft/DirectXTex",
+      "tag": "may2026",
+      "commit": "4feb3e11a020f35b796fc769a74216a555d4f5ef",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G1",
+      "purpose": "CPU BC1-BC7 compression and mip generation in tools/texc (library only; texconv not required)"
+    },
+    {
+      "name": "DirectX-Headers",
+      "url": "https://github.com/microsoft/DirectX-Headers",
+      "tag": "v1.721.2",
+      "commit": "6064ae312901a77e8700e84a2341470d050fcbca",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G1",
+      "platforms": [
+        "linux"
+      ],
+      "purpose": "DirectXTex non-Windows build"
+    },
+    {
+      "name": "DirectXMath",
+      "url": "https://github.com/microsoft/DirectXMath",
+      "tag": "may2026",
+      "commit": "5618277fa077ab65c60bb677c0275bbccd95914d",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G1",
+      "platforms": [
+        "linux"
+      ],
+      "purpose": "DirectXTex non-Windows build"
+    },
+    {
+      "name": "stb",
+      "url": "https://github.com/nothings/stb",
+      "tag": null,
+      "commit": "6b5799bae8a1fe3792691ef4b72ae26434c3e799",
+      "submodules": false,
+      "licence": "MIT OR Unlicense",
+      "gate": "G1",
+      "purpose": "stb_image PNG/JPEG decode in tools/texc"
+    }
+  ]
+}

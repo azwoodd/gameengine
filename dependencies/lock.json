@@ -1,0 +1,192 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "name": "DiligentCore",
+      "source": "https://github.com/DiligentGraphics/DiligentCore",
+      "acquisition": "git",
+      "resolved": "v2.5.6@b036337d68be2353c9950a85929acf796b9a6d50",
+      "source_sha256": "228ea4f81ea1a826c6e664ee7fef61ac3f240cce1cce0d88ed82c690543cc166",
+      "submodules": [
+        {
+          "path": "ThirdParty/SPIRV-Cross",
+          "commit": "5d127b917f080c6f052553c47170ec0ba702e54f"
+        },
+        {
+          "path": "ThirdParty/SPIRV-Headers",
+          "commit": "2acb319af38d43be3ea76bfabf3998e5281d8d12"
+        },
+        {
+          "path": "ThirdParty/SPIRV-Tools",
+          "commit": "421f81205ccea8baafa775915fcf588683c14119"
+        },
+        {
+          "path": "ThirdParty/Vulkan-Headers",
+          "commit": "b379292b2ab6df5771ba9870d53cf8b2c9295daf"
+        },
+        {
+          "path": "ThirdParty/glslang",
+          "commit": "3ecc2d9751b2a64621ad21b1bf89788d03a3d04e"
+        },
+        {
+          "path": "ThirdParty/googletest",
+          "commit": "3e3b44c300b21eb996a2957782421bc0f157af18"
+        },
+        {
+          "path": "ThirdParty/volk",
+          "commit": "466085407d5d2f50583fd663c1d65f93a7709d3e"
+        },
+        {
+          "path": "ThirdParty/xxHash",
+          "commit": "a57f6cce2698049863af8c25787084ae0489d849"
+        }
+      ],
+      "licence": "Apache-2.0",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "SDL",
+      "source": "https://github.com/libsdl-org/SDL",
+      "acquisition": "git",
+      "resolved": "release-3.4.20@f00dc919ca35b9756316e86c4777392de442f9b2",
+      "source_sha256": "36acb9363efff5fb73e69828a8d5885131431357db5422c7c27cb05f9d2b43a4",
+      "submodules": [],
+      "licence": "Zlib",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "JoltPhysics",
+      "source": "https://github.com/jrouwe/JoltPhysics",
+      "acquisition": "git",
+      "resolved": "v5.6.0@e77f175595e64cb44218cc9d9d56fc365ad0e36a",
+      "source_sha256": "5333888b341c99af4547e5db677be356164342a546f8dbc3ee48b8a7fd3299d1",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "meshoptimizer",
+      "source": "https://github.com/zeux/meshoptimizer",
+      "acquisition": "git",
+      "resolved": "v1.3@9e1f07b159d3cb777f1c67ed31fc11fd117986f4",
+      "source_sha256": "469f6e81e2538de69dca0ccdac89f63cb71d81a85aba605a31dbb8b8caea5dda",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "imgui",
+      "source": "https://github.com/ocornut/imgui",
+      "acquisition": "git",
+      "resolved": "v1.93.1@1ddd7ee13d12cf2663ca175141e38398fab39711",
+      "source_sha256": "fb69b98d03401550439ca1811c06f9ac0d2f286a7de77bf70a2ce9ce5bebc5cc",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "json",
+      "source": "https://github.com/nlohmann/json",
+      "acquisition": "git",
+      "resolved": "v3.12.0@55f93686c01528224f448c19128836e7df245f72",
+      "source_sha256": "6b03c9a78ed7d462683913fd0c2b16ffaddade07a3e16e27c2e042a0f22e0e19",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "ozz-animation",
+      "source": "https://github.com/guillaumeblanc/ozz-animation",
+      "acquisition": "git",
+      "resolved": "0.17.0@744eb9d99f606eda849acb0b1204f7a3dc20bca1",
+      "source_sha256": "fcddac16f7ea24430b4af2d1595a02fe3741a09f7a55017e806d19fd27d38ce6",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "DirectXTex",
+      "source": "https://github.com/microsoft/DirectXTex",
+      "acquisition": "git",
+      "resolved": "may2026@4feb3e11a020f35b796fc769a74216a555d4f5ef",
+      "source_sha256": "d84c9a62c6810daae46a80259ce87cafcf6c6d0c9e23581abbe4f1c12359426d",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "DirectX-Headers",
+      "source": "https://github.com/microsoft/DirectX-Headers",
+      "acquisition": "git",
+      "resolved": "v1.721.2@6064ae312901a77e8700e84a2341470d050fcbca",
+      "source_sha256": "8711c8d940e186883f34d025813941a73a74e90990da1c581d12015b7fa7e5a9",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "DirectXMath",
+      "source": "https://github.com/microsoft/DirectXMath",
+      "acquisition": "git",
+      "resolved": "may2026@5618277fa077ab65c60bb677c0275bbccd95914d",
+      "source_sha256": "d5322039ccd29fed6616b240775b677d10130329d05a7a962076547264a4dc85",
+      "submodules": [],
+      "licence": "MIT",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    },
+    {
+      "name": "stb",
+      "source": "https://github.com/nothings/stb",
+      "acquisition": "git",
+      "resolved": "commit@6b5799bae8a1fe3792691ef4b72ae26434c3e799",
+      "source_sha256": "4d1bdee73cf67d788d2dc3773d0c390698ff7706b6f25abf794cec7f8239b532",
+      "submodules": [],
+      "licence": "MIT OR Unlicense",
+      "toolchain": "see docs/evidence/v1/toolchain.txt",
+      "crt": "MSVC dynamic CRT (/MD) on Windows; system libstdc++ on Linux dev builds",
+      "options": [],
+      "clean_build_evidence": "docs/evidence/v1/",
+      "fixture_evidence": "docs/evidence/v1/"
+    }
+  ]
+}
