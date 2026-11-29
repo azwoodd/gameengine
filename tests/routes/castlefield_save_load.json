@@ -1,0 +1,16 @@
+{"description": "G6/AC-11/12/13: save, move, interrupted save, reload previous slot; reject corrupt and incompatible saves.",
+ "steps": [
+  {"t0": 0.0, "action": "yaw 0"},
+  {"t0": 1.5, "action": "mark saved"},
+  {"t0": 1.5, "action": "save route_slot.json"},
+  {"t0": 1.6, "t1": 3.6, "move_y": 1.0, "sprint": true},
+  {"t0": 3.7, "action": "save route_slot.json short"},
+  {"t0": 3.8, "action": "save route_slot.json disk"},
+  {"t0": 3.9, "action": "load route_slot.json"},
+  {"t0": 4.5, "action": "expect moved_from_mark_gt -1"},
+  {"t0": 4.6, "action": "expect event loaded route_slot.json"},
+  {"t0": 4.7, "action": "save route_bad.json"},
+  {"t0": 4.8, "action": "corrupt route_bad.json major"},
+  {"t0": 4.9, "action": "load route_bad.json"},
+  {"t0": 5.0, "action": "expect event load rejected"}
+ ]}

@@ -87,17 +87,18 @@ bool Character::try_climb_out(const WaterSystem& water, const DVec3& surface_poi
     Vec3 fwd = yaw_forward(yaw_);
     DVec3 target;
     bool found = false;
-    if (const DVec3* exit = water.nearest_exit(surface_point, 2.2)) {
+    if (const DVec3* exit = water.nearest_exit(surface_point, 3.0)) {
         target = *exit;
         found = true;
     } else {
-        for (float reach : {0.7f, 1.1f}) {
+        // Probe ahead for a solid bank or wall top at a climbable height. Water outlines are approximate,
+        // so a solid hit above the surface counts even when it lies inside the outline.
+        for (float reach : {0.6f, 1.0f, 1.5f, 2.2f, 3.0f}) {
             DVec3 probe = surface_point + DVec3(fwd * reach);
-            if (water.query(probe.x, probe.z)) continue;
             RayHit hit;
             DVec3 from{probe.x, surface_y + cfg_.climb_max + 0.3, probe.z};
             if (!physics_.raycast(from, {0, -(cfg_.climb_max + 0.8f), 0}, hit, false)) continue;
-            if (hit.normal.y < 0.7f || hit.point.y < surface_y - 0.25 || hit.point.y > surface_y + cfg_.climb_max) continue;
+            if (hit.normal.y < 0.7f || hit.point.y < surface_y - 0.1 || hit.point.y > surface_y + cfg_.climb_max) continue;
             target = hit.point + DVec3(fwd * 0.25f);
             found = true;
             break;

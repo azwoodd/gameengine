@@ -273,7 +273,7 @@ float Vehicle::forward_speed() const {
 float Vehicle::rpm() const { return d_->controller ? d_->controller->GetEngine().GetCurrentRPM() : 0; }
 int Vehicle::gear() const { return d_->controller ? d_->controller->GetTransmission().GetCurrentGear() : 0; }
 
-bool Vehicle::find_exit(float half_height, float radius, DVec3& out) const {
+bool Vehicle::find_exit(float half_height, float radius, DVec3& out, const std::function<bool(const DVec3&)>& unsafe) const {
     for (const auto& e : def_.exits) {
         DVec3 feet = to_world(e);
         // Settle onto the ground below the marker.
@@ -282,6 +282,7 @@ bool Vehicle::find_exit(float half_height, float radius, DVec3& out) const {
         else continue;  // no ground: unsafe
         DVec3 center = feet + DVec3{0, half_height + radius + 0.05, 0};
         if (physics_.overlaps_capsule(center, half_height, radius)) continue;
+        if (unsafe && unsafe(feet)) continue;
         out = feet;
         return true;
     }

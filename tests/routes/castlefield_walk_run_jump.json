@@ -1,0 +1,20 @@
+{"description": "G6: walk, run, jump and land on the Castlefield towpath (keyboard-equivalent script input).",
+ "steps": [
+  {"t0": 0.0, "action": "yaw 0"},
+  {"t0": 1.5, "action": "expect grounded"},
+  {"t0": 1.6, "action": "mark start"},
+  {"t0": 1.6, "t1": 3.6, "move_y": 1.0},
+  {"t0": 3.0, "action": "expect state walk"},
+  {"t0": 3.7, "action": "expect moved_from_mark_gt 1.5"},
+  {"t0": 3.8, "action": "mark run"},
+  {"t0": 3.8, "t1": 5.8, "move_y": 1.0, "sprint": true},
+  {"t0": 5.0, "action": "expect state run"},
+  {"t0": 5.0, "action": "expect speed_gt 4.0"},
+  {"t0": 5.9, "action": "expect moved_from_mark_gt 7.0"},
+  {"t0": 6.5, "jump": true},
+  {"t0": 6.6, "action": "expect state jump"},
+  {"t0": 7.9, "action": "expect grounded"},
+  {"t0": 8.0, "t1": 8.1, "action": "expect landings_gt 0"},
+  {"t0": 8.2, "t1": 10.0, "move_x": 1.0, "device": "gamepad"},
+  {"t0": 10.0, "action": "expect grounded"}
+ ]}

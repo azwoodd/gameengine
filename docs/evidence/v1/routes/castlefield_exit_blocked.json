@@ -1,0 +1,231 @@
+{
+  "adapter": "none",
+  "asset_revision": "e654c222547e182a195b174ad4ba0205912682416136e33d3c746eeef3f921cf",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 414,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 0,
+  "driver": "none",
+  "duration_s": 10.400000000000096,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision e654c222547e active"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (138.17, 6.25, -73.53)"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 2.0000001043081284,
+      "text": "teleport to (141.7, 6.6, -74.9)"
+    },
+    {
+      "t": 2.5166667979210615,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 entered vehicle 'hatchback' (driver seat)"
+    },
+    {
+      "t": 9.016667136922479,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 exit refused: all exits blocked (remains seated)"
+    }
+  ],
+  "final": {
+    "position": [
+      195.10179294598743,
+      5.230347219941264,
+      -63.4581395049366
+    ],
+    "possession": "driving",
+    "state": "seated"
+  },
+  "frames": 624,
+  "materials": [
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 56,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 227,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "sandstone",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "cobble",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "concrete",
+      "pending": -1,
+      "refs": 158,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "brick",
+      "pending": -1,
+      "refs": 66,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "stone",
+      "pending": -1,
+      "refs": 44,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "wood",
+      "pending": -1,
+      "refs": 63,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "slate",
+      "pending": -1,
+      "refs": 2,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "metal",
+      "pending": -1,
+      "refs": 43,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "glass",
+      "pending": -1,
+      "refs": 66,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "soil",
+      "pending": -1,
+      "refs": 21,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "grass",
+      "pending": -1,
+      "refs": 30,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "water_edge",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 59.999999999999446,
+    "cpu_frame_ms": 0.4784075897435905,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_local_bytes": 0,
+    "median_ms": 16.666666666666668,
+    "over_100_ms": 0,
+    "over_33_3_ms": 0,
+    "over_50_ms": 0,
+    "p95_ms": 16.666666666666668,
+    "p99_ms": 16.666666666666668,
+    "peak_private_commit_bytes": 0,
+    "peak_working_set_bytes": 0,
+    "private_commit_bytes": 0,
+    "resident_geometry_bytes": 16231224,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 0,
+    "working_set_bytes": 0
+  },
+  "placements": 437,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [
+    {
+      "check": "expect possession driving",
+      "detail": {
+        "actual": "driving"
+      },
+      "pass": true,
+      "t": 2.6999999999999953
+    },
+    {
+      "check": "expect possession driving",
+      "detail": {
+        "actual": "driving"
+      },
+      "pass": true,
+      "t": 9.200000000000037
+    },
+    {
+      "check": "expect event exit refused",
+      "detail": null,
+      "pass": true,
+      "t": 9.300000000000042
+    },
+    {
+      "check": "expect state seated",
+      "detail": {
+        "actual": "seated"
+      },
+      "pass": true,
+      "t": 9.400000000000047
+    }
+  ],
+  "sim_seconds": 10.400000000000096,
+  "state_hash": "e1538a23266b5c3f",
+  "streaming": {
+    "active_placements": 437,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 24,
+    "static_bodies": 299,
+    "visible": 0
+  },
+  "virtual_fps": 60.0,
+  "world": "castlefield"
+}

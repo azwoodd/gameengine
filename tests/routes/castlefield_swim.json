@@ -1,0 +1,13 @@
+{"description": "G6/AC-14: drop into the Rochdale Canal pound beside the spawn, surface-swim to the south bank and climb out to grounded locomotion.",
+ "steps": [
+  {"t0": 0.0, "action": "yaw 180"},
+  {"t0": 1.0, "action": "teleport 150.0 6.5 -67.0"},
+  {"t0": 3.0, "action": "expect state swim"},
+  {"t0": 3.0, "action": "expect height_lt 5.0"},
+  {"t0": 3.1, "t1": 9.0, "move_y": 1.0},
+  {"t0": 9.5, "action": "expect not_state swim"},
+  {"t0": 10.5, "action": "expect grounded"},
+  {"t0": 10.5, "action": "expect height_gt 5.9"},
+  {"t0": 10.6, "t1": 11.6, "move_y": 1.0},
+  {"t0": 11.8, "action": "expect grounded"}
+ ]}

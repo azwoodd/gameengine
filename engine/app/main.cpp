@@ -145,7 +145,13 @@ struct ScriptRunner {
             if (first) {
                 in.jump |= si.jump;
                 in.interact_pressed |= si.interact_pressed;
-                if (!s.action.empty()) act(s.action, t, game, physics, assets, world, save_dir);
+                if (!s.action.empty()) {
+                    try {
+                        act(s.action, t, game, physics, assets, world, save_dir);
+                    } catch (const std::exception& e) {
+                        expect(false, s.action, {{"error", e.what()}}, t);
+                    }
+                }
             } else {
                 in.jump |= si.jump && s.t1 > s.t0;  // held jump within a step re-triggers only if requested over a span
             }
@@ -188,6 +194,15 @@ struct ScriptRunner {
             else if (how == "major") text.replace(text.find("\"version\": 1"), 12, "\"version\": 2");
             else if (how == "door") text.replace(text.find("\"id\": \"") + 7, 8, "deadbeef");
             std::ofstream(p, std::ios::binary) << text;
+        } else if (cmd == "yaw") {  // camera heading in degrees (0 = north, CCW positive)
+            float deg;
+            ss >> deg;
+            game.camera_rig().set_yaw(deg * kPi / 180.f);
+        } else if (cmd == "to_vehicle") {  // stand beside the driver's door
+            if (auto* v = game.vehicle()) {
+                DVec3 door = v->to_world(v->def().seat + Vec3{1.3f, -0.9f, 0});
+                game.teleport(door + DVec3{0, 0.2, 0});
+            }
         } else if (cmd == "time") {
             float h;
             ss >> h;
@@ -244,6 +259,14 @@ struct ScriptRunner {
                 ss >> v;
                 double s = game.possession() == Possession::Driving && game.vehicle() ? std::fabs(game.vehicle()->forward_speed()) : c.horizontal_speed();
                 expect(s > v, action, {{"speed", s}}, t);
+            } else if (what == "landings_gt") {
+                std::uint32_t n;
+                ss >> n;
+                expect(c.landings() > n, action, {{"landings", c.landings()}}, t);
+            } else if (what == "not_state") {
+                std::string st;
+                ss >> st;
+                expect(st != move_state_name(c.state()), action, {{"actual", move_state_name(c.state())}}, t);
             } else if (what == "grounded") {
                 expect(c.grounded(), action, {{"state", move_state_name(c.state())}}, t);
             } else if (what == "door") {
@@ -513,8 +536,18 @@ int main(int argc, char** argv) {
         }
 
         // Streaming and presentation.
-        world.update(opt.fixed_camera ? DVec3{opt.cam_x, opt.cam_y, opt.cam_z} : game.focus(), game.focus_velocity(), frame);
+        DVec3 stream_focus = opt.fixed_camera ? DVec3{opt.cam_x, opt.cam_y, opt.cam_z} : game.focus();
+        world.update(stream_focus, game.focus_velocity(), frame);
         assets.update(frame, true);
+        if (opt.virtual_fps > 0) {
+            // Deterministic replay: simulated time must not outrun IO, so wait (bounded) for queued
+            // streaming work and integrate it before the next simulated frame.
+            for (int settle = 0; settle < 50 && (assets.stats().queue_depth > 0 || world.telemetry().pending_bodies > 0); ++settle) {
+                assets.wait_idle(0.2);
+                assets.update(frame, true);
+                world.update(stream_focus, game.focus_velocity(), frame);
+            }
+        }
         game.frame(float(frame_dt), alpha, in, cam);
         if (opt.fixed_camera) {
             float yaw = float(opt.cam_yaw) * kPi / 180.f, pitch = float(opt.cam_pitch) * kPi / 180.f;

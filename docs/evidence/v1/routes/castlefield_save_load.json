@@ -1,0 +1,283 @@
+{
+  "adapter": "none",
+  "asset_revision": "e654c222547e182a195b174ad4ba0205912682416136e33d3c746eeef3f921cf",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 414,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 0,
+  "driver": "none",
+  "duration_s": 6.016666666666651,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision e654c222547e active"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (138.17, 6.25, -73.53)"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 1.5000000782310963,
+      "text": "saved to route_slot.json"
+    },
+    {
+      "t": 3.7000001929700375,
+      "text": "save failed: injected short write"
+    },
+    {
+      "t": 3.800000198185444,
+      "text": "save failed: injected failure before replacement (disk full)"
+    },
+    {
+      "t": 3.9000002034008503,
+      "text": "teleport to (138.2, 6.2, -73.5)"
+    },
+    {
+      "t": 3.9000002034008503,
+      "text": "loaded route_slot.json"
+    },
+    {
+      "t": 4.700000245124102,
+      "text": "saved to route_bad.json"
+    },
+    {
+      "t": 4.9000002555549145,
+      "text": "load rejected: incompatible save major version 2 (supported: 1)"
+    }
+  ],
+  "final": {
+    "position": [
+      138.17105043634518,
+      6.201671863345427,
+      -73.53202724897967
+    ],
+    "possession": "on_foot",
+    "state": "idle"
+  },
+  "frames": 361,
+  "materials": [
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 56,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 227,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "sandstone",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "cobble",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "concrete",
+      "pending": -1,
+      "refs": 158,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "brick",
+      "pending": -1,
+      "refs": 66,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "stone",
+      "pending": -1,
+      "refs": 44,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "wood",
+      "pending": -1,
+      "refs": 63,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "slate",
+      "pending": -1,
+      "refs": 2,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "metal",
+      "pending": -1,
+      "refs": 43,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "glass",
+      "pending": -1,
+      "refs": 66,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "soil",
+      "pending": -1,
+      "refs": 21,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "grass",
+      "pending": -1,
+      "refs": 30,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "water_edge",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 60.00000000000016,
+    "cpu_frame_ms": 0.6722412714681437,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_local_bytes": 0,
+    "median_ms": 16.666666666666668,
+    "over_100_ms": 0,
+    "over_33_3_ms": 0,
+    "over_50_ms": 0,
+    "p95_ms": 16.666666666666668,
+    "p99_ms": 16.666666666666668,
+    "peak_private_commit_bytes": 0,
+    "peak_working_set_bytes": 0,
+    "private_commit_bytes": 0,
+    "resident_geometry_bytes": 16231224,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 0,
+    "working_set_bytes": 0
+  },
+  "placements": 437,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [
+    {
+      "mark": "saved",
+      "position": [
+        138.17105043634518,
+        6.201671863345427,
+        -73.53202724897967
+      ],
+      "state": "idle",
+      "t": 1.4999999999999996
+    },
+    {
+      "action": "save route_slot.json",
+      "error": "",
+      "ok": true,
+      "t": 1.4999999999999996
+    },
+    {
+      "action": "save route_slot.json short",
+      "error": "injected short write",
+      "ok": false,
+      "t": 3.6999999999999917
+    },
+    {
+      "action": "save route_slot.json disk",
+      "error": "injected failure before replacement (disk full)",
+      "ok": false,
+      "t": 3.7999999999999914
+    },
+    {
+      "action": "load route_slot.json",
+      "error": "",
+      "ok": true,
+      "t": 3.899999999999991
+    },
+    {
+      "check": "expect moved_from_mark_gt -1",
+      "detail": {
+        "distance": 0.0
+      },
+      "pass": true,
+      "t": 4.499999999999989
+    },
+    {
+      "check": "expect event loaded route_slot.json",
+      "detail": null,
+      "pass": true,
+      "t": 4.599999999999989
+    },
+    {
+      "action": "save route_bad.json",
+      "error": "",
+      "ok": true,
+      "t": 4.699999999999989
+    },
+    {
+      "action": "load route_bad.json",
+      "error": "incompatible save major version 2 (supported: 1)",
+      "ok": false,
+      "t": 4.899999999999988
+    },
+    {
+      "check": "expect event load rejected",
+      "detail": null,
+      "pass": true,
+      "t": 4.999999999999988
+    }
+  ],
+  "sim_seconds": 6.016666666666651,
+  "state_hash": "9e7ac1742dfa83c5",
+  "streaming": {
+    "active_placements": 437,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 24,
+    "static_bodies": 299,
+    "visible": 0
+  },
+  "virtual_fps": 60.0,
+  "world": "castlefield"
+}

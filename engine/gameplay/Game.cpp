@@ -296,7 +296,11 @@ bool Game::exit_vehicle(std::string& reason) {
     const auto& cfg = character_->config();
     float half = 0.5f * (cfg.height - 2 * cfg.radius);
     DVec3 exit;
-    if (!v->find_exit(half, cfg.radius, exit)) {
+    auto over_water = [this](const DVec3& p) {
+        auto w = water_.query(p.x, p.z);
+        return w && p.y < w.surface_y + 0.05;
+    };
+    if (!v->find_exit(half, cfg.radius, exit, over_water)) {
         reason = "all exits blocked";
         message_ = "Cannot exit: all exits are blocked";
         log_event(std::string("player ") + kPlayerId + " exit refused: all exits blocked (remains seated)");
@@ -482,7 +486,11 @@ bool Game::save(const fs::path& path, std::string& error, SaveFault fault) {
     if (possession_ == Possession::Driving && vehicle()) {
         DVec3 exit;
         const auto& cfg = character_->config();
-        if (vehicle_->find_exit(0.5f * (cfg.height - 2 * cfg.radius), cfg.radius, exit)) s.position = exit;
+        auto over_water = [this](const DVec3& p) {
+            auto w = water_.query(p.x, p.z);
+            return w && p.y < w.surface_y + 0.05;
+        };
+        if (vehicle_->find_exit(0.5f * (cfg.height - 2 * cfg.radius), cfg.radius, exit, over_water)) s.position = exit;
     }
     s.spawn = spawn_point_;
     s.time_seconds = time_s_;

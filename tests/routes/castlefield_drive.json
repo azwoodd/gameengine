@@ -1,0 +1,16 @@
+{"description": "G6/AC-09: enter the car, drive, brake, exit safely; player identity unchanged (see events).",
+ "steps": [
+  {"t0": 2.0, "action": "to_vehicle"},
+  {"t0": 2.5, "interact": true},
+  {"t0": 2.7, "action": "expect possession driving"},
+  {"t0": 2.8, "action": "mark drive"},
+  {"t0": 2.8, "t1": 5.8, "throttle": 1.0, "steer": -0.12},
+  {"t0": 5.0, "action": "expect speed_gt 3.0"},
+  {"t0": 5.9, "action": "expect moved_from_mark_gt 8.0"},
+  {"t0": 5.9, "t1": 9.5, "brake": 1.0},
+  {"t0": 9.6, "t1": 10.0, "handbrake": true},
+  {"t0": 10.1, "interact": true},
+  {"t0": 10.3, "action": "expect possession on_foot"},
+  {"t0": 10.4, "action": "expect event exited vehicle"},
+  {"t0": 11.5, "action": "expect grounded"}
+ ]}

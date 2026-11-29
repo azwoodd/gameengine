@@ -2,6 +2,7 @@
 #pragma once
 #include "physics/Physics.hpp"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -56,7 +57,9 @@ public:
     std::uint32_t body() const { return body_; }
     const VehicleDef& def() const { return def_; }
     // First unobstructed exit point (feet position), or false if all exits are blocked.
-    bool find_exit(float capsule_half_height, float capsule_radius, DVec3& out) const;
+    // `unsafe` rejects otherwise free points (e.g. over water).
+    bool find_exit(float capsule_half_height, float capsule_radius, DVec3& out,
+                   const std::function<bool(const DVec3&)>& unsafe = {}) const;
     // Previous-tick transform for render interpolation.
     DVec3 prev_pos;
     Quat prev_rot;
