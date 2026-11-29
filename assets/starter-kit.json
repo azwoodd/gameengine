@@ -1,0 +1,30 @@
+[
+  {
+    "items": "humanoid",
+    "source": "Quaternius Universal Base Characters",
+    "page": "https://quaternius.com/packs/universalbasecharacters.html",
+    "acceptance": "inspect Standard archive for one rig, scale, skeleton orientation",
+    "status": "planned; no third-party files acquired"
+  },
+  {
+    "items": "idle, walk, run, jump, swim",
+    "source": "Quaternius Universal Animation Library",
+    "page": "https://quaternius.com/packs/universalanimationlibrary.html",
+    "acceptance": "inventory free clips; retarget, measure root drift; author absent swim",
+    "status": "planned; no third-party files acquired"
+  },
+  {
+    "items": "car, steering wheels, seats, doors",
+    "source": "Kenney Car Kit",
+    "page": "https://kenney.nl/assets/car-kit",
+    "acceptance": "inspect named nodes; author four wheel pivots, convex chassis and safe seat exits",
+    "status": "planned; no third-party files acquired"
+  },
+  {
+    "items": "warehouse bays, window, door, streetlight, bollard, bench, arch, stairs, canal wall, water plane",
+    "source": "original geometry",
+    "page": null,
+    "acceptance": "make metre-scale modules; preserve openings and collision, add UVs and PBR",
+    "status": "planned; no third-party files acquired"
+  }
+]

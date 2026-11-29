@@ -1,0 +1,6 @@
+{"event": "start", "pid": 4808, "memory_mib": 256, "cpu_percent": 60}
+reading fixtures\golden\maps\orm.png (4x4 B8G8R8A8_UNORM 2D) as
+WARNING: using BC6H / BC7 CPU codec
+ (4x4,3 BC7_UNORM 2D a:Opaque)
+writing fixtures\golden\maps\orm.dds
+{"event": "finished", "exit_code": 0, "peak_job_commit": 2453504}

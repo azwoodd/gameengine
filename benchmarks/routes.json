@@ -1,0 +1,72 @@
+[
+  {
+    "id": "empty",
+    "measure": "baseline overhead",
+    "action": "static camera with scene empty"
+  },
+  {
+    "id": "instances",
+    "measure": "shared asset count and draw calls",
+    "action": "render deterministic grid at 1, 1000 and 10000 instances of one mesh"
+  },
+  {
+    "id": "texture",
+    "measure": "mip changes, budget and overlap",
+    "action": "approach/recede and cap residency budget"
+  },
+  {
+    "id": "urban",
+    "measure": "frame and CPU/GPU split",
+    "action": "replay fixed 1 km² route, matched settings"
+  },
+  {
+    "id": "rapid",
+    "measure": "collision and cancellations",
+    "action": "cross cells, teleport and turn back at speed"
+  },
+  {
+    "id": "cells",
+    "measure": "settled bytes and outstanding pins",
+    "action": "loop out/back for ten minutes"
+  },
+  {
+    "id": "interior",
+    "measure": "overdraw and seamless entry",
+    "action": "enter and leave rooms via both approach directions"
+  },
+  {
+    "id": "portal",
+    "measure": "visibility decisions and frame cost",
+    "action": "alternate window path and opaque door state"
+  },
+  {
+    "id": "physics",
+    "measure": "step times and replay agreement",
+    "action": "repeat steps/slopes/car/water at 30,60,144 rendered FPS"
+  },
+  {
+    "id": "collision",
+    "measure": "unsafe crossings",
+    "action": "delay neighbouring ground data during drive"
+  },
+  {
+    "id": "corrupt",
+    "measure": "controlled errors",
+    "action": "supply changed digest and malformed payload"
+  },
+  {
+    "id": "publish",
+    "measure": "active revision integrity",
+    "action": "cancel, stale parent and injected disk failure"
+  },
+  {
+    "id": "soak",
+    "measure": "retained growth",
+    "action": "repeat ten-minute replay three times, settle after unload"
+  },
+  {
+    "id": "save",
+    "measure": "state equality",
+    "action": "save player and door; interrupt next write; reload previous slot"
+  }
+]

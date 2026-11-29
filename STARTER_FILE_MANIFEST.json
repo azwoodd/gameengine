@@ -1,0 +1,585 @@
+{
+  "version": 1,
+  "algorithm": "SHA-256",
+  "excluded": [
+    "STARTER_FILE_MANIFEST.json"
+  ],
+  "note": "Manifest excludes itself. ZIP and final checksum are external sidecars.",
+  "files": [
+    {
+      "path": ".clang-format",
+      "size": 51,
+      "sha256": "889de0c77a6ce473d981be32315a12752c0d7e4f59e40a9fc2e4b7a5fb410e02"
+    },
+    {
+      "path": ".claude/agents/qa.md",
+      "size": 343,
+      "sha256": "346d5890004fe202115022822b1e801883db4539a220cfe144bcd02d121eae92"
+    },
+    {
+      "path": ".claude/agents/runtime.md",
+      "size": 362,
+      "sha256": "8c05a33aa5ee6838814edbf578992e1fc5bf647614a55a46284639e20db88cc8"
+    },
+    {
+      "path": ".claude/agents/tools.md",
+      "size": 351,
+      "sha256": "adebfe3f6e250ca1debf867e2155e11839058e6c6b1346836a195d93d1ad06da"
+    },
+    {
+      "path": ".editorconfig",
+      "size": 114,
+      "sha256": "0d6fad3fd4e7046d9f722be4fdfc436466c598c86e4c5e82148f6394c4f17f9c"
+    },
+    {
+      "path": ".gitattributes",
+      "size": 98,
+      "sha256": "3008a5d9c170f3caad588046284a7eec4e1428eb20d1ff4bddf653e0f63d91c2"
+    },
+    {
+      "path": ".gitignore",
+      "size": 62,
+      "sha256": "5a56f1977618afc2674344e8d466bbc8845a46b85b6dcfcb40c311f1d13a841b"
+    },
+    {
+      "path": "CLAUDE.md",
+      "size": 2444,
+      "sha256": "3a7e911be0c9a5329254da023429d52d534088f392179f2d4fcfd3a7aa9fb5dd"
+    },
+    {
+      "path": "CMakeLists.txt",
+      "size": 686,
+      "sha256": "90aa894050be41ad0232b96675cc368e0babab5031e478d67a94cdc03ff95766"
+    },
+    {
+      "path": "CMakePresets.json",
+      "size": 557,
+      "sha256": "ba951e9235ffaa73909251152b704c60ed070830578f8de10deeebec87759038"
+    },
+    {
+      "path": "LICENSES/README.md",
+      "size": 1290,
+      "sha256": "276afe6b2e3ed33799f89fb01b95053cbba56ba5c33a2ea1c19dc45677f8761e"
+    },
+    {
+      "path": "README.md",
+      "size": 1002,
+      "sha256": "d0cd07df309088b32ea1be42f89d9c1c0f75d0f3272f406bbf2b552ff1a6ad1a"
+    },
+    {
+      "path": "STARTER_AUDIT_REPORT.md",
+      "size": 6198,
+      "sha256": "6029c4a8e7e4c815baf1eaf588add11c170dba75adf393162be3bb84f3cb215d"
+    },
+    {
+      "path": "assets/materials.json",
+      "size": 25526,
+      "sha256": "8266edf7132c0c64416f04088bc4f6f14d73dc4260f75184d20552d85fc1df2f"
+    },
+    {
+      "path": "assets/starter-kit.json",
+      "size": 1261,
+      "sha256": "8a348894cfa403de9a6113146c128f675284fe506e7aa3760bb5890add422d6f"
+    },
+    {
+      "path": "benchmarks/routes.json",
+      "size": 1917,
+      "sha256": "3b2a61969b64aad21c3f9cc93b705419d8f3aba603eba4e95642f617197b17e8"
+    },
+    {
+      "path": "blender_addon/LICENSE.txt",
+      "size": 35147,
+      "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+    },
+    {
+      "path": "blender_addon/__init__.py",
+      "size": 1912,
+      "sha256": "aa963a9d77809e4d43776082946b6c5fefc3ffb7d11881e1689c44ab4d17572b"
+    },
+    {
+      "path": "blender_addon/blender_manifest.toml",
+      "size": 293,
+      "sha256": "a2dc74dc8a15f43319706f01b4cfc445eee83d0bc15bcc638da96b2347d8b59b"
+    },
+    {
+      "path": "dependencies/candidates.json",
+      "size": 5723,
+      "sha256": "05ac8b134057fbd8c7ce95217e1934aada036db2f4fedaed337d02aab13a0d96"
+    },
+    {
+      "path": "docs/ASSET_PIPELINE.md",
+      "size": 3929,
+      "sha256": "d9d957e8cfe34bc30e46a8408c5e876249e9061e885ba6e6209b64e43470e446"
+    },
+    {
+      "path": "docs/AUDIT_GUIDE.md",
+      "size": 1841,
+      "sha256": "ff9f6c6e7dfbdd36fc51e5948ba47c1c4213dcba08dd51854514f2032a207741"
+    },
+    {
+      "path": "docs/BLENDER_ADDON_SPEC.md",
+      "size": 3638,
+      "sha256": "a81ba964f6f60741d6ddecd8fc8b70510eaec7dd25000c4d732bc084e595521f"
+    },
+    {
+      "path": "docs/CASTLEFIELD_PROTOTYPE.md",
+      "size": 3285,
+      "sha256": "edbd24b98ab6a7d95ad7c8f569d2bfb2aae36c594e905f5c90a861c71f00a80a"
+    },
+    {
+      "path": "docs/COLLECTION_SYSTEM.md",
+      "size": 3528,
+      "sha256": "96779f8fa16ca7ec1e97c2e4e32b5705c9929340ac7853456ea6c2f7a10a1e27"
+    },
+    {
+      "path": "docs/COORDINATE_SYSTEM.md",
+      "size": 3405,
+      "sha256": "a700590d311bdc25f90de911637ee34bc94b1f4e4cd0cdba55fb2110a5399e26"
+    },
+    {
+      "path": "docs/DEPENDENCIES.md",
+      "size": 3062,
+      "sha256": "8e10bf64f2e4a8a7f82a867104b9f8530450ff6f4fa4fad78bf4aba8a4313099"
+    },
+    {
+      "path": "docs/DEVELOPMENT_RULES.md",
+      "size": 528,
+      "sha256": "39962df6a5ad38fa691c8730c7b35df46f2ef3143af9b0fae3820537f76a6cd8"
+    },
+    {
+      "path": "docs/ENGINE_ARCHITECTURE.md",
+      "size": 3945,
+      "sha256": "159eef267e854399b8843a30de24e1959fd40e64a812e80e16c6da5681188105"
+    },
+    {
+      "path": "docs/FINAL_REQUIREMENTS.md",
+      "size": 1476,
+      "sha256": "fb54662398ce01b9a983cc213d7dfcf37080dfa61c37ed9993f84517b4dd66aa"
+    },
+    {
+      "path": "docs/GAMEPLAY_SPEC.md",
+      "size": 3632,
+      "sha256": "b878d990979c1e550524b853a6c5359314f3226a4bfb9433f0a7cf2f88028690"
+    },
+    {
+      "path": "docs/GEOGRAPHIC_PIPELINE.md",
+      "size": 3364,
+      "sha256": "4d210a3113afe791e30449431e5dd4d1444b17d997a64cd0cbb11515f0449846"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_GATES.md",
+      "size": 5511,
+      "sha256": "54cd44780fae267b655b4b2d4b335fc7faaf651f7d31df65b5524549db9c4b0d"
+    },
+    {
+      "path": "docs/INTERIOR_SPEC.md",
+      "size": 3547,
+      "sha256": "6dc112ffb0463d0ea0e038988676fc28eda5a8f3b57a12e4f05d008f7850636a"
+    },
+    {
+      "path": "docs/KNOWN_LIMITATIONS.md",
+      "size": 2129,
+      "sha256": "fb42752b92d2b6cc15a2b6a767accfd8e3f59cb103b79e625a3c37df9f86d157"
+    },
+    {
+      "path": "docs/MATERIAL_SPEC.md",
+      "size": 3016,
+      "sha256": "cdcff569382c6ab9e3f9bf3d7808f3e74c0c2f4e1ee1ba1acb91532db4e19408"
+    },
+    {
+      "path": "docs/PBR_ASSET_CATALOGUE.md",
+      "size": 3203,
+      "sha256": "b3d022bacf2242826c62fd02738783c6b583b5ea38b0085bef201935771d41ea"
+    },
+    {
+      "path": "docs/PERFORMANCE_BUDGET.md",
+      "size": 3252,
+      "sha256": "7f9798c2bab1c10413cab64ef9d20ec22f72aa040115d61cea4c4b5de4329c82"
+    },
+    {
+      "path": "docs/PROJECT_VISION.md",
+      "size": 3497,
+      "sha256": "c0243bb0c61d7a6fbe85d0812b3e7e5f5372c974fb596dd13c15d525c69f75fb"
+    },
+    {
+      "path": "docs/RELEASE_REQUIREMENTS.md",
+      "size": 2823,
+      "sha256": "a0a628c0284d2218fd9dfdcb5ec39d63c8726c75d27bcdd4a6f3dbd97bf30071"
+    },
+    {
+      "path": "docs/RENDERER_SPEC.md",
+      "size": 3399,
+      "sha256": "5ea909ac559131a9d5b4c246f9bf58599b4a04d1178a249552c31605ae59fec9"
+    },
+    {
+      "path": "docs/REQUIREMENTS_TRACEABILITY.md",
+      "size": 20105,
+      "sha256": "0a46746052a0ad12a576cec3caecbee6c921e3997be3e399191987d9ed33d870"
+    },
+    {
+      "path": "docs/RESOURCE_SAFETY.md",
+      "size": 3613,
+      "sha256": "bbecb5d4369a8e7422da8957fbb73899f07d9da5cdd2ac463fe31a7dda320934"
+    },
+    {
+      "path": "docs/SAVE_SYSTEM_SPEC.md",
+      "size": 3311,
+      "sha256": "489bc611b51494e13a6d9f2303fbb5146424c7ce1106e82a2262e5fa2ccbcfda"
+    },
+    {
+      "path": "docs/TEST_PLAN.md",
+      "size": 1103,
+      "sha256": "370134c1206e5c76bc95689bbfb7dae92416f63c345d91f07a6fb7e7d9f2a4da"
+    },
+    {
+      "path": "docs/WORLD_FORMAT.md",
+      "size": 3623,
+      "sha256": "01313759a3b61ee760b4648a72ecbd0db4d6b25cde1182b74ae6a91e8fec4073"
+    },
+    {
+      "path": "docs/WORLD_STREAMING_SPEC.md",
+      "size": 3890,
+      "sha256": "43008f5b8f0c902387955a2526c921d62ac69c81b2e69c6e93395afc6b700faf"
+    },
+    {
+      "path": "docs/decisions/REGISTER.md",
+      "size": 2169,
+      "sha256": "b1e9b4d8a2eab5d2933b2c9daf16d449d8d138a0074e105f8a8acbf9ff09e0ba"
+    },
+    {
+      "path": "docs/evidence/blender.txt",
+      "size": 912,
+      "sha256": "5dc63c3c8dbab9782e7ce50d947012dbb75d929509862060f54d3a47485ca52d"
+    },
+    {
+      "path": "docs/evidence/build.txt",
+      "size": 240,
+      "sha256": "803a380935485b23c51948d321062eda9f93dcb867ccdddf2a3cafe1249278b1"
+    },
+    {
+      "path": "docs/evidence/configure-initial.txt",
+      "size": 2577,
+      "sha256": "a1811801c73a8f5cc4c21c1d0093b3cb515303b0b006950baa9e6c0e06e724f0"
+    },
+    {
+      "path": "docs/evidence/configure.txt",
+      "size": 561,
+      "sha256": "10359106750b30a047d319af289a4ec2ac2abfb5074e84533a0ac1a5b180c338"
+    },
+    {
+      "path": "docs/evidence/ctest.txt",
+      "size": 398,
+      "sha256": "98c59c4b8af5bd4ffb99bbb5eb3ee754b20fb009e7f3b989f99c4a29a77cae54"
+    },
+    {
+      "path": "docs/evidence/dds-base.txt",
+      "size": 312,
+      "sha256": "cfaf6d6819ef2af5642394a61903a266e377edb79b309bbdc340d4e6580043e3"
+    },
+    {
+      "path": "docs/evidence/dds-decode.txt",
+      "size": 149,
+      "sha256": "d45802b06f5b27b13d0d4f1002520a1b915184b2ce5671c005550ce9dd3841a5"
+    },
+    {
+      "path": "docs/evidence/dds-normal.txt",
+      "size": 265,
+      "sha256": "4355b96f4cb5bc4e8242d65b9ec13d881792329041656059f14da100f57546cb"
+    },
+    {
+      "path": "docs/evidence/dds-orm.txt",
+      "size": 304,
+      "sha256": "59674c68131a6c268775af7fe45192b1958b4b2a0afd353574b5b1299c745d74"
+    },
+    {
+      "path": "docs/evidence/extension-build.txt",
+      "size": 305,
+      "sha256": "323626df351410b4c5a6c00551a7cdd98466de10d3000f3a7db4aab5563e7032"
+    },
+    {
+      "path": "docs/evidence/extension-install.txt",
+      "size": 243,
+      "sha256": "f8f233827a064b4e2f1c189531598c40f0449fd72b59bce0560c49bc3dcf3645"
+    },
+    {
+      "path": "docs/evidence/extension-validate.txt",
+      "size": 263,
+      "sha256": "e5e652efc0cd254ab5ceb68dd114e988f6c043433264645eb272e85a9961dd21"
+    },
+    {
+      "path": "docs/evidence/guard.txt",
+      "size": 197,
+      "sha256": "98da134fca1124cd749b6bc46288fdd3720b903968302233655ffb56d82a00d5"
+    },
+    {
+      "path": "docs/evidence/python.txt",
+      "size": 1085,
+      "sha256": "95234b15a86eacb923c2050fb069819d895647520dd04edc74dfe2c172b62f3f"
+    },
+    {
+      "path": "docs/evidence/schema.txt",
+      "size": 100,
+      "sha256": "551fb02a341de95818a38052cc967bd301ff3ec405733b08f876fa441878c9a1"
+    },
+    {
+      "path": "docs/handoff/AUDITOR_BRIEF.md",
+      "size": 716,
+      "sha256": "beed9dd4ebf11dc09ad35344e5db624d06624e31ec6b735348d85f091ded48b5"
+    },
+    {
+      "path": "docs/handoff/COMMANDS.md",
+      "size": 2043,
+      "sha256": "fb41c679d0474a9be548f0081d33652fa46c9a00ac51a1bd4102dbc1a73830e0"
+    },
+    {
+      "path": "docs/handoff/WINDOWS_QUICKSTART.md",
+      "size": 2203,
+      "sha256": "e0eebf24a9b7e4b0e126559b468e66db0ba8912d000646c7b27d3082b6ac1815"
+    },
+    {
+      "path": "docs/research/Open_World_Engine_Final_Research_v1.0.pdf",
+      "size": 476011,
+      "sha256": "3821cad586937626e14a2da8df5eb53d4091d17babbdd3937c479bf7f8f439db"
+    },
+    {
+      "path": "docs/research/PROVIDERS.md",
+      "size": 2012,
+      "sha256": "8fd35abf5ff819b1df501f248425999199e9b10784a19b065cd7d2c1ad246551"
+    },
+    {
+      "path": "docs/research/UPSTREAM_INDEX.json",
+      "size": 13065,
+      "sha256": "d248e3244dab1e47c6d9c2203ef5eae491f59a8c28fad6fde28be9bac8fe67da"
+    },
+    {
+      "path": "engine/main.cpp",
+      "size": 2274,
+      "sha256": "22fb043b3dd911eaa4a6ba7143459b43def14166d4122c6f4a99cc5cbb656bd3"
+    },
+    {
+      "path": "fixtures/golden/build_fixture.py",
+      "size": 2404,
+      "sha256": "7b67c3671412c5e02aac916d335ed1f30538d34dcd4a20b018eb15d5fcb090e8"
+    },
+    {
+      "path": "fixtures/golden/collection.json",
+      "size": 511,
+      "sha256": "a59fe4405e50b1262956aa00fd5f7e3206645899a1b3528230102b3188174d5f"
+    },
+    {
+      "path": "fixtures/golden/coordinates.tsv",
+      "size": 151,
+      "sha256": "1daa6ada5ae7aa390015ecffda3ca279e2277f806ad613c3adda17b2825c71c0"
+    },
+    {
+      "path": "fixtures/golden/expected.json",
+      "size": 876,
+      "sha256": "13f8984339332dba5c13e50ec75e5883b10ff8310ac340e5e7118bd5e4956ce1"
+    },
+    {
+      "path": "fixtures/golden/geometry.json",
+      "size": 775,
+      "sha256": "4032a94323a4ed6ef2a6070f14dca86683887b871cd504adf70f6aaed8cf83a2"
+    },
+    {
+      "path": "fixtures/golden/interior.json",
+      "size": 2011,
+      "sha256": "cbcffdd374b8c708f476350285679cd5f408f9661603a6ea8ebd4c43eee2718f"
+    },
+    {
+      "path": "fixtures/golden/invalid.json",
+      "size": 494,
+      "sha256": "7a3a648cd20743578821e09b4cba4f50b9af36da576e008ef9a5234e1d5d3c15"
+    },
+    {
+      "path": "fixtures/golden/maps/base.dds",
+      "size": 196,
+      "sha256": "52878f3fc57756395aa9943705086c1abd393af41c9c0c17e4879918df2febea"
+    },
+    {
+      "path": "fixtures/golden/maps/base.png",
+      "size": 75,
+      "sha256": "3eb517ca05c39931c5da9112ea18ead32c4c791d2c8f8da6821436fab4ac9987"
+    },
+    {
+      "path": "fixtures/golden/maps/normal.dds",
+      "size": 196,
+      "sha256": "f1cdf8ddfec0b1940231a68432a33fbf2adba84d43cc2fbd5d90d33c633716f5"
+    },
+    {
+      "path": "fixtures/golden/maps/normal.png",
+      "size": 75,
+      "sha256": "2b2467fa7670ab3461856dc4414261338e59b61fc78d70fc2170bfdf0f480bad"
+    },
+    {
+      "path": "fixtures/golden/maps/orm.dds",
+      "size": 196,
+      "sha256": "1b602d568e7fd2cea6bc3258652f7a2c95735d5bee781489f6a7ffdf25f695d6"
+    },
+    {
+      "path": "fixtures/golden/maps/orm.png",
+      "size": 75,
+      "sha256": "1e8886e67a94af958c60dd4ba5408c1d7b2da6613cbc502d64ce9f816f5056f0"
+    },
+    {
+      "path": "fixtures/golden/source.json",
+      "size": 810,
+      "sha256": "931fd300ec23ff5867e320f38b086cdbd79c5113014dcc6d34efa4891ddaa8bb"
+    },
+    {
+      "path": "fixtures/golden/wedge.glb",
+      "size": 1288,
+      "sha256": "a3dc1bec4aefa404e54fc1a5a3d6469bb91c0e66c0bf0b465e345a09a0b0766c"
+    },
+    {
+      "path": "fixtures/golden/wedge.mesh",
+      "size": 172,
+      "sha256": "35819bf98bcb43792a881c88b52e8bbf44677aef350da05a215d1e22980d4e03"
+    },
+    {
+      "path": "gameplay/README.md",
+      "size": 227,
+      "sha256": "f71f92cebd2873f6eac40a4ca45bb2218e6f26ab51f2809fe07b6e447d9bafc4"
+    },
+    {
+      "path": "geo_worker/grid.py",
+      "size": 849,
+      "sha256": "ddb2eee77ee0d8fa21b8bfb8b74ca3772390f5432f8e9b20567d6b5c4f19f868"
+    },
+    {
+      "path": "packages/WorldBuilder_Starter_v0.1.zip",
+      "size": 13591,
+      "sha256": "e5d417db2e1227bd507fbcf1dfd155f7b96f91e708c201e02033a89bdb5feb3b"
+    },
+    {
+      "path": "physics/README.md",
+      "size": 284,
+      "sha256": "cd89c440837b677e403b1c507a9d5f4eee9965361e1882b30bc7dc21c8668326"
+    },
+    {
+      "path": "renderer/README.md",
+      "size": 213,
+      "sha256": "da5835e7ea8583fb418a179ae3a84561eb07124d3e08e52986aa592082b0f348"
+    },
+    {
+      "path": "sample_worlds/castlefield.world.json",
+      "size": 201,
+      "sha256": "c72de10fe7fda2c795c4200cb76a60677be24cabc01035dfc836efc3b9fcf562"
+    },
+    {
+      "path": "schemas/benchmark.schema.json",
+      "size": 4751,
+      "sha256": "94a667fae3ce7ce06433a0461cdda664cd811f1429ced8d52a3e84908aceed83"
+    },
+    {
+      "path": "schemas/collection.schema.json",
+      "size": 1434,
+      "sha256": "e4b6ed5b4f5bd2f9e09a035d0f5c79dc9f8696ad0b8a9bdfbb008b5dc547a365"
+    },
+    {
+      "path": "schemas/dependency-lock.schema.json",
+      "size": 2358,
+      "sha256": "8d85d3e37c17f8cd60a6383cd2f63c3e9cd9073eabba04893ba766b51df94405"
+    },
+    {
+      "path": "schemas/interior.schema.json",
+      "size": 2224,
+      "sha256": "990fad10dce16d52a8b447e6443fa690e24a30fa13c28587f291ce14942b9931"
+    },
+    {
+      "path": "schemas/save.schema.json",
+      "size": 1707,
+      "sha256": "8ced3742aa1b17b9db0c7efb26aebf200be51e91fbcfdbae46902a4b4a2ee2de"
+    },
+    {
+      "path": "schemas/source.schema.json",
+      "size": 1904,
+      "sha256": "0e4a7d177ec4c32632a515bd343008b5995b174161f400e406c69872f6d8553a"
+    },
+    {
+      "path": "schemas/world.schema.json",
+      "size": 828,
+      "sha256": "42db19e43653ed2b10d4e3e5ac83b76c025ea608f47937d3500de6fdf05df956"
+    },
+    {
+      "path": "scripts/build.ps1",
+      "size": 815,
+      "sha256": "bc2f6b58f5909b2003dfc3cb4bc8dbe6e52d6f1be6517b6ac96a0b72fbbd75c2"
+    },
+    {
+      "path": "scripts/check_pixels.py",
+      "size": 624,
+      "sha256": "173278493585e494961d239368d97791de163ca845a9ef531c664f9ccd629432"
+    },
+    {
+      "path": "scripts/check_schemas.ps1",
+      "size": 1534,
+      "sha256": "cebd1497e54383d6c24ad1c2f684727a3e27fdad099575cab30f4ff475b22c8c"
+    },
+    {
+      "path": "scripts/guard.py",
+      "size": 5442,
+      "sha256": "9d7620f38f917924c4d4b5ba99db1802f7f1b6b6123712af2809dee96a19aef4"
+    },
+    {
+      "path": "scripts/guard_selftest.py",
+      "size": 2116,
+      "sha256": "95dfe57cd58e892c1d4bacf01d69eb0f3f56635b0e215ded6609de617956ce78"
+    },
+    {
+      "path": "scripts/make_dds_inputs.py",
+      "size": 723,
+      "sha256": "e4fe60992781217cef91a9ea0b051b50ffa1d588cb5a904a4e5e7232c286cbe3"
+    },
+    {
+      "path": "scripts/package_starter.py",
+      "size": 2282,
+      "sha256": "307c7c9b44cf2517c18ec78a453df7149a214e7ab4aafcbdf571484c81958633"
+    },
+    {
+      "path": "tests/blender_smoke.py",
+      "size": 2468,
+      "sha256": "f1af05c57222c35afeb60548f26b7b1b99f163f3ad5742969d3b3ef4eb4c431d"
+    },
+    {
+      "path": "tests/coordinates.cpp",
+      "size": 739,
+      "sha256": "351b67a64c6a6685282ddee317b5d6ecea7d3d30da7b83908c76e8e38ec9a1bd"
+    },
+    {
+      "path": "tests/test_contract.py",
+      "size": 6156,
+      "sha256": "cdf41867c4bc39ecaed546fd8b6d78035becfeeaaff31752c8f691282178be9e"
+    },
+    {
+      "path": "tests/test_interior.py",
+      "size": 1571,
+      "sha256": "899f43a135f021cf067e6e93e5960710c85a012a6f7cc567ed9b3db957c7de72"
+    },
+    {
+      "path": "third_party/README.md",
+      "size": 168,
+      "sha256": "8aa4df4b5f71a02cc462061725cc4890953a1647cf9699ad4b43aa5d58b02b56"
+    },
+    {
+      "path": "tools/assetc/assetc.py",
+      "size": 8923,
+      "sha256": "7b65a60c9391fdb12eef2814752fbdc8af5b371d10e3cb05bab286ed079d90b3"
+    },
+    {
+      "path": "tools/assetc/revision.py",
+      "size": 3760,
+      "sha256": "ebc641e7e0d22c6fe06524b1f7783dde36b294bb8b6b66774242da325e5706e7"
+    },
+    {
+      "path": "world/README.md",
+      "size": 269,
+      "sha256": "d2d2c83e4bf88334ce633f82594822dda551b0a21c314301aedc4fb8d419378a"
+    },
+    {
+      "path": "world/coordinates.hpp",
+      "size": 580,
+      "sha256": "e58dc646cebd49864614095ccd7845c177c138286b976db7969d16983fed54e8"
+    }
+  ]
+}

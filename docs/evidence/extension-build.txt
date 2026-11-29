@@ -1,0 +1,6 @@
+{"event": "start", "pid": 12736, "memory_mib": 768, "cpu_percent": 60}
+building: WorldBuilder_Starter_v0.1.zip
+complete
+created: "packages/WorldBuilder_Starter_v0.1.zip", 13591
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+{"event": "finished", "exit_code": 0, "peak_job_commit": 203984896}

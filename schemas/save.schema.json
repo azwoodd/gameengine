@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "world": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "world_revision": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "player": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "position_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "spawn_m": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "time_seconds": {
+      "type": "number",
+      "minimum": 0
+    },
+    "doors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "open": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "open"
+        ]
+      },
+      "minItems": 0,
+      "maxItems": 4096
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "volume": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "invert_y": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "volume",
+        "invert_y"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "world",
+    "world_revision",
+    "player",
+    "position_m",
+    "spawn_m",
+    "time_seconds",
+    "doors",
+    "settings"
+  ]
+}

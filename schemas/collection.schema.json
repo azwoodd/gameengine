@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string"
+    },
+    "placements": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "minItems": 0,
+      "maxItems": 4096
+    },
+    "bounds": {
+      "type": "array",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 3,
+        "maxItems": 3
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "streaming_policy": {
+      "enum": [
+        "spatial",
+        "pinned"
+      ]
+    },
+    "collision_policy": {
+      "enum": [
+        "proximity",
+        "always",
+        "none"
+      ]
+    },
+    "condition": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "interior": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "locked": {
+      "type": "boolean"
+    },
+    "provenance": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "name",
+    "placements",
+    "bounds",
+    "streaming_policy",
+    "collision_policy",
+    "condition",
+    "interior",
+    "revision",
+    "locked",
+    "provenance"
+  ]
+}

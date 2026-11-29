@@ -1,0 +1,202 @@
+[
+  {
+    "name": "DiligentEngine",
+    "candidate": "2.5.6",
+    "purpose": "Core, samples and selected FX",
+    "upstream": "https://github.com/DiligentGraphics/DiligentEngine",
+    "licence": "Apache-2.0",
+    "gate": "G0",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "SDL",
+    "candidate": "3.4.20",
+    "purpose": "window and gamepad",
+    "upstream": "https://github.com/libsdl-org/SDL",
+    "licence": "Zlib",
+    "gate": "G0",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "JoltPhysics",
+    "candidate": "5.6.0",
+    "purpose": "unified physics; double position mode",
+    "upstream": "https://github.com/jrouwe/JoltPhysics",
+    "licence": "MIT",
+    "gate": "G2",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "meshoptimizer",
+    "candidate": "1.3",
+    "purpose": "offline LOD and geometry",
+    "upstream": "https://github.com/zeux/meshoptimizer",
+    "licence": "MIT",
+    "gate": "G1",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "DirectXTex",
+    "candidate": "may2026",
+    "purpose": "offline DDS conversion",
+    "upstream": "https://github.com/microsoft/DirectXTex",
+    "licence": "MIT",
+    "gate": "G1",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "EnTT",
+    "candidate": null,
+    "purpose": "active gameplay entities",
+    "upstream": "https://github.com/skypjack/entt",
+    "licence": "MIT",
+    "gate": "G2",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "ozz-animation",
+    "candidate": null,
+    "purpose": "skeleton and clips",
+    "upstream": "https://github.com/guillaumeblanc/ozz-animation",
+    "licence": "MIT",
+    "gate": "G6",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "miniaudio",
+    "candidate": null,
+    "purpose": "audio device and mixer",
+    "upstream": "https://github.com/mackron/miniaudio",
+    "licence": "MIT-0 OR Unlicense",
+    "gate": "stretch",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "Recast/Detour",
+    "candidate": null,
+    "purpose": "tiled navigation",
+    "upstream": "https://github.com/recastnavigation/recastnavigation",
+    "licence": "Zlib",
+    "gate": "stretch",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "Lua",
+    "candidate": null,
+    "purpose": "script command interface",
+    "upstream": "https://www.lua.org/",
+    "licence": "MIT",
+    "gate": "stretch",
+    "acquisition": "verified source archive",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "Zstandard",
+    "candidate": null,
+    "purpose": "optional pack compression",
+    "upstream": "https://github.com/facebook/zstd",
+    "licence": "BSD-3-Clause OR GPL-2.0-only",
+    "gate": "defer",
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "cgltf",
+    "upstream": "https://github.com/jkuhlmann/cgltf",
+    "licence": "MIT",
+    "purpose": "GLB ingest",
+    "gate": "G1",
+    "candidate": null,
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "nlohmann/json",
+    "upstream": "https://github.com/nlohmann/json",
+    "licence": "MIT",
+    "purpose": "authoring JSON",
+    "gate": "G1",
+    "candidate": null,
+    "acquisition": "pinned git checkout",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "GDAL",
+    "upstream": "https://gdal.org",
+    "licence": "MIT family",
+    "purpose": "raster IO",
+    "gate": "G4",
+    "candidate": null,
+    "acquisition": "record bundled wheel native library",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "Rasterio",
+    "upstream": "https://rasterio.readthedocs.io/en/stable/topics/windowed-rw.html",
+    "licence": "BSD-3-Clause",
+    "purpose": "windowed elevations",
+    "gate": "G4",
+    "candidate": null,
+    "acquisition": "hash-pinned wheel",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "PROJ",
+    "upstream": "https://proj.org/",
+    "licence": "MIT",
+    "purpose": "coordinate transforms",
+    "gate": "G4",
+    "candidate": null,
+    "acquisition": "record bundled wheel native library",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "pyproj",
+    "upstream": "https://pyproj4.github.io/pyproj/stable/",
+    "licence": "MIT",
+    "purpose": "Python CRS",
+    "gate": "G4",
+    "candidate": null,
+    "acquisition": "hash-pinned wheel",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "Shapely",
+    "upstream": "https://shapely.readthedocs.io/",
+    "licence": "BSD-3-Clause",
+    "purpose": "polygon clipping",
+    "gate": "G4",
+    "candidate": null,
+    "acquisition": "hash-pinned wheel",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "NumPy",
+    "upstream": "https://numpy.org",
+    "licence": "BSD-3-Clause",
+    "purpose": "window arrays",
+    "gate": "G4",
+    "candidate": null,
+    "acquisition": "hash-pinned wheel",
+    "status": "candidate; integration untested"
+  },
+  {
+    "name": "SQLite",
+    "upstream": "https://sqlite.org",
+    "licence": "public domain",
+    "purpose": "authoring cache",
+    "gate": "G4",
+    "candidate": null,
+    "acquisition": "Python stdlib",
+    "status": "candidate; integration untested"
+  }
+]

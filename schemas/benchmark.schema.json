@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpu": {
+          "type": "string"
+        },
+        "gpu": {
+          "type": "string"
+        },
+        "ram_gib": {
+          "type": "number"
+        },
+        "driver": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "adapter_luid": {
+          "type": "string"
+        },
+        "feature_level": {
+          "type": "string"
+        },
+        "shader_model": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "cpu",
+        "gpu",
+        "ram_gib",
+        "driver",
+        "os",
+        "adapter_luid",
+        "feature_level",
+        "shader_model"
+      ]
+    },
+    "engine_revision": {
+      "type": "string"
+    },
+    "asset_revision": {
+      "type": "string"
+    },
+    "scene": {
+      "type": "string"
+    },
+    "backend": {
+      "enum": [
+        "D3D11",
+        "D3D12"
+      ]
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "shadows": {
+          "type": "string"
+        },
+        "texture_profile": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "shadows",
+        "texture_profile"
+      ]
+    },
+    "complexity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "placements": {
+          "type": "integer"
+        },
+        "triangles": {
+          "type": "integer"
+        },
+        "materials": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "placements",
+        "triangles",
+        "materials"
+      ]
+    },
+    "route": {
+      "type": "string"
+    },
+    "cold": {
+      "type": "boolean"
+    },
+    "duration_s": {
+      "type": "number"
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "average_fps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "median_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p95_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "p99_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "over_33_3_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "over_50_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "over_100_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "cpu_frame_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gpu_frame_ms": {
+          "type": "number",
+          "minimum": 0
+        },
+        "working_set_bytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "private_commit_bytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gpu_local_bytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gpu_shared_bytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "gpu_budget_bytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "resident_geometry_bytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "resident_texture_bytes": {
+          "type": "number",
+          "minimum": 0
+        },
+        "streaming_stalls": {
+          "type": "number",
+          "minimum": 0
+        },
+        "streaming_failures": {
+          "type": "number",
+          "minimum": 0
+        },
+        "fallback_count": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "average_fps",
+        "median_ms",
+        "p95_ms",
+        "p99_ms",
+        "over_33_3_ms",
+        "over_50_ms",
+        "over_100_ms",
+        "cpu_frame_ms",
+        "gpu_frame_ms",
+        "working_set_bytes",
+        "private_commit_bytes",
+        "gpu_local_bytes",
+        "gpu_shared_bytes",
+        "gpu_budget_bytes",
+        "resident_geometry_bytes",
+        "resident_texture_bytes",
+        "streaming_stalls",
+        "streaming_failures",
+        "fallback_count"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "hardware",
+    "engine_revision",
+    "asset_revision",
+    "scene",
+    "backend",
+    "settings",
+    "complexity",
+    "route",
+    "cold",
+    "duration_s",
+    "metrics"
+  ]
+}

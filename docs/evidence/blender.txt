@@ -1,0 +1,16 @@
+{"event": "start", "pid": 17200, "memory_mib": 1024, "cpu_percent": 60}
+Info: Identified 2 mesh placements
+Info: Identified 2 mesh placements
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_meshopt_bridge.dll
+11:40:57 | INFO: Starting glTF 2.0 export
+11:40:57 | INFO: Extracting primitive: wedge
+11:40:57 | INFO: Primitives created: 1
+11:40:57 | INFO: Finished glTF 2.0 export in 0.0449366569519043 s
+
+PASS actual Blender GLB -> assetc -> native OWPK reader {'vertices': 12, 'indices': 12}
+PASS Blender ID lifecycle, shared mesh and actual GLB export/ingestion 5.3.0
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 230035456}

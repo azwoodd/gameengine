@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "format": "uri"
+          },
+          "acquisition": {
+            "enum": [
+              "git",
+              "archive",
+              "wheel"
+            ]
+          },
+          "resolved": {
+            "type": "string"
+          },
+          "source_sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "submodules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{40}$"
+                }
+              },
+              "required": [
+                "path",
+                "commit"
+              ]
+            },
+            "minItems": 0,
+            "maxItems": 4096
+          },
+          "licence": {
+            "type": "string"
+          },
+          "toolchain": {
+            "type": "string"
+          },
+          "crt": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0,
+            "maxItems": 4096
+          },
+          "clean_build_evidence": {
+            "type": "string"
+          },
+          "fixture_evidence": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "source",
+          "acquisition",
+          "resolved",
+          "source_sha256",
+          "submodules",
+          "licence",
+          "toolchain",
+          "crt",
+          "options",
+          "clean_build_evidence",
+          "fixture_evidence"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 4096
+    }
+  },
+  "required": [
+    "version",
+    "entries"
+  ]
+}

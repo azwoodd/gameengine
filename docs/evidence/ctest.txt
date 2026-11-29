@@ -1,0 +1,9 @@
+Test project C:/Users/Work/Documents/Codex/2026-11-29/d-projects-aarons-brain-projects-gameengine/work/gameengine/build/windows
+    Start 1: mesh_fixture
+1/2 Test #1: mesh_fixture .....................   Passed    0.04 sec
+    Start 2: coordinates
+2/2 Test #2: coordinates ......................   Passed    0.04 sec
+
+100% tests passed, 0 tests failed out of 2
+
+Total Test time (real) =   0.13 sec

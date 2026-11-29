@@ -1,0 +1,33 @@
+-- The CXX compiler identification is MSVC 19.51.36246.0
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - failed
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/cl.exe
+-- Check for working CXX compiler: C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/cl.exe - broken
+CMake Error at C:/Program Files/Microsoft Visual Studio/18/Insiders/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/share/cmake-4.3/Modules/CMakeTestCXXCompiler.cmake:73 (message):
+  The C++ compiler
+
+    "C:/Program Files/Microsoft Visual Studio/18/Insiders/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/cl.exe"
+
+  is not able to compile a simple test program.
+
+  It fails with the following output:
+
+    Change Dir: 'C:/Users/Work/Documents/Codex/2026-11-29/d-projects-aarons-brain-projects-gameengine/work/gameengine/build/windows/CMakeFiles/CMakeScratch/TryCompile-ijjs5b'
+    
+    Run Build Command(s): C:/PROGRA~1/MIB055~1/18/Insiders/Common7/IDE/COMMON~1/MICROS~1/CMake/Ninja/ninja.exe -v cmTC_0ca5c
+    [1/2] C:\PROGRA~1\MIB055~1\18\Insiders\VC\Tools\MSVC\1451~1.362\bin\Hostx64\x64\cl.exe  /nologo /TP -D_MBCS  /DWIN32 /D_WINDOWS /EHsc  /Zi /Ob0 /Od /RTC1 -MDd /showIncludes /FoCMakeFiles\cmTC_0ca5c.dir\testCXXCompiler.cxx.obj /FdCMakeFiles\cmTC_0ca5c.dir\ /FS -c C:\Users\Work\Documents\Codex\2026-11-29\d-projects-aarons-brain-projects-gameengine\work\gameengine\build\windows\CMakeFiles\CMakeScratch\TryCompile-ijjs5b\testCXXCompiler.cxx
+    FAILED: [code=2] CMakeFiles/cmTC_0ca5c.dir/testCXXCompiler.cxx.obj 
+    C:\PROGRA~1\MIB055~1\18\Insiders\VC\Tools\MSVC\1451~1.362\bin\Hostx64\x64\cl.exe  /nologo /TP -D_MBCS  /DWIN32 /D_WINDOWS /EHsc  /Zi /Ob0 /Od /RTC1 -MDd /showIncludes /FoCMakeFiles\cmTC_0ca5c.dir\testCXXCompiler.cxx.obj /FdCMakeFiles\cmTC_0ca5c.dir\ /FS -c C:\Users\Work\Documents\Codex\2026-11-29\d-projects-aarons-brain-projects-gameengine\work\gameengine\build\windows\CMakeFiles\CMakeScratch\TryCompile-ijjs5b\testCXXCompiler.cxx
+    C:\Users\Work\Documents\Codex\2026-11-29\d-projects-aarons-brain-projects-gameengine\work\gameengine\build\windows\CMakeFiles\CMakeScratch\TryCompile-ijjs5b\testCXXCompiler.cxx: fatal error C1902: Program database manager mismatch; please check your installation
+    ninja: build stopped: subcommand failed.
+    
+    
+
+
+
+  CMake will not be able to correctly generate this project.
+Call Stack (most recent call first):
+  CMakeLists.txt:2 (project)
+
+
+-- Configuring incomplete, errors occurred!

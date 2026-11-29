@@ -1,0 +1,27 @@
+[
+  {
+    "field": "assets.0.glb",
+    "value": "../wedge.glb",
+    "error": "unsafe relative path"
+  },
+  {
+    "field": "placements.0.asset",
+    "value": "c3f17fdb-d51c-4dd2-8500-000000000099",
+    "error": "missing asset"
+  },
+  {
+    "field": "placements.1.id",
+    "value": "c3f17fdb-d51c-4dd2-8500-000000000003",
+    "error": "duplicate id"
+  },
+  {
+    "field": "placements.0.rotation_xyzw",
+    "value": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "error": "unit quaternion"
+  }
+]

@@ -1,0 +1,4 @@
+{"event": "start", "pid": 8516, "memory_mib": 768, "cpu_percent": 60}
+Success parsing TOML in "packages/WorldBuilder_Starter_v0.1.zip"
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+{"event": "finished", "exit_code": 0, "peak_job_commit": 206770176}

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "b0682fd8-4ac7-4461-a097-a3cda8af455f",
+  "crs": "EPSG:27700",
+  "origin_e": 383000,
+  "origin_n": 397500,
+  "h0": null,
+  "chunk_m": 250,
+  "cell_m": 125,
+  "buffer_m": 25
+}

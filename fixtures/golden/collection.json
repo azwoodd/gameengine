@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "id": "c3f17fdb-d51c-4dd2-8500-000000000009",
+  "name": "Warehouse props",
+  "placements": [
+    "c3f17fdb-d51c-4dd2-8500-000000000003",
+    "c3f17fdb-d51c-4dd2-8500-000000000004"
+  ],
+  "bounds": [
+    [
+      -1,
+      0,
+      -130
+    ],
+    [
+      15,
+      10,
+      -15
+    ]
+  ],
+  "streaming_policy": "spatial",
+  "collision_policy": "proximity",
+  "condition": null,
+  "interior": null,
+  "revision": 1,
+  "locked": false,
+  "provenance": "original synthetic authoring fixture"
+}

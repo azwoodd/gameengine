@@ -1,0 +1,6 @@
+build/
+out/
+__pycache__/
+*.pyc
+.cache/
+third_party/checkouts/
