@@ -1,0 +1,90 @@
+name: windows-build
+# Builds the Windows x64 runtime (D3D11 + D3D12 via Diligent) and tools with MSVC, runs the native and
+# Python test suites, compiles the Castlefield store, renders on the runner's software adapter (WARP)
+# and replays the scripted gameplay routes. Runner rendering is functional evidence only: hosted
+# runners have no GPU, so no performance claim is made from these runs.
+on:
+  push:
+    branches: [claude/v1-implementation]
+  workflow_dispatch: {}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python packages (tests only)
+        run: python -m pip install --disable-pip-version-check numpy pillow jsonschema shapely pyproj
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Toolchain record
+        run: |
+          New-Item -ItemType Directory -Force ci-logs | Out-Null
+          cmd /c "cl 2>&1" | Select-Object -First 1 | Tee-Object ci-logs/toolchain.txt
+          cmake --version | Tee-Object -Append ci-logs/toolchain.txt
+          ninja --version | Tee-Object -Append ci-logs/toolchain.txt
+          python --version | Tee-Object -Append ci-logs/toolchain.txt
+          (Get-CimInstance Win32_OperatingSystem).Caption + " " + (Get-CimInstance Win32_OperatingSystem).BuildNumber | Tee-Object -Append ci-logs/toolchain.txt
+      - name: Fetch pinned dependencies
+        run: python -B scripts/fetch_deps.py 2>&1 | Tee-Object ci-logs/fetch.txt
+      - name: Configure
+        run: cmake --preset windows-runtime 2>&1 | Tee-Object ci-logs/configure.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Build runtime
+        run: cmake --build --preset windows-runtime 2>&1 | Tee-Object ci-logs/build.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Native tests (CTest)
+        run: ctest --preset windows-runtime 2>&1 | Tee-Object ci-logs/ctest.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Build native asset tools
+        run: |
+          cmake -S tools/native -B build/tools -G Ninja -DCMAKE_BUILD_TYPE=Release 2>&1 | Tee-Object ci-logs/tools-configure.txt
+          cmake --build build/tools -j 2 2>&1 | Tee-Object ci-logs/tools-build.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Python tests
+        run: python -B -m unittest discover -s tests 2>&1 | Tee-Object ci-logs/python-tests.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Restore source materials and compile Castlefield
+        run: |
+          python -B scripts/fetch_materials.py 2>&1 | Tee-Object ci-logs/materials.txt
+          python -B geo_worker/assemble.py --world worlds/castlefield 2>&1 | Tee-Object ci-logs/assemble.txt
+          python -B tools/assetc/revision.py worlds/castlefield/store none --source worlds/castlefield/source/manifest.json 2>&1 | Tee-Object ci-logs/publish.txt
+          if ($LASTEXITCODE) { exit 1 }
+          ./build/windows-runtime/engine/bobbin_probe.exe worlds/castlefield/store 2>&1 | Tee-Object ci-logs/probe.txt
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Render smoke (D3D11 and D3D12 on the runner adapter)
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          foreach ($b in @("d3d11", "d3d12")) {
+            ./build/windows-runtime/engine/BobbinMill.exe --world worlds/castlefield --backend $b --width 1280 --height 720 --no-vsync --duration 10 --screenshot shots/castlefield-$b.png --screenshot-at 8 --report shots/castlefield-$b --log ci-logs/run-$b.txt
+            "backend $b exit $LASTEXITCODE" | Tee-Object -Append ci-logs/render.txt
+          }
+      - name: Gameplay routes (headless)
+        run: python -B scripts/run_routes.py --engine build/windows-runtime/engine/BobbinMill.exe --out ci-logs/routes 2>&1 | Tee-Object ci-logs/routes.txt; if ($LASTEXITCODE) { exit 1 }
+      - name: Report failures as annotations
+        if: failure()
+        run: |
+          Get-ChildItem ci-logs -Filter *.txt -Recurse | ForEach-Object {
+            Select-String -Path $_.FullName -Pattern "error|FAIL|Error" | Select-Object -First 25 | ForEach-Object {
+              $line = $_.Line -replace '::', ':' ; Write-Output "::error title=$($_.Filename)::$line"
+            }
+          }
+      - name: Summaries as annotations
+        if: always()
+        run: |
+          foreach ($f in @("ci-logs/toolchain.txt", "ci-logs/ctest.txt", "ci-logs/render.txt", "ci-logs/routes.txt", "ci-logs/probe.txt")) {
+            if (Test-Path $f) { Get-Content $f | Select-Object -Last 12 | ForEach-Object { Write-Output "::notice title=$f::$($_ -replace '::', ':')" } }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-build
+          path: |
+            ci-logs/
+            shots/
+            build/windows-runtime/engine/*.exe
+            build/tools/bobbin_*.exe
+          retention-days: 14
