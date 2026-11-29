@@ -155,6 +155,12 @@ std::vector<ScriptStep> load_script(const std::string& path) {
         in.handbrake = s.value("handbrake", false);
         in.device = s.value("device", std::string("script"));
         st.action = s.value("action", std::string{});
+        if (s.contains("target")) {
+            require(s["target"].is_array() && s["target"].size() == 2, "script target must be [x, z]");
+            st.has_target = true;
+            st.target_x = s["target"][0].get<double>();
+            st.target_z = s["target"][1].get<double>();
+        }
         require(st.t1 >= st.t0 && st.t0 >= 0, "script step times");
         steps.push_back(std::move(st));
     }

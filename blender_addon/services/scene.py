@@ -1,0 +1,734 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Blender scene <-> world source records. Runs on the main thread only (bpy is not thread-safe).
+
+Frames: Blender's scene is the authoring frame (+X east, +Y north, +Z up, metres, origin = world origin_e/n,
+z = height - H0). glTF meshes are Y-up; Blender's importer/exporter converts mesh data, and placements carry
+the object transform (docs/ASSET_CONTRACT_V1.md)."""
+from array import array
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import struct
+
+import bpy
+from mathutils import Matrix, Quaternion, Vector
+
+from . import interiors as interior_records
+from . import materials as matlib
+from .common import FEATURE_LISTS, chunk_collection_id, new_uuid, normalised_quat, read_json, round_vec, sha256_file, valid_uuid
+from .identity import ASSET, PLACEMENT, identity_error, local_editable, owners
+from .manifest import Snapshot
+
+FEATURE_ID = "bobbin_feature_id"      # rooms, portals, spawns
+INTERIOR_ID = "bobbin_interior_id"    # on a shell placement object
+DOOR_ID = "bobbin_door_id"            # door feature id, on the door placement object
+COLLECTION_ID = "bobbin_collection_id"
+MATERIAL_ID = "bobbin_material_id"    # custom (non-library) material UUID
+SOURCE_GLB = "bobbin_source_glb"      # imported chunk asset: GLB path relative to source/
+IMPORT_FP = "bobbin_import_fp"        # geometry fingerprint at import
+SUFFIX = re.compile(r"\.\d{3,}$")
+EXPORT_SETTINGS = dict(export_format="GLB", use_selection=True, export_apply=True, export_yup=True,
+                       export_normals=True, export_tangents=True, export_texcoords=True, export_materials="EXPORT",
+                       export_image_format="NONE", export_animations=False, export_skins=False, export_morph=False,
+                       export_cameras=False, export_lights=False, export_extras=False, export_vertex_color="NONE",
+                       export_attributes=False)
+
+
+# ---- small helpers --------------------------------------------------------------------------------------
+def world_objects(scene):
+    return [o for o in scene.objects]
+
+
+def is_placement_candidate(obj):
+    return obj.type == "MESH" and obj.bobbin.role == "NONE"
+
+
+def bobbin_collections(obj):
+    return [c for c in obj.users_collection if isinstance(c.get(COLLECTION_ID), str)]
+
+
+def decompose(obj):
+    loc, rot, scale = obj.matrix_world.decompose()
+    return loc, rot, scale
+
+
+def scale_problem(obj):
+    _, _, s = decompose(obj)
+    if min(s) <= 0:
+        return f"{obj.name}: negative or zero scale is not supported for placements (apply the mirror to the mesh)"
+    if max(abs(s.x - s.y), abs(s.x - s.z)) > 1e-4 * max(abs(s.x), 1e-9):
+        return (f"{obj.name}: non-uniform scale {tuple(round(v, 4) for v in s)} is not supported for placements; "
+                "apply the scale to the mesh (Ctrl+A) or make it uniform")
+    return None
+
+
+def placement_record(obj):
+    loc, rot, scale = decompose(obj)
+    return {"id": obj[PLACEMENT], "asset": obj.data[ASSET], "position_m": round_vec(loc),
+            "rotation_xyzw": normalised_quat((rot.x, rot.y, rot.z, rot.w)), "scale": round(float(scale.x), 6)}
+
+
+def fingerprint(mesh, rep=None):
+    """Hash of everything that goes into the exported GLB: geometry, UVs, normals, material slot names and the
+    representative object's modifier stack."""
+    h = hashlib.sha256()
+
+    def put(seq, attr, kind, width):
+        data = array(kind, [0]) * (len(seq) * width) if kind in "iI" else array(kind, [0.0]) * (len(seq) * width)
+        if len(seq):
+            seq.foreach_get(attr, data)
+        h.update(attr.encode())
+        h.update(data.tobytes())
+
+    put(mesh.vertices, "co", "f", 3)
+    put(mesh.loops, "vertex_index", "i", 1)
+    put(mesh.polygons, "loop_start", "i", 1)
+    put(mesh.polygons, "material_index", "i", 1)
+    put(mesh.polygons, "use_smooth", "i", 1)
+    for uv in mesh.uv_layers:
+        put(uv.data, "uv", "f", 2)
+    normals = getattr(mesh, "corner_normals", None)
+    if normals is not None:
+        put(normals, "vector", "f", 3)
+    h.update(repr([m.name if m else "" for m in mesh.materials]).encode())
+    if rep is not None:
+        for mod in rep.modifiers:
+            values = [mod.type, mod.name, mod.show_render]
+            for prop in mod.bl_rna.properties:
+                if prop.identifier in {"rna_type", "name", "show_expanded", "is_active", "show_in_editmode",
+                                       "show_on_cage", "show_viewport", "persistent_uid"}:
+                    continue
+                value = getattr(mod, prop.identifier, None)
+                if prop.type == "POINTER":
+                    value = getattr(value, "name", None)
+                elif prop.type == "COLLECTION":
+                    continue
+                elif hasattr(value, "__len__") and not isinstance(value, str):
+                    value = tuple(value)
+                values.append((prop.identifier, value))
+            h.update(repr(values).encode())
+    return h.hexdigest()
+
+
+def glb_json(path):
+    data = Path(path).read_bytes()
+    if data[:4] != b"glTF" or len(data) < 20:
+        raise ValueError(f"{path}: not a GLB file")
+    length, kind = struct.unpack_from("<II", data, 12)
+    if kind != 0x4E4F534A:
+        raise ValueError(f"{path}: first GLB chunk is not JSON")
+    return json.loads(data[20:20 + length])
+
+
+def check_exported_glb(doc):
+    problems = []
+    if len(doc.get("nodes", [])) != 1 or len(doc.get("meshes", [])) != 1:
+        problems.append("export must contain exactly one node and one mesh")
+    node = (doc.get("nodes") or [{}])[0]
+    if any(k in node for k in ("matrix", "translation", "rotation", "scale", "children")):
+        problems.append("exported node is not at the identity transform")
+    for prim in (doc.get("meshes") or [{}])[0].get("primitives", []):
+        if "material" not in prim:
+            problems.append("a primitive has no material (assign a material to every face)")
+    if doc.get("extensionsRequired"):
+        problems.append(f"exporter requires extensions {doc['extensionsRequired']}")
+    return problems
+
+
+# ---- materials ------------------------------------------------------------------------------------------
+def library_name_of(mat, names):
+    if mat is None:
+        return None
+    if mat.bobbin.library:
+        return mat.bobbin.library
+    base = SUFFIX.sub("", mat.name)
+    return base if base in names else None
+
+
+def _linked_image(socket):
+    if not socket.is_linked:
+        return None, None
+    node = socket.links[0].from_node
+    return node, getattr(node, "image", None) if node.type == "TEX_IMAGE" else None
+
+
+def _image_file(image, role, problems, mat):
+    if image is None:
+        problems.append(f"material {mat.name}: {role} input must come directly from an Image Texture node")
+        return None
+    if image.packed_file is not None or image.source != "FILE":
+        problems.append(f"material {mat.name}: {role} image {image.name} must be an unpacked PNG/JPEG file on disk")
+        return None
+    path = Path(bpy.path.abspath(image.filepath, library=image.library)).resolve() if image.filepath else None
+    if path is None or not path.is_file():
+        problems.append(f"material {mat.name}: {role} image file {image.filepath!r} does not exist")
+        return None
+    if matlib.image_kind(path) is None:
+        problems.append(f"material {mat.name}: {role} image {path.name} is not PNG or JPEG")
+        return None
+    return path
+
+
+def analyse_custom_material(mat):
+    """Returns (constants dict, images role->path, problems) for a non-library material."""
+    problems, images = [], {}
+    const = {"base_color": list(mat.diffuse_color), "metallic": float(mat.metallic), "roughness": float(mat.roughness)}
+    tree = mat.node_tree if getattr(mat, "use_nodes", True) else None
+    if tree is None:
+        return const, images, problems
+    output = next((n for n in tree.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None) or \
+        next((n for n in tree.nodes if n.type == "OUTPUT_MATERIAL"), None)
+    bsdf = None
+    if output is not None and output.inputs["Surface"].is_linked:
+        bsdf = output.inputs["Surface"].links[0].from_node
+    if bsdf is None or bsdf.type != "BSDF_PRINCIPLED":
+        problems.append(f"material {mat.name}: surface must be a Principled BSDF (or assign a library material)")
+        return const, images, problems
+    base = bsdf.inputs["Base Color"]
+    if base.is_linked:
+        node, image = _linked_image(base)
+        path = _image_file(image, "Base Color", problems, mat)
+        if path:
+            images["base"] = path
+        const["base_color"] = [1.0, 1.0, 1.0, 1.0]
+    else:
+        const["base_color"] = list(base.default_value)
+    for name, role in (("Metallic", "metallic"), ("Roughness", "roughness")):
+        socket = bsdf.inputs[name]
+        if not socket.is_linked:
+            const[role] = float(socket.default_value)
+            continue
+        node = socket.links[0].from_node
+        if node.type == "SEPARATE_COLOR" and node.inputs[0].is_linked:
+            _, image = _linked_image(node.inputs[0])
+            path = _image_file(image, f"{name} (packed ORM)", problems, mat)
+            channel = socket.links[0].from_socket.name
+            expected = {"metallic": ("Blue", "B"), "roughness": ("Green", "G")}[role]
+            if channel not in expected:
+                problems.append(f"material {mat.name}: packed ORM must feed {name} from channel {expected[0]}")
+            elif path:
+                if images.get("orm") not in (None, path):
+                    problems.append(f"material {mat.name}: Metallic and Roughness come from different packed images")
+                images["orm"] = path
+        else:
+            _, image = _linked_image(socket)
+            path = _image_file(image, name, problems, mat)
+            if path:
+                images[role] = path
+    normal = bsdf.inputs["Normal"]
+    if normal.is_linked:
+        node = normal.links[0].from_node
+        if node.type != "NORMAL_MAP" or node.space != "TANGENT" or not node.inputs["Color"].is_linked:
+            problems.append(f"material {mat.name}: Normal must come from a tangent-space Normal Map node fed by an image")
+        else:
+            _, image = _linked_image(node.inputs["Color"])
+            path = _image_file(image, "Normal", problems, mat)
+            if path:
+                images["normal"] = path
+    if "orm" in images and ("roughness" in images or "metallic" in images):
+        problems.append(f"material {mat.name}: mix of packed ORM and separate roughness/metallic images")
+    return const, images, problems
+
+
+def validate_material(mat, names):
+    """Problems for one material slot material (library mapping or valid PBR set)."""
+    if mat is None:
+        return ["empty material slot"]
+    lib = library_name_of(mat, names)
+    if mat.bobbin.library and mat.bobbin.library not in names:
+        return [f"material {mat.name}: library material {mat.bobbin.library!r} is not in the starter library"]
+    if lib:
+        return []
+    return analyse_custom_material(mat)[2]
+
+
+def mesh_material_problems(mesh, names):
+    problems = []
+    if not mesh.materials:
+        return [f"mesh {mesh.name}: no material slots (assign a library or PBR material)"]
+    used = set()
+    if len(mesh.polygons):
+        indices = array("i", [0]) * len(mesh.polygons)
+        mesh.polygons.foreach_get("material_index", indices)
+        used = set(indices)
+    for k, mat in enumerate(mesh.materials):
+        if k not in used and mat is None:
+            continue
+        for p in validate_material(mat, names):
+            problems.append(f"mesh {mesh.name} slot {k}: {p}")
+    return problems
+
+
+def material_record(mat, names, engine_dir, source_dir, notes):
+    """(material id, source record, is_library)."""
+    lib = library_name_of(mat, names)
+    if lib:
+        record = matlib.library_record(lib, engine_dir, source_dir, notes)
+        return record["id"], record, True
+    const, images, problems = analyse_custom_material(mat)
+    if problems:
+        raise ValueError("; ".join(problems))
+    mid = mat.get(MATERIAL_ID)
+    if not valid_uuid(mid):
+        mid = mat[MATERIAL_ID] = new_uuid()
+    settings = mat.bobbin
+    record = matlib.custom_record(mid, mat.name, const["base_color"], const["metallic"], const["roughness"],
+                                  settings.alpha, settings.alpha_cutoff, settings.surface, settings.max_size,
+                                  images, source_dir)
+    return mid, record, False
+
+
+def ensure_library_material(name, engine_dir=None):
+    """One shared Blender material per starter-library name (viewport colour from the library constants)."""
+    for mat in bpy.data.materials:
+        if mat.bobbin.library == name and mat.library is None:
+            return mat
+    mat = bpy.data.materials.new(name)
+    mat.bobbin.library = name
+    colour = matlib.FALLBACK_COLOURS.get(name, [0.8, 0.8, 0.8, 1.0])
+    mat.diffuse_color = colour
+    return mat
+
+
+# ---- asset settings --------------------------------------------------------------------------------------
+def lod_record(settings):
+    if not settings.lod_enabled:
+        return None, None
+    try:
+        ratios = [float(x) for x in settings.lod_ratios.replace(";", ",").split(",") if x.strip()]
+    except ValueError:
+        return None, f"LOD ratios {settings.lod_ratios!r} are not numbers"
+    if len(ratios) > 7 or any(not 0 < r < 1 for r in ratios) or any(b >= a for a, b in zip(ratios, ratios[1:])):
+        return None, f"LOD ratios {ratios} must be at most 7 values, strictly decreasing, each in (0, 1)"
+    return {"ratios": ratios, "max_error": round(float(settings.lod_max_error), 6)}, None
+
+
+def asset_settings_record(mesh):
+    s = mesh.bobbin
+    lod, problem = lod_record(s)
+    record = {"collision": s.collision, "lod": lod, "cast_shadow": bool(s.cast_shadow)}
+    if s.streaming != "cell":
+        record["streaming"] = s.streaming
+    return record, problem
+
+
+# ---- interiors -------------------------------------------------------------------------------------------
+def _ensure_id(obj, key):
+    value = obj.get(key)
+    if not valid_uuid(value):
+        value = obj[key] = new_uuid()
+    return value
+
+
+def room_corners_world(obj):
+    if obj.type == "EMPTY":
+        s = obj.empty_display_size
+        local = [Vector((x * s, y * s, z * s)) for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)]
+    else:
+        local = [Vector(c) for c in obj.bound_box]
+    return [obj.matrix_world @ v for v in local]
+
+
+def portal_points_world(obj):
+    if obj.type != "MESH" or not obj.data.polygons:
+        return None
+    poly = obj.data.polygons[0]
+    return [obj.matrix_world @ obj.data.vertices[i].co for i in poly.vertices]
+
+
+def to_local_runtime(frame_obj, world_point):
+    inv = frame_obj.matrix_world.inverted_safe()
+    return interior_records.local_runtime(list(inv @ world_point))
+
+
+def interior_features(scene, scope=None, problems=None):
+    """Interiors and doors as manifest features (shell-local / door-local runtime frames)."""
+    problems = [] if problems is None else problems
+    objects = list(scene.objects)
+    scope = set(objects if scope is None else scope)
+    rooms = [o for o in objects if o.bobbin.role == "ROOM"]
+    portals = [o for o in objects if o.bobbin.role == "PORTAL"]
+    door_objs = [o for o in objects if o.type == "MESH" and o.bobbin.is_door]
+    shells = []
+    for o in rooms + portals:
+        shell = o.bobbin.interior_shell
+        if shell is None:
+            problems.append(f"{o.name}: {o.bobbin.role.lower()} has no interior shell")
+        elif shell not in shells:
+            shells.append(shell)
+    portal_door = {}
+    for d in door_objs:
+        if d.bobbin.door_portal is not None:
+            if d.bobbin.door_portal in portal_door:
+                problems.append(f"{d.name}: portal {d.bobbin.door_portal.name} already has door {portal_door[d.bobbin.door_portal].name}")
+            portal_door.setdefault(d.bobbin.door_portal, d)
+    interiors = []
+    for shell in shells:
+        members = [o for o in rooms + portals if o.bobbin.interior_shell == shell]
+        if not (scope & set(members + [shell])):
+            continue
+        if not shell.get(PLACEMENT):
+            problems.append(f"interior shell {shell.name}: assign placement IDs first")
+            continue
+        record = {"id": _ensure_id(shell, INTERIOR_ID), "shell": shell[PLACEMENT], "rooms": [], "portals": []}
+        for room in sorted((o for o in members if o.bobbin.role == "ROOM"), key=lambda o: o.name):
+            corners = [to_local_runtime(shell, c) for c in room_corners_world(room)]
+            record["rooms"].append({"id": _ensure_id(room, FEATURE_ID), "bounds": interior_records.bounds_of(corners)})
+        for portal in sorted((o for o in members if o.bobbin.role == "PORTAL"), key=lambda o: o.name):
+            points = portal_points_world(portal)
+            if points is None:
+                problems.append(f"portal {portal.name}: must be a mesh with one polygon (quad plane)")
+                continue
+            ends = []
+            for room, outside, label in ((portal.bobbin.room_a, portal.bobbin.a_outside, "A"),
+                                         (portal.bobbin.room_b, portal.bobbin.b_outside, "B")):
+                if outside:
+                    ends.append(interior_records.OUTSIDE)
+                elif room is not None and room.bobbin.role == "ROOM":
+                    ends.append(_ensure_id(room, FEATURE_ID))
+                else:
+                    problems.append(f"portal {portal.name}: side {label} needs a room or 'outside'")
+                    ends.append(f"missing-{label}")
+            door = portal_door.get(portal)
+            record["portals"].append({"id": _ensure_id(portal, FEATURE_ID), "a": ends[0], "b": ends[1],
+                                      "polygon": [to_local_runtime(shell, p) for p in points],
+                                      "see": bool(portal.bobbin.see), "walk": bool(portal.bobbin.walk),
+                                      "door": _ensure_id(door, DOOR_ID) if door is not None else None})
+        interiors.append(record)
+    doors = []
+    for d in door_objs:
+        if d not in scope:
+            continue
+        if not d.get(PLACEMENT):
+            problems.append(f"door {d.name}: assign placement IDs first")
+            continue
+        hinge = d.bobbin.hinge
+        if hinge is None:
+            problems.append(f"door {d.name}: has no hinge empty")
+            continue
+        portal = d.bobbin.door_portal
+        doors.append({"id": _ensure_id(d, DOOR_ID), "placement": d[PLACEMENT],
+                      "hinge_local_m": to_local_runtime(d, hinge.matrix_world.translation),
+                      "open_deg": round(float(d.bobbin.open_deg), 6), "open": bool(d.bobbin.door_open),
+                      "portal": _ensure_id(portal, FEATURE_ID) if portal is not None else None})
+    return interiors, doors
+
+
+def spawn_record(obj):
+    loc, rot, _ = decompose(obj)
+    forward = rot @ Vector((0.0, 1.0, 0.0))
+    yaw = math.degrees(math.atan2(-forward.x, forward.y))
+    return {"id": _ensure_id(obj, FEATURE_ID), "position_m": round_vec(loc), "yaw_deg": round(yaw, 4) + 0.0}
+
+
+# ---- snapshot -------------------------------------------------------------------------------------------
+class ExportItem:
+    def __init__(self, mesh, rep, fp):
+        self.mesh, self.rep, self.fp = mesh, rep, fp
+
+
+def gather(context, scope, engine_dir, source_dir, state, export_dir):
+    """Build a Snapshot from `scope` objects. Exports changed meshes to GLB (main thread). Returns
+    (snapshot, problems, info)."""
+    scene = context.scene
+    names = set(matlib.library_names(engine_dir))
+    snap = Snapshot()
+    problems, notes = [], []
+    placements = [o for o in scope if is_placement_candidate(o)]
+    for obj in placements:
+        if not local_editable(obj):
+            problems.append(f"{obj.name}: linked or overridden data cannot be published; make it local first")
+            continue
+        if PLACEMENT not in obj or ASSET not in obj.data:
+            problems.append(f"{obj.name}: missing IDs; select it and use Assign Missing IDs")
+            continue
+        error = identity_error([obj])
+        if error:
+            problems.append(error)
+            continue
+        problem = scale_problem(obj)
+        if problem:
+            problems.append(problem)
+            continue
+        snap.placements[obj[PLACEMENT]] = placement_record(obj)
+        snap.present.add(obj[PLACEMENT])
+        groups = bobbin_collections(obj)
+        if len(groups) > 1:
+            problems.append(f"{obj.name}: in several world collections ({', '.join(c.name for c in groups)})")
+        for group in groups:
+            snap.collections.setdefault(group[COLLECTION_ID], [])
+    for group in {c for o in placements for c in bobbin_collections(o)}:
+        snap.collections[group[COLLECTION_ID]] = sorted(
+            o[PLACEMENT] for o in group.all_objects if o in set(placements) and o.get(PLACEMENT) in snap.present)
+    meshes = {}
+    for obj in sorted(placements, key=lambda o: o.name):
+        if obj.get(PLACEMENT) in snap.present:
+            meshes.setdefault(obj.data, []).append(obj)
+    exports = []
+    material_ids = {}
+
+    def material_id_for(mat):
+        if mat in material_ids:
+            return material_ids[mat]
+        try:
+            mid, record, is_lib = material_record(mat, names, engine_dir, source_dir, notes)
+        except (ValueError, KeyError, OSError) as error:
+            problems.append(str(error))
+            material_ids[mat] = None
+            return None
+        snap.materials[mid] = record
+        if is_lib:
+            snap.library_materials.add(mid)
+        material_ids[mat] = mid
+        return mid
+
+    for mesh, users in meshes.items():
+        aid = mesh[ASSET]
+        rep = users[0]
+        mats = mesh_material_problems(mesh, names)
+        if mats:
+            problems += mats
+            continue
+        stacks = {tuple((m.type, m.name) for m in u.modifiers) for u in users}
+        if len(stacks) > 1:
+            notes.append(f"mesh {mesh.name}: users have different modifier stacks; {rep.name}'s stack is exported")
+        settings, problem = asset_settings_record(mesh)
+        if problem:
+            problems.append(f"mesh {mesh.name}: {problem}")
+            continue
+        fp = fingerprint(mesh, rep)
+        record = {"id": aid, "glb": None, "materials": None, **settings}
+        source_glb = mesh.get(SOURCE_GLB)
+        cached = state.mesh(aid)
+        if source_glb and fp == mesh.get(IMPORT_FP) and (Path(source_dir) / source_glb).is_file():
+            record["glb"] = source_glb
+            ids = [material_id_for(m) for m in mesh.materials]
+        elif cached and cached.get("fingerprint") == fp and (Path(source_dir) / cached["glb"]).is_file():
+            record["glb"] = cached["glb"]
+            by_name = {m.name: m for m in mesh.materials if m is not None}
+            ids = [material_id_for(by_name.get(n)) for n in cached.get("gltf_materials", [])]
+        else:
+            exports.append((ExportItem(mesh, rep, fp), record))
+            continue
+        if None in ids:
+            continue
+        record["materials"] = ids
+        snap.assets[aid] = record
+    exported = 0
+    for item, record in exports:
+        try:
+            rel, gltf_names = export_mesh(context, item, export_dir, source_dir)
+        except (RuntimeError, ValueError, OSError) as error:
+            problems.append(f"mesh {item.mesh.name}: GLB export failed: {error}")
+            continue
+        by_name = {m.name: m for m in item.mesh.materials if m is not None}
+        ids = [material_id_for(by_name.get(n)) for n in gltf_names]
+        if None in ids:
+            continue
+        state.set_mesh(record["id"], item.fp, rel)
+        state.data["meshes"][record["id"]]["gltf_materials"] = gltf_names
+        record["glb"], record["materials"] = rel, ids
+        snap.assets[record["id"]] = record
+        exported += 1
+    for obj in scope:
+        if obj.bobbin.role == "SPAWN":
+            value = spawn_record(obj)
+            snap.features["spawns"][value["id"]] = value
+    ints, doors = interior_features(scene, scope, problems)
+    for value in ints:
+        snap.features["interiors"][value["id"]] = value
+    for value in doors:
+        snap.features["doors"][value["id"]] = value
+    for stone in scene.bobbin_world.deletions:
+        if stone.kind == "placement":
+            snap.deletions.append(stone.target)
+        elif stone.kind.startswith("feature:"):
+            snap.feature_deletions.append((stone.kind[8:], stone.target))
+    return snap, problems, {"exported": exported, "notes": notes, "meshes": len(meshes)}
+
+
+def export_mesh(context, item, export_dir, source_dir):
+    """Export one mesh at the identity transform (modifiers of its representative applied) to a content-addressed
+    GLB under source/worldbuilder/meshes/<asset>/. Returns (path relative to source/, glTF material names)."""
+    scene = context.scene
+    view_layer = context.view_layer
+    aid = item.mesh[ASSET]
+    folder = Path(export_dir) / aid
+    folder.mkdir(parents=True, exist_ok=True)
+    tmp = folder / ".export.glb"
+    selected = [o for o in view_layer.objects if o.select_get()]
+    active = view_layer.objects.active
+    temp = bpy.data.objects.new("__worldbuilder_export__", item.mesh)
+    scene.collection.objects.link(temp)
+    try:
+        for mod in item.rep.modifiers:
+            copy = temp.modifiers.new(mod.name, mod.type)
+            for prop in mod.bl_rna.properties:
+                if not prop.is_readonly and prop.identifier not in {"name", "type"}:
+                    try:
+                        setattr(copy, prop.identifier, getattr(mod, prop.identifier))
+                    except (AttributeError, TypeError, ValueError):
+                        pass
+        for o in selected:
+            o.select_set(False)
+        temp.select_set(True)
+        view_layer.objects.active = temp
+        result = bpy.ops.export_scene.gltf(filepath=str(tmp), **EXPORT_SETTINGS)
+        if result != {"FINISHED"}:
+            raise RuntimeError(f"glTF exporter returned {result}")
+    finally:
+        bpy.data.objects.remove(temp)
+        for o in selected:
+            try:
+                o.select_set(True)
+            except ReferenceError:
+                pass
+        view_layer.objects.active = active
+    doc = glb_json(tmp)
+    problems = check_exported_glb(doc)
+    if problems:
+        tmp.unlink()
+        raise ValueError("; ".join(problems))
+    digest = sha256_file(tmp)
+    final = folder / f"{digest[:24]}.glb"
+    if final.exists():
+        tmp.unlink()
+    else:
+        tmp.replace(final)
+    rel = final.relative_to(Path(source_dir)).as_posix()
+    return rel, [m.get("name", "") for m in doc.get("materials", [])]
+
+
+# ---- chunk loading --------------------------------------------------------------------------------------
+def _import_glb(path):
+    before = set(bpy.data.objects)
+    kwargs = {"filepath": str(path)}
+    props = {p.identifier for p in bpy.ops.import_scene.gltf.get_rna_type().properties}
+    if "import_scene_as_collection" in props:
+        kwargs["import_scene_as_collection"] = False
+    if "import_select_created_objects" in props:
+        kwargs["import_select_created_objects"] = False
+    result = bpy.ops.import_scene.gltf(**kwargs)
+    if result != {"FINISHED"}:
+        raise RuntimeError(f"glTF import of {path.name} returned {result}")
+    created = [o for o in bpy.data.objects if o not in before]
+    mesh_objs = [o for o in created if o.type == "MESH"]
+    if len(mesh_objs) != 1:
+        for o in created:
+            bpy.data.objects.remove(o)
+        raise RuntimeError(f"{path.name}: expected one mesh, found {len(mesh_objs)}")
+    mesh = mesh_objs[0].data
+    for o in created:
+        bpy.data.objects.remove(o)
+    return mesh
+
+
+def chunk_collection(scene, world_id, i, j):
+    cid = chunk_collection_id(world_id, i, j)
+    for coll in bpy.data.collections:
+        if coll.get(COLLECTION_ID) == cid:
+            break
+    else:
+        coll = bpy.data.collections.new(f"chunk c_{i}_{j}")
+        coll[COLLECTION_ID] = cid
+        coll["bobbin_chunk"] = [i, j]
+    if coll.name not in scene.collection.children and coll not in scene.collection.children_recursive:
+        scene.collection.children.link(coll)
+    return coll
+
+
+def load_chunk_steps(task, scene, world_dir, world, i, j, engine_dir, batch=4):
+    """Generator for tasks.StepTask: imports a chunk's GLBs (one Blender mesh per asset, shared by all its
+    placements), creates placement objects with the manifest transforms in a per-chunk collection, and spawn
+    empties. Already-loaded placements and assets are reused, never duplicated."""
+    source = Path(world_dir) / "source"
+    doc = read_json(source / "chunks" / f"c_{i}_{j}" / "chunk.json")
+    if not doc:
+        raise RuntimeError(f"chunk c_{i}_{j} has no chunk.json")
+    if doc.get("status") != "complete":
+        raise RuntimeError(f"chunk c_{i}_{j} is {doc.get('status')!r}, not complete")
+    shared = {a["id"]: a for a in (read_json(source / "shared" / "assets.json", {}) or {}).get("assets", [])}
+    coll = chunk_collection(scene, world["id"], i, j)
+    placed = owners(bpy.data.objects, PLACEMENT)
+    meshes = {k: v[0] for k, v in owners(bpy.data.meshes, ASSET).items()}
+    records = [r for r in doc.get("records", []) if "placement" in r]
+    by_asset = {}
+    for rec in records:
+        by_asset.setdefault(rec["asset"]["id"], []).append(rec)
+    task.counts = {"assets_imported": 0, "assets_reused": 0, "placements": 0, "skipped": 0, "spawns": 0,
+                   "features_not_loaded": 0}
+    total = len(by_asset)
+    for n, (aid, recs) in enumerate(sorted(by_asset.items())):
+        if aid in meshes:
+            task.counts["assets_reused"] += 1
+        else:
+            ref = recs[0]["asset"]
+            if "glb" not in ref:
+                ref = dict(shared[aid], **{k: v for k, v in ref.items() if k != "shared"})
+            mesh = _import_glb(source / ref["glb"])
+            mesh.name = f"{recs[0].get('kind', 'asset')}_{aid[:8]}"
+            names = ref.get("materials", [])
+            for k, lib in enumerate(names[:len(mesh.materials)]):
+                old = mesh.materials[k]
+                canon = ensure_library_material(lib, engine_dir)
+                mesh.materials[k] = canon
+                if old is not None and old != canon and old.users == 0:
+                    bpy.data.materials.remove(old)
+                if canon.name != lib and lib not in bpy.data.materials:
+                    canon.name = lib
+            mesh[ASSET] = aid
+            mesh[SOURCE_GLB] = ref["glb"]
+            s = mesh.bobbin
+            s.collision = ref.get("collision", "mesh")
+            s.cast_shadow = bool(ref.get("cast_shadow", True))
+            lod = ref.get("lod")
+            s.lod_enabled = lod is not None
+            if lod:
+                s.lod_ratios = ", ".join(str(r) for r in lod["ratios"])
+                s.lod_max_error = lod["max_error"]
+            mesh[IMPORT_FP] = fingerprint(mesh, None)
+            meshes[aid] = mesh
+            task.counts["assets_imported"] += 1
+        mesh = meshes[aid]
+        for rec in recs:
+            p = rec["placement"]
+            if p["id"] in placed:
+                task.counts["skipped"] += 1
+                continue
+            obj = bpy.data.objects.new(f"{rec.get('kind', 'placement')} {p['id'][:8]}", mesh)
+            x, y, z, w = p["rotation_xyzw"]
+            s = float(p["scale"])
+            obj.matrix_world = Matrix.LocRotScale(Vector(p["position_m"]), Quaternion((w, x, y, z)), Vector((s, s, s)))
+            obj.rotation_mode = "QUATERNION"
+            obj[PLACEMENT] = p["id"]
+            obj["bobbin_record_id"] = rec["id"]
+            obj["bobbin_chunk"] = [i, j]
+            coll.objects.link(obj)
+            placed[p["id"]] = [obj]
+            task.counts["placements"] += 1
+        if n % batch == batch - 1:
+            task.progress = (n + 1) / max(total, 1)
+            task.message = f"chunk c_{i}_{j}: {n + 1}/{total} assets"
+            yield
+    for rec in doc.get("records", []):
+        if rec.get("feature_list") == "spawns":
+            f = rec["feature"]
+            if any(o.get(FEATURE_ID) == f["id"] for o in bpy.data.objects):
+                continue
+            empty = bpy.data.objects.new(f"spawn {f['id'][:8]}", None)
+            empty.empty_display_type = "SINGLE_ARROW"
+            empty.location = f["position_m"]
+            empty.rotation_euler = (0.0, 0.0, math.radians(f["yaw_deg"]))
+            empty.bobbin.role = "SPAWN"
+            empty[FEATURE_ID] = f["id"]
+            coll.objects.link(empty)
+            task.counts["spawns"] += 1
+        elif "feature_list" in rec:
+            task.counts["features_not_loaded"] += 1
+    task.progress = 1.0
+    c = task.counts
+    task.note(f"chunk c_{i}_{j}: {c['placements']} placements, {c['assets_imported']} assets imported, "
+              f"{c['assets_reused']} reused, {c['skipped']} already loaded, {c['spawns']} spawns; "
+              f"{c['features_not_loaded']} road/water features stay in the base manifest (not editable in V1)")

@@ -1,0 +1,74 @@
+# Content evidence: fictional Castlefield warehouse interior (G5). Not a real building or floor plan.
+# Date 2026-11-29, Linux container.
+
+$ site search: rasterised all published Castlefield mesh triangles (0.5 m) + trees (3 m) + water (3 m buffer) within 90 m of the spawn;
+  free 26 x 20 m rectangle within 60 m of the spawn with minimum terrain range -> centre (165.17, 87.53), rotation 0,
+  terrain 7.90..8.36 m inside the 20 x 14 m footprint; floor set to 8.40 m.
+
+$ python3 -B tools/synth/warehouse.py   (exit 0) -> 17 additions in worlds/castlefield/source/overrides.json, 6 GLBs in source/manual/warehouse/
+$ python3 -B geo_worker/assemble.py --world worlds/castlefield   (exit 0)
+  manifest: assets 414 -> 420, placements 437 -> 452, interiors 0 -> 1, doors 0 -> 1; generated assets/placements/features unchanged (compared by id)
+
+$ flock /tmp/bobbin-heavy.lock nice -n 10 python3 -B tools/assetc/revision.py worlds/castlefield/store e654c222547e182a195b174ad4ba0205912682416136e33d3c746eeef3f921cf --source worlds/castlefield/source/manifest.json --progress   (exit 0)
+{"event": "selected", "mesh_cache_hits": 414, "mesh_compiles": 6, "revision": "1ceca66a9257c61a09d7f46dd963ae7ec3d5684364c3b6b4d6958ca02e3a0667", "texture_cache_hits": 36, "texture_compiles": 0}
+
+$ build/linux/engine/bobbin_probe worlds/castlefield/store   (exit 0)
+{
+  "assets": 420,
+  "doors": 1,
+  "failures": [],
+  "interiors": 1,
+  "materials": 14,
+  "objects": 875,
+  "ok": true,
+  "payload_bytes": 70003340,
+  "placements": 452,
+  "revision": "1ceca66a9257c61a09d7f46dd963ae7ec3d5684364c3b6b4d6958ca02e3a0667",
+  "roads": 318,
+  "spawns": 1,
+  "types": {
+    "COL1": 419,
+    "DDS ": 36,
+    "MSH2": 420
+  },
+  "vehicles": 0,
+  "version": 3,
+  "water": 5,
+  "world": "b0682fd8-4ac7-4461-a097-a3cda8af455f"
+}
+
+$ visual check: xvfb-run BobbinMill --world worlds/castlefield --backend vulkan (llvmpipe) --virtual-fps 2 --camera 143 15 -66 -40 -14 --screenshot ... (exit 0)
+[    0.265] info  world: revision 1ceca66a9257, 452 placements in 24 cells, 0 always resident
+[    0.265] info  event: revision 1ceca66a9257 active
+[    0.795] info  event: player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (138.17, 6.25, -73.53)
+[  170.202] info  screenshot /tmp/claude-0/-home-user/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/wh_shot.png (960x540)
+
+$ python3 -B -m unittest tests.test_geo_worker tests.test_geo_castlefield tests.test_interior
+======================================================================
+ERROR: test_order_independence_and_offline_rerun (tests.test_geo_castlefield.CastlefieldCacheTests.test_order_independence_and_offline_rerun)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/gameengine/tests/test_geo_castlefield.py", line 63, in test_order_independence_and_offline_rerun
+    res = order_test(WORLD, (0, 0), (1, 0), offline=True)
+  File "/home/user/gameengine/geo_worker/generate.py", line 662, in order_test
+    run_chunk(world_dir, plans, present, c, out_root=root)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/gameengine/geo_worker/generate.py", line 614, in run_chunk
+    records, conflicts, applied = apply_overrides(records, overrides, chunk, plans.chunk_m, prev, final, tmp,
+                                  ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                                                  neighbours)
+                                                  ^^^^^^^^^^^
+  File "/home/user/gameengine/geo_worker/generate.py", line 522, in apply_overrides
+    pos = _position_of(rec)
+  File "/home/user/gameengine/geo_worker/generate.py", line 472, in _position_of
+    return pts[0]
+           ~~~^^^
+TypeError: 'NoneType' object is not subscriptable
+
+----------------------------------------------------------------------
+Ran 19 tests in 11.452s
+
+FAILED (errors=1)
+
+# Known: the error above is geo_worker/generate.py _position_of() failing on position-less feature additions
+# (interiors/doors) during --order-test / --force; see docs/WAREHOUSE_INTERIOR.md "Pipeline note". Not fixed (outside content ownership).

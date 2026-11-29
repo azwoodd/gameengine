@@ -1,0 +1,38 @@
+# WorldBuilder pure-service unit tests (2026-11-29T22:44:04Z, Python 3.13.18)
+$ python3 -B -m unittest tests.test_worldbuilder -v
+test_basis_and_safe_paths (tests.test_worldbuilder.CommonTests.test_basis_and_safe_paths) ... ok
+test_chunk_collection_ids_match_castlefield (tests.test_worldbuilder.CommonTests.test_chunk_collection_ids_match_castlefield) ... ok
+test_ids_match_geo_worker (tests.test_worldbuilder.CommonTests.test_ids_match_geo_worker) ... ok
+test_quaternion_canonical (tests.test_worldbuilder.CommonTests.test_quaternion_canonical) ... ok
+test_golden_interior_valid (tests.test_worldbuilder.InteriorTests.test_golden_interior_valid) ... ok
+test_graph_errors (tests.test_worldbuilder.InteriorTests.test_graph_errors) ... ok
+test_local_runtime_frame (tests.test_worldbuilder.InteriorTests.test_local_runtime_frame) ... ok
+test_child_env_strips_python_vars (tests.test_worldbuilder.JobTests.test_child_env_strips_python_vars) ... ok
+test_missing_executable (tests.test_worldbuilder.JobTests.test_missing_executable) ... ok
+test_process_job_cancel_file_then_terminate (tests.test_worldbuilder.JobTests.test_process_job_cancel_file_then_terminate) ... ok
+test_process_job_success_and_progress (tests.test_worldbuilder.JobTests.test_process_job_success_and_progress) ... ok
+test_collection_moves_and_deletions (tests.test_worldbuilder.ManifestTests.test_collection_moves_and_deletions) ... ok
+test_compile_placement_matches_assetc (tests.test_worldbuilder.ManifestTests.test_compile_placement_matches_assetc) ... ok
+test_delta_rejects_foreign_index (tests.test_worldbuilder.ManifestTests.test_delta_rejects_foreign_index) ... ok
+test_delta_without_known_state_recompiles_assets (tests.test_worldbuilder.ManifestTests.test_delta_without_known_state_recompiles_assets) ... ok
+test_exit_messages (tests.test_worldbuilder.ManifestTests.test_exit_messages) ... ok
+test_full_manifest_rejects_missing_references_and_deletions (tests.test_worldbuilder.ManifestTests.test_full_manifest_rejects_missing_references_and_deletions) ... ok
+test_full_manifest_schema_and_merge (tests.test_worldbuilder.ManifestTests.test_full_manifest_schema_and_merge) ... ok
+test_state_round_trip (tests.test_worldbuilder.ManifestTests.test_state_round_trip) ... ok
+test_transform_only_delta_has_only_placement_ops (tests.test_worldbuilder.ManifestTests.test_transform_only_delta_has_only_placement_ops) ... ok
+test_custom_record_stages_content_addressed (tests.test_worldbuilder.MaterialTests.test_custom_record_stages_content_addressed) ... ok
+test_library_records_match_castlefield (tests.test_worldbuilder.MaterialTests.test_library_records_match_castlefield) ... ok
+test_castlefield_world_and_chunks (tests.test_worldbuilder.PathTests.test_castlefield_world_and_chunks) ... ok
+test_engine_report_errors (tests.test_worldbuilder.PathTests.test_engine_report_errors) ... ok
+test_engine_report_on_repo (tests.test_worldbuilder.PathTests.test_engine_report_on_repo) ... ok
+test_tools_override_and_env (tests.test_worldbuilder.PathTests.test_tools_override_and_env) ... ok
+test_world_report (tests.test_worldbuilder.PathTests.test_world_report) ... ok
+test_bundled_schemas_identical_to_repo (tests.test_worldbuilder.SchemaTests.test_bundled_schemas_identical_to_repo) ... ok
+test_castlefield_manifest_passes_preflight (tests.test_worldbuilder.SchemaTests.test_castlefield_manifest_passes_preflight) ... ok
+test_errors_detects_bad_values (tests.test_worldbuilder.SchemaTests.test_errors_detects_bad_values) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 0.655s
+
+OK
+exit 0

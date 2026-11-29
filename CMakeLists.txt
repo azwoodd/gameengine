@@ -16,8 +16,9 @@ endif()
 
 enable_testing()
 
-# --- v0.1/v0.2 contract probe (unchanged; Windows only because it uses BCrypt) ------------------
-if(WIN32)
+# --- v0.1/v0.2 contract probe (unchanged; MSVC/Windows SDK only: it uses BCRYPT_SHA256_ALG_HANDLE,
+# which MinGW headers lack — cross builds use engine/app/probe.cpp, bobbin_probe) ---------------
+if(WIN32 AND MSVC)
   add_executable(bobbin engine/main.cpp)
   target_compile_features(bobbin PRIVATE cxx_std_20)
   target_link_libraries(bobbin PRIVATE bcrypt)

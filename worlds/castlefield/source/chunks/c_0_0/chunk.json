@@ -32,7 +32,68 @@
   "overture:2026-11-18.0:buildings-building": "d8f2d3b07ab40941cac0bca740eca2209e3ccbf438c2fd3d9166cfb106cd8382",
   "overture:2026-11-18.0:transportation-segment": "722165a17a28cd6ab8c751a038c1b8c806f14882370f20ad2253d26d5af5a1ae"
  },
- "overrides_applied": [],
+ "overrides_applied": [
+  {
+   "id": "be4e8072-e971-5a71-9796-ae26df526e9e",
+   "op": "add"
+  },
+  {
+   "id": "8a2d30b1-481f-546f-a78e-09850393f62a",
+   "op": "add"
+  },
+  {
+   "id": "e2b454e8-83e4-543f-a7e0-286b344a3084",
+   "op": "add"
+  },
+  {
+   "id": "d452f99c-6db0-5a92-b279-a81c30aae403",
+   "op": "add"
+  },
+  {
+   "id": "12ab875c-6344-583f-bdef-8f621fa3bd0c",
+   "op": "add"
+  },
+  {
+   "id": "44ae6fca-1223-5170-9028-4a8f9e607ffb",
+   "op": "add"
+  },
+  {
+   "id": "519bf4ce-2bbb-502c-8de5-1b3c5ee3eddc",
+   "op": "add"
+  },
+  {
+   "id": "54c2e5b2-ebcd-597c-a8f2-a1c5e9c0f521",
+   "op": "add"
+  },
+  {
+   "id": "a14aa2e0-303d-5fa1-ade4-db1c9b0ed547",
+   "op": "add"
+  },
+  {
+   "id": "471584df-6ea5-5bac-b49d-fb82378ecc36",
+   "op": "add"
+  },
+  {
+   "id": "1d8df189-cfa8-55c1-9746-0e0a20ad232e",
+   "op": "add"
+  },
+  {
+   "id": "e9e85d00-6c59-55ce-a0a7-3c29bd114ec0",
+   "op": "add"
+  },
+  {
+   "id": "a427460c-623a-5590-a71b-a1654c380eb4",
+   "op": "add"
+  },
+  {
+   "id": "7788864b-daf0-5793-ac06-79dd6fcea785",
+   "op": "add"
+  },
+  {
+   "id": "73830e8a-d67e-5bf0-a17c-7a3b78d439ad",
+   "op": "add"
+  }
+ ],
  "ownership": "half-open",
  "records": [
   {
@@ -2424,6 +2485,43 @@
   {
    "asset": {
     "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate.glb",
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "dfa74d3352f1b1ea75bc805d8ec2b8b3ced3c53b05b3c8ffb078c2ad6af2626f",
+   "id": "12ab875c-6344-583f-bdef-8f621fa3bd0c",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate)"
+   },
+   "placement": {
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "id": "12ab875c-6344-583f-bdef-8f621fa3bd0c",
+    "position_m": [
+     156.4,
+     81.7,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
     "collision": "mesh",
     "glb": "chunks/c_0_0/meshes/49f06add-3fcd-599f-a8c5-fa8c5372b031.glb",
     "id": "49f06add-3fcd-599f-a8c5-fa8c5372b031",
@@ -3474,6 +3572,43 @@
     "id": "6c5180ba-678d-4091-a473-99ae909b28b2#0",
     "part": "run/0/0/0",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate.glb",
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "ef418b1f0df4291bb5b5875ffd8ff6943bf5405159692bce37a7d0f6b2750ddc",
+   "id": "1d8df189-cfa8-55c1-9746-0e0a20ad232e",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate)"
+   },
+   "placement": {
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "id": "1d8df189-cfa8-55c1-9746-0e0a20ad232e",
+    "position_m": [
+     173.7,
+     91.6,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
    }
   },
   {
@@ -8911,6 +9046,43 @@
    }
   },
   {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate_small.glb",
+    "id": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "217656d3da8d4ccbbf4bc2242204e14119100aa7f9fa191e5ace17f887182f16",
+   "id": "44ae6fca-1223-5170-9028-4a8f9e607ffb",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate_small)"
+   },
+   "placement": {
+    "asset": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "id": "44ae6fca-1223-5170-9028-4a8f9e607ffb",
+    "position_m": [
+     156.4,
+     81.7,
+     9.6
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.13052619205212368,
+     0.9914448613959186
+    ],
+    "scale": 1.0
+   }
+  },
+  {
    "bounds_m": [
     105.945,
     76.899,
@@ -9042,6 +9214,43 @@
     "id": "a320bc55-bea8-4092-9a00-1d1151c16f4f",
     "part": "main",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate.glb",
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "28f714e9b90ae8bc20013891a57e94b9980077c2ceb088c0a840b8422bf1f760",
+   "id": "471584df-6ea5-5bac-b49d-fb82378ecc36",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate)"
+   },
+   "placement": {
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "id": "471584df-6ea5-5bac-b49d-fb82378ecc36",
+    "position_m": [
+     172.3,
+     93.0,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
    }
   },
   {
@@ -10224,6 +10433,43 @@
   },
   {
    "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate.glb",
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "f1ae4dea051a9ab2c2a8b753b631cc6f9842037b611cf6034a49920e7254ae11",
+   "id": "519bf4ce-2bbb-502c-8de5-1b3c5ee3eddc",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate)"
+   },
+   "placement": {
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "id": "519bf4ce-2bbb-502c-8de5-1b3c5ee3eddc",
+    "position_m": [
+     156.5,
+     83.1,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0697564740168352,
+     0.9975640502407546
+    ],
+    "scale": 1.0
+   }
+  },
+  {
+   "asset": {
     "cast_shadow": false,
     "collision": "mesh",
     "glb": "chunks/c_0_0/meshes/02504413-c2c1-5acf-9569-2214026dd9ec.glb",
@@ -10359,6 +10605,43 @@
     "id": "b046c438-73e4-479f-b2c9-94088ab783c0#0",
     "part": "run/0/0/0/feature",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/table.glb",
+    "id": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "96b710d13efe6b24ca8c2e7295db21b2cc2d82f076bf077a1bad0cda6850e716",
+   "id": "54c2e5b2-ebcd-597c-a8f2-a1c5e9c0f521",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (table)"
+   },
+   "placement": {
+    "asset": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "id": "54c2e5b2-ebcd-597c-a8f2-a1c5e9c0f521",
+    "position_m": [
+     158.2,
+     86.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
    }
   },
   {
@@ -16123,6 +16406,43 @@
    }
   },
   {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate_small.glb",
+    "id": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "c685f7ba9ae9d3a2d5236bdf47afc8e71ac6154a4d197a51e969cd9bd0a76e52",
+   "id": "73830e8a-d67e-5bf0-a17c-7a3b78d439ad",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate_small)"
+   },
+   "placement": {
+    "asset": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "id": "73830e8a-d67e-5bf0-a17c-7a3b78d439ad",
+    "position_m": [
+     166.2,
+     81.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.25881904507913467,
+     0.9659258262953346
+    ],
+    "scale": 1.0
+   }
+  },
+  {
    "bounds_m": [
     48.754,
     26.526,
@@ -16460,6 +16780,43 @@
     "id": "a12869f5-c881-4408-b4a7-9da7242030a2#0",
     "part": "run/0/0/0",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/table.glb",
+    "id": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "06d6dbe6c77881a5099616ac2452b39270b0019404f2750a14abae1165e9c2f8",
+   "id": "7788864b-daf0-5793-ac06-79dd6fcea785",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (table)"
+   },
+   "placement": {
+    "asset": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "id": "7788864b-daf0-5793-ac06-79dd6fcea785",
+    "position_m": [
+     169.7,
+     88.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
    }
   },
   {
@@ -18002,6 +18359,43 @@
     "id": "7da75be3-e2ad-4567-acd3-378f58fed8b1#0",
     "part": "run/0/0/0/feature",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/door_panel.glb",
+    "id": "d195b343-e16d-53b9-b85a-622343cf67a3",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "ab4493fa0b5f1e33418ce77a7569153799c95f416d0460f2b8d28af7691dd0f6",
+   "id": "8a2d30b1-481f-546f-a78e-09850393f62a",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "interior door panel between rooms A and B"
+   },
+   "placement": {
+    "asset": "d195b343-e16d-53b9-b85a-622343cf67a3",
+    "id": "8a2d30b1-481f-546f-a78e-09850393f62a",
+    "position_m": [
+     165.2,
+     86.15,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
    }
   },
   {
@@ -20507,6 +20901,43 @@
    }
   },
   {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate.glb",
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "3bbc78388a01fe899498e1d8a4b0bf6521395451d29cbe20508cd71660a9da6c",
+   "id": "a14aa2e0-303d-5fa1-ade4-db1c9b0ed547",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate)"
+   },
+   "placement": {
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "id": "a14aa2e0-303d-5fa1-ade4-db1c9b0ed547",
+    "position_m": [
+     173.7,
+     93.0,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   }
+  },
+  {
    "bounds_m": [
     124.311,
     0.0,
@@ -20699,6 +21130,43 @@
     "id": "b3ab0ec3-80bc-4152-8af6-4e42bb28e60e#0",
     "part": "run/0/0/0/feature",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/shelving.glb",
+    "id": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "lod": null,
+    "materials": [
+     "metal",
+     "wood"
+    ]
+   },
+   "hash": "e68c1f9b55712322b2538a4a932983500d0b4a345b1a0d0de6eb8a45ebf9ac5b",
+   "id": "a427460c-623a-5590-a71b-a1654c380eb4",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (shelving)"
+   },
+   "placement": {
+    "asset": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "id": "a427460c-623a-5590-a71b-a1654c380eb4",
+    "position_m": [
+     174.55,
+     86.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.7071067811865476,
+     0.7071067811865476
+    ],
+    "scale": 1.0
    }
   },
   {
@@ -23059,6 +23527,45 @@
     "id": "0128fda6-7430-4389-9e8f-955b4a13f671#0",
     "part": "run/0/0/0",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "mesh",
+    "glb": "manual/warehouse/shell.glb",
+    "id": "53ee3c5e-effc-5aed-a80c-48b20b25501c",
+    "lod": null,
+    "materials": [
+     "brick",
+     "concrete",
+     "slate",
+     "glass"
+    ]
+   },
+   "hash": "42b3e6198e55e0c6a0c175452356973cb491c31d8f94a52b0a7140218c5845ae",
+   "id": "be4e8072-e971-5a71-9796-ae26df526e9e",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "fictional two-room warehouse shell (G5); not a real floor plan"
+   },
+   "placement": {
+    "asset": "53ee3c5e-effc-5aed-a80c-48b20b25501c",
+    "id": "be4e8072-e971-5a71-9796-ae26df526e9e",
+    "position_m": [
+     155.2,
+     80.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
    }
   },
   {
@@ -27171,6 +27678,43 @@
   },
   {
    "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/shelving.glb",
+    "id": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "lod": null,
+    "materials": [
+     "metal",
+     "wood"
+    ]
+   },
+   "hash": "0349812a86a5ec74f79df53ed36e3d22a6744cab2cf59ccc3cb6a44b9f40a068",
+   "id": "d452f99c-6db0-5a92-b279-a81c30aae403",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (shelving)"
+   },
+   "placement": {
+    "asset": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "id": "d452f99c-6db0-5a92-b279-a81c30aae403",
+    "position_m": [
+     160.2,
+     93.85,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   }
+  },
+  {
+   "asset": {
     "cast_shadow": false,
     "collision": "mesh",
     "glb": "chunks/c_0_0/meshes/c8721e44-483f-5963-bff9-e4008bc0715c.glb",
@@ -28625,6 +29169,43 @@
   },
   {
    "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/shelving.glb",
+    "id": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "lod": null,
+    "materials": [
+     "metal",
+     "wood"
+    ]
+   },
+   "hash": "83cc62edef04639617db2da2edf61e348caff83aa6c822382b3c79ffe1792ad3",
+   "id": "e2b454e8-83e4-543f-a7e0-286b344a3084",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (shelving)"
+   },
+   "placement": {
+    "asset": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "id": "e2b454e8-83e4-543f-a7e0-286b344a3084",
+    "position_m": [
+     157.8,
+     93.85,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   }
+  },
+  {
+   "asset": {
     "cast_shadow": false,
     "collision": "mesh",
     "glb": "chunks/c_0_0/meshes/89502944-7f3a-5f44-a4a1-146c4f81c523.glb",
@@ -29179,6 +29760,43 @@
     "id": "2f970930-2462-4847-bf12-0d36a9520893#0",
     "part": "run/0/0/0",
     "provider": "overture"
+   }
+  },
+  {
+   "asset": {
+    "cast_shadow": true,
+    "collision": "box",
+    "glb": "manual/warehouse/crate_small.glb",
+    "id": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "lod": null,
+    "materials": [
+     "wood",
+     "metal"
+    ]
+   },
+   "hash": "057ba195fcf9272aacd76faade8ff82f5a65de82a28c271d1320dabdeaefbb6e",
+   "id": "e9e85d00-6c59-55ce-a0a7-3c29bd114ec0",
+   "kind": "manual",
+   "meta": {
+    "fictional": true,
+    "manual": true,
+    "note": "warehouse furniture (crate_small)"
+   },
+   "placement": {
+    "asset": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "id": "e9e85d00-6c59-55ce-a0a7-3c29bd114ec0",
+    "position_m": [
+     173.7,
+     93.0,
+     9.6
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     -0.08715574300604889,
+     0.9961946980691393
+    ],
+    "scale": 1.0
    }
   },
   {

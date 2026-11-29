@@ -24,8 +24,10 @@ add_library(bobbin_runtime STATIC
 )
 target_link_libraries(bobbin_runtime PUBLIC bobbin_core Jolt ozz_animation ozz_animation_offline ozz_base bobbin_imgui
   SDL3::SDL3-static Diligent-GraphicsTools Diligent-Common)
-if(WIN32)
+if(WIN32 AND NOT MINGW)
   target_link_libraries(bobbin_runtime PUBLIC Diligent-GraphicsEngineD3D11-static Diligent-GraphicsEngineD3D12-static dxgi)
+elseif(WIN32)
+  target_link_libraries(bobbin_runtime PUBLIC Diligent-GraphicsEngineVk-static dxgi)
 else()
   target_link_libraries(bobbin_runtime PUBLIC Diligent-GraphicsEngineVk-static)
 endif()

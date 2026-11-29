@@ -139,7 +139,26 @@ def assemble(world_dir):
             elif "feature_list" in rec:
                 feats[rec["feature_list"]].append(rec["feature"])
         collections[coll] = sorted(members)
-    ids = [world["id"]] + [m["id"] for m in mats] + list(assets) + [p["id"] for p in placements] + list(collections) \
+    # Manual additions (overrides.json) that no generated chunk carries yet are passed through
+    # here, so a manual edit does not require regenerating chunks. Feature additions without a
+    # position (interiors, doors) can only take this path. Placements join their chunk's collection.
+    carried = {p["id"] for p in placements} | {f["id"] for lst in feats.values() for f in lst}
+    for add in overrides.get("additions", []):
+        if add["id"] in carried or add["id"] in deleted:
+            continue
+        if "placement" in add:
+            a, pl = add["asset"], add["placement"]
+            safe_rel(src_dir, a["glb"])
+            assets[a["id"]] = {"id": a["id"], "glb": a["glb"], "materials": [mat_ids[n] for n in a["materials"]],
+                               "collision": a["collision"], "lod": a.get("lod"), "cast_shadow": a.get("cast_shadow", True)}
+            placements.append({"id": pl["id"], "asset": pl["asset"], "position_m": pl["position_m"],
+                               "rotation_xyzw": pl["rotation_xyzw"], "scale": pl["scale"]})
+            ci, cj = (int(v // world["chunk_m"]) for v in pl["position_m"][:2])
+            coll = stable_id("bobbinmill", f"collection/{world['id']}/chunk/{ci}/{cj}", "collection")
+            collections[coll] = sorted(collections.get(coll, []) + [pl["id"]])
+        elif "feature_list" in add:
+            feats[add["feature_list"]].append(add["feature"])
+    ids =[world["id"]] + [m["id"] for m in mats] + list(assets) + [p["id"] for p in placements] + list(collections) \
         + [f["id"] for lst in feats.values() for f in lst]
     dup = sorted({x for x in ids if ids.count(x) > 1}) if len(ids) != len(set(ids)) else []
     if dup:

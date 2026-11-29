@@ -3,9 +3,9 @@ name: windows-build
 # Python test suites, compiles the Castlefield store, renders on the runner's software adapter (WARP)
 # and replays the scripted gameplay routes. Runner rendering is functional evidence only: hosted
 # runners have no GPU, so no performance claim is made from these runs.
+# Manual trigger only: on 2026-11-29 hosted jobs for this account were refused ("account is locked due
+# to a billing issue"); run it from the Actions tab once the account can run workflows.
 on:
-  push:
-    branches: [claude/v1-implementation]
   workflow_dispatch: {}
 
 jobs:

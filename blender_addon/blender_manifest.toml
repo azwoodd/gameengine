@@ -1,9 +1,16 @@
 schema_version = "1.0.0"
 id = "bobbin_mill_worldbuilder"
-version = "0.2.0"
+version = "1.0.0"
 name = "Bobbin Mill WorldBuilder"
-tagline = "Assign persistent identities to shared mesh placements"
+tagline = "Author, generate and publish Bobbin Mill worlds from Blender"
 maintainer = "Bobbin Mill project"
 type = "add-on"
 blender_version_min = "4.5.0"
 license = ["SPDX:GPL-3.0-or-later"]
+tags = ["Import-Export", "Scene"]
+
+[permissions]
+files = "Read engine tools; write GLBs, manifests and world stores"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", ".*"]

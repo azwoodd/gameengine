@@ -28,6 +28,16 @@
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_CXX_COMPILER": "clang++"
       }
+    },
+    {
+      "name": "windows-mingw-cross",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/mingw",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64-x86_64.cmake",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "BOBBIN_RUNTIME": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -44,6 +54,11 @@
     {
       "name": "linux-runtime",
       "configurePreset": "linux-runtime",
+      "jobs": 3
+    },
+    {
+      "name": "windows-mingw-cross",
+      "configurePreset": "windows-mingw-cross",
       "jobs": 3
     }
   ],

@@ -1,0 +1,328 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""3D Viewport > Sidebar > WorldBuilder panels. Drawing only reads cached file state (services/world.py)."""
+import time
+from pathlib import Path
+
+import bpy
+
+from .. import properties
+from ..services import publish, tasks
+from ..services import world as worldinfo
+from ..services.identity import ASSET, PLACEMENT
+
+
+class _Base:
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "WorldBuilder"
+
+
+def _world(context):
+    root = properties.world_dir(context)
+    if not root or not (Path(root) / "world.json").is_file():
+        return None, None
+    try:
+        return root, worldinfo.world_info(root)
+    except (OSError, ValueError):
+        return root, None
+
+
+def _task_box(layout):
+    task = tasks.current()
+    if task is None:
+        return
+    box = layout.box()
+    row = box.row()
+    icon = {"running": "SORTTIME", "done": "CHECKMARK", "failed": "ERROR", "cancelled": "CANCEL"}.get(task.state, "INFO")
+    row.label(text=f"{task.title}: {task.state}", icon=icon)
+    if task.running:
+        row.operator("bobbin.cancel_task", text="", icon="CANCEL")
+        if task.progress is not None:
+            if hasattr(box, "progress"):
+                box.progress(factor=float(task.progress), text=f"{task.progress * 100:.0f}%")
+            else:
+                box.label(text=f"{task.progress * 100:.0f}%")
+    if task.message:
+        for line in task.message.splitlines()[-3:]:
+            box.label(text=line[:120])
+
+
+class BOBBIN_PT_project(_Base, bpy.types.Panel):
+    bl_label = "Bobbin Mill"
+    bl_idname = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        p = properties.prefs()
+        col = layout.column(align=True)
+        if isinstance(p, bpy.types.AddonPreferences):
+            col.prop(p, "engine_dir")
+            col.prop(p, "gis_python")
+        else:
+            col.label(text=f"Engine (BOBBIN_ENGINE_DIR): {p.engine_dir or 'not set'}")
+        layout.prop(context.scene.bobbin_world, "world_dir")
+        row = layout.row(align=True)
+        row.operator("bobbin.check_project", icon="CHECKMARK")
+        row.operator("bobbin.check_gis_python", text="GIS Python", icon="SCRIPT")
+        row.operator("bobbin.refresh", text="", icon="FILE_REFRESH")
+        _task_box(layout)
+
+
+class BOBBIN_PT_identity(_Base, bpy.types.Panel):
+    bl_label = "Identity"
+    bl_parent_id = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.label(text=f"Selected meshes: {sum(o.type == 'MESH' for o in context.selected_objects)}")
+        layout.operator("bobbin.identify")
+        layout.operator("bobbin.copied_placement")
+        layout.operator("bobbin.make_unique")
+        obj = context.active_object
+        if obj is not None and obj.type == "MESH":
+            layout.label(text=f"Placement: {str(obj.get(PLACEMENT, '-'))[:13]}")
+            layout.label(text=f"Asset: {str(obj.data.get(ASSET, '-'))[:13]}")
+
+
+class BOBBIN_PT_world(_Base, bpy.types.Panel):
+    bl_label = "World"
+    bl_parent_id = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        root, world = _world(context)
+        if world is None:
+            layout.label(text="Choose a world project folder (world.json)", icon="ERROR")
+            return
+        col = layout.column(align=True)
+        col.label(text=f"CRS {world.get('crs')}  origin E {world.get('origin_e')} N {world.get('origin_n')}")
+        col.label(text=f"H0 {world.get('h0')} m  chunk {world.get('chunk_m')} m  cell {world.get('cell_m')} m")
+        col.label(text=f"World {str(world.get('id'))[:13]}")
+        active = worldinfo.active(root)
+        col.label(text=f"Active revision: {active[:16] if active != 'none' else 'none'}")
+        ack = worldinfo.runtime_ack(root)
+        if ack:
+            when = time.strftime("%H:%M:%S", time.localtime(ack.get("mtime", 0)))
+            col.label(text=f"Runtime ack: {str(ack.get('revision'))[:12]} {ack.get('state')} at {when}",
+                      icon="CHECKMARK" if ack.get("revision") == active and ack.get("state") == "active" else "INFO")
+            if ack.get("reason"):
+                col.label(text=str(ack.get("reason"))[:100])
+        else:
+            col.label(text="Runtime ack: none")
+        row = layout.row(align=True)
+        if publish.engine_running():
+            row.label(text="Engine running", icon="PLAY")
+            row.operator("bobbin.stop_engine", icon="CANCEL")
+        else:
+            row.operator("bobbin.launch_engine", icon="PLAY")
+
+
+class BOBBIN_PT_chunks(_Base, bpy.types.Panel):
+    bl_label = "Geo / Chunks"
+    bl_parent_id = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        root, world = _world(context)
+        if world is None:
+            layout.label(text="No world project", icon="ERROR")
+            return
+        s = context.scene.bobbin_world
+        listing = worldinfo.chunks(root)
+        box = layout.box()
+        if not listing:
+            box.label(text="No chunks generated yet")
+        for c in listing:
+            row = box.row(align=True)
+            selected = (c["i"], c["j"]) == (s.chunk_i, s.chunk_j)
+            op = row.operator("bobbin.select_chunk", text=f"({c['i']}, {c['j']})",
+                              icon="RADIOBUT_ON" if selected else "RADIOBUT_OFF", depress=selected)
+            op.i, op.j = c["i"], c["j"]
+            row.label(text=f"{worldinfo.chunk_state_label(c)}  {c['placements']} placements")
+        row = layout.row(align=True)
+        row.prop(s, "chunk_i")
+        row.prop(s, "chunk_j")
+        busy = tasks.busy()
+        col = layout.column(align=True)
+        col.enabled = not busy
+        col.operator("bobbin.generate_chunk", icon="WORLD")
+        row = col.row(align=True)
+        for d, icon in (("NORTH", "TRIA_UP"), ("EAST", "TRIA_RIGHT"), ("SOUTH", "TRIA_DOWN"), ("WEST", "TRIA_LEFT")):
+            row.operator("bobbin.generate_adjacent", text=d[0], icon=icon).direction = d
+        col.operator("bobbin.load_chunk", icon="IMPORT")
+        layout.label(text="Regenerate a completed chunk (--force): not available in V1", icon="INFO")
+
+
+class BOBBIN_PT_assets(_Base, bpy.types.Panel):
+    bl_label = "Assets / Collections"
+    bl_parent_id = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        layout.operator("bobbin.mark_asset", icon="ASSET_MANAGER")
+        layout.operator("bobbin.mark_world_collection", icon="OUTLINER_COLLECTION")
+        obj = context.active_object
+        if obj is not None and obj.type == "MESH" and obj.bobbin.role == "NONE":
+            box = layout.box()
+            box.label(text=f"Asset (mesh {obj.data.name}, shared by {obj.data.users} users)")
+            a = obj.data.bobbin
+            box.prop(a, "collision")
+            box.prop(a, "cast_shadow")
+            box.prop(a, "streaming")
+            row = box.row()
+            row.prop(a, "lod_enabled")
+            sub = row.row()
+            sub.enabled = a.lod_enabled
+            sub.prop(a, "lod_ratios", text="")
+            sub = box.row()
+            sub.enabled = a.lod_enabled
+            sub.prop(a, "lod_max_error")
+            mat = obj.active_material
+            box.label(text="Material slot mapping")
+            for k, slot in enumerate(obj.material_slots):
+                m = slot.material
+                lib = (m.bobbin.library or "(name match / custom PBR)") if m else "EMPTY"
+                box.label(text=f"{k}: {m.name if m else '-'} -> {lib}")
+            if mat is not None:
+                box.prop(mat.bobbin, "library")
+                if not mat.bobbin.library:
+                    box.prop(mat.bobbin, "surface")
+                    box.prop(mat.bobbin, "alpha")
+        layout.operator("bobbin.assign_library_material", icon="MATERIAL")
+        layout.operator("bobbin.validate_materials", icon="CHECKMARK")
+        layout.operator("bobbin.delete_from_world", icon="TRASH")
+        n = len(context.scene.bobbin_world.deletions)
+        if n:
+            layout.label(text=f"{n} pending deletion(s), published by the next delta", icon="INFO")
+
+
+class BOBBIN_PT_interiors(_Base, bpy.types.Panel):
+    bl_label = "Interiors"
+    bl_parent_id = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        col = layout.column(align=True)
+        col.operator("bobbin.create_room", icon="CUBE")
+        col.operator("bobbin.create_portal", icon="MESH_PLANE")
+        col.operator("bobbin.make_door", icon="MOD_ARRAY")
+        col.operator("bobbin.create_spawn", icon="EMPTY_SINGLE_ARROW")
+        obj = context.active_object
+        if obj is not None:
+            b = obj.bobbin
+            box = layout.box()
+            box.prop(b, "role")
+            if b.role in {"ROOM", "PORTAL"}:
+                box.prop(b, "interior_shell")
+            if b.role == "PORTAL":
+                for side in ("a", "b"):
+                    row = box.row(align=True)
+                    row.prop(b, f"{side}_outside")
+                    sub = row.row()
+                    sub.enabled = not getattr(b, f"{side}_outside")
+                    sub.prop(b, f"room_{side}", text="")
+                row = box.row()
+                row.prop(b, "see")
+                row.prop(b, "walk")
+            if obj.type == "MESH" and b.role == "NONE":
+                box.prop(b, "is_door")
+                if b.is_door:
+                    box.prop(b, "hinge")
+                    box.prop(b, "door_portal")
+                    box.prop(b, "open_deg")
+                    box.prop(b, "door_open")
+        row = layout.row(align=True)
+        row.operator("bobbin.validate_interiors", icon="CHECKMARK")
+        row.operator("bobbin.export_interiors", icon="EXPORT")
+
+
+class BOBBIN_PT_publish(_Base, bpy.types.Panel):
+    bl_label = "Publish"
+    bl_parent_id = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        s = context.scene.bobbin_world
+        layout.prop(s, "publish_mode")
+        layout.prop(s, "publish_collection")
+        layout.prop(s, "wait_for_ack")
+        col = layout.column(align=True)
+        col.enabled = not tasks.busy()
+        col.operator("bobbin.publish", text="Publish Collection", icon="OUTLINER_COLLECTION").scope = "COLLECTION"
+        col.operator("bobbin.publish", text="Publish All", icon="EXPORT").scope = "ALL"
+        last = publish.last
+        if last["status"]:
+            box = layout.box()
+            box.label(text=f"Status: {last['status']}", icon={"active": "CHECKMARK", "failed": "ERROR",
+                                                                  "rejected": "ERROR", "cancelled": "CANCEL"}.get(last["status"], "INFO"))
+            for chunk in [last["message"][i:i + 70] for i in range(0, min(len(last["message"]), 280), 70)]:
+                box.label(text=chunk)
+            if last["summary"]:
+                box.label(text=", ".join(f"{k} {v}" for k, v in last["summary"].items())[:120])
+        for task in tasks.watchers():
+            layout.label(text=f"{task.title}: {task.message}", icon="SORTTIME")
+
+
+class BOBBIN_PT_revisions(_Base, bpy.types.Panel):
+    bl_label = "Revisions"
+    bl_parent_id = "BOBBIN_PT_project"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        layout = self.layout
+        root, world = _world(context)
+        if world is None:
+            layout.label(text="No world project", icon="ERROR")
+            return
+        s = context.scene.bobbin_world
+        layout.prop(s, "show_all_revisions")
+        revisions = worldinfo.all_revisions(root) if s.show_all_revisions else worldinfo.chain(root, 50)
+        active = worldinfo.active(root)
+        if not revisions:
+            layout.label(text="No revisions in the store")
+        for rev in revisions[:50]:
+            box = layout.box()
+            row = box.row()
+            row.label(text=f"{rev['digest'][:16]}{'  (active)' if rev['digest'] == active else ''}",
+                      icon="CHECKMARK" if rev["digest"] == active else "DOT")
+            if rev["digest"] != active:
+                row.operator("bobbin.rollback", text="Roll back", icon="LOOP_BACK").digest = rev["digest"]
+            if rev.get("missing"):
+                box.label(text="index missing or unreadable", icon="ERROR")
+                continue
+            box.label(text=f"v{rev['version']}  {rev['time_text']}  parent {str(rev['parent'])[:12]}")
+            box.label(text=f"{rev['assets']} assets, {rev['materials']} materials, {rev['placements']} placements, "
+                           f"{rev['collections']} collections")
+
+
+class BOBBIN_PT_diagnostics(_Base, bpy.types.Panel):
+    bl_label = "Diagnostics"
+    bl_parent_id = "BOBBIN_PT_project"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        from ..operators.publish import BOBBIN_OT_diagnostics
+        layout = self.layout
+        layout.operator("bobbin.diagnostics", icon="VIEWZOOM")
+        for level, message in BOBBIN_OT_diagnostics.last[:12]:
+            layout.label(text=message[:110], icon={"ERROR": "ERROR", "WARNING": "ERROR"}.get(level, "INFO"))
+        if len(BOBBIN_OT_diagnostics.last) > 12:
+            layout.label(text="... see the 'WorldBuilder Diagnostics' text")
+
+
+class BOBBIN_PT_not_v1(_Base, bpy.types.Panel):
+    bl_label = "Not available in V1"
+    bl_parent_id = "BOBBIN_PT_project"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        col = self.layout.column(align=True)
+        for text in ("Terrain sculpt/paint/grade: not available in V1", "Road/rail/water curve editing: not available in V1",
+                     "Navigation meshes and lane graphs: not available in V1", "DDS profile/bake controls: not available in V1",
+                     "Collision/LOD preview overlays: not available in V1", "Engine spawn-at-cursor: not available in V1",
+                     "Chunk lock/unlock editing (use source/overrides.json): not available in V1"):
+            col.label(text=text, icon="INFO")
+
+
+classes = (BOBBIN_PT_project, BOBBIN_PT_identity, BOBBIN_PT_world, BOBBIN_PT_chunks, BOBBIN_PT_assets,
+           BOBBIN_PT_interiors, BOBBIN_PT_publish, BOBBIN_PT_revisions, BOBBIN_PT_diagnostics, BOBBIN_PT_not_v1)

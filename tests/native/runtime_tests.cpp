@@ -3,6 +3,7 @@
 // save recovery (AC-12/13), water triangulation and animation sanity.
 #include "anim/CharacterAnim.hpp"
 #include "gameplay/Character.hpp"
+#include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
 #include "gameplay/Vehicle.hpp"
 #include "gameplay/Water.hpp"
@@ -282,6 +283,93 @@ static void test_save(const fs::path& tmp) {
     CHECK(!save_from_json(nan, err));
 }
 
+
+// AC-10 / AC-18: rooms A [0,8] and B [8,16] (shell-local x), entrance outside->A at x=0, door portal A<->B
+// at x=8 bound to a door, window B->outside at x=16 (see, no walk) closing a cycle outside->A->B->outside.
+static Revision make_interior_revision() {
+    Revision rev;
+    rev.version = 3;
+    rev.cell_m = 125;
+    rev.materials.push_back({});
+    AssetDef a;
+    a.id = "00000000-0000-0000-0000-0000000000a1";
+    a.mesh = std::string(64, '0');
+    a.materials = {0};
+    rev.assets.push_back(a);
+    Placement shell, door, prop_a, prop_b;
+    door.position = {8, 0, -4};
+    prop_a.position = {4, 0.5, -4};
+    prop_b.position = {12, 0.5, -4};
+    rev.placements = {shell, door, prop_a, prop_b};
+    Interior in;
+    in.id = "i";
+    in.shell = 0;
+    in.rooms = {{"A", AABB{{0, 0, -8}, {8, 3, 0}}}, {"B", AABB{{8, 0, -8}, {16, 3, 0}}}};
+    auto quad = [](float x, float z0, float z1, float y0, float y1) {
+        return std::vector<Vec3>{{x, y0, z0}, {x, y0, z1}, {x, y1, z1}, {x, y1, z0}};
+    };
+    in.portals.push_back({"entrance", -1, 0, quad(0, -5, -3, 0, 2.2f), true, true, ""});
+    in.portals.push_back({"door", 0, 1, quad(8, -5, -3, 0, 2.2f), true, true, "d"});
+    in.portals.push_back({"window", 1, -1, quad(16, -6, -2, 1, 2.5f), true, false, ""});
+    rev.interiors.push_back(in);
+    DoorDef d;
+    d.id = "d";
+    d.placement = 1;
+    d.portal = "door";
+    rev.doors.push_back(d);
+    return rev;
+}
+
+static Camera look(const DVec3& pos, const Vec3& fwd) {
+    Camera c;
+    c.position = pos;
+    c.forward = normalize(fwd);
+    c.view = Mat4::look_to({0, 0, 0}, c.forward, {0, 1, 0});
+    c.proj = Mat4::perspective_reversed(c.fov_y, 16.f / 9.f, c.near_m, c.far_m);
+    c.view_proj = c.view * c.proj;
+    c.frustum = Frustum::from(c.view_proj, true);
+    return c;
+}
+
+static void test_portals() {
+    Revision rev = make_interior_revision();
+    Interiors in;
+    in.set_revision(&rev, nullptr);
+    CHECK(in.classify({4, 1.5, -4}) == std::make_pair(0, 0));
+    CHECK(in.classify({12, 1.5, -4}) == std::make_pair(0, 1));
+    CHECK(in.classify({-5, 1.5, -4}).first == -1);
+    CHECK(in.room_member_count(0, 0) == 1 && in.room_member_count(0, 1) == 1);  // door panel excluded
+    // Inside A looking at the closed door: B hidden; exterior behind the camera is not visible.
+    in.update_visibility(look({4, 1.5, -4}, {1, 0, 0}));
+    CHECK(in.room_visible(0, 0) && !in.room_visible(0, 1));
+    CHECK(!in.exterior_visible());
+    // Opening the door changes only that visibility edge.
+    in.toggle_door("d");
+    in.door("d")->angle = 90;  // as if animated
+    in.update_visibility(look({4, 1.5, -4}, {1, 0, 0}));
+    CHECK(in.room_visible(0, 1));
+    CHECK(in.exterior_visible());  // through the door and B's window (cycle reaches outside)
+    CHECK(in.room_member_count(0, 1) == 1);  // contents untouched
+    // Outside looking at B's window with the door closed: B visible (window), A visible only via the
+    // entrance route, which is in view (conservative, multiple routes).
+    in.toggle_door("d");
+    in.door("d")->angle = 0;
+    in.update_visibility(look({24, 1.8, -4}, {-1, 0, 0}));
+    CHECK(in.room_visible(0, 1));
+    // Looking away from the building: nothing inside is visible.
+    in.update_visibility(look({24, 1.8, -4}, {1, 0, 0}));
+    CHECK(!in.room_visible(0, 0) && !in.room_visible(0, 1));
+    // Windows never allow traversal; the door portal does only when open.
+    CHECK(!in.portal_walkable(0, 2) && in.portal_see_through(0, 2));
+    CHECK(!in.portal_walkable(0, 1));
+    // Camera between rooms (inside the shell, in no room): conservative, everything visible.
+    rev.interiors[0].rooms[1].bounds.min.x = 8.5f;
+    Interiors gap;
+    gap.set_revision(&rev, nullptr);
+    gap.update_visibility(look({8.2, 1.5, -4}, {1, 0, 0}));
+    CHECK(gap.room_visible(0, 0) && gap.room_visible(0, 1) && gap.exterior_visible());
+}
+
 static void test_animation() {
     CharacterAnimator a;
     CHECK(a.joint_count() == 17);
@@ -308,7 +396,8 @@ int main(int argc, char** argv) {
                  {"character", test_character},
                  {"vehicle dynamics", [&] { test_vehicle(root); }},
                  {"save", [&] { test_save(fs::temp_directory_path() / "bobbin_runtime_tests"); }},
-                 {"animation", test_animation}};
+                 {"animation", test_animation},
+                 {"portals", test_portals}};
     for (auto& t : tests) {
         int before = g_failures;
         std::printf("[%s]\n", t.name);

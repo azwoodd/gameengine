@@ -16,12 +16,18 @@ set(DILIGENT_NO_ARCHIVER ON CACHE BOOL "" FORCE)
 set(DILIGENT_NO_OPENGL ON CACHE BOOL "" FORCE)
 set(DILIGENT_NO_METAL ON CACHE BOOL "" FORCE)
 set(DILIGENT_NO_WEBGPU ON CACHE BOOL "" FORCE)
-if(WIN32)
+if(WIN32 AND NOT MINGW)
   set(DILIGENT_NO_VULKAN ON CACHE BOOL "" FORCE)
   set(DILIGENT_NO_DIRECT3D11 OFF CACHE BOOL "" FORCE)
   set(DILIGENT_NO_DIRECT3D12 OFF CACHE BOOL "" FORCE)
 else()
+  # Linux dev builds and MinGW cross-builds (Diligent's D3D backends need ATL, which MinGW lacks).
   set(DILIGENT_NO_VULKAN OFF CACHE BOOL "" FORCE)
+endif()
+if(MINGW)
+  # Diligent only detects MinGW from the generator name; with Ninja tell it explicitly (disables the
+  # ATL-dependent DXC wrapper; HLSL is compiled to SPIR-V with glslang).
+  set(MINGW_BUILD TRUE CACHE INTERNAL "Building with MinGW")
 endif()
 add_subdirectory("${BOBBIN_TP}/DiligentCore" "${CMAKE_BINARY_DIR}/tp/DiligentCore" EXCLUDE_FROM_ALL)
 

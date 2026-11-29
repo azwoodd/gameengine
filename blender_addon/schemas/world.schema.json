@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "crs": {
+      "const": "EPSG:27700"
+    },
+    "origin_e": {
+      "type": "number",
+      "minimum": -2000000000,
+      "maximum": 2000000000
+    },
+    "origin_n": {
+      "type": "number",
+      "minimum": -2000000000,
+      "maximum": 2000000000
+    },
+    "h0": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": -2000000000,
+      "maximum": 2000000000
+    },
+    "chunk_m": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100000
+    },
+    "cell_m": {
+      "type": "number",
+      "minimum": 1,
+      "maximum": 10000
+    },
+    "buffer_m": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "crs",
+    "origin_e",
+    "origin_n",
+    "h0",
+    "chunk_m",
+    "cell_m",
+    "buffer_m"
+  ]
+}

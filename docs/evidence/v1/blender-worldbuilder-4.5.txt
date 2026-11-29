@@ -1,0 +1,611 @@
+# tests/blender_worldbuilder.py on Blender 4.5.17 (Linux x86_64, 4 cores, 2026-11-29); ZIP SHA-256 a6ec5a8ed63fa0f0518ca06e55a0f0e114ee7f17ab9a160a0e7d74ff99061dab
+$ BLENDER_USER_CONFIG=/tmp/blender/iso-4.5.17/config BLENDER_USER_SCRIPTS=/tmp/blender/iso-4.5.17/scripts BLENDER_USER_EXTENSIONS=/tmp/blender/iso-4.5.17/ext flock /tmp/bobbin-heavy.lock nice -n 10 timeout 1800 blender-4.5.17 --background --factory-startup --python-exit-code 1 --python tests/blender_worldbuilder.py -- --zip dist/WorldBuilder_V1.0.zip --runtime --castlefield
+exit 0
+# Lines starting 'Error:' are the operators' expected ERROR reports during negative checks (broken portal graph, copied ID, non-uniform scale, missing material).
+
+[    0.0s] Blender 4.5.17 LTS (2f5ec98689b8), Python 3.11.15 at /tmp/blender/blender-4.5.17-linux-x64/4.5/python/bin/python3.11
+STATUS Installed "bobbin_mill_worldbuilder"
+[    0.7s] PASS installed WorldBuilder_V1.0.zip into /tmp/blender/iso-4.5.17/ext/user_default; enable/disable/re-enable x2
+Info: Engine OK: /home/user/gameengine
+Warning: source/ does not exist yet; it is created on first publish.
+Info: store/ does not exist yet; the first publish creates it.
+Info: World OK: /tmp/wb-test-d2ka8_bz/tiny world
+Info: Assigned library material concrete
+Info: Identified 4 mesh placements
+Info: Test Block: world collection ec35793c
+Info: Marked 1 object(s) as assets
+Info: Portal graph OK: 1 interior(s), 1 door(s)
+Info: Wrote /tmp/wb-test-d2ka8_bz/tiny world/source/worldbuilder/interiors.json
+Error: portal portal 2: side B needs a room or 'outside'
+Error: portal 9bf9f196-4d8b-41a8-af5b-befee6b28366: end 'missing-B' is not a room of interior 38704760-462a-4a48-97b1-ad5fcd6ecf63 or 'outside'
+INFO Draco mesh compression is available, use library at /tmp/blender/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
+22:42:32 | INFO: Starting glTF 2.0 export
+22:42:32 | INFO: Extracting primitive: Sphere
+22:42:32 | INFO: Primitives created: 1
+22:42:32 | INFO: Finished glTF 2.0 export in 0.004571199417114258 s
+
+22:42:32 | INFO: Starting glTF 2.0 export
+22:42:32 | INFO: Extracting primitive: Cube.001
+22:42:32 | INFO: Primitives created: 1
+22:42:32 | INFO: Finished glTF 2.0 export in 0.0021266937255859375 s
+
+Error: portal portal 2: side B needs a room or 'outside'
+Info: Portal graph OK: 1 interior(s), 1 door(s)
+[    1.0s] PASS interiors: rooms/portals match fixtures/golden/interior.json in the shell's local runtime frame; door hinge, door-portal binding, schema; broken graph blocks publish
+Info: World extent unknown (no generated chunks or geo.json acquisition chunks): bounds not checked
+Info: Portal graph: 1 interior(s), 2 rooms, 3 portals, 1 doors checked
+Info: 4 placements, 2 assets checked: no blocking problems
+Info: Diagnostics: 0 error(s), 0 warning(s)
+Error: shared B.001: select just the copied object and use Identify Copied Placement.
+Error: shared B.001: non-uniform scale (1.0, 2.0, 1.0) is not supported for placements; apply the scale to the mesh (Ctrl+A) or make it uniform
+Error: shared B: select just the copied object and use Identify Copied Placement.
+Info: World extent unknown (no generated chunks or geo.json acquisition chunks): bounds not checked
+Info: Portal graph: 1 interior(s), 2 rooms, 3 portals, 1 doors checked
+Error: Diagnostics: 3 error(s), 0 warning(s)
+Error: mesh bare: no material slots (assign a library or PBR material)
+Error: 1 material problem(s) in 3 meshes
+Error: 1 mesh object(s) without IDs (select them, Assign Missing IDs): no material
+Error: mesh bare: no material slots (assign a library or PBR material)
+Info: World extent unknown (no generated chunks or geo.json acquisition chunks): bounds not checked
+Info: Portal graph: 1 interior(s), 2 rooms, 3 portals, 1 doors checked
+Error: Diagnostics: 2 error(s), 0 warning(s)
+Info: Materials OK: 2 meshes
+[    1.0s] PASS diagnostics: copied placement ID, non-uniform scale, missing IDs, missing material; validate materials
+Info: Publishing (full, 0 mesh export(s)) in the background
+[    4.5s] PASS native bobbin_probe verified revision 349ba9b7c31b: {
+  "assets": 2,
+  "doors": 1,
+  "failures": [],
+  "interiors": 1,
+  "materials": 2,
+  "objects": 8,
+  "ok": true,
+  "payload_bytes": 4232080,
+  "placements": 4,
+  "revision": "349ba9b7c31b6116ce45609
+[    4.5s] PASS full publish -> revision 349ba9b7c31b (8 objects; 4 placements sharing 2 assets; interiors, doors, spawn, collection)
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[    7.8s] PASS transform-only publish -> placement-only delta, revision 3b62897e3ed6, 0 new objects, assets identical
+Info: Nothing to publish: the scene matches the active revision
+[    7.9s] PASS unchanged scene -> nothing to publish, no revision written
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[    8.1s] PASS corrupt texture -> exit 6, active still 3b62897e3ed6: Compile/IO failure (native tool, GLB, texture or disk). Nothing changed; the previous revision stays active. (bobbin_texc failed (exit 2): u
+[    8.3s] PASS stale expected parent -> exit 4 (conflict), active unchanged
+Info: Publishing (delta, 0 mesh export(s)) in the background
+Info: Cancelling Publish (delta)
+[    8.5s] PASS cancelled publish -> exit 5, active still 3b62897e3ed6
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   11.7s] PASS collection publish -> fa5beab9b9c2
+[   14.9s] PASS rollback -> active == 349ba9b7c31b (revisions listed via parent chain and store listing)
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   18.1s] PASS publish after rollback -> b16ea215820a with parent 349ba9b7c31b
+Info: 1 object(s) deleted; publish a delta to remove them from the world
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   21.4s] PASS delete from world -> tombstone -> delete op, revision 93d7e501ea69
+Info: Engine started (pid 7882)
+[   21.9s] runtime initial ack: {'reason': 'initial activation', 'revision': '93d7e501ea691686b48f02ae61611e76746ba92e392b2ef1c6aeab8c08139e7d', 'state': 'active', 'mtime': 1795992172.8851433}
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   22.4s] PASS real runtime (headless) acknowledged 0d315f431069: activated at frame 75535
+Info: Generating chunk (0, 0) in the background
+[   30.9s] PASS generate complete chunk (0,0) -> worker refusal passed through: worker refused: chunk (0,0) is complete; refusing to overwrite without --force
+Info: Generating chunk (1, 0) in the background
+Info: Cancelling Generate chunk (1, 0)
+[   31.9s] PASS cancelled generation of (1,0) -> process terminated, no complete chunk written
+Info: Generating chunk (1, 0) in the background
+[   39.9s] PASS generated adjacent chunk (1,0) + assembled manifest: 256 placements
+[   42.3s] PASS command-line publish of the assembled manifest -> 57bfc08a7e15 (863 objects)
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:13 | INFO: Data are loaded, start creating Blender stuff
+22:43:13 | INFO: Blender create Mesh node 0
+22:43:13 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.01s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.01s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.00s
+22:43:14 | INFO: Data are loaded, start creating Blender stuff
+22:43:14 | INFO: Blender create Mesh node 0
+22:43:14 | INFO: glTF import finished in 0.01s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.01s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.03s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.04s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:15 | INFO: Data are loaded, start creating Blender stuff
+22:43:15 | INFO: Blender create Mesh node 0
+22:43:15 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.01s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.01s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.01s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.04s
+22:43:16 | INFO: Data are loaded, start creating Blender stuff
+22:43:16 | INFO: Blender create Mesh node 0
+22:43:16 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.01s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.05s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.01s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+22:43:17 | INFO: Data are loaded, start creating Blender stuff
+22:43:17 | INFO: Blender create Mesh node 0
+22:43:17 | INFO: glTF import finished in 0.00s
+[   46.5s] PASS load chunk (0,0): 181 placements, 168 GLBs imported, shared tree mesh linked by 14 objects, transforms match chunk.json, collection id matches assemble.py
+Info: 181 placements, 168 assets checked: no blocking problems
+Info: Diagnostics: 0 error(s), 0 warning(s)
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   53.3s] PASS castlefield copy: moved one building, collection delta ({'asset': 168, 'placement': 1}) -> ef6c5df2249c, 0 new objects, all assets and materials identical, exactly one placement changed
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   57.9s] PASS castlefield copy: second transform-only publish -> exactly one placement operation, 0 new objects
+[   58.1s] PASS WorldBuilder extension test complete on Blender 4.5.17 LTS
+Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
+
+Blender quit

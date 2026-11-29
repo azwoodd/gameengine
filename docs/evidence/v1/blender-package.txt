@@ -1,0 +1,52 @@
+# WorldBuilder package build (2026-11-29T22:43:40Z, Linux x86_64)
+$ python3 scripts/package_worldbuilder.py --blender /tmp/blender/blender-5.3.0-linux-x64/blender
+$ /tmp/blender/blender-5.3.0-linux-x64/blender --factory-startup --command extension build --source-dir /home/user/gameengine/blender_addon --output-filepath /home/user/gameengine/dist/WorldBuilder_V1.0.zip
+building: WorldBuilder_V1.0.zip
+complete
+created: "/home/user/gameengine/dist/WorldBuilder_V1.0.zip", 76060
+$ /tmp/blender/blender-5.3.0-linux-x64/blender --factory-startup --command extension validate /home/user/gameengine/dist/WorldBuilder_V1.0.zip
+Success parsing TOML in "/home/user/gameengine/dist/WorldBuilder_V1.0.zip"
+31 files, layout verified (blender --command extension build + validate)
+bobbin_mill_worldbuilder 1.0.0
+SHA-256 a6ec5a8ed63fa0f0518ca06e55a0f0e114ee7f17ab9a160a0e7d74ff99061dab  /home/user/gameengine/dist/WorldBuilder_V1.0.zip
+exit 0
+
+$ blender-4.5.17 --factory-startup --command extension validate dist/WorldBuilder_V1.0.zip
+Success parsing TOML in "dist/WorldBuilder_V1.0.zip"
+exit 0
+
+$ unzip -l dist/WorldBuilder_V1.0.zip
+File Name                                             Modified             Size
+blender_manifest.toml                          2026-11-29 18:27:34          481
+services/common.py                             2026-11-29 18:12:10         3817
+services/diagnostics.py                        2026-11-29 18:21:02         4778
+services/paths.py                              2026-11-29 18:12:38         8836
+services/world.py                              2026-11-29 18:13:04         6797
+services/jobs.py                               2026-11-29 18:26:54         6862
+services/publish.py                            2026-11-29 18:20:40        15415
+services/__init__.py                           2026-11-29 18:23:28          269
+services/scene.py                              2026-11-29 18:20:00        33292
+services/schema.py                             2026-11-29 18:13:40         3714
+services/identity.py                           2026-11-29 18:15:58         1942
+services/interiors.py                          2026-11-29 18:14:46         5822
+services/materials.py                          2026-11-29 18:15:08         6033
+services/manifest.py                           2026-11-29 18:14:26        14056
+services/tasks.py                              2026-11-29 18:17:06         7404
+schemas/revision.v3.schema.json                2026-11-29 18:11:48        17536
+schemas/source.v2.schema.json                  2026-11-29 18:11:48        17989
+schemas/world.schema.json                      2026-11-29 18:11:48         1061
+schemas/interior.schema.json                   2026-11-29 18:11:48         2224
+__init__.py                                    2026-11-29 18:23:28          717
+operators/publish.py                           2026-11-29 18:22:32         4372
+operators/__init__.py                          2026-11-29 18:23:28          244
+operators/assets.py                            2026-11-29 18:21:48         6314
+operators/project.py                           2026-11-29 18:21:18         4203
+operators/identity.py                          2026-11-29 18:16:10         3521
+operators/chunks.py                            2026-11-29 18:21:28         3245
+operators/interiors.py                         2026-11-29 18:22:20         8397
+README.md                                      2026-11-29 18:27:12         1460
+panels/__init__.py                             2026-11-29 18:23:28        14238
+properties/__init__.py                         2026-11-29 18:16:38         8608
+LICENSES/GPL-3.0-or-later.txt                  2026-11-29 12:33:44        35147
+
+a6ec5a8ed63fa0f0518ca06e55a0f0e114ee7f17ab9a160a0e7d74ff99061dab  dist/WorldBuilder_V1.0.zip

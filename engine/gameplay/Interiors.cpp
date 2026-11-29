@@ -138,8 +138,11 @@ void Interiors::traverse(int i, int room, const Vec4& rect, const Camera& cam, i
             pr.x = std::min(pr.x, c.x / c.w); pr.y = std::min(pr.y, c.y / c.w);
             pr.z = std::max(pr.z, c.x / c.w); pr.w = std::max(pr.w, c.y / c.w);
         }
-        if (all_behind && !behind) continue;
-        Vec4 next = behind ? rect : intersect(rect, pr);
+        if (all_behind) {  // entirely behind the camera: cannot be seen through
+            if (decisions_.size() < 64) decisions_.push_back({p.id, false, "behind camera"});
+            continue;
+        }
+        Vec4 next = behind ? rect : intersect(rect, pr);  // straddling the camera: conservative
         if (rect_empty(next)) {
             if (decisions_.size() < 64) decisions_.push_back({p.id, false, "outside view"});
             continue;

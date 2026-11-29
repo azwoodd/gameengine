@@ -1041,7 +1041,7 @@ void Renderer::Impl::draw_ui() {
         }
     }
     if (dd->TotalVtxCount == 0) return;
-    auto ensure = [&](RefCntAutoPtr<IBuffer>& buf, Uint64& size, Uint64 need, BIND_FLAGS bind) {
+    auto ensure = [&](RefCntAutoPtr<IBuffer>& buf, Uint64& size, Uint64 need, Diligent::BIND_FLAGS bind) {
         if (buf && size >= need) return;
         size = std::max<Uint64>(need * 2, 64 << 10);
         BufferDesc bd;

@@ -236,25 +236,29 @@ ProcessMemory query_process_memory() {
         m.system_total = ms.ullTotalPhys;
     }
 #else
-    std::ifstream status("/proc/self/status");
-    std::string key;
-    std::uint64_t value = 0;
-    std::string unit;
+    // Line-wise parse: most lines are not numeric ("Name:\tBobbinMill"), so never stream-extract blindly.
+    auto scan = [](const char* file, auto&& fn) {
+        std::ifstream in(file);
+        std::string line;
+        while (std::getline(in, line)) {
+            auto colon = line.find(':');
+            if (colon == std::string::npos) continue;
+            unsigned long long v = 0;
+            if (std::sscanf(line.c_str() + colon + 1, "%llu", &v) == 1) fn(line.substr(0, colon), std::uint64_t(v) * 1024);
+        }
+    };
     std::uint64_t data = 0, stack = 0;
-    while (status >> key >> value) {
-        std::getline(status, unit);
-        if (key == "VmRSS:") m.working_set = value * 1024;
-        else if (key == "VmHWM:") m.peak_working_set = value * 1024;
-        else if (key == "VmData:") data = value * 1024;
-        else if (key == "VmStk:") stack = value * 1024;
-    }
+    scan("/proc/self/status", [&](const std::string& k, std::uint64_t v) {
+        if (k == "VmRSS") m.working_set = v;
+        else if (k == "VmHWM") m.peak_working_set = v;
+        else if (k == "VmData") data = v;
+        else if (k == "VmStk") stack = v;
+    });
     m.private_bytes = data + stack;
-    std::ifstream meminfo("/proc/meminfo");
-    while (meminfo >> key >> value) {
-        std::getline(meminfo, unit);
-        if (key == "MemTotal:") m.system_total = value * 1024;
-        else if (key == "MemAvailable:") m.system_available = value * 1024;
-    }
+    scan("/proc/meminfo", [&](const std::string& k, std::uint64_t v) {
+        if (k == "MemTotal") m.system_total = v;
+        else if (k == "MemAvailable") m.system_available = v;
+    });
 #endif
     return m;
 }

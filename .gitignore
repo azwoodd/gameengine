@@ -11,3 +11,6 @@ data/cache/
 worlds/*/store/
 worlds/*/saves/
 worlds/*/source/tex/
+dist/
+worlds/synthetic/source/meshes/
+worlds/synthetic/source/manifest.json

@@ -1,7 +1,723 @@
 {
-  "version": 1,
-  "locks": [],
-  "deletions": [],
-  "replacements": [],
-  "additions": []
+ "version": 1,
+ "locks": [],
+ "deletions": [],
+ "replacements": [],
+ "additions": [
+  {
+   "id": "be4e8072-e971-5a71-9796-ae26df526e9e",
+   "kind": "manual",
+   "asset": {
+    "id": "53ee3c5e-effc-5aed-a80c-48b20b25501c",
+    "glb": "manual/warehouse/shell.glb",
+    "materials": [
+     "brick",
+     "concrete",
+     "slate",
+     "glass"
+    ],
+    "collision": "mesh",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "be4e8072-e971-5a71-9796-ae26df526e9e",
+    "asset": "53ee3c5e-effc-5aed-a80c-48b20b25501c",
+    "position_m": [
+     155.2,
+     80.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "fictional two-room warehouse shell (G5); not a real floor plan"
+   }
+  },
+  {
+   "id": "8a2d30b1-481f-546f-a78e-09850393f62a",
+   "kind": "manual",
+   "asset": {
+    "id": "d195b343-e16d-53b9-b85a-622343cf67a3",
+    "glb": "manual/warehouse/door_panel.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "8a2d30b1-481f-546f-a78e-09850393f62a",
+    "asset": "d195b343-e16d-53b9-b85a-622343cf67a3",
+    "position_m": [
+     165.2,
+     86.15,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "interior door panel between rooms A and B"
+   }
+  },
+  {
+   "id": "e2b454e8-83e4-543f-a7e0-286b344a3084",
+   "kind": "manual",
+   "asset": {
+    "id": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "glb": "manual/warehouse/shelving.glb",
+    "materials": [
+     "metal",
+     "wood"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "e2b454e8-83e4-543f-a7e0-286b344a3084",
+    "asset": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "position_m": [
+     157.8,
+     93.85,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (shelving)"
+   }
+  },
+  {
+   "id": "d452f99c-6db0-5a92-b279-a81c30aae403",
+   "kind": "manual",
+   "asset": {
+    "id": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "glb": "manual/warehouse/shelving.glb",
+    "materials": [
+     "metal",
+     "wood"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "d452f99c-6db0-5a92-b279-a81c30aae403",
+    "asset": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "position_m": [
+     160.2,
+     93.85,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (shelving)"
+   }
+  },
+  {
+   "id": "12ab875c-6344-583f-bdef-8f621fa3bd0c",
+   "kind": "manual",
+   "asset": {
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "glb": "manual/warehouse/crate.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "12ab875c-6344-583f-bdef-8f621fa3bd0c",
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "position_m": [
+     156.4,
+     81.7,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate)"
+   }
+  },
+  {
+   "id": "44ae6fca-1223-5170-9028-4a8f9e607ffb",
+   "kind": "manual",
+   "asset": {
+    "id": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "glb": "manual/warehouse/crate_small.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "44ae6fca-1223-5170-9028-4a8f9e607ffb",
+    "asset": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "position_m": [
+     156.4,
+     81.7,
+     9.6
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.13052619205212368,
+     0.9914448613959186
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate_small)"
+   }
+  },
+  {
+   "id": "519bf4ce-2bbb-502c-8de5-1b3c5ee3eddc",
+   "kind": "manual",
+   "asset": {
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "glb": "manual/warehouse/crate.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "519bf4ce-2bbb-502c-8de5-1b3c5ee3eddc",
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "position_m": [
+     156.5,
+     83.1,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0697564740168352,
+     0.9975640502407546
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate)"
+   }
+  },
+  {
+   "id": "54c2e5b2-ebcd-597c-a8f2-a1c5e9c0f521",
+   "kind": "manual",
+   "asset": {
+    "id": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "glb": "manual/warehouse/table.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "54c2e5b2-ebcd-597c-a8f2-a1c5e9c0f521",
+    "asset": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "position_m": [
+     158.2,
+     86.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (table)"
+   }
+  },
+  {
+   "id": "a14aa2e0-303d-5fa1-ade4-db1c9b0ed547",
+   "kind": "manual",
+   "asset": {
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "glb": "manual/warehouse/crate.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "a14aa2e0-303d-5fa1-ade4-db1c9b0ed547",
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "position_m": [
+     173.7,
+     93.0,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate)"
+   }
+  },
+  {
+   "id": "471584df-6ea5-5bac-b49d-fb82378ecc36",
+   "kind": "manual",
+   "asset": {
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "glb": "manual/warehouse/crate.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "471584df-6ea5-5bac-b49d-fb82378ecc36",
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "position_m": [
+     172.3,
+     93.0,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate)"
+   }
+  },
+  {
+   "id": "1d8df189-cfa8-55c1-9746-0e0a20ad232e",
+   "kind": "manual",
+   "asset": {
+    "id": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "glb": "manual/warehouse/crate.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "1d8df189-cfa8-55c1-9746-0e0a20ad232e",
+    "asset": "95f26f74-8fe0-5bb5-9cb8-312679c02320",
+    "position_m": [
+     173.7,
+     91.6,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate)"
+   }
+  },
+  {
+   "id": "e9e85d00-6c59-55ce-a0a7-3c29bd114ec0",
+   "kind": "manual",
+   "asset": {
+    "id": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "glb": "manual/warehouse/crate_small.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "e9e85d00-6c59-55ce-a0a7-3c29bd114ec0",
+    "asset": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "position_m": [
+     173.7,
+     93.0,
+     9.6
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     -0.08715574300604889,
+     0.9961946980691393
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate_small)"
+   }
+  },
+  {
+   "id": "a427460c-623a-5590-a71b-a1654c380eb4",
+   "kind": "manual",
+   "asset": {
+    "id": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "glb": "manual/warehouse/shelving.glb",
+    "materials": [
+     "metal",
+     "wood"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "a427460c-623a-5590-a71b-a1654c380eb4",
+    "asset": "50edd44d-b79d-577d-a084-2aa985d9fab9",
+    "position_m": [
+     174.55,
+     86.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.7071067811865476,
+     0.7071067811865476
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (shelving)"
+   }
+  },
+  {
+   "id": "7788864b-daf0-5793-ac06-79dd6fcea785",
+   "kind": "manual",
+   "asset": {
+    "id": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "glb": "manual/warehouse/table.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "7788864b-daf0-5793-ac06-79dd6fcea785",
+    "asset": "12ec8ee3-1e66-579b-87d3-20e106a38dd7",
+    "position_m": [
+     169.7,
+     88.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.0,
+     1.0
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (table)"
+   }
+  },
+  {
+   "id": "73830e8a-d67e-5bf0-a17c-7a3b78d439ad",
+   "kind": "manual",
+   "asset": {
+    "id": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "glb": "manual/warehouse/crate_small.glb",
+    "materials": [
+     "wood",
+     "metal"
+    ],
+    "collision": "box",
+    "lod": null,
+    "cast_shadow": true
+   },
+   "placement": {
+    "id": "73830e8a-d67e-5bf0-a17c-7a3b78d439ad",
+    "asset": "9b631f99-bb77-5188-b5ec-7660e3779515",
+    "position_m": [
+     166.2,
+     81.5,
+     8.4
+    ],
+    "rotation_xyzw": [
+     0.0,
+     0.0,
+     0.25881904507913467,
+     0.9659258262953346
+    ],
+    "scale": 1.0
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse furniture (crate_small)"
+   }
+  },
+  {
+   "id": "3f803d99-c45f-53a9-8d21-b1861d056603",
+   "kind": "manual",
+   "feature_list": "interiors",
+   "feature": {
+    "id": "3f803d99-c45f-53a9-8d21-b1861d056603",
+    "shell": "be4e8072-e971-5a71-9796-ae26df526e9e",
+    "rooms": [
+     {
+      "id": "129c7ca3-47be-5cb9-a1d3-abedf84a16bc",
+      "bounds": [
+       [
+        0.3,
+        0.0,
+        -13.7
+       ],
+       [
+        9.9,
+        4.0,
+        -0.3
+       ]
+      ]
+     },
+     {
+      "id": "1e100469-eb8f-5a50-af0b-e5d04ec437f2",
+      "bounds": [
+       [
+        10.1,
+        0.0,
+        -13.7
+       ],
+       [
+        19.7,
+        4.0,
+        -0.3
+       ]
+      ]
+     }
+    ],
+    "portals": [
+     {
+      "id": "0fbcd000-ea56-5d82-b2bf-eb24cff9a531",
+      "a": "outside",
+      "b": "129c7ca3-47be-5cb9-a1d3-abedf84a16bc",
+      "polygon": [
+       [
+        0.15,
+        0.0,
+        -10.6
+       ],
+       [
+        0.15,
+        0.0,
+        -12.1
+       ],
+       [
+        0.15,
+        2.4,
+        -12.1
+       ],
+       [
+        0.15,
+        2.4,
+        -10.6
+       ]
+      ],
+      "see": true,
+      "walk": true,
+      "door": null
+     },
+     {
+      "id": "7e273a99-14cb-561c-8cc4-00e0d7e31067",
+      "a": "129c7ca3-47be-5cb9-a1d3-abedf84a16bc",
+      "b": "1e100469-eb8f-5a50-af0b-e5d04ec437f2",
+      "polygon": [
+       [
+        10.0,
+        0.0,
+        -5.0
+       ],
+       [
+        10.0,
+        0.0,
+        -6.3
+       ],
+       [
+        10.0,
+        2.25,
+        -6.3
+       ],
+       [
+        10.0,
+        2.25,
+        -5.0
+       ]
+      ],
+      "see": true,
+      "walk": true,
+      "door": "c8cdb860-4707-5246-94fe-4d6c29c30186"
+     },
+     {
+      "id": "ecf5bd14-c4bc-5bc1-b363-e6905a9b415e",
+      "a": "1e100469-eb8f-5a50-af0b-e5d04ec437f2",
+      "b": "outside",
+      "polygon": [
+       [
+        13.0,
+        1.0,
+        -0.15
+       ],
+       [
+        16.0,
+        1.0,
+        -0.15
+       ],
+       [
+        16.0,
+        2.4,
+        -0.15
+       ],
+       [
+        13.0,
+        2.4,
+        -0.15
+       ]
+      ],
+      "see": true,
+      "walk": false,
+      "door": null
+     },
+     {
+      "id": "1e052ebf-b5ad-5ef5-aeee-ea1232f941eb",
+      "a": "129c7ca3-47be-5cb9-a1d3-abedf84a16bc",
+      "b": "outside",
+      "polygon": [
+       [
+        3.0,
+        1.0,
+        -0.15
+       ],
+       [
+        6.0,
+        1.0,
+        -0.15
+       ],
+       [
+        6.0,
+        2.4,
+        -0.15
+       ],
+       [
+        3.0,
+        2.4,
+        -0.15
+       ]
+      ],
+      "see": true,
+      "walk": false,
+      "door": null
+     }
+    ]
+   },
+   "meta": {
+    "fictional": true,
+    "note": "warehouse rooms A and B (G5)"
+   }
+  },
+  {
+   "id": "c8cdb860-4707-5246-94fe-4d6c29c30186",
+   "kind": "manual",
+   "feature_list": "doors",
+   "feature": {
+    "id": "c8cdb860-4707-5246-94fe-4d6c29c30186",
+    "placement": "8a2d30b1-481f-546f-a78e-09850393f62a",
+    "hinge_local_m": [
+     0.0,
+     0.0,
+     0.63
+    ],
+    "open_deg": 90.0,
+    "portal": "7e273a99-14cb-561c-8cc4-00e0d7e31067",
+    "open": false
+   },
+   "meta": {
+    "fictional": true,
+    "note": "interior door A<->B, closed by default"
+   }
+  }
+ ]
 }

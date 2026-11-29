@@ -52,6 +52,8 @@ private:
 struct ScriptStep {
     double t0 = 0, t1 = 0;
     InputState input;
+    bool has_target = false;  // walk towards (target_x, target_z) at walking pace
+    double target_x = 0, target_z = 0;
     std::string action;  // optional: "teleport x y z", "save", "load", "expect ..." (interpreted by Game)
 };
 std::vector<ScriptStep> load_script(const std::string& path);

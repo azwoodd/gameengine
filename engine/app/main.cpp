@@ -29,7 +29,7 @@ namespace {
 struct Options {
     fs::path world_dir, data_dir, script, screenshot, report, log, save_path;
     Backend backend =
-#if defined(_WIN32)
+#if D3D11_SUPPORTED
         Backend::D3D11;
 #else
         Backend::Vulkan;
@@ -44,6 +44,38 @@ struct Options {
     bool cull_none = false;
     int debug_view = 0;
     float time_of_day = -1;
+    fs::path camera_route;
+    double warmup = -1;
+};
+
+// Timed camera waypoints for repeatable benchmarks (benchmarks/routes/*.json).
+struct CameraRoute {
+    struct Point { double t; DVec3 pos; float yaw, pitch; };
+    std::vector<Point> points;
+    bool loop = true;
+    void load(const fs::path& p) {
+        auto j = json::parse(read_text(p, 1 << 20));
+        loop = j.value("loop", true);
+        for (const auto& q : j.at("points")) {
+            Point pt{q.at("t").get<double>(), {q["pos"][0].get<double>(), q["pos"][1].get<double>(), q["pos"][2].get<double>()},
+                     q.value("yaw", 0.f), q.value("pitch", 0.f)};
+            require(points.empty() || pt.t > points.back().t, "camera route times must increase");
+            points.push_back(pt);
+        }
+        require(points.size() >= 2, "camera route needs two points");
+    }
+    void sample(double t, DVec3& pos, float& yaw, float& pitch) const {
+        double span = points.back().t;
+        if (loop) t = std::fmod(t, span);
+        t = std::min(t, span);
+        size_t i = 1;
+        while (i + 1 < points.size() && points[i].t < t) ++i;
+        const auto &a = points[i - 1], &b = points[i];
+        double u = (t - a.t) / (b.t - a.t);
+        pos = a.pos + (b.pos - a.pos) * u;
+        yaw = a.yaw + float(u) * wrap_angle((b.yaw - a.yaw) * kPi / 180.f) * 180.f / kPi;
+        pitch = a.pitch + (b.pitch - a.pitch) * float(u);
+    }
 };
 
 fs::path exe_dir(const char* argv0) {
@@ -92,6 +124,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--save") o.save_path = next();
         else if (a == "--lod-error") o.lod_pixel_error = std::stof(next());
         else if (a == "--debug-view") o.debug_view = std::stoi(next());
+        else if (a == "--camera-route") o.camera_route = next();
+        else if (a == "--warmup") o.warmup = std::stod(next());
         else if (a == "--time") o.time_of_day = std::stof(next());
         else if (a == "--camera") {  // fixed inspection camera: X Y Z YAW_DEG PITCH_DEG (runtime axes)
             o.fixed_camera = true;
@@ -142,6 +176,16 @@ struct ScriptRunner {
             in.steer += si.steer;
             in.handbrake |= si.handbrake;
             if (si.device != "script") in.device = si.device;
+            if (s.has_target) {  // steer towards the target in the camera frame
+                DVec3 pos = game.focus();
+                double dx = s.target_x - pos.x, dz = s.target_z - pos.z, d = std::hypot(dx, dz);
+                if (d > 0.35) {
+                    float yaw = game.camera_rig().yaw();
+                    float fx = -std::sin(yaw), fz = -std::cos(yaw), rx = std::cos(yaw), rz = -std::sin(yaw);
+                    in.move_y += float((dx * fx + dz * fz) / d);
+                    in.move_x += float((dx * rx + dz * rz) / d);
+                }
+            }
             if (first) {
                 in.jump |= si.jump;
                 in.interact_pressed |= si.interact_pressed;
@@ -259,6 +303,11 @@ struct ScriptRunner {
                 ss >> v;
                 double s = game.possession() == Possession::Driving && game.vehicle() ? std::fabs(game.vehicle()->forward_speed()) : c.horizontal_speed();
                 expect(s > v, action, {{"speed", s}}, t);
+            } else if (what == "room_visible" || what == "room_hidden") {
+                int room;
+                ss >> room;
+                bool vis = game.interiors().room_visible(0, room);
+                expect(what == "room_visible" ? vis : !vis, action, {{"visible", vis}}, t);
             } else if (what == "landings_gt") {
                 std::uint32_t n;
                 ss >> n;
@@ -427,7 +476,18 @@ int main(int argc, char** argv) {
     InputSystem input;
     input.set_window(window);
     BenchmarkRecorder bench;
-    bench.start(opt.duration > 20 ? 5.0 : 0.0);
+    bench.start(opt.warmup >= 0 ? opt.warmup : (opt.duration > 20 ? 5.0 : 0.0));
+    CameraRoute route;
+    if (!opt.camera_route.empty()) {
+        try {
+            route.load(opt.camera_route);
+            opt.fixed_camera = true;
+        } catch (const std::exception& e) {
+            BM_ERROR("camera route: %s", e.what());
+            return 2;
+        }
+    }
+    DVec3 route_prev;
     FrameTimes times;
     Lighting ui_light;
     ui_light.debug_view = opt.debug_view;
@@ -536,8 +596,18 @@ int main(int argc, char** argv) {
         }
 
         // Streaming and presentation.
+        Vec3 stream_velocity = game.focus_velocity();
+        if (!route.points.empty()) {
+            DVec3 p;
+            float yaw, pitch;
+            route.sample(wall, p, yaw, pitch);
+            stream_velocity = frame_dt > 0 ? Vec3((p - route_prev) / frame_dt) : Vec3{};
+            route_prev = p;
+            opt.cam_x = p.x; opt.cam_y = p.y; opt.cam_z = p.z;
+            opt.cam_yaw = yaw; opt.cam_pitch = pitch;
+        }
         DVec3 stream_focus = opt.fixed_camera ? DVec3{opt.cam_x, opt.cam_y, opt.cam_z} : game.focus();
-        world.update(stream_focus, game.focus_velocity(), frame);
+        world.update(stream_focus, stream_velocity, frame);
         assets.update(frame, true);
         if (opt.virtual_fps > 0) {
             // Deterministic replay: simulated time must not outrun IO, so wait (bounded) for queued
@@ -545,7 +615,7 @@ int main(int argc, char** argv) {
             for (int settle = 0; settle < 50 && (assets.stats().queue_depth > 0 || world.telemetry().pending_bodies > 0); ++settle) {
                 assets.wait_idle(0.2);
                 assets.update(frame, true);
-                world.update(stream_focus, game.focus_velocity(), frame);
+                world.update(stream_focus, stream_velocity, frame);
             }
         }
         game.frame(float(frame_dt), alpha, in, cam);

@@ -1,0 +1,15 @@
+# Starter identity smoke test, unchanged tests/blender_smoke.py, against the restructured blender_addon/ package
+
+$ BLENDER_USER_CONFIG=/tmp/blender/smoke-5.3.0/config BLENDER_USER_SCRIPTS=/tmp/blender/smoke-5.3.0/scripts blender-5.3.0 --background --factory-startup --python-exit-code 1 --python tests/blender_smoke.py
+PASS A04.1 copied placement, conflicting independent mesh, Make Unique, rename, edit, save/reopen and linked data
+PASS Blender ID lifecycle, shared mesh and actual GLB export/ingestion 5.3.0
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:31:18)
+Blender quit
+exit 0
+
+$ BLENDER_USER_CONFIG=/tmp/blender/smoke-4.5.17/config BLENDER_USER_SCRIPTS=/tmp/blender/smoke-4.5.17/scripts blender-4.5.17 --background --factory-startup --python-exit-code 1 --python tests/blender_smoke.py
+PASS A04.1 copied placement, conflicting independent mesh, Make Unique, rename, edit, save/reopen and linked data
+PASS Blender ID lifecycle, shared mesh and actual GLB export/ingestion 4.5.17 LTS
+Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
+Blender quit
+exit 0

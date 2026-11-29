@@ -1,0 +1,10 @@
+[0/2] Re-checking globbed directories...
+[1/4] Linking CXX executable coordinate_test.exe
+[2/4] Linking CXX executable engine/bobbin_probe.exe
+[3/4] Linking CXX executable engine/BobbinMill.exe
+[4/4] Linking CXX executable engine/runtime_tests.exe
+
+real	0m8.984s
+user	0m1.625s
+sys	0m0.499s
+exit 0

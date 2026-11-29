@@ -469,7 +469,9 @@ def _position_of(rec):
     if "position_m" in f:
         return f["position_m"]
     pts = f.get("points_m") or f.get("polygon_m")
-    return pts[0]
+    # Interiors and doors have no position of their own: they are world-level manual additions that
+    # assemble.py passes through, so no chunk owns them.
+    return pts[0] if pts else None
 
 
 def apply_overrides(records, overrides, chunk, chunk_m, previous, prev_dir, out_dir, neighbours):
@@ -520,7 +522,7 @@ def apply_overrides(records, overrides, chunk, chunk_m, previous, prev_dir, out_
     for add in overrides["additions"]:
         rec = json.loads(json.dumps(add))
         pos = _position_of(rec)
-        if chunk_of(pos[0], pos[1], chunk_m) != tuple(chunk):
+        if pos is None or chunk_of(pos[0], pos[1], chunk_m) != tuple(chunk):
             continue
         rec.setdefault("meta", {})["manual"] = True
         rec.setdefault("kind", "manual")

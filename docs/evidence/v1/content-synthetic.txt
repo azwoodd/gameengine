@@ -1,0 +1,150 @@
+# Content evidence: SYNTHETIC 1 km benchmark world (G2). Not real geography.
+# Date 2026-11-29, Linux container (4 cores), Python 3.13.18, numpy 2.5.3
+
+$ python3 -B tools/synth/synthetic_world.py --out worlds/synthetic   (exit 0)
+{
+ "synthetic": true,
+ "note": "SYNTHETIC benchmark world; not real geography",
+ "world": "20259749-10c9-5e5d-ab1b-80fe0d1ab17a",
+ "seed": 20261129,
+ "size_m": 1000.0,
+ "cells": 64,
+ "assets": 211,
+ "materials": 12,
+ "placements": 4628,
+ "placements_by_kind": {
+  "bench": 216,
+  "bollard": 800,
+  "building": 677,
+  "bus_shelter": 60,
+  "landmark": 3,
+  "litter_bin": 192,
+  "pavement": 64,
+  "road": 64,
+  "streetlight": 1600,
+  "terrain": 64,
+  "tree": 888
+ },
+ "collections": 64,
+ "roads": 20,
+ "lod0_triangles_unique": 1005086,
+ "lod0_triangles_instanced": 5012444,
+ "max_terrain_vertices_per_cell": 5383,
+ "pond": {
+  "surface_z_m": 9.5392,
+  "bottom_z_m": 8.0392
+ },
+ "spawn": {
+  "id": "2b5ae817-cb34-5978-a5ef-0257f849374c",
+  "position_m": [
+   500.0,
+   473.9,
+   9.889227
+  ],
+  "yaw_deg": 0.0
+ },
+ "vehicle": {
+  "position_m": [
+   512.0,
+   452.3,
+   9.280132
+  ],
+  "yaw_deg": -90.0
+ }
+}
+
+$ determinism: two generations into fresh directories, sha256 of every file compared
+IDENTICAL (248 files)  [also tests/test_synthetic_world.py:test_deterministic]
+
+$ flock /tmp/bobbin-heavy.lock nice -n 10 python3 -B tools/assetc/revision.py worlds/synthetic/store none --source worlds/synthetic/source/manifest.json --progress   (exit 0)
+{"event": "selected", "mesh_cache_hits": 211, "mesh_compiles": 0, "revision": "c0936f8bdaff29b3ef20dc05fc572620122a86d899402e9a017d80802ceaa0d4", "texture_cache_hits": 33, "texture_compiles": 0}
+
+$ build/linux/engine/bobbin_probe worlds/synthetic/store   (exit 0)
+{
+  "assets": 211,
+  "doors": 0,
+  "failures": [],
+  "interiors": 0,
+  "materials": 12,
+  "objects": 454,
+  "ok": true,
+  "payload_bytes": 117346116,
+  "placements": 4628,
+  "revision": "c0936f8bdaff29b3ef20dc05fc572620122a86d899402e9a017d80802ceaa0d4",
+  "roads": 20,
+  "spawns": 1,
+  "types": {
+    "COL1": 210,
+    "DDS ": 33,
+    "MSH2": 211
+  },
+  "vehicles": 1,
+  "version": 3,
+  "water": 1,
+  "world": "20259749-10c9-5e5d-ab1b-80fe0d1ab17a"
+}
+
+$ du -sh worlds/synthetic/store
+114M	worlds/synthetic/store
+
+$ LOD statistics read from the stored MSH2 LOD tables (triangles per LOD; instanced = sum over placements)
+{"instanced_triangles_lod0_lod1_lod2_(fallback to last)": [5012444, 3265316, 3142872]}
+bench [(0.0, 532), (0.015, 296), (0.036, 186)]
+bollard [(0.0, 220), (0.018, 164)]
+bus_shelter [(0.0, 404), (0.02, 226), (0.084, 140)]
+clock_tower_brick [(0.0, 5862), (0.025, 3150)]
+corner_brick [(0.0, 4428), (0.312, 2872)]
+flats_brick [(0.0, 6532), (0.311, 3724)]
+hall_sandstone [(0.0, 3250), (0.026, 1792)]
+litter_bin [(0.0, 252), (0.019, 220)]
+mill_brick [(0.0, 6454), (0.017, 4060)]
+office_concrete [(0.0, 6044), (0.314, 3472)]
+pavement_3_3 [(0.0, 2304)]
+road_3_3 [(0.0, 1848)]
+shop_sandstone [(0.0, 3004), (0.314, 1958)]
+slab_concrete [(0.0, 7684), (0.314, 4486)]
+streetlight [(0.0, 202), (0.112, 134)]
+terrace_brick [(0.0, 1410), (0.026, 872)]
+terrace_wide_brick [(0.0, 2278), (0.013, 1496)]
+terrain_3_3 [(0.0, 9800), (0.227, 4906), (0.249, 2922)]
+tower_concrete [(0.0, 30948), (1.016, 16346), (1.016, 14472)]
+tower_sandstone [(0.0, 14628), (0.917, 7768)]
+tree [(0.0, 616), (0.192, 518)]
+villa_sandstone [(0.0, 1218), (0.062, 700)]
+objects bytes 117375172 count 454
+
+$ visual check: xvfb-run BobbinMill --world worlds/synthetic --backend vulkan (llvmpipe) --virtual-fps 2 --camera 430 30 -400 -40 -12 --screenshot ... (exit 0)
+[    0.246] info  world: revision c0936f8bdaff, 4628 placements in 81 cells, 0 always resident
+[    0.246] info  event: revision c0936f8bdaff active
+[    1.173] info  event: player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (500.00, 9.89, -473.90)
+[    1.173] info  event: vehicle 'hatchback' ready
+[  191.403] info  screenshot /tmp/claude-0/-home-user/d5bd614a-9a6d-5a2b-8b5a-989a246722dc/scratchpad/syn_shot.png (960x540)
+
+$ python3 -B -m unittest tests.test_synthetic_world tests.test_warehouse -v
+test_door_bound_to_portal (tests.test_warehouse.WarehouseTest.test_door_bound_to_portal) ... ok
+test_doorway_dimensions (tests.test_warehouse.WarehouseTest.test_doorway_dimensions) ... ok
+test_floor_above_terrain (tests.test_warehouse.WarehouseTest.test_floor_above_terrain)
+The finished floor is no lower than the generated terrain inside the footprint (+ step <= 0.2 m). ... ok
+test_manifest_contains_interior_and_door (tests.test_warehouse.WarehouseTest.test_manifest_contains_interior_and_door) ... ok
+test_overrides_match_generator (tests.test_warehouse.WarehouseTest.test_overrides_match_generator) ... ok
+test_portal_graph (tests.test_warehouse.WarehouseTest.test_portal_graph) ... ok
+test_props_inside_rooms (tests.test_warehouse.WarehouseTest.test_props_inside_rooms) ... ok
+test_rooms (tests.test_warehouse.WarehouseTest.test_rooms) ... ok
+test_shell_openings (tests.test_warehouse.WarehouseTest.test_shell_openings)
+Walkable openings are free of shell triangles; window openings are glazed. ... ok
+test_assets_lod_collision (tests.test_synthetic_world.SyntheticWorldTest.test_assets_lod_collision) ... ok
+test_committed_world_matches_generator (tests.test_synthetic_world.SyntheticWorldTest.test_committed_world_matches_generator)
+worlds/synthetic/source/manifest.json, if present, is what the generator produces. ... ok
+test_counts (tests.test_synthetic_world.SyntheticWorldTest.test_counts) ... ok
+test_deterministic (tests.test_synthetic_world.SyntheticWorldTest.test_deterministic) ... ok
+test_ids_unique (tests.test_synthetic_world.SyntheticWorldTest.test_ids_unique) ... ok
+test_placements_inside_world (tests.test_synthetic_world.SyntheticWorldTest.test_placements_inside_world) ... ok
+test_schema_and_world (tests.test_synthetic_world.SyntheticWorldTest.test_schema_and_world) ... ok
+test_terrain_cells_tile_and_seams (tests.test_synthetic_world.SyntheticWorldTest.test_terrain_cells_tile_and_seams)
+Terrain cells cover 125 m each and share bit-identical edge heights with neighbours. ... ok
+test_vehicle_definition (tests.test_synthetic_world.SyntheticWorldTest.test_vehicle_definition) ... ok
+
+----------------------------------------------------------------------
+Ran 18 tests in 27.849s
+
+OK

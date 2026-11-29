@@ -1,0 +1,346 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Publishing, rollback, chunk generation and runtime acknowledgement as background tasks.
+
+Main thread: gather the scene, export GLBs, write the manifest or delta packet. Child process:
+tools/assetc/revision.py with Blender's own Python (sys.executable), --cancel-file and --progress. A failed or
+cancelled publish leaves the previous revision active (revision.py's guarantee)."""
+import os
+from pathlib import Path
+import shlex
+import subprocess
+import sys
+import time
+
+import bpy
+
+from . import jobs, paths, tasks
+from . import world as worldinfo
+from .common import read_json, write_json
+from .manifest import State, delta_packet, exit_message, full_manifest
+from .schema import check_source_v2
+from .scene import COLLECTION_ID, gather
+
+last = {"status": "", "message": "", "revision": "", "time": None, "summary": {}}
+engine = {"proc": None, "world": None, "log": None}
+
+
+class PublishError(Exception):
+    def __init__(self, problems):
+        super().__init__("; ".join(problems[:3]))
+        self.problems = list(problems)
+
+
+def _set_last(status, message, revision="", summary=None):
+    last.update(status=status, message=message, revision=revision, time=time.time(), summary=summary or {})
+
+
+def context_paths(context):
+    from ..properties import engine_dir, prefs, world_dir
+    p = prefs()
+    report, info = paths.engine_report(engine_dir(), p.tools_dir)
+    wreport, world = paths.world_report(world_dir(context))
+    return p, report, info, wreport, world, Path(world_dir(context)) if world_dir(context) else None
+
+
+def revision_command(info, prefs, store, expected, args, cancel_file):
+    command = [sys.executable, "-E", "-s", str(info["revision_py"]), str(store), expected, *args,
+               "--progress", "--tools-dir", str(info["tools"])]
+    if cancel_file is not None:
+        command += ["--cancel-file", str(cancel_file)]
+    cache = (prefs.cache_dir or "").strip()
+    if cache:
+        command += ["--cache-dir", str(Path(bpy.path.abspath(cache)))]
+    return command
+
+
+# ---- runtime acknowledgement ----------------------------------------------------------------------------
+class AckWait(tasks.Task):
+    """Waits (without blocking) for store/runtime_ack.json to name `revision`."""
+    kind = "ack"
+
+    def __init__(self, world_dir, revision, timeout):
+        super().__init__(f"runtime ack {revision[:12]}")
+        self.world_dir, self.revision, self.deadline = world_dir, revision, time.monotonic() + timeout
+        self.timeout = timeout
+        self.note("published, waiting for the runtime to activate it")
+
+    def step(self):
+        ack = worldinfo.runtime_ack(self.world_dir)
+        if ack and ack.get("revision") == self.revision:
+            state = ack.get("state")
+            if state == "active":
+                self.finish("done", f"active in the runtime ({ack.get('reason', '')})")
+                if last.get("revision") == self.revision:
+                    last.update(status="active", message=self.message)
+            else:
+                self.finish("failed", f"rejected by the runtime: {ack.get('reason', '')}")
+                if last.get("revision") == self.revision:
+                    last.update(status="rejected", message=self.message)
+            return True
+        if time.monotonic() > self.deadline:
+            self.finish("done", f"published but not acknowledged within {self.timeout:.0f} s (is an engine running "
+                                "on this world?)")
+            if last.get("revision") == self.revision:
+                last.update(status="published", message=self.message)
+            return True
+        return False
+
+
+def wait_for_ack(world_dir, revision, timeout):
+    for task in tasks.watchers():
+        if isinstance(task, AckWait):
+            task.cancel()
+    return tasks.start(AckWait(world_dir, revision, timeout), watcher=True)
+
+
+# ---- publish ---------------------------------------------------------------------------------------------
+def scope_objects(context, scope, collection):
+    if scope == "ALL":
+        return list(context.scene.objects)
+    if collection is None:
+        raise PublishError(["choose a collection to publish (WorldBuilder > Publish > Collection)"])
+    if not isinstance(collection.get(COLLECTION_ID), str):
+        from .common import new_uuid
+        collection[COLLECTION_ID] = new_uuid()
+    return [o for o in collection.all_objects if o.name in context.scene.objects]
+
+
+def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
+    """Main-thread part of a publish. Returns a dict plan; raises PublishError with problems."""
+    prefs, ereport, info, wreport, world, root = context_paths(context)
+    problems = [m for level, m in ereport.items + wreport.items if level == "ERROR"]
+    if problems:
+        raise PublishError(problems)
+    source = root / "source"
+    wb = source / "worldbuilder"
+    source.mkdir(exist_ok=True)
+    wb.mkdir(exist_ok=True)
+    state = State(wb / "state.json")
+    objects = scope_objects(context, scope, collection)
+    snap, problems, gathered = gather(context, objects, str(info["engine"]), source, state, wb / "meshes")
+    state.save()  # exported-mesh cache entries are valid whatever happens next
+    if problems:
+        raise PublishError(problems)
+    active = worldinfo.active(root)
+    index = worldinfo.read_index(root, active) if active != "none" else None
+    known = state.known(active) if active != "none" else None
+    has_deletions = bool(snap.deletions or snap.feature_deletions)
+    if mode == "AUTO":
+        if index is None or index.get("version") != 3:
+            mode = "FULL"
+        elif scope == "ALL" and known is None and not has_deletions:
+            mode = "FULL"
+        else:
+            mode = "DELTA"
+    plan = {"mode": mode, "scope": scope, "expected": active, "root": root, "state": state, "info": info,
+            "prefs": prefs, "notes": gathered["notes"], "exported": gathered["exported"]}
+    if mode == "FULL":
+        base_path = source / "manifest.json"
+        base = read_json(base_path) if base_path.is_file() else None
+        manifest, problems = full_manifest(world["id"], world["cell_m"], snap, base)
+        problems += check_source_v2(manifest)
+        if problems:
+            raise PublishError(problems)
+        path = source / "worldbuilder.manifest.json"
+        write_json(path, manifest)
+        plan.update(document=manifest, path=path, args=["--source", str(path)], expected_assets=len(manifest["assets"]),
+                    summary={"assets": len(manifest["assets"]), "placements": len(manifest["placements"]),
+                             "materials": len(manifest["materials"]), "base_manifest": base is not None})
+    else:
+        if index is None:
+            raise PublishError(["no active revision: publish a full snapshot first"])
+        packet, summary, problems = delta_packet(world["id"], index, snap, known)
+        if problems:
+            raise PublishError(problems)
+        plan.update(summary=summary)
+        if packet is None:
+            plan["nothing"] = True
+            return plan
+        path = source / "worldbuilder.delta.json"
+        write_json(path, packet)
+        plan.update(document=packet, path=path, args=["--delta", str(path)], expected_assets=summary.get("assets", 0))
+    plan["cancel_file"] = wb / f"cancel-{os.getpid()}-{int(time.time() * 1000)}"
+    plan["command"] = revision_command(info, prefs, root / "store", active, plan["args"], plan["cancel_file"])
+    return plan
+
+
+def _clear_tombstones(scene, document):
+    deleted = {op["id"] for op in document.get("operations", []) if op.get("kind") == "delete"}
+    stones = scene.bobbin_world.deletions
+    for k in reversed(range(len(stones))):
+        if stones[k].target in deleted:
+            stones.remove(k)
+
+
+def start_publish(context, plan):
+    """Run revision.py in the background. Returns the ProcessTask."""
+    scene = context.scene
+
+    def factory(task):
+        job = jobs.ProcessJob("revision.py", plan["command"], env=jobs.child_env(), cancel_file=plan["cancel_file"],
+                              on_line=jobs.revision_progress)
+        job.expected_assets = plan.get("expected_assets", 0)
+        return job
+
+    def done(task, job):
+        result = job.last_json() or {}
+        code = job.returncode
+        if job.state == "done" and code == 0 and "active" in result:
+            rev = result["active"]
+            state = plan["state"]
+            if plan["mode"] == "FULL":
+                state.record_full(rev, plan["document"])
+            else:
+                state.record_delta(rev, plan["expected"], plan["document"])
+                try:
+                    _clear_tombstones(scene, plan["document"])
+                except ReferenceError:
+                    pass
+            state.save()
+            task.revision = rev
+            _set_last("published", f"{exit_message(0)} {rev[:12]} ({plan['mode'].lower()})", rev, plan.get("summary"))
+            task.note(last["message"])
+            if plan["prefs"] is not None and getattr(scene.bobbin_world, "wait_for_ack", True):
+                wait_for_ack(plan["root"], rev, float(plan["prefs"].ack_timeout))
+        else:
+            if job.state == "cancelled" and code is None:
+                code = 5
+            error = result.get("error") or job.tail(3) or job.message
+            status = "cancelled" if code == 5 else "failed"
+            _set_last(status, f"{exit_message(code)} ({error})", "", plan.get("summary"))
+            task.note(last["message"])
+            task.exit_code = code
+        try:
+            plan["cancel_file"].unlink()
+        except OSError:
+            pass
+        worldinfo.clear_cache()
+        return True
+
+    task = tasks.ProcessTask(f"Publish ({plan['mode'].lower()})", [factory], on_done=done)
+    task.plan = plan
+    task.exit_code = None
+    task.revision = None
+    _set_last("publishing", f"publishing {plan['mode'].lower()} ...")
+    return tasks.start(task)
+
+
+def start_rollback(context, digest):
+    prefs, ereport, info, wreport, world, root = context_paths(context)
+    problems = [m for level, m in ereport.items + wreport.items if level == "ERROR"]
+    if problems:
+        raise PublishError(problems)
+    active = worldinfo.active(root)
+    if active == digest:
+        raise PublishError([f"{digest[:12]} is already active"])
+    if worldinfo.read_index(root, digest) is None:
+        raise PublishError([f"revision {digest[:12]} is not in the store"])
+    command = revision_command(info, prefs, root / "store", active, ["--rollback", digest], None)
+
+    def done(task, job):
+        result = job.last_json() or {}
+        if job.returncode == 0:
+            State(root / "source" / "worldbuilder" / "state.json").record_rollback(digest)
+            _set_last("published", f"rolled back: {digest[:12]} selected", digest)
+            if getattr(context.scene.bobbin_world, "wait_for_ack", True):
+                wait_for_ack(root, digest, float(prefs.ack_timeout))
+        else:
+            _set_last("failed", f"{exit_message(job.returncode)} ({result.get('error') or job.tail(3)})")
+        task.exit_code = job.returncode
+        task.note(last["message"])
+        worldinfo.clear_cache()
+        return True
+
+    task = tasks.ProcessTask(f"Rollback to {digest[:12]}",
+                             [lambda t: jobs.ProcessJob("revision.py --rollback", command, env=jobs.child_env())],
+                             on_done=done)
+    task.exit_code = None
+    return tasks.start(task)
+
+
+# ---- chunk generation ------------------------------------------------------------------------------------
+def start_generation(context, i, j):
+    from ..properties import gis_python
+    prefs, ereport, info, wreport, world, root = context_paths(context)
+    problems = [m for level, m in wreport.items if level == "ERROR"]
+    if info.get("geo_worker") is None:
+        problems.append("engine has no geo_worker/ (set the engine location in the add-on preferences)")
+    python = gis_python()
+    problems += [m for level, m in paths.gis_python_report(python).items if level == "ERROR"]
+    if problems:
+        raise PublishError(problems)
+    geo = info["geo_worker"]
+    generate = [python, "-B", str(geo / "generate.py"), "--world", str(root), "--chunk", str(i), str(j)]
+    if prefs.offline:
+        generate.append("--offline")
+    assemble = [python, "-B", str(geo / "assemble.py"), "--world", str(root)]
+    env = jobs.child_env()
+
+    def done(task, job):
+        if job.state != "done":
+            text = job.tail(3)
+            refusal = next((line for line in reversed(job.stderr) if "refus" in line.lower()), None)
+            task.note(f"worker refused: {refusal}" if refusal else f"{job.title} failed: {text}")
+            task.refused = refusal is not None
+            return False
+        task.note(f"{job.title}: ok {job.last_json() or ''}")
+        return True
+
+    def finish(task):
+        worldinfo.clear_cache()
+
+    task = tasks.ProcessTask(f"Generate chunk ({i}, {j})",
+                             [lambda t: jobs.ProcessJob("generate.py", generate, env=env, timeout=3600),
+                              lambda t: jobs.ProcessJob("assemble.py", assemble, env=env, timeout=1800)],
+                             on_done=done, on_finish=finish)
+    task.refused = False
+    return tasks.start(task)
+
+
+def start_gis_check(python):
+    def done(task, job):
+        info = paths.parse_gis_check("\n".join(job.stdout)) if job.state == "done" else None
+        task.note(f"GIS Python OK: {info}" if info else f"GIS Python check failed: {job.tail(3) or job.message}")
+        task.ok = info is not None
+        return True
+    task = tasks.ProcessTask("Check GIS Python",
+                             [lambda t: jobs.ProcessJob("GIS check", paths.gis_python_command(python),
+                                                        env=jobs.child_env(), timeout=60)], on_done=done)
+    task.ok = False
+    return tasks.start(task)
+
+
+# ---- runtime process -------------------------------------------------------------------------------------
+def engine_running():
+    proc = engine["proc"]
+    return proc is not None and proc.poll() is None
+
+
+def launch_engine(context):
+    prefs, ereport, info, wreport, world, root = context_paths(context)
+    if info.get("runtime") is None:
+        raise PublishError(["no runtime executable found under the engine location (bin/ or build/)"])
+    if not wreport.ok:
+        raise PublishError([m for level, m in wreport.items if level == "ERROR"])
+    if engine_running():
+        raise PublishError(["the engine is already running"])
+    log = root / "worldbuilder-engine.log"
+    command = [str(info["runtime"]), "--world", str(root), "--log", str(log)] + shlex.split(prefs.runtime_args or "")
+    data = info["engine"] / "data"
+    if data.is_dir():
+        command += ["--data", str(data)]
+    engine["proc"] = subprocess.Popen(command, cwd=str(info["engine"]), stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    engine["world"], engine["log"] = root, log
+    return engine["proc"]
+
+
+def stop_engine():
+    proc = engine["proc"]
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+    engine["proc"] = None

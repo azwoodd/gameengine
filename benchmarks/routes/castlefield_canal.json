@@ -1,0 +1,11 @@
+{"description": "Castlefield camera route: east along the canal towpath at eye height, up over the viaducts, back west at roof height. Runtime axes (x east, y up, z = -north), metres. Loops.",
+ "loop": true,
+ "points": [
+  {"t": 0,  "pos": [20, 9, -80],   "yaw": -90, "pitch": -5},
+  {"t": 20, "pos": [240, 9, -80],  "yaw": -90, "pitch": -5},
+  {"t": 30, "pos": [330, 25, -120], "yaw": -120, "pitch": -12},
+  {"t": 45, "pos": [470, 30, -60],  "yaw": -60, "pitch": -15},
+  {"t": 60, "pos": [380, 40, -200], "yaw": 150, "pitch": -20},
+  {"t": 80, "pos": [120, 35, -180], "yaw": 90, "pitch": -15},
+  {"t": 95, "pos": [20, 9, -80],   "yaw": -90, "pitch": -5}
+ ]}
