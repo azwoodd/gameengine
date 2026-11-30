@@ -12,8 +12,12 @@
 #    endif
 #    include <windows.h>
 #    include <psapi.h>
+#    include <dbghelp.h>
+#    include <cwchar>
 #else
+#    include <execinfo.h>
 #    include <fcntl.h>
+#    include <signal.h>
 #    include <unistd.h>
 #endif
 
@@ -31,6 +35,80 @@ void set_log_file(const fs::path& path) {
     g_log_file = _wfopen(path.wstring().c_str(), L"wb");
 #else
     g_log_file = std::fopen(path.string().c_str(), "wb");
+#endif
+}
+
+// ---- crash handler (V1.3) ---------------------------------------------------------------------------------
+// The V1.2 traffic crash left only "player entered vehicle" in the log. Now a fatal exception/signal appends a
+// line to the log (and stderr) and, on Windows, writes a minidump that a debugger opens at the faulting line.
+// Async-signal context: no allocation, no locks (g_log_file may be mid-write; output may interleave).
+namespace {
+#if defined(_WIN32)
+wchar_t g_dump_dir[1024] = L"";
+LONG WINAPI crash_filter(EXCEPTION_POINTERS* ep) {
+    static volatile LONG entered = 0;
+    if (InterlockedExchange(&entered, 1)) return EXCEPTION_CONTINUE_SEARCH;
+    DWORD code = ep && ep->ExceptionRecord ? ep->ExceptionRecord->ExceptionCode : 0;
+    void* addr = ep && ep->ExceptionRecord ? ep->ExceptionRecord->ExceptionAddress : nullptr;
+    void* base = GetModuleHandleW(nullptr);
+    SYSTEMTIME st;
+    GetLocalTime(&st);
+    wchar_t path[1200] = L"";
+    if (g_dump_dir[0]) {
+        std::swprintf(path, 1200, L"%ls\\BobbinMill-crash-%04u%02u%02u-%02u%02u%02u.dmp", g_dump_dir, st.wYear, st.wMonth, st.wDay,
+                      st.wHour, st.wMinute, st.wSecond);
+        HANDLE f = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f != INVALID_HANDLE_VALUE) {
+            MINIDUMP_EXCEPTION_INFORMATION mei{GetCurrentThreadId(), ep, FALSE};
+            BOOL ok = MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), f,
+                                        MINIDUMP_TYPE(MiniDumpWithIndirectlyReferencedMemory | MiniDumpScanMemory), &mei,
+                                        nullptr, nullptr);
+            CloseHandle(f);
+            if (!ok) path[0] = 0;
+        } else {
+            path[0] = 0;
+        }
+    }
+    char line[1600];
+    std::snprintf(line, sizeof(line), "[  fatal  ] error crash: exception 0x%08lx at %p (module base %p, offset 0x%llx)%s%ls\n",
+                  (unsigned long)code, addr, base, (unsigned long long)((char*)addr - (char*)base),
+                  path[0] ? "; minidump " : "; no minidump", path);
+    std::fputs(line, stderr);
+    std::fflush(stderr);
+    if (g_log_file) {
+        std::fputs(line, g_log_file);
+        std::fflush(g_log_file);
+    }
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+#else
+void crash_signal(int sig) {
+    char line[160];
+    int n = std::snprintf(line, sizeof(line), "[  fatal  ] error crash: signal %d (%s); backtrace:\n", sig,
+                          sig == SIGSEGV ? "segmentation fault" : sig == SIGABRT ? "abort" : sig == SIGFPE ? "arithmetic" : sig == SIGBUS ? "bus error" : "illegal instruction");
+    void* frames[64];
+    int count = backtrace(frames, 64);
+    for (int fd : {2, g_log_file ? fileno(g_log_file) : -1}) {
+        if (fd < 0) continue;
+        if (n > 0) (void)!write(fd, line, size_t(n));
+        backtrace_symbols_fd(frames, count, fd);
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+#endif
+}  // namespace
+
+void install_crash_handler(const fs::path& dump_dir) {
+#if defined(_WIN32)
+    std::error_code ec;
+    if (!dump_dir.empty()) fs::create_directories(dump_dir, ec);
+    std::wstring w = dump_dir.wstring();
+    if (!ec && w.size() < 1000) std::wcsncpy(g_dump_dir, w.c_str(), 1023);
+    SetUnhandledExceptionFilter(crash_filter);
+#else
+    (void)dump_dir;
+    for (int sig : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) signal(sig, crash_signal);
 #endif
 }
 

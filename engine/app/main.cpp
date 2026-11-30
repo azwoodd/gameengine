@@ -383,6 +383,13 @@ struct ScriptRunner {
             } else if (what == "vehicle_flooded") {
                 auto* v = game.vehicle();
                 expect(v && v->engine_flooded(), action, {{"depth", game.vehicle_water_depth()}}, t);
+            } else if (what == "message_empty") {  // V1.3 H01: no stale HUD notice
+                expect(game.last_message().empty(), action, {{"message", game.last_message()}}, t);
+            } else if (what == "message_contains") {
+                std::string needle;
+                std::getline(ss, needle);
+                needle.erase(0, needle.find_first_not_of(' '));
+                expect(game.last_message().find(needle) != std::string::npos, action, {{"message", game.last_message()}}, t);
             } else if (what == "vehicle_visuals_loaded") {
                 auto [refd, loaded] = game.vehicle_visual_status();
                 expect(refd > 0 && loaded == refd, action, {{"referenced", refd}, {"loaded", loaded}}, t);
@@ -464,6 +471,8 @@ int main(int argc, char** argv) {
     }
     if (!opt.log.empty()) set_log_file(opt.log);
     fs::path exe = exe_dir(argv[0]);
+    // Crash dumps next to the log (WorldBuilder: the world folder), else under the executable's folder.
+    install_crash_handler(!opt.log.empty() ? fs::absolute(opt.log).parent_path() : exe / "crashdumps");
     if (opt.data_dir.empty()) opt.data_dir = find_dir(exe, "data");
     if (opt.world_dir.empty()) {
         fs::path worlds = find_dir(exe, "worlds");

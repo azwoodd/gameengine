@@ -903,8 +903,10 @@ static void test_foot_ik(const fs::path& root) {
         float p = a.apply_foot_ik(0.2f, 0.f, 0.f);
         Vec3 L1 = a.foot_position(true), R1 = a.foot_position(false);
         CHECK(std::fabs(p) < 1e-6f);
+        std::printf("  %s: untouched right foot moved %.3e m by the left-foot step\n", authored ? "authored" : "procedural", length(R1 - R0));
         CHECK(std::fabs(L1.y - (L0.y + 0.2f)) < 0.01f);
         CHECK(length(R1 - R0) < 1e-4f);
+        CHECK(R1.x == R0.x && R1.y == R0.y && R1.z == R0.z);  // V1.3 E01: a leg without an offset is not re-solved
         CHECK(std::fabs(length(J(knee_l) - J(hip_l)) - thigh0) < 1e-3f && std::fabs(length(L1 - J(knee_l)) - shin0) < 1e-3f);
         CHECK(J(knee_l).z < J(hip_l).z + 0.02f);  // the knee bends forward (-Z), never backwards
         // Right foot 0.15 m lower (downhill): the pelvis lowers, the right foot reaches down, the left stays.
@@ -918,6 +920,19 @@ static void test_foot_ik(const fs::path& root) {
         CHECK(std::fabs(R2.y - (R0.y - 0.15f)) < 0.01f);
         CHECK(std::fabs(L2.y - L0.y) < 0.01f);
         CHECK(J(knee_r).z < J(hip_r).z + 0.02f);
+        // V1.3 E01: a tiny step on a straight (idle) leg moves the foot by that step - the solve is well
+        // conditioned near full extension (no 0.1 mm reach clamp, double-precision law of cosines).
+        {
+            CharacterAnimator c;
+            if (authored) c.load_package((root / "fixtures/character/standard").string(), err);
+            c.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+            Vec3 C0 = c.foot_position(true);
+            c.apply_foot_ik(0.002f, 0.f, 0.f);
+            Vec3 C1 = c.foot_position(true);
+            std::printf("  %s: 2 mm step on the idle leg moved the foot %+.5f m (x %+.1e, z %+.1e)\n", authored ? "authored" : "procedural",
+                        C1.y - C0.y, C1.x - C0.x, C1.z - C0.z);
+            CHECK(std::fabs((C1.y - C0.y) - 0.002f) < 2e-4f);
+        }
         // Smoothing: a sudden 0.3 m step is reached over ~0.1 s, not in one frame.
         a.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
         CharacterAnimator b;

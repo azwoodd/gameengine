@@ -10,7 +10,7 @@ target_link_libraries(bobbin_core PUBLIC bobbin_json)
 target_compile_features(bobbin_core PUBLIC cxx_std_20)
 if(WIN32)
   target_compile_definitions(bobbin_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
-  target_link_libraries(bobbin_core PUBLIC psapi)
+  target_link_libraries(bobbin_core PUBLIC psapi dbghelp)
 endif()
 
 add_library(bobbin_runtime STATIC

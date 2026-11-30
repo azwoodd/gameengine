@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <string>
 
@@ -443,8 +445,8 @@ void Game::fixed_tick(float dt, const InputState& in) {
         else v->drive(0, 0, 0, true);  // hold with the handbrake until collision ahead exists
         if (v->uprightness() < 0.5f && std::fabs(v->forward_speed()) < 2.f) {
             tipped_time_ += dt;
-            if (tipped_time_ > 1.5f && message_.find("overturned") == std::string::npos)
-                message_ = "Vehicle overturned: press R (gamepad Back) to recover, or E to exit";
+            if (tipped_time_ > 1.5f && notice_ != Notice::Overturned)
+                set_notice(Notice::Overturned, "Vehicle overturned: press R (gamepad Back) to recover, or E to exit");
         } else {
             tipped_time_ = 0;
         }
@@ -472,10 +474,34 @@ void Game::fixed_tick(float dt, const InputState& in) {
             character_->place(v->seat_position() - DVec3{0, animator_.seated_pelvis_height(), 0}, quat_yaw(q));
         }
     }
+    if (!slots_.empty()) select_nearest_vehicle();  // the loop above leaves cur_ == slots_.size()
     update_traffic(dt);
     update_pedestrians(dt);
     if (!slots_.empty()) select_nearest_vehicle();
+    refresh_notice();
     last_focus_ = f;
+}
+
+void Game::set_notice(Notice kind, std::string text) {
+    notice_ = kind;
+    message_ = kind == Notice::None ? std::string() : std::move(text);
+    notice_time_ = sim_time_;
+}
+
+void Game::refresh_notice() {
+    if (notice_ == Notice::None) return;
+    const Vehicle* v = nullptr;
+    if (possession_ == Possession::Driving && driving_ != kNone && driving_ < slots_.size() && slots_[driving_]->vehicle &&
+        slots_[driving_]->vehicle->valid())
+        v = slots_[driving_]->vehicle.get();
+    bool keep = false;
+    switch (notice_) {
+    case Notice::Flooded: keep = v && v->engine_flooded(); break;
+    case Notice::Overturned: keep = v && v->uprightness() < 0.5f; break;
+    case Notice::ExitBlocked: keep = v && sim_time_ - notice_time_ < 4.0; break;
+    case Notice::None: break;
+    }
+    if (!keep) set_notice(Notice::None, {});
 }
 
 void Game::spawn_vehicle_slot() {
@@ -530,7 +556,7 @@ void Game::update_vehicle_water(float dt) {
     if (v->engine_flooded() && !was_flooded && !S().flooded_logged) {
         S().flooded_logged = true;
         log_event("vehicle '" + v->def().name + "' flooded: engine stalled");
-        if (possession_ == Possession::Driving) message_ = "Engine flooded: press E to get out and swim";
+        if (possession_ == Possession::Driving && cur_ == driving_) set_notice(Notice::Flooded, "Engine flooded: press E to get out and swim");
     }
 }
 
@@ -559,27 +585,37 @@ bool Game::recover_vehicle(std::string& reason) {
         S().flooded_logged = false;
     }
     tipped_time_ = 0;
-    message_.clear();
+    if (notice_ == Notice::Overturned) set_notice(Notice::None, {});
     log_event("vehicle '" + v->def().name + "' recovered onto its wheels");
     return true;
 }
 
+std::size_t Game::checked_cursor() const {
+    if (cur_ >= slots_.size()) {
+        BM_ERROR("internal error: vehicle slot cursor %zu with %zu slots (driving %zu); stopping", cur_, slots_.size(),
+                 driving_ == kNone ? std::size_t(0) : driving_);
+        std::fflush(nullptr);
+        std::abort();
+    }
+    return cur_;
+}
+
 DVec3 Game::focus() const {
-    if (possession_ == Possession::Driving && !slots_.empty() && S().vehicle && S().vehicle->valid()) {
+    if (const VehicleSlot* d = driven_slot()) {
         DVec3 p;
         Quat q;
-        S().vehicle->transform(p, q);
+        d->vehicle->transform(p, q);
         return p;
     }
     return spawned_ ? character_->position() : spawn_point_;
 }
 
 Vec3 Game::focus_velocity() const {
-    if (possession_ == Possession::Driving && !slots_.empty() && S().vehicle && S().vehicle->valid()) {
+    if (const VehicleSlot* d = driven_slot()) {
         DVec3 p;
         Quat q;
-        S().vehicle->transform(p, q);
-        return Vec3(p - S().vehicle->prev_pos) * 60.f;
+        d->vehicle->transform(p, q);
+        return Vec3(p - d->vehicle->prev_pos) * 60.f;
     }
     return character_->velocity();
 }
@@ -609,6 +645,8 @@ bool Game::enter_vehicle() {
     if (!v || possession_ == Possession::Driving) return false;
     possession_ = Possession::Driving;
     driving_ = cur_;
+    tipped_time_ = 0;
+    set_notice(Notice::None, {});  // nothing from the previous vehicle carries over
     character_->set_enabled(false);
     rig_.set_mode(CameraMode::Vehicle);
     log_event(std::string("player ") + kPlayerId + " entered vehicle '" + v->def().name + "' (driver seat)");
@@ -645,7 +683,7 @@ bool Game::exit_vehicle(std::string& reason) {
     bool found = choose_exit(exit, swim_exit);
     if (!found) {
         reason = "all exits blocked";
-        message_ = "Cannot exit: all exits are blocked";
+        set_notice(Notice::ExitBlocked, "Cannot exit: all exits are blocked");
         log_event(std::string("player ") + kPlayerId + " exit refused: all exits blocked (remains seated)");
         return false;
     }
@@ -654,6 +692,8 @@ bool Game::exit_vehicle(std::string& reason) {
     character_->teleport(exit);
     possession_ = Possession::OnFoot;
     driving_ = kNone;
+    tipped_time_ = 0;
+    set_notice(Notice::None, {});  // vehicle notices end with the drive (V1.3 defect H01)
     rig_.set_mode(CameraMode::Follow);
     log_event(format("player %s exited vehicle%s at (%.2f, %.2f, %.2f)", kPlayerId, swim_exit ? " into water" : "", exit.x, exit.y,
                      exit.z));
@@ -1077,6 +1117,7 @@ void Game::remove_slot(std::size_t i) {
     slots_.erase(slots_.begin() + std::ptrdiff_t(i));
     if (driving_ != kNone && driving_ > i) --driving_;
     cur_ = 0;
+    if (!slots_.empty()) select_nearest_vehicle();  // keep cur_ on the driven/nearest vehicle
 }
 
 void Game::rebuild_traffic() {

@@ -34,6 +34,9 @@ inline void require(bool ok, const std::string& message) {
 enum class LogLevel { Debug, Info, Warn, Error };
 void log_message(LogLevel level, std::string_view text);
 void set_log_file(const fs::path& path);
+// V1.3: on a fatal exception/signal, append a line (and a backtrace on POSIX) to the log; on Windows also write
+// BobbinMill-crash-<time>.dmp into dump_dir (open it in Visual Studio with the matching BobbinMill.pdb).
+void install_crash_handler(const fs::path& dump_dir);
 std::string format(const char* fmt, ...)
 #if defined(__GNUC__) || defined(__clang__)
     __attribute__((format(printf, 1, 2)))

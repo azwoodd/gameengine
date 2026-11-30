@@ -655,18 +655,28 @@ float CharacterAnimator::apply_foot_ik(float ground_left, float ground_right, fl
         Vec3 T = A + Vec3{0, want - pelvis, 0};  // the foot's animated position, moved by its ground offset
         float a = length(K - H), b = length(A - K);
         Vec3 ht = T - H;
-        float d = clampf(length(ht), std::fabs(a - b) + 1e-4f, a + b - 1e-4f);
+        // V1.3 defect E01 (Windows runtime_tests foot IK): a leg with no offset keeps its animated pose exactly.
+        // V1.2 always re-solved it and clamped the reach to a + b - 0.1 mm, so the straight procedural idle leg
+        // moved 9.998e-5 m - a hair under the test's 1e-4 limit on clang, over it with MSVC's rounding.
+        bool moved = std::fabs(want - pelvis) > 1e-6f;
+        // Never shorten a leg below its own animated extension (an already straight leg stays straight).
+        float reach = std::max(a + b - 1e-4f, std::min(length(A - H), a + b));
+        float d = clampf(length(ht), std::fabs(a - b) + 1e-4f, reach);
         Vec3 dir = normalize(ht);
         Vec3 bend = (K - H) - dir * dot(K - H, dir);  // keep the knee on its current side (forward)
         if (length(bend) < 1e-5f) bend = Vec3{0, 0, -1} - dir * dot(Vec3{0, 0, -1}, dir);
         bend = normalize(bend);
-        float x = (a * a - b * b + d * d) / (2 * d);
-        float y = std::sqrt(std::max(0.f, a * a - x * x));
+        // Law of cosines in double: a*a - x*x cancels catastrophically in float for a nearly straight leg.
+        double ad = a, bd = b, dd = d;
+        double xd = (ad * ad - bd * bd + dd * dd) / (2 * dd);
+        float x = float(xd), y = float(std::sqrt(std::max(0.0, ad * ad - xd * xd)));
         Vec3 K2 = H + dir * x + bend * y;
         Vec3 T2 = H + dir * d;
-        rotate_about(models_, descendants(h), H, arc(K - H, K2 - H));
-        Vec3 A1 = pos_of(models_[size_t(f)]);
-        rotate_about(models_, descendants(kn), K2, arc(A1 - K2, T2 - K2));
+        if (moved) {
+            rotate_about(models_, descendants(h), H, arc(K - H, K2 - H));
+            Vec3 A1 = pos_of(models_[size_t(f)]);
+            rotate_about(models_, descendants(kn), K2, arc(A1 - K2, T2 - K2));
+        }
         // Tilt the foot to the ground slope about the ankle (bounded to 30 degrees, smoothed).
         Vec3 n = normalize(side == 0 ? normal_left : normal_right);
         if (length(n) < 0.5f || n.y < 0.2f) n = {0, 1, 0};

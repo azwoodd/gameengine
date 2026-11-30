@@ -69,7 +69,9 @@ public:
     bool spawned() const { return spawned_; }
     Character& character() { return *character_; }
     // The vehicle the player drives, otherwise the nearest one (route actions and interaction use it).
-    Vehicle* vehicle() { return !slots_.empty() && S().vehicle && S().vehicle->valid() ? S().vehicle.get() : nullptr; }
+    Vehicle* vehicle() {
+        return cur_ < slots_.size() && S().vehicle && S().vehicle->valid() ? S().vehicle.get() : nullptr;
+    }
     std::size_t vehicle_count() const;
     // Ambient traffic (V1.2): up to n AI cars driving the road features' lanes near the player (0 = off,
     // the default; deterministic for a given seed).
@@ -117,7 +119,12 @@ public:
     bool free_camera() const { return rig_.mode() == CameraMode::Free; }
     void toggle_free_camera();
     bool collision_hold() const { return collision_hold_; }
+    // HUD notice (V1.3 defect H01): each notice belongs to the gameplay state that raised it and is cleared as
+    // soon as that state ends (refresh_notice, every fixed tick), so e.g. "Engine flooded" cannot outlive the
+    // flooded car once the player has left it.
+    enum class Notice { None, Overturned, Flooded, ExitBlocked };
     const std::string& last_message() const { return message_; }
+    Notice notice() const { return notice_; }
     float clock_rate = 30.f;           // game seconds per real second (48-minute day)
     UserSettings* settings = nullptr;  // owned by the application; saves carry invert-Y and volume
     bool settings_changed = false;     // set when a loaded save changed settings (application re-applies/persists)
@@ -153,6 +160,10 @@ private:
     double sim_time_ = 0;
     std::deque<GameEvent> events_;
     std::string message_;
+    Notice notice_ = Notice::None;
+    double notice_time_ = 0;  // sim_time_ when raised
+    void set_notice(Notice kind, std::string text);
+    void refresh_notice();
     // Authored vehicle visuals (ADR-015): [0] body, [1..] wheels; empty digest = use the placeholder.
     struct VisualPart {
         std::string mesh;                     // object digest, acquired from the asset manager
@@ -180,8 +191,19 @@ private:
     std::size_t cur_ = 0;
     static constexpr std::size_t kNone = ~std::size_t(0);
     std::size_t driving_ = kNone;
-    VehicleSlot& S() { return *slots_[cur_]; }
-    const VehicleSlot& S() const { return *slots_[cur_]; }
+    // Bounds-checked (V1.3 defect E02: a per-slot loop left cur_ == slots_.size() and focus() read one past the
+    // end of slots_ while driving with traffic or pedestrians enabled - the Castlefield crash after "player
+    // entered vehicle"). An invalid cursor is a programming error: report it and stop instead of corrupting memory.
+    VehicleSlot& S() { return *slots_[checked_cursor()]; }
+    const VehicleSlot& S() const { return *slots_[checked_cursor()]; }
+    std::size_t checked_cursor() const;
+    // The vehicle the player is driving (nullptr when on foot). Independent of cur_.
+    const VehicleSlot* driven_slot() const {
+        return possession_ == Possession::Driving && driving_ < slots_.size() && slots_[driving_]->vehicle &&
+                       slots_[driving_]->vehicle->valid()
+                   ? slots_[driving_].get()
+                   : nullptr;
+    }
     void select_nearest_vehicle();
     void spawn_vehicle_slot();
     void render_vehicle(Renderer& r, const Camera& cam, float alpha);
