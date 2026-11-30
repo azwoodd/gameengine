@@ -159,6 +159,16 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
     for (const auto& [id, open] : doors)
         if (auto* d = interiors_.door(id)) d->open = open;  // persistent door state survives republishing
     rev_ = rev;
+    // Kill plane (V1.2): 100 m below the lowest authored content (placement origins, water beds, spawns).
+    // Anything that falls below it fell off the edge of the world or through a hole and is recovered.
+    double low = 0;
+    bool any = false;
+    auto lower = [&](double y) { low = any ? std::min(low, y) : y; any = true; };
+    for (const auto& p : rev->placements) lower(p.position.y);
+    for (const auto& w : rev->water) lower(w.bottom_y);
+    for (const auto& sp : rev->spawns) lower(sp.position.y);
+    for (const auto& v : rev->vehicles) lower(v.position.y);
+    kill_y_ = (any ? low : 0.0) - 100.0;
     log_event("revision " + rev->digest.substr(0, 12) + " active");
     if (!first) return;
     if (!rev->spawns.empty()) {
@@ -249,6 +259,12 @@ void Game::fixed_tick(float dt, const InputState& in) {
     collision_hold_ = !ready;
     if (possession_ == Possession::OnFoot) {
         character_->tick(dt, in, rig_.yaw(), water_, ready);
+        if (character_->grounded() && ready) last_safe_ = character_->position();
+        if (character_->position().y < kill_y_) {
+            DVec3 to = last_safe_ ? *last_safe_ : spawn_point_;
+            log_event(format("player %s fell out of the world; returned to (%.1f, %.1f, %.1f)", kPlayerId, to.x, to.y, to.z));
+            character_->teleport(to + DVec3{0, 0.05, 0});
+        }
     } else if (auto* v = vehicle()) {
         if (in.reset_vehicle) {
             std::string reason;
@@ -262,6 +278,18 @@ void Game::fixed_tick(float dt, const InputState& in) {
                 message_ = "Vehicle overturned: press R (gamepad Back) to recover, or E to exit";
         } else {
             tipped_time_ = 0;
+        }
+    }
+    // A vehicle below the kill plane goes back to its spawn (with its driver).
+    if (auto* v = vehicle()) {
+        DVec3 p;
+        Quat q;
+        v->transform(p, q);
+        if (p.y < kill_y_) {
+            v->place(vehicle_spawn_ + DVec3{0, v->def().susp_max + v->def().wheel_radius, 0}, vehicle_yaw_);
+            v->clear_flood();
+            flooded_logged_ = false;
+            log_event("vehicle '" + v->def().name + "' fell out of the world; returned to its spawn");
         }
     }
     // Store the pre-step transform for interpolation, then water forces for this step (every

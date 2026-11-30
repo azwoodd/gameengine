@@ -12,6 +12,7 @@
 #include "world/World.hpp"
 
 #include <deque>
+#include <optional>
 
 namespace bm {
 
@@ -91,6 +92,8 @@ private:
     float vehicle_yaw_ = 0;
     bool vehicle_pending_ = false;
     float vehicle_water_depth_ = 0, tipped_time_ = 0;
+    double kill_y_ = -1e9;               // kill plane (activate)
+    std::optional<DVec3> last_safe_;     // last grounded on-foot position with collision ready
     bool flooded_logged_ = false;
     void update_vehicle_water(float dt);
     bool water_at(const DVec3& p, double& surface_y) const;

@@ -1,23 +1,25 @@
 {
   "tool": "run_routes",
-  "time_utc": "2026-11-30T04:19:02+00:00",
+  "time_utc": "2026-11-30T04:21:15+00:00",
   "platform": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
-  "python": "3.11.15",
+  "python": "3.13.18",
   "root": "/home/user/gameengine",
   "routes_dir": "/home/user/gameengine/tests/routes_devworld",
   "engine": "/home/user/gameengine/build/linux/engine/BobbinMill",
-  "world": "/tmp/wb-devworld-jd61chwj/dev test world",
+  "world": "<scratch>/devworld_kept",
   "data": "/home/user/gameengine/data",
   "out": "/home/user/gameengine/docs/evidence/v1.2/devworld_routes",
   "pattern": "devworld_*",
   "allow_partial": true,
   "discovered": [
     "devworld_building_stairs",
+    "devworld_out_of_world",
     "devworld_pond_swim",
     "devworld_ramp_drive"
   ],
   "selected": [
     "devworld_building_stairs",
+    "devworld_out_of_world",
     "devworld_pond_swim",
     "devworld_ramp_drive"
   ],
@@ -25,17 +27,19 @@
   "missing_mandatory": [],
   "executed": [
     "devworld_building_stairs",
+    "devworld_out_of_world",
     "devworld_pond_swim",
     "devworld_ramp_drive"
   ],
   "passed": [
     "devworld_building_stairs",
+    "devworld_out_of_world",
     "devworld_pond_swim",
     "devworld_ramp_drive"
   ],
   "failed": [],
   "errored": [],
-  "total_assertions": 17,
+  "total_assertions": 24,
   "failed_assertions": 0,
   "results": [
     {
@@ -48,14 +52,14 @@
       "failures": [],
       "error": "",
       "state_hash": "fca9afee2e5cc4b6",
-      "seconds": 0.38,
+      "seconds": 0.43,
       "command": [
         "/home/user/gameengine/build/linux/engine/BobbinMill",
         "--headless",
         "--data",
         "/home/user/gameengine/data",
         "--world",
-        "/tmp/wb-devworld-jd61chwj/dev test world",
+        "<scratch>/devworld_kept",
         "--script",
         "/home/user/gameengine/tests/routes_devworld/devworld_building_stairs.json",
         "--virtual-fps",
@@ -64,6 +68,34 @@
         "14.5",
         "--report",
         "/home/user/gameengine/docs/evidence/v1.2/devworld_routes/devworld_building_stairs"
+      ]
+    },
+    {
+      "route": "devworld_out_of_world",
+      "file": "/home/user/gameengine/tests/routes_devworld/devworld_out_of_world.json",
+      "status": "PASS",
+      "exit_code": 0,
+      "assertions": 7,
+      "failed_assertions": 0,
+      "failures": [],
+      "error": "",
+      "state_hash": "af8286d2f258f73b",
+      "seconds": 0.46,
+      "command": [
+        "/home/user/gameengine/build/linux/engine/BobbinMill",
+        "--headless",
+        "--data",
+        "/home/user/gameengine/data",
+        "--world",
+        "<scratch>/devworld_kept",
+        "--script",
+        "/home/user/gameengine/tests/routes_devworld/devworld_out_of_world.json",
+        "--virtual-fps",
+        "60",
+        "--duration",
+        "21.0",
+        "--report",
+        "/home/user/gameengine/docs/evidence/v1.2/devworld_routes/devworld_out_of_world"
       ]
     },
     {
@@ -76,14 +108,14 @@
       "failures": [],
       "error": "",
       "state_hash": "1f02e3aece84da20",
-      "seconds": 0.4,
+      "seconds": 0.47,
       "command": [
         "/home/user/gameengine/build/linux/engine/BobbinMill",
         "--headless",
         "--data",
         "/home/user/gameengine/data",
         "--world",
-        "/tmp/wb-devworld-jd61chwj/dev test world",
+        "<scratch>/devworld_kept",
         "--script",
         "/home/user/gameengine/tests/routes_devworld/devworld_pond_swim.json",
         "--virtual-fps",
@@ -104,14 +136,14 @@
       "failures": [],
       "error": "",
       "state_hash": "712409730aea7ed8",
-      "seconds": 0.48,
+      "seconds": 0.52,
       "command": [
         "/home/user/gameengine/build/linux/engine/BobbinMill",
         "--headless",
         "--data",
         "/home/user/gameengine/data",
         "--world",
-        "/tmp/wb-devworld-jd61chwj/dev test world",
+        "<scratch>/devworld_kept",
         "--script",
         "/home/user/gameengine/tests/routes_devworld/devworld_ramp_drive.json",
         "--virtual-fps",

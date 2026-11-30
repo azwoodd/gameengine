@@ -1,0 +1,12 @@
+{"description": "Dev test world: the player and the car leave the map edge and fall; below the kill plane (100 m under the lowest authored content) the player returns to their last grounded position and the car to its spawn.",
+ "steps": [
+  {"t0": 1.5, "action": "expect grounded"},
+  {"t0": 2.0, "action": "teleport 150.0 5.0 0.0"},
+  {"t0": 9.0, "action": "expect event fell out of the world; returned"},
+  {"t0": 10.0, "action": "expect grounded"},
+  {"t0": 10.0, "action": "expect height_gt -0.5"},
+  {"t0": 10.5, "action": "place_vehicle 150.0 5.0 0.0 0"},
+  {"t0": 18.0, "action": "expect event vehicle 'hatchback' fell out of the world"},
+  {"t0": 20.0, "action": "expect vehicle_upright_gt 0.9"},
+  {"t0": 20.0, "action": "expect vehicle_speed_lt 0.5"}
+ ]}
