@@ -43,6 +43,7 @@ struct Options {
     int width = 1600, height = 900;
     bool headless = false, vsync = true, validation = false, fullscreen = false;
     double virtual_fps = 0, duration = 0, screenshot_at = 3.0;
+    fs::path camera_trace;  // V1.3: per-frame camera CSV (motion smoothness, defect E03)
     float lod_pixel_error = 1.0f;
     std::string benchmark = "manual";
     fs::path settings_path;
@@ -136,6 +137,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--screenshot") o.screenshot = next();
         else if (a == "--screenshot-at") o.screenshot_at = std::stod(next());
         else if (a == "--report") o.report = next();
+        else if (a == "--camera-trace") o.camera_trace = next();
         else if (a == "--benchmark") o.benchmark = next();
         else if (a == "--log") o.log = next();
         else if (a == "--save") o.save_path = next();
@@ -153,6 +155,7 @@ bool parse_args(int argc, char** argv, Options& o) {
             std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
                         "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE]\n"
+                        "           [--camera-trace OUT.csv]  (per-frame camera position/direction/boom for smoothness analysis)\n"
                         "           [--traffic N] [--traffic-seed S] [--pedestrians N]\n");
             return false;
         } else {
@@ -383,6 +386,11 @@ struct ScriptRunner {
             } else if (what == "vehicle_flooded") {
                 auto* v = game.vehicle();
                 expect(v && v->engine_flooded(), action, {{"depth", game.vehicle_water_depth()}}, t);
+            } else if (what == "camera_above_water") {  // V1.3 E03: the follow camera never dips into the water
+                DVec3 cp = game.camera_rig().position();
+                auto w = game.water().query(cp.x, cp.z);
+                double gap = w ? cp.y - w.surface_y : 1e9;
+                expect(!w || gap > 0.25, action, {{"camera_y", cp.y}, {"above_surface", gap}}, t);
             } else if (what == "message_empty") {  // V1.3 H01: no stale HUD notice
                 expect(game.last_message().empty(), action, {{"message", game.last_message()}}, t);
             } else if (what == "message_contains") {
@@ -635,6 +643,13 @@ int main(int argc, char** argv) {
     ui_light.debug_view = opt.debug_view;
     if (opt.time_of_day >= 0) game.set_time_of_day(opt.time_of_day);
     Camera cam;
+    std::FILE* camera_trace = nullptr;
+    if (!opt.camera_trace.empty()) {
+        camera_trace = std::fopen(opt.camera_trace.string().c_str(), "wb");
+        if (camera_trace)
+            std::fputs("frame,sim_t,frame_dt,alpha,ticks,cam_x,cam_y,cam_z,fwd_x,fwd_y,fwd_z,yaw,pitch,boom,obstructed,state,"
+                       "char_x,char_y,char_z,possession\n", camera_trace);
+    }
     const double tick = 1.0 / 60.0;
     double acc = 0, wall = 0, sim_t = 0;
     std::uint64_t frame = 0;
@@ -861,6 +876,15 @@ int main(int argc, char** argv) {
             }
         }
         game.frame(float(frame_dt), alpha, in, cam);
+        if (camera_trace) {
+            const auto& rig = game.camera_rig();
+            const auto& ch = game.character();
+            DVec3 cp = lerp(ch.previous_position(), ch.position(), double(alpha));
+            std::fprintf(camera_trace, "%llu,%.6f,%.6f,%.4f,%d,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.5f,%.5f,%.4f,%d,%s,%.6f,%.6f,%.6f,%d\n",
+                         (unsigned long long)frame, sim_t, frame_dt, alpha, steps, cam.position.x, cam.position.y, cam.position.z,
+                         cam.forward.x, cam.forward.y, cam.forward.z, rig.yaw(), rig.pitch(), rig.current_distance(),
+                         int(rig.obstructed()), move_state_name(ch.state()), cp.x, cp.y, cp.z, int(game.possession()));
+        }
         if (opt.fixed_camera) {
             float yaw = float(opt.cam_yaw) * kPi / 180.f, pitch = float(opt.cam_pitch) * kPi / 180.f;
             cam.position = {opt.cam_x, opt.cam_y, opt.cam_z};
@@ -932,6 +956,7 @@ int main(int argc, char** argv) {
         if (opt.headless && opt.duration <= 0 && script.steps.empty()) running = false;
     }
 
+    if (camera_trace) std::fclose(camera_trace);
     if (!opt.report.empty()) {
         const auto* r = world.revision();
         json meta = {{"engine", "Bobbin Mill 1.0"},

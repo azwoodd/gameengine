@@ -1,0 +1,14 @@
+{"description": "V1.3 E03: swimming in the Rochdale Canal pound while looking around and up; the follow camera slides along the water surface instead of passing under it (V1.2 sank 1.3 m below the surface).",
+ "steps": [
+  {"t0": 0.0, "action": "yaw 180"},
+  {"t0": 1.0, "action": "teleport 150.0 6.5 -67.0"},
+  {"t0": 3.0, "action": "expect state swim"},
+  {"t0": 3.5, "t1": 9.5, "look_x": 0.012},
+  {"t0": 3.5, "t1": 4.5, "look_y": -0.004},
+  {"t0": 4.6, "action": "expect camera_above_water"},
+  {"t0": 5.0, "action": "expect camera_above_water"},
+  {"t0": 5.5, "t1": 6.5, "look_y": 0.006},
+  {"t0": 7.0, "t1": 9.5, "look_y": -0.002},
+  {"t0": 9.4, "action": "expect camera_above_water"},
+  {"t0": 9.6, "action": "expect state swim"}
+ ]}

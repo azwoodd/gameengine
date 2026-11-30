@@ -850,7 +850,10 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
     } else {
         target = lerp(character_->previous_position(), character_->position(), double(alpha));
     }
-    rig_.update(dt, in, target, target_yaw, &physics_, ignore);
+    // Water under the camera pivot: keep the camera above the surface (swimming, wading, driving through a ford).
+    double floor_y = CameraRig::kNoFloor;
+    if (auto w = water_.query(target.x, target.z); w && target.y + 1.5 > w.surface_y) floor_y = w.surface_y;  // pivot (head height) above the surface
+    rig_.update(dt, in, target, target_yaw, &physics_, ignore, floor_y);
     rig_.fill(cam);
     // Matrices for portal visibility (the renderer recomputes them with the real aspect ratio).
     float aspect = renderer_ && renderer_->height() > 0 ? float(renderer_->width()) / float(renderer_->height()) : 16.f / 9.f;

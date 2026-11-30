@@ -18,7 +18,7 @@ void CameraRig::set_mode(CameraMode m) {
 }
 
 void CameraRig::update(float dt, const InputState& in, const DVec3& target, float target_yaw, const PhysicsWorld* physics,
-                       std::uint32_t ignore_body) {
+                       std::uint32_t ignore_body, double floor_y) {
     yaw_ = wrap_angle(yaw_ - in.look_x);
     pitch_ = clampf(pitch_ - in.look_y, profile().min_pitch, profile().max_pitch);
     if (mode_ == CameraMode::Free) {
@@ -66,6 +66,15 @@ void CameraRig::update(float dt, const InputState& in, const DVec3& target, floa
     else distance_ = smooth_approach(distance_, allowed, p.recover_rate, dt);
     position_ = pivot - DVec3(f * distance_);
     forward_ = f;
+    // Water floor: the camera slides along the surface (kept kFloorClearance above it) and keeps aiming at the
+    // pivot. Continuous in the pitch, so mouse-look never moves the view through the water plane.
+    floor_limited_ = false;
+    if (floor_y > kNoFloor && position_.y < floor_y + kFloorClearance) {
+        position_.y = floor_y + kFloorClearance;
+        Vec3 aim = Vec3(pivot - position_);
+        if (length(aim) > 0.2f) forward_ = normalize(aim);
+        floor_limited_ = true;
+    }
 }
 
 void CameraRig::fill(Camera& cam) const {

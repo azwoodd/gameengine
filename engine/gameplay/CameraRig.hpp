@@ -19,8 +19,14 @@ class CameraRig {
 public:
     CameraRig();
     // target: focus point (character chest / vehicle centre), target_yaw: facing used for vehicle chase.
+    // floor_y (V1.3 defect E03): a water surface under the pivot; the camera slides along it, kFloorClearance
+    // above, aiming at the pivot (V1.2 let it sink ~1.3 m into the water when looking up while swimming, so
+    // mouse-look moved the view back and forth through the water plane).
+    static constexpr double kNoFloor = -1e300;
+    static constexpr float kFloorClearance = 0.3f;
     void update(float dt, const InputState& in, const DVec3& target, float target_yaw, const PhysicsWorld* physics,
-                std::uint32_t ignore_body);
+                std::uint32_t ignore_body, double floor_y = kNoFloor);
+    bool floor_limited() const { return floor_limited_; }
     void set_mode(CameraMode m);
     CameraMode mode() const { return mode_; }
     float yaw() const { return yaw_; }
@@ -42,7 +48,7 @@ private:
     float distance_ = 4.2f;
     DVec3 position_, smoothed_target_;
     Vec3 forward_{0, 0, -1};
-    bool initialised_ = false, obstructed_ = false;
+    bool initialised_ = false, obstructed_ = false, floor_limited_ = false;
     float idle_time_ = 0;
 };
 
