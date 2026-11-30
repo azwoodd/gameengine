@@ -37,7 +37,8 @@ def compile_texture(ctx, role, maps, settings):
                "--threads", str(ctx.texc_threads)]
     for name in sorted(maps):
         command += [f"--{name}", maps[name]]
-    for option in ("alpha", "alpha_cutoff", "ao_const", "roughness_const", "metallic_const", "format"):
+    for option in ("alpha", "alpha_cutoff", "ao_const", "roughness_const", "metallic_const", "format", "ao_channel",
+                   "roughness_channel", "metallic_channel", "normal_strength"):
         if option in settings:
             command += ["--" + option.replace("_", "-"), str(settings[option])]
     with tempfile.TemporaryDirectory(prefix="bobbin-tex-") as tmp:
@@ -68,15 +69,25 @@ def compile_material(ctx, root, material):
         out["base"] = compile_texture(ctx, "base", {"base": base}, settings)[0]
     normal = path("normal")
     if normal is not None:
-        out["normal"] = compile_texture(ctx, "normal", {"normal": normal}, {"max_size": size})[0]
+        settings = {"max_size": size}
+        strength = float(material.get("normal_strength", 1.0))
+        if strength != 1.0:  # V1.3 ADR-022 (only written when not 1: older cache keys are unchanged)
+            settings["normal_strength"] = strength
+        out["normal"] = compile_texture(ctx, "normal", {"normal": normal}, settings)[0]
     orm = path("orm")
     channels = {k: path(k) for k in ("ao", "roughness", "metallic") if textures.get(k)}
     if orm is not None:
         require(not channels, "material textures: orm excludes separate ao/roughness/metallic maps")
         out["orm"] = compile_texture(ctx, "orm", {"orm": orm}, {"max_size": size})[0]
     elif channels:
-        settings = {"max_size": size, "ao_const": 1.0, "roughness_const": float(material["roughness"]),
-                    "metallic_const": float(material["metallic"])}
+        # The runtime multiplies the ORM texture by the material's roughness/metallic factors (glTF), so a channel
+        # without a map is 1, not the factor: V1.2 wrote the factor here and the shader applied it twice
+        # (roughness 0.5 became 0.25; V1.3 defect A06).
+        settings = {"max_size": size, "ao_const": 1.0, "roughness_const": 1.0, "metallic_const": 1.0}
+        for role, channel in (material.get("channels") or {}).items():
+            require(role in channels, f"material channels: {role} has no {role} map")
+            if int(channel) != 0:
+                settings[f"{role}_channel"] = int(channel)
         out["orm"] = compile_texture(ctx, "orm", channels, settings)[0]
     record = {k: material[k] for k in ("name", "base_color", "metallic", "roughness", "alpha", "alpha_cutoff",
                                        "surface")}

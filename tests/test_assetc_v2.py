@@ -270,6 +270,7 @@ class GLBProfile(unittest.TestCase):
             "mesh weights": lambda m: m["meshes"][0].update(weights=[1]),
             "lines": lambda m: m["meshes"][0]["primitives"][0].update(mode=1),
             "joints": lambda m: m["meshes"][0]["primitives"][0]["attributes"].update(JOINTS_0=0),
+            "third uv set": lambda m: m["meshes"][0]["primitives"][0]["attributes"].update(TEXCOORD_2=0),
             "missing position": lambda m: m["meshes"][0]["primitives"][0]["attributes"].pop("POSITION"),
             "external image": lambda m: m.update(images=[{"uri": "x.png"}]),
             "external buffer": lambda m: m["buffers"][0].update(uri="x.bin"),
@@ -284,6 +285,9 @@ class GLBProfile(unittest.TestCase):
         for name, alter in mutations.items():
             with self.subTest(name=name), self.assertRaises(ValueError):
                 read_glb2(self.write(alter, name=name.replace(" ", "_") + ".glb"))
+        with self.assertRaisesRegex(ValueError, "TEXCOORD_2, TEXCOORD_3"):  # V1.3: the message names them
+            read_glb2(self.write(lambda m: m["meshes"][0]["primitives"][0]["attributes"].update(TEXCOORD_3=0, TEXCOORD_2=0),
+                                 name="uv23.glb"))
         bad = p.copy()
         bad[0, 0] = math.nan
         with self.assertRaisesRegex(ValueError, "nonfinite"):
@@ -321,6 +325,25 @@ class VertexAttributes(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "TANGENT w"):
             prepare_primitive(dict(positions=p, normals=n, tangents=np.tile([0.0, 0, 1, 0.2], (len(p), 1)),
                                    uv=uv, indices=i.astype(np.int64)))
+
+    def test_zero_length_tangents_regenerated_only_where_invalid(self):
+        # V1.3 defect A04 (Sketchfab building: "zero-length TANGENT"): exporters write (0,0,0,w) on degenerate UV
+        # triangles. Those vertices get generated tangents; every valid tangent is kept bit for bit.
+        p, n, uv, i = grid(3)
+        tri = i.reshape(-1, 3).astype(np.int64)
+        tangents = np.tile([1.0, 0, 0, 1], (len(p), 1))
+        tangents[[0, 4]] = [0.0, 0.0, 0.0, 0.0]
+        notes = []
+        vertices, _ = prepare_primitive(dict(positions=p.astype(np.float32), normals=n, tangents=tangents, uv=uv,
+                                             indices=i.astype(np.int64)), notes)
+        self.assertEqual(notes, [2])
+        expected = generate_tangents(p, n.astype(np.float64), uv.astype(np.float64), tri)
+        np.testing.assert_allclose(vertices[[0, 4], 6:10], expected[[0, 4]], atol=1e-6)
+        keep = [k for k in range(len(p)) if k not in (0, 4)]
+        np.testing.assert_array_equal(vertices[keep, 6:10], tangents[keep].astype(np.float32))
+        self.assertTrue(np.isfinite(vertices).all())
+        lengths = np.linalg.norm(vertices[:, 6:9], axis=1)
+        np.testing.assert_allclose(lengths, 1.0, atol=1e-6)
 
 
 @unittest.skipUnless(NATIVE, SKIP)

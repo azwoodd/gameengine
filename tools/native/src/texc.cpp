@@ -4,6 +4,9 @@
 //   bobbin_texc --role normal --normal IMG                (OpenGL/glTF +Y normal map -> BC5_UNORM)
 //   bobbin_texc --role orm    (--orm IMG | [--ao IMG] [--roughness IMG] [--metallic IMG])
 //                             [--ao-const A] [--roughness-const R] [--metallic-const M]   -> BC7_UNORM
+//                             [--ao-channel C] [--roughness-channel C] [--metallic-channel C]  (V1.3: 0..3 = R,G,B,A of
+//                             that separate map; default 0. A glTF metallicRoughness image is G = roughness, B = metallic)
+//   normal only: [--normal-strength S]   (V1.3: Blender Normal Map Strength, XY scaled by S before renormalising)
 //   common: --out OUT.dds [--max-size N (default 1024)] [--quality default|quick] [--threads N] [--no-wrap]
 //           [--decode-check]
 //   bobbin_texc --version
@@ -28,7 +31,7 @@ using namespace DirectX;
 
 namespace {
 
-constexpr int kVersion = 1;
+constexpr int kVersion = 2;  // V1.3: channel selection, normal strength
 constexpr size_t kMaxInputBytes = size_t(256) << 20;
 constexpr size_t kMaxSide = 4096;
 
@@ -36,6 +39,8 @@ struct Args {
     std::string role, out, alpha = "opaque", format, quality = "default";
     std::map<std::string, std::string> maps;  // base, normal, orm, ao, roughness, metallic
     float ao_const = 1.f, rough_const = 1.f, metal_const = 0.f, cutoff = 0.5f;
+    std::map<std::string, int> channel;  // ao, roughness, metallic -> 0..3 (default 0 = R)
+    float normal_strength = 1.f;
     size_t max_size = 1024;
     unsigned threads = 1;
     bool wrap = true, decode_check = false;
@@ -212,6 +217,12 @@ int run(const Args& a) {
     }
     for (float v : {a.ao_const, a.rough_const, a.metal_const, a.cutoff})
         if (v < 0 || v > 1) throw ToolError(kExitInvalid, "constants must lie in [0,1]");
+    for (const auto& [k, c] : a.channel) {
+        if (c < 0 || c > 3) throw ToolError(kExitInvalid, "channels must be 0..3");
+        if (a.role != "orm" || !a.maps.count(k)) throw ToolError(kExitInvalid, "--" + k + "-channel needs --" + k + " (role orm)");
+    }
+    if (!(a.normal_strength >= 0.f && a.normal_strength <= 10.f)) throw ToolError(kExitInvalid, "--normal-strength must be 0..10");
+    if (a.normal_strength != 1.f && a.role != "normal") throw ToolError(kExitInvalid, "--normal-strength is for role normal");
 
     // Target size: the largest input, scaled so its longer side is at most max_size (aspect preserved).
     size_t sw = 1, sh = 1;
@@ -241,7 +252,7 @@ int run(const Args& a) {
         Picture& p = inputs[0];
         for (size_t i = 0; i < p.w * p.h; ++i) {
             float* v = &p.px[i * 4];
-            float x = v[0] * 2 - 1, y = v[1] * 2 - 1, z = v[2] * 2 - 1;
+            float x = (v[0] * 2 - 1) * a.normal_strength, y = (v[1] * 2 - 1) * a.normal_strength, z = v[2] * 2 - 1;
             const float len = std::sqrt(x * x + y * y + z * z);
             if (len < 1e-6f) { x = 0; y = 0; z = 1; } else { x /= len; y /= len; z /= len; }
             v[0] = x; v[1] = y; v[2] = z; v[3] = 1;
@@ -262,7 +273,10 @@ int run(const Args& a) {
                 for (size_t x = 0; x < tw; ++x) {
                     float* d = &base[(y * tw + x) * 4];
                     if (names[k] == "orm") { d[0] = r[x * 4]; d[1] = r[x * 4 + 1]; d[2] = r[x * 4 + 2]; }
-                    else d[names[k] == "ao" ? 0 : names[k] == "roughness" ? 1 : 2] = r[x * 4];  // greyscale: R
+                    else {  // one channel of a separate map (default R: greyscale maps)
+                        auto ch = a.channel.find(names[k]);
+                        d[names[k] == "ao" ? 0 : names[k] == "roughness" ? 1 : 2] = r[x * 4 + (ch == a.channel.end() ? 0 : ch->second)];
+                    }
                 }
             }
         }
@@ -436,6 +450,11 @@ Args parse(int argc, char** argv) {
         else if (k == "--ao-const") a.ao_const = parse_float(value(), "--ao-const");
         else if (k == "--roughness-const") a.rough_const = parse_float(value(), "--roughness-const");
         else if (k == "--metallic-const") a.metal_const = parse_float(value(), "--metallic-const");
+        else if (k == "--ao-channel" || k == "--roughness-channel" || k == "--metallic-channel") {
+            const std::string name = k.substr(2, k.size() - 2 - 8);
+            if (a.channel.count(name)) throw ToolError(kExitInvalid, "duplicate " + k);
+            a.channel[name] = int(parse_float(value(), k.c_str()));
+        } else if (k == "--normal-strength") a.normal_strength = parse_float(value(), "--normal-strength");
         else if (k == "--max-size") a.max_size = size_t(parse_float(value(), "--max-size"));
         else if (k == "--threads") a.threads = unsigned(parse_float(value(), "--threads"));
         else if (k == "--no-wrap") a.wrap = false;

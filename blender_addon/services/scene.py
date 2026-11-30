@@ -16,6 +16,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 from . import interiors as interior_records
+from . import material_graph as mgraph
 from . import materials as matlib
 from .common import FEATURE_LISTS, chunk_collection_id, new_uuid, normalised_quat, read_json, round_vec, sha256_file, valid_uuid
 from .identity import ASSET, PLACEMENT, identity_error, local_editable, owners
@@ -149,89 +150,123 @@ def library_name_of(mat, names):
     return base if base in names else None
 
 
-def _linked_image(socket):
-    if not socket.is_linked:
-        return None, None
-    node = socket.links[0].from_node
-    return node, getattr(node, "image", None) if node.type == "TEX_IMAGE" else None
-
-
-def _image_file(image, role, problems, mat):
+def _image_source(image, role, problems, mat):
+    """Where the pixels of `image` come from: ("file", path) for a PNG/JPEG on disk, ("packed", bytes, ext) for a
+    packed PNG/JPEG, ("convert", image) for any other format Blender can read (converted to PNG when publishing),
+    or None with a problem. V1.2 rejected packed images (V1.3 defect A01: imported GLBs pack their textures)."""
+    name = getattr(image, "name", "?")
     if image is None:
-        problems.append(f"material {mat.name}: {role} input must come directly from an Image Texture node")
+        problems.append(f"material {mat.name}: {role} has no image")
         return None
-    if image.packed_file is not None or image.source != "FILE":
-        problems.append(f"material {mat.name}: {role} image {image.name} must be an unpacked PNG/JPEG file on disk")
+    if image.source == "TILED":
+        problems.append(f"material {mat.name}: {role} image {name} is a UDIM tile set (not supported; bake to one image)")
         return None
+    if image.source not in ("FILE",) and image.packed_file is None:
+        problems.append(f"material {mat.name}: {role} image {name} is a {image.source.lower()} image; save it to a file")
+        return None
+    if image.packed_file is not None:
+        data = bytes(image.packed_file.data)
+        for magic, ext in matlib.IMAGE_MAGIC.items():
+            if data.startswith(magic):
+                return ("packed", data, ext)
+        return ("convert", image)
     path = Path(bpy.path.abspath(image.filepath, library=image.library)).resolve() if image.filepath else None
     if path is None or not path.is_file():
         problems.append(f"material {mat.name}: {role} image file {image.filepath!r} does not exist")
         return None
     if matlib.image_kind(path) is None:
-        problems.append(f"material {mat.name}: {role} image {path.name} is not PNG or JPEG")
-        return None
-    return path
+        return ("convert", image)
+    return ("file", path)
 
 
-def analyse_custom_material(mat):
-    """Returns (constants dict, images role->path, problems) for a non-library material."""
-    problems, images = [], {}
-    const = {"base_color": list(mat.diffuse_color), "metallic": float(mat.metallic), "roughness": float(mat.roughness)}
-    tree = mat.node_tree if getattr(mat, "use_nodes", True) else None
-    if tree is None:
+def _convert_to_png(image, dest):
+    """Write `image`'s pixels to dest as PNG through Blender's own image IO (TIFF, TGA, BMP, WebP, EXR, DDS...).
+    A copy is saved so the user's image keeps its path, format and packing."""
+    copy = image.copy()
+    try:
+        copy.file_format = "PNG"
+        copy.filepath_raw = str(dest)
+        copy.save(filepath=str(dest))
+    finally:
+        bpy.data.images.remove(copy)
+    if not Path(dest).is_file() or matlib.image_kind(dest) != ".png":
+        raise OSError(f"could not convert image {image.name} to PNG")
+
+
+def materialise_image(source, work_dir):
+    """Path to a PNG/JPEG file for an _image_source result (extracted/converted files go to work_dir, named by
+    content so nothing unrelated is ever overwritten)."""
+    kind = source[0]
+    if kind == "file":
+        return source[1]
+    work_dir = Path(work_dir)
+    work_dir.mkdir(parents=True, exist_ok=True)
+    if kind == "packed":
+        data, ext = source[1], source[2]
+        target = work_dir / (hashlib.sha256(data).hexdigest()[:24] + ext)
+        if not target.is_file():
+            tmp = target.with_suffix(ext + ".tmp")
+            tmp.write_bytes(data)
+            tmp.replace(target)
+        return target
+    image = source[1]
+    tmp = work_dir / f".convert-{hashlib.sha256(image.name.encode()).hexdigest()[:12]}.png"
+    _convert_to_png(image, tmp)
+    target = work_dir / (sha256_file(tmp)[:24] + ".png")
+    tmp.replace(target)
+    return target
+
+
+def custom_material_plan(mat):
+    """(Analysis, texture plan, problems) for a non-library material (services/material_graph.py, ADR-022)."""
+    analysis = mgraph.analyse(mat)
+    plan, plan_problems = mgraph.texture_plan(analysis)
+    problems = list(analysis.problems) + [f"material {mat.name}: {p}" for p in plan_problems]
+    refs = [(role, plan[role]) for role in ("base", "normal", "orm")] + list(plan["channels"].items())
+    for role, ref in refs:
+        if ref is not None:
+            _image_source(ref.image, role, problems, mat)
+    return analysis, plan, problems
+
+
+def analyse_custom_material(mat, work_dir=None):
+    """(constants, images, problems) - the V1.2 API used by Publish Character. constants are the glTF factors;
+    images maps role (base, normal, orm, ao, roughness, metallic) -> PNG/JPEG path, extracting packed or
+    converting other images into work_dir (default: Blender's temporary directory) only when there are no
+    problems; images["_channels"] gives the channel (0..3) read from each separate ao/roughness/metallic map."""
+    analysis, plan, problems = custom_material_plan(mat)
+    const = {"base_color": analysis.base_color, "metallic": analysis.metallic, "roughness": analysis.roughness,
+             "normal_strength": analysis.normal_strength}
+    images = {}
+    if problems:
         return const, images, problems
-    output = next((n for n in tree.nodes if n.type == "OUTPUT_MATERIAL" and n.is_active_output), None) or \
-        next((n for n in tree.nodes if n.type == "OUTPUT_MATERIAL"), None)
-    bsdf = None
-    if output is not None and output.inputs["Surface"].is_linked:
-        bsdf = output.inputs["Surface"].links[0].from_node
-    if bsdf is None or bsdf.type != "BSDF_PRINCIPLED":
-        problems.append(f"material {mat.name}: surface must be a Principled BSDF (or assign a library material)")
-        return const, images, problems
-    base = bsdf.inputs["Base Color"]
-    if base.is_linked:
-        node, image = _linked_image(base)
-        path = _image_file(image, "Base Color", problems, mat)
-        if path:
-            images["base"] = path
-        const["base_color"] = [1.0, 1.0, 1.0, 1.0]
-    else:
-        const["base_color"] = list(base.default_value)
-    for name, role in (("Metallic", "metallic"), ("Roughness", "roughness")):
-        socket = bsdf.inputs[name]
-        if not socket.is_linked:
-            const[role] = float(socket.default_value)
-            continue
-        node = socket.links[0].from_node
-        if node.type == "SEPARATE_COLOR" and node.inputs[0].is_linked:
-            _, image = _linked_image(node.inputs[0])
-            path = _image_file(image, f"{name} (packed ORM)", problems, mat)
-            channel = socket.links[0].from_socket.name
-            expected = {"metallic": ("Blue", "B"), "roughness": ("Green", "G")}[role]
-            if channel not in expected:
-                problems.append(f"material {mat.name}: packed ORM must feed {name} from channel {expected[0]}")
-            elif path:
-                if images.get("orm") not in (None, path):
-                    problems.append(f"material {mat.name}: Metallic and Roughness come from different packed images")
-                images["orm"] = path
-        else:
-            _, image = _linked_image(socket)
-            path = _image_file(image, name, problems, mat)
-            if path:
-                images[role] = path
-    normal = bsdf.inputs["Normal"]
-    if normal.is_linked:
-        node = normal.links[0].from_node
-        if node.type != "NORMAL_MAP" or node.space != "TANGENT" or not node.inputs["Color"].is_linked:
-            problems.append(f"material {mat.name}: Normal must come from a tangent-space Normal Map node fed by an image")
-        else:
-            _, image = _linked_image(node.inputs["Color"])
-            path = _image_file(image, "Normal", problems, mat)
-            if path:
-                images["normal"] = path
-    if "orm" in images and ("roughness" in images or "metallic" in images):
-        problems.append(f"material {mat.name}: mix of packed ORM and separate roughness/metallic images")
+    work = Path(work_dir or bpy.app.tempdir or ".") / "worldbuilder_images"
+    for role in ("base", "normal", "orm"):
+        if plan[role] is not None:
+            images[role] = materialise_image(_image_source(plan[role].image, role, [], mat), work)
+    channels = {}
+    for role, ref in plan["channels"].items():
+        if ref is not None:
+            images[role] = materialise_image(_image_source(ref.image, role, [], mat), work)
+            channels[role] = mgraph.CHANNEL_INDEX[ref.channel]
+    if channels:
+        images["_channels"] = channels
+    if "normal" in images and abs(analysis.normal_strength - 1.0) > 1e-4:
+        images["_normal_strength"] = min(max(analysis.normal_strength, 0.0), 10.0)
     return const, images, problems
+
+
+def uv_plan(mat, names):
+    """(uv map name or None = active render map, transform or None) the material samples. Library materials
+    sample the active render UV map without a transform."""
+    if mat is None or library_name_of(mat, names):
+        return None, None
+    _, plan, _ = custom_material_plan(mat)
+    return plan["uv_map"], plan["transform"]
+
+
+def _custom_problems(mat):
+    return custom_material_plan(mat)[2]
 
 
 def validate_material(mat, names):
@@ -243,7 +278,7 @@ def validate_material(mat, names):
         return [f"material {mat.name}: library material {mat.bobbin.library!r} is not in the starter library"]
     if lib:
         return []
-    return analyse_custom_material(mat)[2]
+    return _custom_problems(mat)
 
 
 def mesh_material_problems(mesh, names):
@@ -269,16 +304,33 @@ def material_record(mat, names, engine_dir, source_dir, notes):
     if lib:
         record = matlib.library_record(lib, engine_dir, source_dir, notes)
         return record["id"], record, True
-    const, images, problems = analyse_custom_material(mat)
+    analysis, plan, problems = custom_material_plan(mat)
     if problems:
         raise ValueError("; ".join(problems))
+    work = Path(source_dir) / "worldbuilder" / "extracted"
+    images, channels = {}, {}
+    for role in ("base", "normal", "orm"):
+        if plan[role] is not None:
+            images[role] = materialise_image(_image_source(plan[role].image, role, [], mat), work)
+    for role, ref in plan["channels"].items():
+        if ref is not None:
+            images[role] = materialise_image(_image_source(ref.image, role, [], mat), work)
+            if mgraph.CHANNEL_INDEX[ref.channel] != 0:
+                channels[role] = mgraph.CHANNEL_INDEX[ref.channel]
     mid = mat.get(MATERIAL_ID)
     if not valid_uuid(mid):
         mid = mat[MATERIAL_ID] = new_uuid()
     settings = mat.bobbin
-    record = matlib.custom_record(mid, mat.name, const["base_color"], const["metallic"], const["roughness"],
+    record = matlib.custom_record(mid, mat.name, analysis.base_color, analysis.metallic, analysis.roughness,
                                   settings.alpha, settings.alpha_cutoff, settings.surface, settings.max_size,
                                   images, source_dir)
+    if channels:
+        record["channels"] = channels
+    if "normal" in images and abs(analysis.normal_strength - 1.0) > 1e-4:
+        record["normal_strength"] = round(min(max(analysis.normal_strength, 0.0), 10.0), 6)
+    if analysis.emissive > 0:
+        record["emissive"] = round(min(analysis.emissive, 20.0), 6)
+    notes.extend(analysis.notes)
     return mid, record, False
 
 
@@ -604,6 +656,10 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
             problems.append(f"mesh {mesh.name}: {problem}")
             continue
         fp = fingerprint(mesh, rep)
+        plans = mesh_uv_plans(mesh, names)
+        uv_sig = uv_signature(mesh, plans)
+        if uv_sig:  # only meshes that need a UV bake get a new fingerprint (V1.2 exports stay cached)
+            fp = hashlib.sha256((fp + "|uv:" + uv_sig).encode()).hexdigest()
         record = {"id": aid, "glb": None, "materials": None, **settings}
         source_glb = mesh.get(SOURCE_GLB)
         cached = state.mesh(aid)
@@ -615,7 +671,9 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
             by_name = {m.name: m for m in mesh.materials if m is not None}
             ids = [material_id_for(by_name.get(n)) for n in cached.get("gltf_materials", [])]
         else:
-            exports.append((ExportItem(mesh, rep, fp), record))
+            item = ExportItem(mesh, rep, fp)
+            item.plans = plans
+            exports.append((item, record))
             continue
         if None in ids:
             continue
@@ -624,7 +682,7 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
     exported = 0
     for item, record in exports:
         try:
-            rel, gltf_names = export_mesh(context, item, export_dir, source_dir)
+            rel, gltf_names = export_mesh(context, item, export_dir, source_dir, getattr(item, "plans", None))
         except (RuntimeError, ValueError, OSError) as error:
             problems.append(f"mesh {item.mesh.name}: GLB export failed: {error}")
             continue
@@ -793,7 +851,70 @@ def vehicle_template_feature(context, root, parts, engine_dir, source_dir, state
     return exported
 
 
-def export_mesh(context, item, export_dir, source_dir):
+def mesh_uv_plans(mesh, names):
+    """Per material slot (uv map name or None, transform or None). None everywhere = export the mesh as is."""
+    return [uv_plan(m, names) for m in mesh.materials] or [(None, None)]
+
+
+def uv_signature(mesh, plans):
+    """'' when the mesh exports unchanged (one UV map, no transforms) - V1.2 GLBs and caches stay valid -
+    otherwise a string describing the UV bake (part of the export fingerprint)."""
+    if len(mesh.uv_layers) <= 1 and all(t is None and (u is None or u == (mesh.uv_layers[0].name if mesh.uv_layers else None))
+                                        for u, t in plans):
+        return ""
+    active = next((l.name for l in mesh.uv_layers if l.active_render), mesh.uv_layers[0].name if mesh.uv_layers else "")
+    return repr([(u or active, t) for u, t in plans])
+
+
+def baked_uv_mesh(mesh, plans):
+    """A temporary copy of `mesh` whose only UV map holds, for each face, the UV map its material samples, with
+    that material's texture transform applied (V1.3 defect A03: GLBs carried every UV map as TEXCOORD_0..3; the
+    compiler uses TEXCOORD_0, which is not necessarily the map a material samples). The caller removes it."""
+    import numpy as np
+    copy = mesh.copy()
+    try:
+        layers = {l.name: l for l in copy.uv_layers}
+        active = next((l.name for l in copy.uv_layers if l.active_render), next(iter(layers), None))
+        nloops, npolys = len(copy.loops), len(copy.polygons)
+        out = np.zeros(nloops * 2, dtype=np.float32)
+        if npolys and layers:
+            starts = np.zeros(npolys, dtype=np.int32)
+            totals = np.zeros(npolys, dtype=np.int32)
+            slots = np.zeros(npolys, dtype=np.int32)
+            copy.polygons.foreach_get("loop_start", starts)
+            copy.polygons.foreach_get("loop_total", totals)
+            copy.polygons.foreach_get("material_index", slots)
+            loop_slot = np.repeat(slots, totals)
+            loop_order = np.concatenate([np.arange(a, a + t) for a, t in zip(starts, totals)]) if npolys else np.zeros(0, int)
+            slot_of_loop = np.zeros(nloops, dtype=np.int32)
+            slot_of_loop[loop_order] = loop_slot
+            cache = {}
+            for k in np.unique(slot_of_loop):
+                uv_name, transform = plans[k] if k < len(plans) else (None, None)
+                name = uv_name or active
+                if name not in layers:
+                    raise ValueError(f"material slot {k} samples UV map {name!r}, which the mesh {mesh.name} does not have")
+                if name not in cache:
+                    data = np.zeros(nloops * 2, dtype=np.float32)
+                    layers[name].data.foreach_get("uv", data)
+                    cache[name] = data.reshape(-1, 2)
+                sel = slot_of_loop == k
+                uv = cache[name][sel]
+                if transform:
+                    uv = np.asarray(mgraph.mapping_apply(uv.tolist(), transform), dtype=np.float32).reshape(-1, 2)
+                out.reshape(-1, 2)[sel] = uv
+        for name in list(layers):
+            copy.uv_layers.remove(copy.uv_layers[name])
+        baked = copy.uv_layers.new(name="UVMap")
+        if baked is not None and nloops:
+            baked.data.foreach_set("uv", out)
+        return copy
+    except Exception:
+        bpy.data.meshes.remove(copy)
+        raise
+
+
+def export_mesh(context, item, export_dir, source_dir, plans=None):
     """Export one mesh at the identity transform (modifiers of its representative applied) to a content-addressed
     GLB under source/worldbuilder/meshes/<asset>/. Returns (path relative to source/, glTF material names)."""
     scene = context.scene
@@ -804,7 +925,8 @@ def export_mesh(context, item, export_dir, source_dir):
     tmp = folder / ".export.glb"
     selected = [o for o in view_layer.objects if o.select_get()]
     active = view_layer.objects.active
-    temp = bpy.data.objects.new("__worldbuilder_export__", item.mesh)
+    baked = baked_uv_mesh(item.mesh, plans) if plans and uv_signature(item.mesh, plans) else None
+    temp = bpy.data.objects.new("__worldbuilder_export__", baked or item.mesh)
     scene.collection.objects.link(temp)
     try:
         for mod in item.rep.modifiers:
@@ -824,6 +946,8 @@ def export_mesh(context, item, export_dir, source_dir):
             raise RuntimeError(f"glTF exporter returned {result}")
     finally:
         bpy.data.objects.remove(temp)
+        if baked is not None:
+            bpy.data.meshes.remove(baked)
         for o in selected:
             try:
                 o.select_set(True)

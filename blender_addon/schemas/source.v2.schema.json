@@ -139,6 +139,23 @@
             "minimum": 0,
             "maximum": 20,
             "description": "V1.2 (ADR-021): glow = base colour x emissive, scaled by the runtime's night factor; absent = 0"
+          },
+          "channels": {
+            "type": "object",
+            "description": "V1.3 (ADR-022): image channel (0 R, 1 G, 2 B, 3 A) read from each separate ao/roughness/metallic map; absent = 0 (R)",
+            "properties": {
+              "ao": {"type": "integer", "minimum": 0, "maximum": 3},
+              "roughness": {"type": "integer", "minimum": 0, "maximum": 3},
+              "metallic": {"type": "integer", "minimum": 0, "maximum": 3}
+            },
+            "required": [],
+            "additionalProperties": false
+          },
+          "normal_strength": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "V1.3 (ADR-022): tangent-space XY scale baked into the compiled normal map (Blender Normal Map Strength); absent = 1"
           }
         },
         "required": [

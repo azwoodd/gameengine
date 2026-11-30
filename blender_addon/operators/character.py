@@ -289,11 +289,10 @@ def export_skinned(arm, order):
                 const, images, img_problems = scenesvc.analyse_custom_material(mat)
                 if img_problems:
                     raise ValueError("; ".join(img_problems))
+                # glTF rule (V1.3): the factors stay on the material and multiply the ORM texture; a channel without
+                # a map is 1 in the texture. V1.2 moved the factors into unlinked channels and set them to 1, which
+                # dropped a factor applied to a linked map (Math Multiply from the glTF importer).
                 rgba, metallic, rough = const["base_color"], const["metallic"], const["roughness"]
-                if any(r in images for r in ("orm", "roughness", "metallic")):
-                    # glTF rule: the factors multiply the ORM texture; bake an unlinked channel's constant into it
-                    images["_consts"] = {"metallic": metallic, "roughness": rough}
-                    metallic, rough = 1.0, 1.0
             subs.append({"first": first, "count": len(indices) - first, "rgba": rgba, "metallic": metallic, "roughness": rough,
                          "images": images})
         if tangents:
@@ -321,17 +320,21 @@ def compile_character_textures(images_per_submesh, folder, tools_dir, max_size=2
         if "base" in images:
             jobs.append(("base", ["--role", "base", "--base", images["base"]], [images["base"]]))
         if "normal" in images:
-            jobs.append(("normal", ["--role", "normal", "--normal", images["normal"]], [images["normal"]]))
+            strength = ["--normal-strength", f"{images['_normal_strength']:.4f}"] if "_normal_strength" in images else []
+            jobs.append(("normal", ["--role", "normal", "--normal", images["normal"], *strength], [images["normal"]]))
         if "orm" in images:
             jobs.append(("orm", ["--role", "orm", "--orm", images["orm"]], [images["orm"]]))
-        elif "roughness" in images or "metallic" in images:
+        elif any(r in images for r in ("ao", "roughness", "metallic")):
             args = ["--role", "orm"]
-            for role in ("roughness", "metallic"):
+            channels = images.get("_channels", {})
+            for role in ("ao", "roughness", "metallic"):
                 if role in images:
                     args += [f"--{role}", images[role]]
+                    if channels.get(role, 0):
+                        args += [f"--{role}-channel", str(channels[role])]
                 else:
-                    args += [f"--{role}-const", f"{images.get('_consts', {}).get(role, 0.5):.4f}"]
-            jobs.append(("orm", args, [images[r] for r in ("roughness", "metallic") if r in images]))
+                    args += [f"--{role}-const", "1.0"]
+            jobs.append(("orm", args, [images[r] for r in ("ao", "roughness", "metallic") if r in images]))
         for role, args, sources in jobs:
             h = hashlib.sha256(f"{role}:{max_size}:{' '.join(a for a in args if not Path(a).is_absolute())}".encode())
             for src in sources:

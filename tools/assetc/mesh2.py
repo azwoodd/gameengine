@@ -125,9 +125,12 @@ def read_glb2(path):
         require(isinstance(prim, dict) and "targets" not in prim, "morph targets unsupported")
         require(prim.get("mode", 4) == 4, "triangles required")
         attributes = prim.get("attributes")
-        require(isinstance(attributes, dict) and "POSITION" in attributes and set(attributes) <=
-                {"POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0"},
-                "unsupported vertex attributes or missing POSITION")
+        require(isinstance(attributes, dict) and "POSITION" in attributes, "missing POSITION")
+        extra = sorted(set(attributes) - {"POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0"})
+        # Name the attributes (V1.2 said only "unsupported vertex attributes"). Extra UV sets are not dropped
+        # here: which one a material samples is decided in WorldBuilder, which bakes it into TEXCOORD_0 (V1.3).
+        require(not extra, f"unsupported vertex attributes {', '.join(extra)} (the runtime mesh has one UV set; "
+                "re-publish with WorldBuilder V1.3, which exports only the UV map each material uses)")
         material = prim.get("material")
         if material is not None:
             require(type(material) is int and 0 <= material < len(materials), "invalid material reference")
@@ -213,8 +216,13 @@ def generate_tangents(positions, normals, uv, triangles):
     return np.concatenate([tan, w[:, None]], axis=1)
 
 
-def prepare_primitive(prim):
-    """Return (vertices (n,12) float32, triangles (m,3) int64) with valid unit normals and tangents."""
+def prepare_primitive(prim, notes=None):
+    """Return (vertices (n,12) float32, triangles (m,3) int64) with valid unit normals and tangents.
+
+    V1.3 (defect A04): zero-length TANGENT vectors - written by exporters for vertices whose UV triangles are
+    degenerate - are regenerated with generate_tangents (same convention) for those vertices only; valid
+    authored tangents are kept bit for bit. The count is appended to `notes`. A |w| != 1 is still rejected
+    (no exporter writes that: it means corrupt data)."""
     pos = prim["positions"].astype(np.float64)
     tri = prim["indices"].reshape(-1, 3)
     if prim["normals"] is None:
@@ -231,9 +239,14 @@ def prepare_primitive(prim):
         given = prim["tangents"].astype(np.float64)
         xyz = given[:, :3]
         length = np.linalg.norm(xyz, axis=1, keepdims=True)
-        require(bool((length > 1e-6).all()), "zero-length TANGENT")
-        require(bool((np.abs(np.abs(given[:, 3]) - 1) <= 1e-3).all()), "TANGENT w must be +1 or -1")
-        tangents = np.concatenate([xyz/length, np.sign(given[:, 3:4])], axis=1)
+        bad = (length[:, 0] <= 1e-6)
+        require(bool((np.abs(np.abs(given[:, 3]) - 1) <= 1e-3)[~bad].all()), "TANGENT w must be +1 or -1")
+        tangents = np.concatenate([xyz/np.where(bad[:, None], 1.0, length), np.sign(given[:, 3:4])], axis=1)
+        if bad.any():
+            generated = generate_tangents(pos, normals, uv, tri)
+            tangents[bad] = generated[bad]
+            if notes is not None:
+                notes.append(int(bad.sum()))
     vertices = np.concatenate([pos, normals, tangents, uv], axis=1).astype(np.float32)
     # Renormalise after the float32 cast so stored vectors are unit length to float precision.
     for a, b in ((3, 6), (6, 9)):
@@ -242,8 +255,8 @@ def prepare_primitive(prim):
     return vertices, tri
 
 
-def gather_submeshes(prims, slot_count):
-    """Merge primitives by material slot (GLB material index; none -> slot 0)."""
+def gather_submeshes(prims, slot_count, notes=None):
+    """Merge primitives by material slot (GLB material index; none -> slot 0). notes: repaired tangent counts."""
     slots = sorted({p["material"] for p in prims})
     require(len(slots) <= MSH2_MAX_SUBMESHES, "too many submeshes (materials)")
     require(max(slots) < slot_count, "GLB material index has no entry in the asset's materials list")
@@ -251,7 +264,7 @@ def gather_submeshes(prims, slot_count):
     for slot in slots:
         tris = []
         for prim in (p for p in prims if p["material"] == slot):
-            v, t = prepare_primitive(prim)
+            v, t = prepare_primitive(prim, notes)
             vertices.append(v)
             tris.append(t + base)
             base += len(v)
@@ -402,8 +415,12 @@ def compile_asset(ctx, glb_path, asset, surface):
         ctx.stats["mesh_cache_hits"] += 1
         return msh2, col1, dict(meta["report"], cache="hit")
     prims, _ = read_glb2(glb_path)
-    vertices, submeshes = gather_submeshes(prims, len(asset["materials"]))
+    repaired = []
+    vertices, submeshes = gather_submeshes(prims, len(asset["materials"]), repaired)
     verts, indices, lods, report = run_meshtool(ctx, vertices, submeshes, ratios, max_error)
+    if repaired:
+        report = dict(report, repaired_tangents=sum(repaired))
+        ctx.emit("note", asset=asset.get("id"), message=f"{sum(repaired)} zero-length tangents regenerated")
     msh2 = assemble_msh2(verts, indices, [slot for slot, _ in submeshes], lods)
     validate_msh2(msh2)
     collision = asset.get("collision", "none")
