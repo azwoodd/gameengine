@@ -67,7 +67,8 @@ float static_wheel_center_y(const VehicleDef& def, const WheelDef& wheel);
 
 // Placeholder body made of boxes, derived from the definition: it stays inside the collision box and
 // leaves wheel arches around every axle at static ride height (V1.2 defect V04: V1.1 drew the body
-// floating above the wheels and the driver through the roof). Slots: 0 paint, 1 glass, 2 trim.
+// floating above the wheels and the driver through the roof). Slots: 0 paint, 1 glass, 2 trim, 3 headlight,
+// 4 tail light (V1.2; both emissive, lit at night).
 struct BodyBox {
     Vec3 center, half;
     std::uint32_t slot;

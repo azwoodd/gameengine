@@ -82,6 +82,8 @@ struct PointLight {
     DVec3 position;
     Vec3 color;
     float radius = 20.f;
+    Vec3 direction{0, 0, 0};  // spot lights (headlights): unit beam direction; zero = point light
+    float cos_outer = -2.f;    // cosine of the beam's outer half angle (spot only)
 };
 constexpr int kMaxPointLights = 32;
 

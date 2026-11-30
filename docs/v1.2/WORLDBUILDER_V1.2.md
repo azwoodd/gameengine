@@ -164,7 +164,8 @@ rejected and the previous one stays). The World panel shows the engine's acknowl
 At dusk the street lamps' lanterns and about a third of the windows of imported buildings light up
 (emissive library materials `lamp_glow` and `window_lit`; use them on your own meshes too). Anything using
 `lamp_glow` also lights its surroundings (the 32 lamps nearest the camera, unshadowed). Example:
-`docs/evidence/v1.2/osm-block-night-street-lights-vulkan-lavapipe.jpg`.
+`docs/evidence/v1.2/osm-block-night-street-lights-vulkan-lavapipe.jpg`. Cars drive with headlights at night
+(`osm-block-night-headlights-vulkan-lavapipe.jpg`).
 
 ### Traffic
 

@@ -567,7 +567,9 @@ static void test_vehicle_geometry(const fs::path& root) {
     const Vec3 h = d.body_half_extents, o = d.body_offset;
     bool inside = true, clear = true;
     for (const auto& b : placeholder_body_boxes(d)) {
-        for (int k = 0; k < 3; ++k) inside &= b.center[k] - b.half[k] >= o[k] - h[k] - 1e-4f && b.center[k] + b.half[k] <= o[k] + h[k] + 1e-4f;
+        // Lamp lenses (slots 3/4, V1.2) may stand 3 cm proud of the body faces (no z-fighting); the body may not.
+        float tol = b.slot >= 3 ? 0.03f : 1e-4f;
+        for (int k = 0; k < 3; ++k) inside &= b.center[k] - b.half[k] >= o[k] - h[k] - tol && b.center[k] + b.half[k] <= o[k] + h[k] + tol;
         for (const auto& w : d.wheels) {
             float cy = static_wheel_center_y(d, w);
             bool overlap = std::fabs(b.center.y - cy) < b.half.y + d.wheel_radius - 0.01f &&

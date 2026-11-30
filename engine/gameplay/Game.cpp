@@ -92,7 +92,14 @@ void finish_mesh(MeshData& m, std::vector<std::vector<std::uint32_t>>& per_slot)
 }
 
 MaterialDef constant_material(const char* name, float r, float g, float b, float metallic, float roughness, AlphaMode a = AlphaMode::Opaque,
-                              float alpha = 1) {
+                              float alpha = 1);
+MaterialDef emissive_material(const char* name, float r, float g, float b, float emissive) {
+    MaterialDef d = constant_material(name, r, g, b, 0.f, 0.3f);
+    d.emissive = emissive;
+    return d;
+}
+MaterialDef constant_material(const char* name, float r, float g, float b, float metallic, float roughness, AlphaMode a,
+                              float alpha) {
     MaterialDef d;
     d.name = name;
     d.base_color[0] = r; d.base_color[1] = g; d.base_color[2] = b; d.base_color[3] = alpha;
@@ -926,7 +933,7 @@ void Game::render_vehicle(Renderer& r, const Camera& cam, float alpha) {
             // Build the placeholder car meshes from the vehicle definition (original geometry).
             const auto& d = v->def();
             MeshData m;
-            std::vector<std::vector<std::uint32_t>> slots(3);
+            std::vector<std::vector<std::uint32_t>> slots(5);
             for (const auto& b : placeholder_body_boxes(d)) add_box(m, b.slot, b.center, b.half, slots);
             finish_mesh(m, slots);
             S().car_body = r.create_mesh(m, "car body");
@@ -937,7 +944,9 @@ void Game::render_vehicle(Renderer& r, const Camera& cam, float alpha) {
             S().car_wheel = r.create_mesh(w, "car wheel");
             S().car_materials = {r.create_material(constant_material("paint", d.paint[0], d.paint[1], d.paint[2], 0.4f, 0.35f), nullptr, nullptr, nullptr),
                               r.create_material(constant_material("car glass", 0.05f, 0.07f, 0.09f, 0.0f, 0.08f), nullptr, nullptr, nullptr),
-                              r.create_material(constant_material("trim", 0.03f, 0.03f, 0.03f, 0.0f, 0.6f), nullptr, nullptr, nullptr)};
+                              r.create_material(constant_material("trim", 0.03f, 0.03f, 0.03f, 0.0f, 0.6f), nullptr, nullptr, nullptr),
+                              r.create_material(emissive_material("headlight", 0.95f, 0.93f, 0.85f, 3.0f), nullptr, nullptr, nullptr),
+                              r.create_material(emissive_material("tail light", 0.8f, 0.05f, 0.03f, 2.0f), nullptr, nullptr, nullptr)};
             S().wheel_materials = {r.create_material(constant_material("tyre", 0.02f, 0.02f, 0.02f, 0, 0.9f), nullptr, nullptr, nullptr),
                                 r.create_material(constant_material("hub", 0.6f, 0.6f, 0.62f, 1.0f, 0.35f), nullptr, nullptr, nullptr)};
             for (auto& mm : S().car_materials) S().car_material_list.push_back(mm.get());
@@ -1609,16 +1618,32 @@ void Game::rebuild_light_sources() {
 
 void Game::fill_lights(Lighting& L, const DVec3& camera) const {
     L.lights.clear();
-    if (L.lights_on <= 0.01f || light_sources_.empty()) return;
-    std::vector<std::pair<double, std::size_t>> near;
-    for (std::size_t k = 0; k < light_sources_.size(); ++k) {
-        double d = length(light_sources_[k].position - camera);
-        if (d < 120.0) near.push_back({d, k});
+    if (L.lights_on <= 0.01f) return;
+    std::vector<PointLight> candidates;
+    for (const auto& l : light_sources_)
+        if (length(l.position - camera) < 120.0) candidates.push_back(l);
+    // Headlights: one beam per vehicle, from the front of the body, dipped 8 degrees.
+    for (const auto& slot : slots_) {
+        if (!slot->vehicle || !slot->vehicle->valid()) continue;
+        DVec3 p;
+        Quat q;
+        slot->vehicle->transform(p, q);
+        if (length(p - camera) > 120.0) continue;
+        const auto& d = slot->vehicle->def();
+        Vec3 front{0, d.body_offset.y - d.body_half_extents.y + 0.3f, d.body_offset.z - d.body_half_extents.z - 0.1f};
+        PointLight h;
+        h.position = p + DVec3(q.rotate(front));
+        h.direction = normalize(q.rotate(Vec3{0, -0.14f, -1}));
+        h.cos_outer = std::cos(28.f * kPi / 180.f);
+        h.color = Vec3{1.0f, 0.95f, 0.85f} * 60.f;
+        h.radius = 40.f;
+        candidates.push_back(h);
     }
-    std::size_t n = std::min<std::size_t>(kMaxPointLights, near.size());
-    std::partial_sort(near.begin(), near.begin() + std::ptrdiff_t(n), near.end());
+    std::size_t n = std::min<std::size_t>(kMaxPointLights, candidates.size());
+    std::partial_sort(candidates.begin(), candidates.begin() + std::ptrdiff_t(n), candidates.end(),
+                      [&](const PointLight& a, const PointLight& b) { return length(a.position - camera) < length(b.position - camera); });
     for (std::size_t k = 0; k < n; ++k) {
-        PointLight pl = light_sources_[near[k].second];
+        PointLight pl = candidates[k];
         pl.color = pl.color * L.lights_on;
         L.lights.push_back(pl);
     }

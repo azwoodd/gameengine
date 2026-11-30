@@ -98,6 +98,7 @@ struct FrameCB {
     float light_count[4];             // V1.2: x = number of point lights
     float light_pos[kMaxPointLights][4];    // xyz camera-relative, w radius
     float light_color[kMaxPointLights][4];  // rgb (intensity included)
+    float light_dir[kMaxPointLights][4];    // xyz spot direction, w cos outer angle (-2 = point light)
 };
 struct MaterialCB {
     float base_color[4];
@@ -1286,9 +1287,11 @@ void Renderer::end_frame() {
                 const auto& pl = L.lights[size_t(k)];
                 store4(cb->light_pos[k], Vec3(pl.position - cam.position), pl.radius);
                 store4(cb->light_color[k], pl.color, 0);
+                store4(cb->light_dir[k], pl.direction, pl.cos_outer);
             } else {
                 store4(cb->light_pos[k], Vec3{0, 0, 0}, 1);
                 store4(cb->light_color[k], Vec3{0, 0, 0}, 0);
+                store4(cb->light_dir[k], Vec3{0, 0, 0}, -2);
             }
         }
     }

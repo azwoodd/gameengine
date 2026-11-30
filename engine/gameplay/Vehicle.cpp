@@ -182,6 +182,8 @@ std::vector<BodyBox> placeholder_body_boxes(const VehicleDef& d) {
         box({0, ry + 0.12f, rw.position.z - 0.1f}, {0.12f, 0.08f, 0.32f}, 0);                  // tail over the rear wheel
         box({0, fy + 0.35f, fw.position.z + 0.12f}, {0.05f, 0.4f, 0.05f}, 2);                  // fork
         box({0, fy + 0.78f, fw.position.z + 0.18f}, {0.36f, 0.025f, 0.025f}, 2);               // handlebar
+        box({0, fy + 0.62f, fw.position.z + 0.02f}, {0.09f, 0.07f, 0.03f}, 3);                 // headlight
+        box({0, ry + 0.22f, rw.position.z + 0.2f}, {0.08f, 0.03f, 0.02f}, 4);                  // tail light
         return out;
     }
     const float bottom = o.y - h.y, top = o.y + h.y, height = 2 * h.y;
@@ -219,6 +221,12 @@ std::vector<BodyBox> placeholder_body_boxes(const VehicleDef& d) {
     box(-0.88f * h.x, 0.88f * h.x, top - 0.04f, top, cabin0 + 0.03f, cabin1 - 0.03f, 0);
     box(-0.98f * h.x, 0.98f * h.x, bottom, bottom + 0.16f, o.z - h.z, o.z - h.z + 0.08f, 2);
     box(-0.98f * h.x, 0.98f * h.x, bottom, bottom + 0.16f, o.z + h.z - 0.08f, o.z + h.z, 2);
+    // V1.2: headlights (slot 3) and tail lights (slot 4), glowing at night.
+    const float lamp_y0 = bottom + 0.22f, lamp_y1 = std::min(belt, bottom + 0.36f);
+    for (float sx : {-1.f, 1.f}) {
+        box(sx > 0 ? 0.55f * h.x : -0.9f * h.x, sx > 0 ? 0.9f * h.x : -0.55f * h.x, lamp_y0, lamp_y1, o.z - h.z - 0.02f, o.z - h.z + 0.02f, 3);
+        box(sx > 0 ? 0.6f * h.x : -0.9f * h.x, sx > 0 ? 0.9f * h.x : -0.6f * h.x, lamp_y0, lamp_y1, o.z + h.z - 0.02f, o.z + h.z + 0.02f, 4);
+    }
     return out;
 }
 

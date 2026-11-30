@@ -21,6 +21,7 @@ cbuffer cbFrame
     float4   g_LightCount;      // V1.2: x = number of point lights (street lamps)
     float4   g_LightPos[32];    // xyz camera-relative position, w radius (m)
     float4   g_LightColor[32];  // rgb colour x intensity
+    float4   g_LightDir[32];    // xyz spot direction, w cos outer angle (< -1: point light)
 };
 
 static const float PI = 3.14159265;
@@ -202,6 +203,8 @@ float4 Shade(PSIn i, bool frontFace)
         float3 Ld = Lv / max(d, 1e-3);
         float w = saturate(1.0 - pow(d / g_LightPos[li].w, 4.0));
         float fall = w * w / (d2 + 1.0);
+        if (g_LightDir[li].w > -1.5)  // spot (headlights): soft-edged cone
+            fall *= smoothstep(g_LightDir[li].w, g_LightDir[li].w + 0.08, dot(-Ld, g_LightDir[li].xyz));
         float nl = saturate(dot(N, Ld));
         float3 Hl = normalize(V + Ld);
         float3 Fl = F_Schlick(f0, saturate(dot(V, Hl)));
