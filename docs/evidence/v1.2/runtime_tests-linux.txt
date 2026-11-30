@@ -1,0 +1,53 @@
+[sha256]
+  ok
+[golden fixture + Jolt shape]
+  ok
+[triangulation]
+  ok
+[vehicle definitions]
+  ok
+[character]
+  jump: max 1.265 m, fall tick 65, land tick 91 (30/60/144: 91 91 91)
+  ok
+[vehicle dynamics]
+  car: 5 s full throttle 53.1 km/h (heavy 36.1 km/h), moved z -40.5 m
+  ok
+[vehicle stability (V1.2 V03)]
+  (V1.2 geometry without anti-roll bars: 1.00)
+  full-lock turn at 35 / 36 km/h: min uprightness V1.1 0.49, V1.2 1.00 (peak lateral 1.56 g / 1.21 g)
+  (V1.2 geometry without anti-roll bars: 1.00)
+  full-lock turn at 54 / 53 km/h: min uprightness V1.1 0.49, V1.2 1.00 (peak lateral 1.23 g / 1.21 g)
+  ok
+[vehicle geometry + render transforms (V1.2 V01/V02/V04)]
+  static ride: origin y 0.021, body bottom 0.201 m above ground
+  wheel local*body vs world mismatch 3.25e-08
+  seated driver: y 0.20..1.43 (body 0.18..1.48), |x| <= 0.65, z -0.82..0.39
+  ok
+[vehicle recovery (V1.2 V03)]
+  tipped uprightness -0.08 (max 0.00)
+  recovered uprightness 1.000, moved 0.05 m
+  ok
+[vehicle slope spawn (V1.2 V03)]
+  slope 5 deg, anti-roll 0: min uprightness 0.993, final 0.996
+  slope 10 deg, anti-roll 0: min uprightness 0.973, final 0.984
+  slope 15 deg, anti-roll 0: min uprightness 0.944, final 0.964
+  slope 5 deg, anti-roll 2500: min uprightness 0.992, final 0.996
+  slope 10 deg, anti-roll 2500: min uprightness 0.974, final 0.985
+  slope 15 deg, anti-roll 2500: min uprightness 0.944, final 0.966
+  ok
+[vehicle water + exits (V1.2 V05/V06, AC-09)]
+  distance driven into 1 m deep water: V1.1 105.3 m, V1.2 3.3 m (flooded 1)
+  ok
+[swim orientation (V1.2 C01)]
+  swim: head z -0.59, pelvis z 0.00, feet z 0.83/0.91, chest front y -0.94
+  swim velocity (0.00, -1.30), facing (-0.00, -1.00), state swim
+  ok
+[save]
+  ok
+[animation]
+  ok
+[portals]
+  ok
+[settings]
+  ok
+127 checks, 0 failures

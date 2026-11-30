@@ -39,6 +39,10 @@ public:
     bool enter_vehicle();
     bool exit_vehicle(std::string& reason);
     bool interact();
+    // Puts an overturned vehicle back on its wheels (R / gamepad Back while driving). Refused while the
+    // vehicle is upright or still moving quickly.
+    bool recover_vehicle(std::string& reason);
+    float vehicle_water_depth() const { return vehicle_water_depth_; }
     // Persistence.
     bool save(const fs::path& path, std::string& error, SaveFault fault = SaveFault::None);
     bool load(const fs::path& path, std::string& error);
@@ -86,6 +90,10 @@ private:
     DVec3 vehicle_spawn_;
     float vehicle_yaw_ = 0;
     bool vehicle_pending_ = false;
+    float vehicle_water_depth_ = 0, tipped_time_ = 0;
+    bool flooded_logged_ = false;
+    void update_vehicle_water(float dt);
+    bool water_at(const DVec3& p, double& surface_y) const;
     CharacterAnimator animator_;
     CameraRig rig_;
     Interiors interiors_;

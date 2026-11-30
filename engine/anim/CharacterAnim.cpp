@@ -118,14 +118,18 @@ Pose land(float t) {
     return p;
 }
 Pose swim(float t) {
+    // V1.2 defect C01 ("swimming appears backwards"). Character space faces -Z; positive X rotation tilts
+    // the torso toward +Z (backwards) and swings a hanging limb toward -Z (forwards). V1.1 used
+    // pelvis +70 deg, so the swimmer lay on its back and travelled feet-first. Now: pelvis -70 deg (prone,
+    // head leading), neck/head extended to look ahead, shoulders in flexion (arms reach forward past the
+    // head and pull down under the chest), elbows and knees flexing in their anatomical directions.
     Pose p;
     float a = t * 2 * kPi;
-    p.rot[Pelvis].x = 70 * D;  // body near horizontal, head up
-    p.rot[Neck].x = -45 * D;
-    p.rot[Head].x = -20 * D;
-    // Breaststroke-like arm circles and flutter kick.
-    p.rot[LSh].x = (-120 + 60 * std::sin(a)) * D;
-    p.rot[RSh].x = (-120 + 60 * std::sin(a)) * D;
+    p.rot[Pelvis].x = -70 * D;
+    p.rot[Neck].x = 40 * D;
+    p.rot[Head].x = 15 * D;
+    p.rot[LSh].x = (120 - 60 * std::sin(a)) * D;   // 60 (pulled under the chest) .. 180 (reaching ahead)
+    p.rot[RSh].x = (120 - 60 * std::sin(a)) * D;
     p.rot[LSh].z = (-30 - 40 * std::cos(a)) * D;
     p.rot[RSh].z = (30 + 40 * std::cos(a)) * D;
     p.rot[LEl].x = (20 + 30 * std::max(0.f, std::cos(a))) * D;
@@ -134,15 +138,20 @@ Pose swim(float t) {
     p.rot[RHip].x = -12 * D * std::sin(a * 2);
     p.rot[LKnee].x = -15 * D;
     p.rot[RKnee].x = -15 * D;
-    p.pelvis_offset = {0, -0.35f, 0.3f};
+    p.pelvis_offset = {0, -0.35f, 0.f};
     return p;
 }
 Pose seated(float) {
+    // Driving posture: thighs forward, shins angled forward to the pedals, slight recline, hands forward
+    // at wheel height. The pelvis drops to CharacterAnimator::kSeatedPelvisHeight above the origin.
     Pose p;
-    p.rot[LHip].x = 85 * D; p.rot[RHip].x = 85 * D;
-    p.rot[LKnee].x = -80 * D; p.rot[RKnee].x = -80 * D;
-    p.rot[LSh].x = 40 * D; p.rot[RSh].x = 40 * D;
-    p.rot[LEl].x = 50 * D; p.rot[REl].x = 50 * D;
+    p.rot[Spine].x = 8 * D;  // recline (positive X tilts the torso back, +Z)
+    p.rot[LHip].x = 95 * D; p.rot[RHip].x = 95 * D;   // thighs rising slightly towards the knees
+    p.rot[LKnee].x = -35 * D; p.rot[RKnee].x = -35 * D; // shins 60 deg forward of vertical (to the pedals)
+    p.rot[LFoot].x = -10 * D; p.rot[RFoot].x = -10 * D;
+    p.rot[LSh].x = 55 * D; p.rot[RSh].x = 55 * D;
+    p.rot[LSh].z = -8 * D; p.rot[RSh].z = 8 * D;
+    p.rot[LEl].x = 35 * D; p.rot[REl].x = 35 * D;
     p.pelvis_offset.y = -0.42f;
     return p;
 }

@@ -54,6 +54,7 @@ void InputSystem::handle_event(const SDL_Event& e, bool ui_kb, bool ui_mouse) {
                 switch (e.key.scancode) {
                     case SDL_SCANCODE_E: case SDL_SCANCODE_F: edge_interact_ = true; break;
                     case SDL_SCANCODE_SPACE: edge_jump_ = true; break;
+                    case SDL_SCANCODE_R: edge_reset_ = true; break;
                     case SDL_SCANCODE_F1: edge_debug_ = true; break;
                     case SDL_SCANCODE_F2: edge_free_ = true; break;
                     case SDL_SCANCODE_F5: edge_save_ = true; break;
@@ -98,6 +99,7 @@ InputState InputSystem::sample(float dt) {
     s.quick_save = edge_save_;
     s.quick_load = edge_load_;
     s.toggle_cursor = edge_cursor_;
+    s.reset_vehicle = edge_reset_;
     s.quit = quit_;
     if (pad_) {
         auto* p = static_cast<SDL_Gamepad*>(pad_);
@@ -125,12 +127,15 @@ InputState InputSystem::sample(float dt) {
         s.handbrake = s.handbrake || SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
         s.jump = s.jump || (south && !pad_south_prev_);
         s.interact_pressed = s.interact_pressed || (west && !pad_west_prev_);
+        bool back = SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_BACK);
+        s.reset_vehicle = s.reset_vehicle || (back && !pad_back_prev_);
+        pad_back_prev_ = back;
         pad_south_prev_ = south;
         pad_west_prev_ = west;
         s.gamepad_connected = true;
     }
     mouse_dx_ = mouse_dy_ = 0;
-    edge_interact_ = edge_jump_ = edge_debug_ = edge_free_ = edge_save_ = edge_load_ = edge_cursor_ = false;
+    edge_interact_ = edge_jump_ = edge_debug_ = edge_free_ = edge_save_ = edge_load_ = edge_cursor_ = edge_reset_ = false;
     return s;
 }
 

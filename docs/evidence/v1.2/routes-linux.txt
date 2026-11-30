@@ -1,0 +1,6 @@
+engine    /home/user/gameengine/build/linux/engine/BobbinMill
+world     /home/user/gameengine/worlds/castlefield
+discovered 7, selected 7, executed 7, passed 7, failed 0, errored 0, skipped 0
+assertions 46, failed assertions 0
+summary   /home/user/gameengine/docs/evidence/v1.2/routes/summary.json
+RESULT: PASS (exit 0)

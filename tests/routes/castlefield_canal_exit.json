@@ -1,0 +1,18 @@
+{"description": "V1.2 V05/V06: a car in the middle of the Rochdale Canal pound floods and stalls; every dry exit is over water, so the driver leaves through the water as a swimmer (not trapped), swims around the sunken car to the south bank and climbs out.",
+ "steps": [
+  {"t0": 2.0, "action": "to_vehicle"},
+  {"t0": 2.5, "interact": true},
+  {"t0": 2.7, "action": "expect possession driving"},
+  {"t0": 3.0, "action": "place_vehicle 150.0 5.6 -67.0 90"},
+  {"t0": 6.0, "action": "expect vehicle_flooded"},
+  {"t0": 6.1, "action": "expect vehicle_upright_gt 0.7"},
+  {"t0": 6.2, "interact": true},
+  {"t0": 6.4, "action": "expect possession on_foot"},
+  {"t0": 6.5, "action": "expect event exited vehicle into water"},
+  {"t0": 7.0, "action": "expect state swim"},
+  {"t0": 7.0, "action": "yaw 180"},
+  {"t0": 7.1, "t1": 10.5, "move_x": 1.0},
+  {"t0": 10.6, "t1": 17.0, "move_y": 1.0},
+  {"t0": 18.5, "action": "expect grounded"},
+  {"t0": 18.5, "action": "expect height_gt 5.9"}
+ ]}

@@ -264,9 +264,16 @@ struct ScriptRunner {
             game.camera_rig().set_yaw(deg * kPi / 180.f);
         } else if (cmd == "to_vehicle") {  // stand beside the driver's door
             if (auto* v = game.vehicle()) {
-                DVec3 door = v->to_world(v->def().seat + Vec3{1.3f, -0.9f, 0});
-                game.teleport(door + DVec3{0, 0.2, 0});
+                // The first exit marker is the driver's side door (feet height); V1.1 derived it from the
+                // seat height, which put the player underground once the seat moved to a real H-point.
+                Vec3 local = v->def().exits.empty() ? v->def().seat + Vec3{1.3f, -0.9f, 0} : v->def().exits[0];
+                game.teleport(v->to_world(local) + DVec3{0, 0.2, 0});
             }
+        } else if (cmd == "place_vehicle") {  // test setup: move the car (and any driver) to x y z yaw_deg
+            double x, y, z;
+            float deg = 0;
+            ss >> x >> y >> z >> deg;
+            if (auto* v = game.vehicle()) v->place({x, y, z}, deg * kPi / 180.f);
         } else if (cmd == "time") {
             float h;
             ss >> h;
@@ -364,6 +371,14 @@ struct ScriptRunner {
                 bool found = false;
                 for (const auto& e : game.events()) found |= e.text.find(needle) != std::string::npos;
                 expect(found, action, {}, t);
+            } else if (what == "vehicle_flooded") {
+                auto* v = game.vehicle();
+                expect(v && v->engine_flooded(), action, {{"depth", game.vehicle_water_depth()}}, t);
+            } else if (what == "vehicle_upright_gt") {
+                float u;
+                ss >> u;
+                auto* v = game.vehicle();
+                expect(v && v->uprightness() > u, action, {{"uprightness", v ? v->uprightness() : -2.f}}, t);
             } else if (what == "bodies_gt") {
                 std::uint32_t n;
                 ss >> n;
@@ -627,6 +642,7 @@ int main(int argc, char** argv) {
         }
         pending_edges.jump |= in.jump;
         pending_edges.interact_pressed |= in.interact_pressed;
+        pending_edges.reset_vehicle |= in.reset_vehicle;  // edges survive frames without a fixed tick
 
         // Fixed-tick simulation with bounded catch-up.
         Stopwatch sim_clock;
@@ -636,7 +652,8 @@ int main(int argc, char** argv) {
             InputState tick_in = in;
             tick_in.jump = pending_edges.jump;
             tick_in.interact_pressed = pending_edges.interact_pressed;
-            pending_edges.jump = pending_edges.interact_pressed = false;
+            tick_in.reset_vehicle = pending_edges.reset_vehicle;
+            pending_edges.jump = pending_edges.interact_pressed = pending_edges.reset_vehicle = false;
             game.fixed_tick(float(tick), tick_in);
             physics.step(float(tick));
             acc -= tick;
@@ -914,6 +931,14 @@ int main(int argc, char** argv) {
         meta["final"] = {{"position", {f.x, f.y, f.z}},
                          {"state", move_state_name(game.character().state())},
                          {"possession", game.possession() == Possession::Driving ? "driving" : "on_foot"}};
+        if (auto* v = game.vehicle()) {
+            DVec3 vp;
+            Quat vq;
+            v->transform(vp, vq);
+            meta["final"]["vehicle"] = {{"position", {vp.x, vp.y, vp.z}}, {"uprightness", v->uprightness()},
+                                        {"forward_speed", v->forward_speed()}, {"flooded", v->engine_flooded()},
+                                        {"water_depth", game.vehicle_water_depth()}};
+        }
         bench.write(opt.report, meta.dump());
         BM_INFO("report written: %s.json", opt.report.string().c_str());
     }

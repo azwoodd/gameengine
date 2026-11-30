@@ -209,9 +209,31 @@ void Game::fixed_tick(float dt, const InputState& in) {
     if (!rev_) return;
     if (!spawned_) try_spawn();
     if (vehicle_pending_ && world_.collision_ready(vehicle_spawn_, 5.f)) {
-        bool ok = false;
-        DVec3 g = ground_below(vehicle_spawn_ + DVec3{0, 2, 0}, ok);
-        vehicle_->create(vehicle_def_, (ok ? g : vehicle_spawn_) + DVec3{0, 0.55, 0}, vehicle_yaw_);
+        // Spawn height from the highest ground under every wheel and body corner (the footprint can sit on
+        // a kerb or bank), cleared by the wheels' full suspension drop. V1.1 sampled one point and added a
+        // constant; a lower body then clipped the towpath edge and flipped at spawn.
+        const auto& d = vehicle_def_;
+        float clearance = 0.05f;
+        for (const auto& w : d.wheels) clearance = std::max(clearance, d.susp_max + d.wheel_radius - w.position.y + 0.05f);
+        std::vector<Vec3> probes{{0, 0, 0}};
+        for (const auto& w : d.wheels) probes.push_back({w.position.x, 0, w.position.z});
+        for (float sx : {-1.f, 1.f})
+            for (float sz : {-1.f, 1.f})
+                probes.push_back({d.body_offset.x + sx * d.body_half_extents.x, 0, d.body_offset.z + sz * d.body_half_extents.z});
+        Quat yq = Quat::yaw(vehicle_yaw_);
+        bool any = false;
+        double top = -1e300, bottom_clear = -1e300;
+        for (const auto& pr : probes) {
+            bool hit = false;
+            DVec3 g = ground_below(vehicle_spawn_ + DVec3(yq.rotate(pr)) + DVec3{0, 2, 0}, hit);
+            if (!hit) continue;
+            any = true;
+            top = std::max(top, g.y);
+            // Body corners must clear obstacles by the body's own ground clearance.
+            bottom_clear = std::max(bottom_clear, g.y - double(d.body_offset.y - d.body_half_extents.y) + 0.05);
+        }
+        double y = any ? std::max(top + clearance, bottom_clear) : vehicle_spawn_.y + clearance;
+        vehicle_->create(d, {vehicle_spawn_.x, y, vehicle_spawn_.z}, vehicle_yaw_);
         vehicle_pending_ = false;
         log_event("vehicle '" + vehicle_def_.name + "' ready");
     }
@@ -227,15 +249,89 @@ void Game::fixed_tick(float dt, const InputState& in) {
     if (possession_ == Possession::OnFoot) {
         character_->tick(dt, in, rig_.yaw(), water_, ready);
     } else if (auto* v = vehicle()) {
-        v->store_previous();
+        if (in.reset_vehicle) {
+            std::string reason;
+            recover_vehicle(reason);
+        }
         if (ready) v->drive(in.throttle, in.brake, in.steer, in.handbrake);
         else v->drive(0, 0, 0, true);  // hold with the handbrake until collision ahead exists
-        DVec3 p;
-        Quat q;
-        v->transform(p, q);
-        character_->place(v->seat_position() - DVec3{0, 0.56, 0}, quat_yaw(q));
+        if (v->uprightness() < 0.5f && std::fabs(v->forward_speed()) < 2.f) {
+            tipped_time_ += dt;
+            if (tipped_time_ > 1.5f && message_.find("overturned") == std::string::npos)
+                message_ = "Vehicle overturned: press R (gamepad Back) to recover, or E to exit";
+        } else {
+            tipped_time_ = 0;
+        }
+    }
+    // Store the pre-step transform for interpolation, then water forces for this step (every
+    // vehicle, occupied or not).
+    if (auto* v = vehicle()) {
+        v->store_previous();
+        update_vehicle_water(dt);
+        if (possession_ == Possession::Driving) {
+            DVec3 p;
+            Quat q;
+            v->transform(p, q);
+            // Logical seated position (save/diagnostics). Rendering uses the interpolated vehicle
+            // transform directly so the driver cannot lag the car (V1.2 defect V02).
+            character_->place(v->seat_position() - DVec3{0, CharacterAnimator::kSeatedPelvisHeight, 0}, quat_yaw(q));
+        }
     }
     last_focus_ = f;
+}
+
+bool Game::water_at(const DVec3& p, double& surface_y) const {
+    auto w = water_.query(p.x, p.z);
+    if (!w) return false;
+    surface_y = w.surface_y;
+    return true;
+}
+
+void Game::update_vehicle_water(float dt) {
+    auto* v = vehicle();
+    if (!v) return;
+    DVec3 p;
+    Quat q;
+    v->transform(p, q);
+    double surface = 0;
+    bool wet = water_at(p, surface);
+    bool was_flooded = v->engine_flooded();
+    vehicle_water_depth_ = v->apply_water(surface, wet, dt);
+    if (v->engine_flooded() && !was_flooded && !flooded_logged_) {
+        flooded_logged_ = true;
+        log_event("vehicle '" + v->def().name + "' flooded: engine stalled");
+        if (possession_ == Possession::Driving) message_ = "Engine flooded: press E to get out and swim";
+    }
+}
+
+bool Game::recover_vehicle(std::string& reason) {
+    auto* v = vehicle();
+    if (!v) {
+        reason = "no vehicle";
+        return false;
+    }
+    if (v->uprightness() > 0.7f) {
+        reason = "vehicle is upright";
+        return false;
+    }
+    DVec3 p;
+    Quat q;
+    v->transform(p, q);
+    if (Vec3 vel = Vec3(p - v->prev_pos) * 60.f; length(vel) > 4.f) {
+        reason = "vehicle still moving";
+        return false;
+    }
+    bool ok = false;
+    DVec3 g = ground_below(p + DVec3{0, 3, 0}, ok);
+    v->recover(ok ? g.y : p.y);
+    if (vehicle_water_depth_ <= 0) {  // a recovered car on dry land restarts
+        v->clear_flood();
+        flooded_logged_ = false;
+    }
+    tipped_time_ = 0;
+    message_.clear();
+    log_event("vehicle '" + v->def().name + "' recovered onto its wheels");
+    return true;
 }
 
 DVec3 Game::focus() const {
@@ -300,7 +396,16 @@ bool Game::exit_vehicle(std::string& reason) {
         auto w = water_.query(p.x, p.z);
         return w && p.y < w.surface_y + 0.05;
     };
-    if (!v->find_exit(half, cfg.radius, exit, over_water)) {
+    bool swim_exit = false;
+    bool found = v->find_exit(half, cfg.radius, exit, over_water);
+    if (!found) {
+        // In water every dry exit is over water. Leave into the water as a swimmer instead of trapping
+        // the player (V1.2 defect V06); geometry-blocked exits on land still refuse (AC-09).
+        auto at = [this](const DVec3& p, double& y) { return water_at(p, y); };
+        double swim_feet = cfg.height - 0.35;  // Character swim height: head 0.35 m above the surface
+        swim_exit = found = v->find_water_exit(half, cfg.radius, swim_feet, at, exit);
+    }
+    if (!found) {
         reason = "all exits blocked";
         message_ = "Cannot exit: all exits are blocked";
         log_event(std::string("player ") + kPlayerId + " exit refused: all exits blocked (remains seated)");
@@ -310,7 +415,8 @@ bool Game::exit_vehicle(std::string& reason) {
     character_->teleport(exit);
     possession_ = Possession::OnFoot;
     rig_.set_mode(CameraMode::Follow);
-    log_event(format("player %s exited vehicle at (%.2f, %.2f, %.2f)", kPlayerId, exit.x, exit.y, exit.z));
+    log_event(format("player %s exited vehicle%s at (%.2f, %.2f, %.2f)", kPlayerId, swim_exit ? " into water" : "", exit.x, exit.y,
+                     exit.z));
     return true;
 }
 
@@ -403,6 +509,15 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
         DVec3 feet = lerp(character_->previous_position(), character_->position(), double(alpha));
         float yaw = character_->previous_yaw() + wrap_angle(character_->yaw() - character_->previous_yaw()) * alpha;
         Mat4 world = Mat4::trs(Vec3(feet - cam.position), Quat::yaw(yaw), 1.f);
+        if (possession_ == Possession::Driving && vehicle()) {
+            // Seated: rigidly attached to the interpolated vehicle (pitch and roll included), so the
+            // driver neither lags the car by a tick nor stays upright through the roof (V02, V04).
+            DVec3 vp;
+            Quat vq;
+            vehicle_->interpolated(alpha, vp, vq);
+            Vec3 seat_origin = vehicle_->def().seat - Vec3{0, CharacterAnimator::kSeatedPelvisHeight, 0};
+            world = Mat4::translation(seat_origin) * Mat4::trs(Vec3(vp - cam.position), vq, 1.f);
+        }
         const auto& models = animator_.model_matrices();
         for (const auto& part : animator_.parts()) {
             Mat4 m = scale_matrix(part.half_extents) * Mat4::translation(part.offset) * models[size_t(part.joint)] * world;
@@ -423,12 +538,7 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
             const auto& d = v->def();
             MeshData m;
             std::vector<std::vector<std::uint32_t>> slots(3);
-            Vec3 h = d.body_half_extents;
-            add_box(m, 0, d.body_offset + Vec3{0, -0.12f, 0}, {h.x, h.y * 0.55f, h.z}, slots);                 // lower body
-            add_box(m, 1, d.body_offset + Vec3{0, h.y * 0.55f, 0.25f}, {h.x * 0.88f, h.y * 0.45f, h.z * 0.5f}, slots);  // glasshouse
-            add_box(m, 0, d.body_offset + Vec3{0, h.y, 0.25f}, {h.x * 0.86f, 0.04f, h.z * 0.46f}, slots);          // roof
-            add_box(m, 2, d.body_offset + Vec3{0, -0.3f, -h.z}, {h.x * 0.98f, 0.1f, 0.06f}, slots);              // front bumper
-            add_box(m, 2, d.body_offset + Vec3{0, -0.3f, h.z}, {h.x * 0.98f, 0.1f, 0.06f}, slots);               // rear bumper
+            for (const auto& b : placeholder_body_boxes(d)) add_box(m, b.slot, b.center, b.half, slots);
             finish_mesh(m, slots);
             car_body_ = r.create_mesh(m, "car body");
             MeshData w;
@@ -444,28 +554,31 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
             for (auto& mm : car_materials_) car_material_list_.push_back(mm.get());
             for (auto& mm : wheel_materials_) wheel_material_list_.push_back(mm.get());
         }
-        DVec3 p;
-        Quat q;
-        v->transform(p, q);
-        DVec3 ip = lerp(v->prev_pos, p, double(alpha));
-        Quat iq = slerp(v->prev_rot, q, alpha);
+        DVec3 ip;
+        Quat iq;
+        v->interpolated(alpha, ip, iq);
+        Mat4 body_world = Mat4::trs(Vec3(ip - cam.position), iq, 1.f);
         DrawInstance di;
         di.mesh = car_body_.get();
         di.materials = &car_material_list_;
-        rows_from(Mat4::trs(Vec3(ip - cam.position), iq, 1.f), di.rows);
+        rows_from(body_world, di.rows);
         di.center = Vec3(ip - cam.position) + iq.rotate(car_body_->bounds.center());
         di.radius = car_body_->radius;
         di.visible = cam.frustum.sphere_visible(di.center, di.radius);
         r.submit(di);
         for (std::size_t i = 0; i < v->wheel_count(); ++i) {
-            DVec3 wp;
+            // Wheels = interpolated body * wheel-in-vehicle-frame. V1.1 drew them at the current physics
+            // tick while the body was interpolated, so at render rates above 60 Hz they visibly
+            // separated from the body and appeared doubled at speed (V1.2 defect V01).
+            Vec3 wl;
             Quat wq;
-            v->wheel_transform(i, wp, wq);
+            v->wheel_local_transform(i, wl, wq);
+            Mat4 wm = Mat4::trs(wl, wq, 1.f) * body_world;
             DrawInstance wd;
             wd.mesh = car_wheel_.get();
             wd.materials = &wheel_material_list_;
-            rows_from(Mat4::trs(Vec3(wp - cam.position), wq, 1.f), wd.rows);
-            wd.center = Vec3(wp - cam.position);
+            rows_from(wm, wd.rows);
+            wd.center = wm.transform_point({0, 0, 0});
             wd.radius = car_wheel_->radius;
             wd.visible = cam.frustum.sphere_visible(wd.center, wd.radius);
             r.submit(wd);

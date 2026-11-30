@@ -20,6 +20,9 @@ struct BodyPart {
 
 class CharacterAnimator {
 public:
+    // Pelvis height above the character origin in the seated clip. A seated character's origin is the
+    // seat hip point minus this, so the pelvis sits exactly on the seat.
+    static constexpr float kSeatedPelvisHeight = 0.98f - 0.42f;
     CharacterAnimator();
     ~CharacterAnimator();
     void update(float dt, MoveState state, float horizontal_speed, float vertical_speed, float walk_speed, float run_speed);

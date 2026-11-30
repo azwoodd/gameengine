@@ -14,6 +14,8 @@
 #include <Jolt/Jolt.h>
 
 #include <Jolt/Physics/Collision/Shape/Shape.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Body/BodyInterface.h>
 
 #include <cstdio>
 #include <fstream>
@@ -114,8 +116,11 @@ static void test_vehicle_defs(const fs::path& root) {
     CHECK(bad("\"mass_kg\": 1250", "\"mass_kg\": -5"));
     CHECK(bad("\"mass_kg\": 1250", "\"mass_kg\": 0"));
     CHECK(bad("\"max_torque_nm\": 260", "\"max_torque_nm\": 1e999"));
-    CHECK(bad("\"min_length\": 0.25, \"max_length\": 0.45", "\"min_length\": 0.5, \"max_length\": 0.45"));
-    CHECK(bad("{\"position\": [-0.78, 0.35, 1.25], \"handbrake\": true},", ""));  // odd wheel count
+    CHECK(bad("\"min_length\": 0.26, \"max_length\": 0.46", "\"min_length\": 0.5, \"max_length\": 0.46"));
+    CHECK(bad("{\"position\": [-0.76, 0.67, 1.25], \"handbrake\": true},", ""));  // odd wheel count
+    CHECK(bad("\"anti_roll_stiffness\": 2500", "\"anti_roll_stiffness\": -1"));
+    CHECK(bad("\"anti_roll_stiffness\": 2500", "\"anti_roll_stiffness\": 15000"));  // unstable in Jolt
+    CHECK(bad("\"wading_depth\": 0.5", "\"wading_depth\": 0"));
     CHECK(throws([] { parse_vehicle("{not json"); }));
 }
 
@@ -417,6 +422,355 @@ static void test_animation() {
     CHECK(a.debug_weights().find("swim") != std::string::npos);
 }
 
+// ---- V1.2 gameplay defect regressions (docs/v1.2/GAMEPLAY_DEFECTS.md) -------------------------------
+// The V1.1 hatchback definition, kept verbatim as the reproducer baseline (anti-roll bars did not exist).
+static const char* kHatchbackV11 = R"({"version": 1, "name": "hatchback-v1.1", "mass_kg": 1250,
+  "body": {"half_extents": [0.85, 0.5, 2.05], "offset": [0, 0.75, 0]}, "center_of_mass_offset": [0, -0.35, 0],
+  "engine": {"max_torque_nm": 260, "min_rpm": 900, "max_rpm": 6500},
+  "transmission": {"gear_ratios": [3.3, 2.1, 1.45, 1.1, 0.9], "reverse_ratio": 3.2, "differential_ratio": 3.6},
+  "brakes": {"max_brake_torque_nm": 1800, "handbrake_torque_nm": 3500}, "steering": {"max_angle_deg": 32},
+  "suspension": {"min_length": 0.25, "max_length": 0.45, "frequency_hz": 1.6, "damping": 0.55, "anti_roll_stiffness": 0},
+  "tyres": {"radius": 0.32, "width": 0.2, "longitudinal_friction": 1.2, "lateral_friction": 1.1},
+  "wheels": [{"position": [-0.78, 0.35, -1.3], "steer": true, "drive": true}, {"position": [0.78, 0.35, -1.3], "steer": true, "drive": true},
+             {"position": [-0.78, 0.35, 1.25], "handbrake": true}, {"position": [0.78, 0.35, 1.25], "handbrake": true}],
+  "max_pitch_roll_deg": 60, "seat": [0.38, 0.95, -0.1], "exits": [[1.55, 0.05, -0.1], [-1.55, 0.05, -0.1], [0.0, 0.05, 3.0], [0.0, 0.05, -3.1]]})";
+
+static float spawn_clearance(const VehicleDef& d) {
+    float c = 0.05f;
+    for (const auto& w : d.wheels) c = std::max(c, d.susp_max + d.wheel_radius - w.position.y + 0.05f);
+    return c;
+}
+
+struct TurnResult { float min_up = 1, entry_kmh = 0, max_lat_g = 0; };
+// Straight-line acceleration for `straight_s`, then full lock with full throttle for 4 s (the manoeuvre
+// that rolled the V1.1 car in play-testing), on flat high-grip ground.
+static TurnResult hard_turn(const VehicleDef& d, float straight_s) {
+    PhysicsWorld phys;
+    phys.init(1024, 1);
+    phys.add_static(PhysicsWorld::box_shape({400, 0.5f, 400}), {0, -0.5, 0}, {}, 1.0f, 0);
+    phys.optimize_broadphase();
+    Vehicle v(phys);
+    v.create(d, {0, spawn_clearance(d), 0}, 0);
+    TurnResult r;
+    for (int i = 0; i < 60; ++i) phys.step(1.f / 60);
+    int n = int(straight_s * 60);
+    for (int i = 0; i < n; ++i) {
+        v.drive(1, 0, 0, false);
+        phys.step(1.f / 60);
+    }
+    r.entry_kmh = v.forward_speed() * 3.6f;
+    auto& bi = phys.system().GetBodyInterface();
+    JPH::Vec3 prev = bi.GetLinearVelocity(JPH::BodyID(v.body()));
+    float lat_sum = 0;
+    for (int i = 0; i < 240; ++i) {
+        v.drive(1, 0, 1, false);
+        phys.step(1.f / 60);
+        r.min_up = std::min(r.min_up, v.uprightness());
+        // Lateral acceleration: horizontal acceleration perpendicular to the velocity, averaged over
+        // 0.25 s windows (filters solver noise).
+        JPH::Vec3 lv = bi.GetLinearVelocity(JPH::BodyID(v.body()));
+        Vec3 a{(lv.GetX() - prev.GetX()) * 60, 0, (lv.GetZ() - prev.GetZ()) * 60};
+        Vec3 dir = normalize(Vec3{lv.GetX(), 0, lv.GetZ()});
+        lat_sum += std::fabs(a.x * dir.z - a.z * dir.x);
+        prev = lv;
+        if (i % 15 == 14) {
+            r.max_lat_g = std::max(r.max_lat_g, lat_sum / 15 / 9.81f);
+            lat_sum = 0;
+        }
+    }
+    return r;
+}
+
+static void test_vehicle_stability(const fs::path& root) {
+    auto d = parse_vehicle(read_text(root / "data/vehicles/hatchback.json", 1 << 20));
+    auto old = parse_vehicle(kHatchbackV11);
+    for (float straight : {3.f, 5.f}) {
+        TurnResult a = hard_turn(old, straight), b = hard_turn(d, straight);
+        VehicleDef no_bars = d;
+        no_bars.anti_roll_stiffness = 0;
+        TurnResult c = hard_turn(no_bars, straight);
+        std::printf("  (V1.2 geometry without anti-roll bars: %.2f)\n", c.min_up);
+        std::printf("  full-lock turn at %.0f / %.0f km/h: min uprightness V1.1 %.2f, V1.2 %.2f (peak lateral %.2f g / %.2f g)\n", a.entry_kmh,
+                    b.entry_kmh, a.min_up, b.min_up, a.max_lat_g, b.max_lat_g);
+        CHECK(b.max_lat_g > 0.6f);  // a real hard turn, not a straight-line run
+        CHECK(b.min_up > 0.85f);  // V1.2: stays on its wheels (roll < ~32 deg)
+        if (straight == 5.f) CHECK(a.min_up < 0.5f);  // reproducer: the V1.1 car rolls over
+    }
+}
+
+static void test_vehicle_slope_spawn(const fs::path& root) {
+    // Spawned at rest on a 10 deg cross-slope (Castlefield towpath edge), the car must settle on its wheels.
+    auto d = parse_vehicle(read_text(root / "data/vehicles/hatchback.json", 1 << 20));
+    for (float arb : {0.f, d.anti_roll_stiffness}) {
+        for (float slope_deg : {5.f, 10.f, 15.f}) {
+            PhysicsWorld phys;
+            phys.init(1024, 1);
+            Quat tilt = Quat::axis_angle({0, 0, 1}, slope_deg * kPi / 180.f);
+            phys.add_static(PhysicsWorld::box_shape({50, 0.5f, 50}), {0, -0.5, 0}, tilt, 1.0f, 0);
+            phys.optimize_broadphase();
+            VehicleDef dd = d;
+            dd.anti_roll_stiffness = arb;
+            Vehicle v(phys);
+            float lift = std::tan(slope_deg * kPi / 180.f) * d.body_half_extents.x;
+            v.create(dd, {0, spawn_clearance(d) + lift, 0}, 0);
+            float min_up = 1;
+            for (int i = 0; i < 300; ++i) {
+                v.drive(0, 0, 0, false);
+                phys.step(1.f / 60);
+                min_up = std::min(min_up, v.uprightness());
+            }
+            std::printf("  slope %.0f deg, anti-roll %.0f: min uprightness %.3f, final %.3f\n", slope_deg, arb, min_up, v.uprightness());
+            CHECK(v.uprightness() > std::cos((slope_deg + 6) * kPi / 180.f));
+        }
+    }
+}
+
+static void test_vehicle_geometry(const fs::path& root) {
+    auto d = parse_vehicle(read_text(root / "data/vehicles/hatchback.json", 1 << 20));
+    PhysicsWorld phys;
+    phys.init(1024, 1);
+    phys.add_static(PhysicsWorld::box_shape({100, 0.5f, 100}), {0, -0.5, 0}, {}, 1.0f, 0);
+    phys.optimize_broadphase();
+    Vehicle v(phys);
+    v.create(d, {0, spawn_clearance(d), 0}, 0.3f);
+    for (int i = 0; i < 180; ++i) phys.step(1.f / 60);
+    DVec3 p;
+    Quat q;
+    v.transform(p, q);
+    // Ride height: the frame origin settles on the ground; each tyre touches it.
+    std::printf("  static ride: origin y %.3f, body bottom %.3f m above ground\n", p.y, p.y + d.body_offset.y - d.body_half_extents.y);
+    CHECK(std::fabs(p.y) < 0.05);
+    for (std::size_t i = 0; i < v.wheel_count(); ++i) {
+        DVec3 wp;
+        Quat wq;
+        v.wheel_transform(i, wp, wq);
+        CHECK(std::fabs(wp.y - d.wheel_radius) < 0.04);
+        CHECK(std::fabs(static_wheel_center_y(d, d.wheels[i]) - d.wheel_radius) < 0.04);
+    }
+    // Placeholder body inside the collision box and clear of the wheels at static height.
+    const Vec3 h = d.body_half_extents, o = d.body_offset;
+    bool inside = true, clear = true;
+    for (const auto& b : placeholder_body_boxes(d)) {
+        for (int k = 0; k < 3; ++k) inside &= b.center[k] - b.half[k] >= o[k] - h[k] - 1e-4f && b.center[k] + b.half[k] <= o[k] + h[k] + 1e-4f;
+        for (const auto& w : d.wheels) {
+            float cy = static_wheel_center_y(d, w);
+            bool overlap = std::fabs(b.center.y - cy) < b.half.y + d.wheel_radius - 0.01f &&
+                           std::fabs(b.center.z - w.position.z) < b.half.z + d.wheel_radius - 0.01f &&
+                           std::fabs(b.center.x - w.position.x) < b.half.x + 0.5f * d.wheel_width - 0.01f;
+            clear &= !overlap;
+        }
+    }
+    CHECK(inside);
+    CHECK(clear);
+    // Render consistency: interpolated body * wheel-local equals Jolt's world wheel transform at alpha 1,
+    // also while driving and steering (V01: wheels drawn separately from the body).
+    for (int i = 0; i < 90; ++i) {
+        v.store_previous();
+        v.drive(1, 0, 0.6f, false);
+        phys.step(1.f / 60);
+    }
+    DVec3 ip;
+    Quat iq;
+    v.interpolated(1.f, ip, iq);
+    Mat4 body = Mat4::trs({0, 0, 0}, iq, 1.f);
+    double worst = 0;
+    for (std::size_t i = 0; i < v.wheel_count(); ++i) {
+        Vec3 wl;
+        Quat wq;
+        v.wheel_local_transform(i, wl, wq);
+        Mat4 wm = Mat4::trs(wl, wq, 1.f) * body;
+        DVec3 wp;
+        Quat wwq;
+        v.wheel_transform(i, wp, wwq);
+        Vec3 pos_err = wm.transform_point({0, 0, 0}) - Vec3(wp - ip);
+        Vec3 ax = wm.transform_dir({1, 0, 0}) - wwq.rotate({1, 0, 0});
+        worst = std::max(worst, double(length(pos_err)) + double(length(ax)));
+    }
+    std::printf("  wheel local*body vs world mismatch %.2e\n", worst);
+    CHECK(worst < 1e-3);
+    // Seated driver (V04): every body part inside the cabin box (head below the roof, feet above the
+    // body bottom) when the pelvis sits on the seat hip point.
+    CharacterAnimator a;
+    for (int i = 0; i < 60; ++i) a.update(1.f / 60, MoveState::Seated, 0, 0, 1.8f, 5.4f);
+    Mat4 seat = Mat4::translation(d.seat - Vec3{0, CharacterAnimator::kSeatedPelvisHeight, 0});
+    float lo = 1e9f, hi = -1e9f, xmax = 0, zmin = 1e9f, zmax = -1e9f;
+    for (const auto& part : a.parts()) {
+        Mat4 m = Mat4::translation(part.offset) * a.model_matrices()[size_t(part.joint)] * seat;
+        for (int c = 0; c < 8; ++c) {
+            Vec3 corner{(c & 1 ? 1 : -1) * part.half_extents.x, (c & 2 ? 1 : -1) * part.half_extents.y, (c & 4 ? 1 : -1) * part.half_extents.z};
+            Vec3 w = m.transform_point(corner);
+            lo = std::min(lo, w.y); hi = std::max(hi, w.y); xmax = std::max(xmax, std::fabs(w.x));
+            zmin = std::min(zmin, w.z); zmax = std::max(zmax, w.z);
+        }
+    }
+    std::printf("  seated driver: y %.2f..%.2f (body %.2f..%.2f), |x| <= %.2f, z %.2f..%.2f\n", lo, hi, o.y - h.y, o.y + h.y, xmax, zmin, zmax);
+    CHECK(hi < o.y + h.y - 0.04f);  // below the roof panel
+    CHECK(lo > o.y - h.y);           // above the underbody
+    CHECK(xmax < h.x && zmin > o.z - h.z && zmax < o.z + h.z);
+    // The V1.1 definition put the head through the roof (reproducer).
+    auto old = parse_vehicle(kHatchbackV11);
+    CHECK(old.seat.y - 0.56f + (hi - (d.seat.y - CharacterAnimator::kSeatedPelvisHeight)) > old.body_offset.y + old.body_half_extents.y);
+}
+
+static void test_vehicle_recovery(const fs::path& root) {
+    auto d = parse_vehicle(read_text(root / "data/vehicles/hatchback.json", 1 << 20));
+    PhysicsWorld phys;
+    phys.init(1024, 1);
+    phys.add_static(PhysicsWorld::box_shape({100, 0.5f, 100}), {0, -0.5, 0}, {}, 1.0f, 0);
+    phys.optimize_broadphase();
+    Vehicle v(phys);
+    v.create(d, {3, 1.2, -4}, 0.0f);
+    auto& bi = phys.system().GetBodyInterface();
+    JPH::BodyID id(v.body());
+    // On its side against a wall: 90 deg about the forward axis.
+    phys.add_static(PhysicsWorld::box_shape({0.3f, 2, 6}), {3 - 2.0, 2, -4}, {}, 1.0f, 0);
+    bi.SetRotation(id, JPH::Quat::sRotation(JPH::Vec3::sAxisZ(), 1.5708f), JPH::EActivation::Activate);
+    float up_max = -1;
+    for (int i = 0; i < 180; ++i) {
+        v.drive(1, 0, 0, false);  // throttle while overturned must not right it
+        phys.step(1.f / 60);
+        up_max = std::max(up_max, v.uprightness());
+    }
+    std::printf("  tipped uprightness %.2f (max %.2f)\n", v.uprightness(), up_max);
+    CHECK(v.uprightness() < 0.5f);
+    DVec3 before;
+    Quat bq;
+    v.transform(before, bq);
+    v.recover(0.0);
+    v.drive(0, 0, 0, false);  // release the throttle (the controller keeps the last driver input)
+    for (int i = 0; i < 120; ++i) phys.step(1.f / 60);
+    DVec3 after;
+    Quat aq;
+    v.transform(after, aq);
+    std::printf("  recovered uprightness %.3f, moved %.2f m\n", v.uprightness(), std::hypot(after.x - before.x, after.z - before.z));
+    CHECK(v.uprightness() > 0.98f);
+    CHECK(std::hypot(after.x - before.x, after.z - before.z) < 0.5);
+    CHECK(std::fabs(after.y) < 0.06);  // back on its wheels, not dropped or embedded
+    // It drives again afterwards.
+    for (int i = 0; i < 180; ++i) {
+        v.drive(1, 0, 0, false);
+        phys.step(1.f / 60);
+    }
+    CHECK(v.forward_speed() > 5.f);
+}
+
+// Flat ground with a 1.0 m deep ford (water surface at y = 1.0) for z < -30, like a flooded canal edge.
+static void test_vehicle_water(const fs::path& root) {
+    auto d = parse_vehicle(read_text(root / "data/vehicles/hatchback.json", 1 << 20));
+    auto run = [&](bool water_on, float& travelled_in_water, bool& flooded, Vehicle*& keep, PhysicsWorld& phys) {
+        auto* v = new Vehicle(phys);
+        v->create(d, {0, spawn_clearance(d), 0}, 0);
+        for (int i = 0; i < 60; ++i) phys.step(1.f / 60);
+        double entered = 0;
+        bool in_water_seen = false;
+        for (int i = 0; i < 600; ++i) {
+            DVec3 p;
+            Quat q;
+            v->transform(p, q);
+            bool wet = p.z < -30;
+            if (wet && !in_water_seen) { in_water_seen = true; entered = p.z; }
+            v->drive(1, 0, 0, false);
+            if (water_on) v->apply_water(1.0, wet, 1.f / 60);
+            phys.step(1.f / 60);
+        }
+        DVec3 p;
+        Quat q;
+        v->transform(p, q);
+        travelled_in_water = in_water_seen ? float(entered - p.z) : 0.f;
+        flooded = v->engine_flooded();
+        keep = v;
+    };
+    PhysicsWorld p1, p2;
+    for (auto* p : {&p1, &p2}) {
+        p->init(1024, 1);
+        p->add_static(PhysicsWorld::box_shape({400, 0.5f, 400}), {0, -0.5, 0}, {}, 1.0f, 0);
+        p->optimize_broadphase();
+    }
+    float dist_old = 0, dist_new = 0;
+    bool fl_old = false, fl_new = false;
+    Vehicle *v_old = nullptr, *v_new = nullptr;
+    run(false, dist_old, fl_old, v_old, p1);
+    run(true, dist_new, fl_new, v_new, p2);
+    std::printf("  distance driven into 1 m deep water: V1.1 %.1f m, V1.2 %.1f m (flooded %d)\n", dist_old, dist_new, int(fl_new));
+    CHECK(dist_old > 60.f);           // reproducer: V1.1 drove through water at road speed
+    CHECK(dist_new < 15.f && fl_new);  // V1.2: slows to a stop and stalls
+    CHECK(std::fabs(v_new->forward_speed()) < 1.f);
+    CHECK(v_new->uprightness() > 0.9f);
+    // Exits from the flooded car (V06). Every dry exit is over water -> refused; the water exit puts a
+    // swimmer at swim height on a free capsule. Player capsule: height 1.8, radius 0.3.
+    const float half = 0.5f * (1.8f - 0.6f), radius = 0.3f;
+    auto over_water = [](const DVec3& p) { return p.z < -30 && p.y < 1.05; };
+    auto water_at = [](const DVec3& p, double& y) { y = 1.0; return p.z < -30; };
+    DVec3 exit;
+    CHECK(!v_new->find_exit(half, radius, exit, over_water));
+    CHECK(v_new->find_water_exit(half, radius, 1.8 - 0.35, water_at, exit));
+    CHECK(std::fabs(exit.y - (1.0 - 1.45)) < 1e-6 || exit.y > 1.0 - 1.45);
+    CHECK(!p2.overlaps_capsule(exit + DVec3{0, half + radius + 0.02, 0}, half, radius));
+    // AC-09 unchanged on land: walls around a dry car block every exit and there is no water exit.
+    PhysicsWorld p3;
+    p3.init(1024, 1);
+    p3.add_static(PhysicsWorld::box_shape({100, 0.5f, 100}), {0, -0.5, 0}, {}, 1.0f, 0);
+    p3.add_static(PhysicsWorld::box_shape({0.2f, 2, 5}), {1.25, 2, 0}, {}, 1.0f, 0);
+    p3.add_static(PhysicsWorld::box_shape({0.2f, 2, 5}), {-1.25, 2, 0}, {}, 1.0f, 0);
+    p3.add_static(PhysicsWorld::box_shape({2, 2, 0.2f}), {0, 2, 2.4}, {}, 1.0f, 0);
+    p3.add_static(PhysicsWorld::box_shape({2, 2, 0.2f}), {0, 2, -2.4}, {}, 1.0f, 0);
+    p3.add_static(PhysicsWorld::box_shape({2, 0.2f, 3}), {0, 1.8, 0}, {}, 1.0f, 0);  // low ceiling
+    p3.optimize_broadphase();
+    Vehicle boxed(p3);
+    boxed.create(d, {0, spawn_clearance(d), 0}, 0);
+    for (int i = 0; i < 60; ++i) p3.step(1.f / 60);
+    auto dry = [](const DVec3&, double&) { return false; };
+    CHECK(!boxed.find_exit(half, radius, exit, {}));
+    CHECK(!boxed.find_water_exit(half, radius, 1.45, dry, exit));
+    delete v_old;
+    delete v_new;
+}
+
+static void test_swim_orientation() {
+    // C01: the swimmer must lie prone with the head leading. Character space faces -Z.
+    CharacterAnimator a;
+    for (int i = 0; i < 60; ++i) a.update(1.f / 60, MoveState::Swim, 1.f, 0, 1.8f, 5.4f);
+    const auto& m = a.model_matrices();
+    auto pos = [&](int j) { return Vec3{m[size_t(j)].m[3][0], m[size_t(j)].m[3][1], m[size_t(j)].m[3][2]}; };
+    Vec3 pelvis = pos(0), head = pos(4), lfoot = pos(13), rfoot = pos(16);
+    // The chest's front (-Z in joint space) must face down when prone.
+    Vec3 chest_front = m[2].transform_dir({0, 0, -1});
+    std::printf("  swim: head z %.2f, pelvis z %.2f, feet z %.2f/%.2f, chest front y %.2f\n", head.z, pelvis.z, lfoot.z, rfoot.z, chest_front.y);
+    CHECK(head.z < pelvis.z - 0.4f);                         // head ahead (forward is -Z)
+    CHECK(lfoot.z > pelvis.z + 0.4f && rfoot.z > pelvis.z + 0.4f);  // legs trailing
+    CHECK(chest_front.y < -0.5f);                            // face down
+    CHECK(head.y > pelvis.y);                                // head up out of the water line
+    // Movement: swimming forward (W, camera north) moves north (-Z) and faces the direction of travel.
+    PhysicsWorld phys;
+    phys.init(1024, 1);
+    phys.add_static(PhysicsWorld::box_shape({50, 0.5f, 50}), {0, -3.5, 0}, {}, 0.8f, 0);  // pool floor at -3
+    phys.optimize_broadphase();
+    Revision rev;
+    WaterBody pool;
+    pool.id = "pool";
+    pool.polygon = {{-40, -40}, {40, -40}, {40, 40}, {-40, 40}};
+    pool.surface_y = 0;
+    pool.bottom_y = -3;
+    pool.min_x = pool.min_z = -40;
+    pool.max_x = pool.max_z = 40;
+    rev.water.push_back(pool);
+    WaterSystem water;
+    water.set_revision(&rev, nullptr);
+    Character ch(phys);
+    ch.spawn({0, -1.4, 0}, 0);
+    for (int i = 0; i < 240; ++i) {
+        InputState in;
+        in.move_y = 1;
+        ch.tick(1.f / 60, in, 0, water, true);
+        phys.step(1.f / 60);
+    }
+    Vec3 vel = ch.velocity();
+    Vec3 facing{-std::sin(ch.yaw()), 0, -std::cos(ch.yaw())};
+    std::printf("  swim velocity (%.2f, %.2f), facing (%.2f, %.2f), state %s\n", vel.x, vel.z, facing.x, facing.z, move_state_name(ch.state()));
+    CHECK(ch.state() == MoveState::Swim);
+    CHECK(vel.z < -0.5f && dot(normalize(Vec3{vel.x, 0, vel.z}), facing) > 0.95f);
+}
+
 int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
@@ -426,6 +780,12 @@ int main(int argc, char** argv) {
                  {"vehicle definitions", [&] { test_vehicle_defs(root); }},
                  {"character", test_character},
                  {"vehicle dynamics", [&] { test_vehicle(root); }},
+                 {"vehicle stability (V1.2 V03)", [&] { test_vehicle_stability(root); }},
+                 {"vehicle geometry + render transforms (V1.2 V01/V02/V04)", [&] { test_vehicle_geometry(root); }},
+                 {"vehicle recovery (V1.2 V03)", [&] { test_vehicle_recovery(root); }},
+                 {"vehicle slope spawn (V1.2 V03)", [&] { test_vehicle_slope_spawn(root); }},
+                 {"vehicle water + exits (V1.2 V05/V06, AC-09)", [&] { test_vehicle_water(root); }},
+                 {"swim orientation (V1.2 C01)", test_swim_orientation},
                  {"save", [&] { test_save(fs::temp_directory_path() / "bobbin_runtime_tests"); }},
                  {"animation", test_animation},
                  {"portals", test_portals},

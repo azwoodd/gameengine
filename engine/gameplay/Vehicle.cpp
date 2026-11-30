@@ -2,6 +2,8 @@
 
 #include <Jolt/Jolt.h>
 
+#include <algorithm>
+
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 #include <Jolt/Physics/Collision/Shape/BoxShape.h>
 #include <Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h>
@@ -77,6 +79,7 @@ VehicleDef parse_vehicle(const std::string& text) {
     d.brake_torque_nm = num(br, "max_brake_torque_nm", d.brake_torque_nm, 0, 100000);
     d.handbrake_torque_nm = num(br, "handbrake_torque_nm", d.handbrake_torque_nm, 0, 100000);
     d.max_steer_deg = num(j.value("steering", json::object()), "max_angle_deg", d.max_steer_deg, 0, 70);
+    d.max_pitch_roll_deg = num(j, "max_pitch_roll_deg", d.max_pitch_roll_deg, 10, 180);
     const json su = j.value("suspension", json::object());
     d.susp_min = num(su, "min_length", d.susp_min, 0, 3);
     d.susp_max = num(su, "max_length", d.susp_max, 0.01f, 3);
@@ -88,6 +91,10 @@ VehicleDef parse_vehicle(const std::string& text) {
     d.wheel_width = num(ty, "width", d.wheel_width, 0.02f, 1.5f);
     d.longitudinal_friction = num(ty, "longitudinal_friction", d.longitudinal_friction, 0.05f, 5);
     d.lateral_friction = num(ty, "lateral_friction", d.lateral_friction, 0.05f, 5);
+    d.anti_roll_stiffness = num(su, "anti_roll_stiffness", d.anti_roll_stiffness, 0, 5000);
+    const json wa = j.value("water", json::object());
+    d.wading_depth = num(wa, "wading_depth", d.wading_depth, 0.05f, 5);
+    d.buoyancy_fraction = num(wa, "buoyancy_fraction", d.buoyancy_fraction, 0, 3);
     require(j.contains("wheels") && j["wheels"].is_array(), "vehicle: wheels required");
     for (const auto& w : j["wheels"]) {
         WheelDef wd;
@@ -117,6 +124,54 @@ VehicleDef parse_vehicle(const std::string& text) {
         for (int i = 0; i < 3; ++i) d.paint[i] = clampf(c[i], 0, 1);
     }
     return d;
+}
+
+float static_wheel_center_y(const VehicleDef& d, const WheelDef& w) {
+    float omega = 2 * kPi * d.susp_frequency;
+    float compression = 9.81f / (omega * omega);
+    float length = clampf(d.susp_max - compression, d.susp_min, d.susp_max);
+    return w.position.y - length;
+}
+
+std::vector<BodyBox> placeholder_body_boxes(const VehicleDef& d) {
+    std::vector<BodyBox> out;
+    const Vec3 h = d.body_half_extents, o = d.body_offset;
+    const float bottom = o.y - h.y, top = o.y + h.y, height = 2 * h.y;
+    const float belt = bottom + 0.55f * height;
+    // Axles (unique wheel z) and the arch above each: wheel top at static height plus clearance.
+    std::vector<std::pair<float, float>> arches;  // z, arch top y
+    for (const auto& w : d.wheels) {
+        float top_y = static_wheel_center_y(d, w) + d.wheel_radius + 0.05f;
+        bool merged = false;
+        for (auto& a : arches)
+            if (std::fabs(a.first - w.position.z) < 0.05f) {
+                a.second = std::max(a.second, top_y);
+                merged = true;
+            }
+        if (!merged) arches.push_back({w.position.z, top_y});
+    }
+    std::sort(arches.begin(), arches.end());
+    const float gap = d.wheel_radius + 0.08f;
+    auto box = [&](float x0, float x1, float y0, float y1, float z0, float z1, std::uint32_t slot) {
+        if (x1 - x0 < 1e-3f || y1 - y0 < 1e-3f || z1 - z0 < 1e-3f) return;
+        out.push_back({{0.5f * (x0 + x1), 0.5f * (y0 + y1), 0.5f * (z0 + z1)}, {0.5f * (x1 - x0), 0.5f * (y1 - y0), 0.5f * (z1 - z0)}, slot});
+    };
+    // Lower body: full-height sections between arches, a band above each arch.
+    float z = o.z - h.z;
+    for (const auto& a : arches) {
+        float a0 = std::max(o.z - h.z, a.first - gap), a1 = std::min(o.z + h.z, a.first + gap);
+        box(-h.x, h.x, bottom, belt, z, a0, 0);
+        box(-h.x, h.x, std::min(belt, a.second), belt, a0, a1, 0);
+        z = a1;
+    }
+    box(-h.x, h.x, bottom, belt, z, o.z + h.z, 0);
+    // Glasshouse (glass) set back from the bonnet, roof panel, bumpers.
+    const float cabin0 = o.z - 0.35f * h.z, cabin1 = o.z + 0.85f * h.z;
+    box(-0.9f * h.x, 0.9f * h.x, belt, top - 0.04f, cabin0, cabin1, 1);
+    box(-0.88f * h.x, 0.88f * h.x, top - 0.04f, top, cabin0 + 0.03f, cabin1 - 0.03f, 0);
+    box(-0.98f * h.x, 0.98f * h.x, bottom, bottom + 0.16f, o.z - h.z, o.z - h.z + 0.08f, 2);
+    box(-0.98f * h.x, 0.98f * h.x, bottom, bottom + 0.16f, o.z + h.z - 0.08f, o.z + h.z, 2);
+    return out;
 }
 
 struct Vehicle::Impl {
@@ -152,7 +207,7 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
     JPH::VehicleConstraintSettings vs;
     vs.mUp = JPH::Vec3(0, 1, 0);
     vs.mForward = JPH::Vec3(0, 0, -1);
-    vs.mMaxPitchRollAngle = JPH::DegreesToRadians(60.f);
+    vs.mMaxPitchRollAngle = JPH::DegreesToRadians(def.max_pitch_roll_deg);
     for (const auto& w : def.wheels) {
         auto* ws = new JPH::WheelSettingsWV;
         ws->mPosition = jv(w.position);
@@ -198,12 +253,21 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
         diff.mEngineTorqueRatio = 1.f / float(driven_pairs);
         cs->mDifferentials.push_back(diff);
     }
+    for (size_t i = 0; i + 1 < def.wheels.size(); i += 2) {
+        if (def.anti_roll_stiffness <= 0) break;
+        JPH::VehicleAntiRollBar bar;
+        bar.mLeftWheel = int(i);
+        bar.mRightWheel = int(i + 1);
+        bar.mStiffness = def.anti_roll_stiffness;
+        vs.mAntiRollBars.push_back(bar);
+    }
     vs.mController = cs;
     d_->constraint = new JPH::VehicleConstraint(*body, vs);
     d_->constraint->SetVehicleCollisionTester(new JPH::VehicleCollisionTesterCastCylinder(layers::kMoving, 0.05f));
     sys.AddConstraint(d_->constraint);
     sys.AddStepListener(d_->constraint);
     d_->controller = static_cast<JPH::WheeledVehicleController*>(d_->constraint->GetController());
+    flooded_ = false;
     store_previous();
 }
 
@@ -234,6 +298,7 @@ void Vehicle::drive(float throttle, float brake, float steer, bool handbrake) {
             previous_forward_ = forward;
         }
     }
+    if (flooded_) forward = 0;  // stalled: water reached the air intake
     d_->controller->SetDriverInput(forward, clampf(steer, -1, 1), brake_out, handbrake ? 1.f : 0.f);
     if (forward != 0 || steer != 0 || brake_out != 0 || handbrake)
         physics_.system().GetBodyInterface().ActivateBody(JPH::BodyID(body_));
@@ -245,6 +310,96 @@ void Vehicle::transform(DVec3& pos, Quat& rot) const {
 
 void Vehicle::store_previous() {
     if (valid()) transform(prev_pos, prev_rot);
+}
+
+void Vehicle::interpolated(float alpha, DVec3& pos, Quat& rot) const {
+    DVec3 p;
+    Quat q;
+    transform(p, q);
+    pos = lerp(prev_pos, p, double(alpha));
+    rot = slerp(prev_rot, q, alpha);
+}
+
+void Vehicle::wheel_local_transform(std::size_t i, Vec3& pos, Quat& rot) const {
+    JPH::Mat44 m = d_->constraint->GetWheelLocalTransform(JPH::uint(i), JPH::Vec3::sAxisX(), JPH::Vec3::sAxisY());
+    JPH::Vec3 t = m.GetTranslation();
+    JPH::Quat q = m.GetQuaternion();
+    pos = {t.GetX(), t.GetY(), t.GetZ()};
+    rot = {q.GetX(), q.GetY(), q.GetZ(), q.GetW()};
+}
+
+float Vehicle::uprightness() const {
+    DVec3 p;
+    Quat q;
+    transform(p, q);
+    return q.rotate({0, 1, 0}).y;
+}
+
+float Vehicle::lowest_wheel_point() const {
+    float low = 0;
+    for (const auto& w : def_.wheels) low = std::min(low, w.position.y - def_.susp_max - def_.wheel_radius);
+    return low;
+}
+
+void Vehicle::recover(double ground_y) {
+    if (!valid()) return;
+    DVec3 p;
+    Quat q;
+    transform(p, q);
+    // Keep the heading (yaw of the forward axis projected on the ground plane).
+    Vec3 f = q.rotate({0, 0, -1});
+    float yaw = std::hypot(f.x, f.z) > 1e-3f ? std::atan2(-f.x, -f.z) : 0.f;
+    place({p.x, ground_y - lowest_wheel_point() + 0.05, p.z}, yaw);
+}
+
+void Vehicle::place(const DVec3& to, float yaw) {
+    if (!valid()) return;
+    Quat up = Quat::yaw(yaw);
+    auto& bi = physics_.system().GetBodyInterface();
+    JPH::BodyID id(body_);
+    bi.SetPositionAndRotation(id, JPH::RVec3(to.x, to.y, to.z), JPH::Quat(up.x, up.y, up.z, up.w), JPH::EActivation::Activate);
+    bi.SetLinearAndAngularVelocity(id, JPH::Vec3::sZero(), JPH::Vec3::sZero());
+    // Wheels spun up freely while off the ground would launch the car on touchdown.
+    for (JPH::Wheel* w : d_->constraint->GetWheels()) w->SetAngularVelocity(0);
+    d_->controller->GetEngine().SetCurrentRPM(def_.min_rpm);
+    d_->controller->SetDriverInput(0, 0, 0, 0);
+    prev_pos = to;
+    prev_rot = up;
+}
+
+float Vehicle::apply_water(double surface_y, bool in_water, float dt) {
+    if (!valid()) return 0;
+    DVec3 p;
+    Quat q;
+    transform(p, q);
+    float depth = in_water ? float(surface_y - p.y) : 0.f;  // water surface above the vehicle frame origin
+    if (depth > def_.wading_depth) flooded_ = true;
+    if (depth <= 0) return depth;
+    auto& bi = physics_.system().GetBodyInterface();
+    JPH::BodyID id(body_);
+    // Box-volume buoyancy on the body: fraction of the body box height below the surface.
+    float bottom = def_.body_offset.y - def_.body_half_extents.y, height = 2 * def_.body_half_extents.y;
+    float sub = clampf((depth - bottom) / height, 0, 1);
+    const float g = 9.81f;
+    JPH::Vec3 v = bi.GetLinearVelocity(id), w = bi.GetAngularVelocity(id);
+    if (sub > 0) {
+        float lift = def_.buoyancy_fraction * def_.mass_kg * g * sub;
+        // Buoyancy acts at the submerged volume's centre, above the centre of mass: a righting moment.
+        Vec3 c_local = def_.body_offset + Vec3{0, -def_.body_half_extents.y + 0.5f * sub * height, 0};
+        DVec3 c = p + DVec3(q.rotate(c_local));
+        bi.AddForce(id, JPH::Vec3(0, lift, 0), JPH::RVec3(c.x, c.y, c.z), JPH::EActivation::Activate);
+    }
+    // Water drag (linear + quadratic) and rotational damping grow with immersion; a car in a canal
+    // slows to a crawl instead of driving through it at road speed.
+    float immersion = clampf(depth / std::max(0.1f, def_.wading_depth), 0, 3);
+    float k = def_.mass_kg * (0.8f + 0.6f * length(Vec3{v.GetX(), v.GetY(), v.GetZ()})) * immersion;
+    JPH::Vec3 drag = -v * k;
+    // Never reverse the velocity within one tick.
+    float max_k = def_.mass_kg / std::max(dt, 1e-3f);
+    if (k > max_k) drag = -v * max_k;
+    bi.AddForce(id, drag, JPH::EActivation::Activate);
+    bi.SetAngularVelocity(id, w * std::max(0.f, 1.f - 1.5f * immersion * dt));
+    return depth;
 }
 
 void Vehicle::wheel_transform(std::size_t i, DVec3& pos, Quat& rot) const {
@@ -283,6 +438,26 @@ bool Vehicle::find_exit(float half_height, float radius, DVec3& out, const std::
         DVec3 center = feet + DVec3{0, half_height + radius + 0.05, 0};
         if (physics_.overlaps_capsule(center, half_height, radius)) continue;
         if (unsafe && unsafe(feet)) continue;
+        out = feet;
+        return true;
+    }
+    return false;
+}
+
+bool Vehicle::find_water_exit(float half_height, float radius, double swim_feet_below_surface,
+                              const std::function<bool(const DVec3&, double&)>& water_at, DVec3& out) const {
+    if (!valid() || !water_at) return false;
+    std::vector<Vec3> candidates = def_.exits;
+    float top = def_.body_offset.y + def_.body_half_extents.y;
+    candidates.push_back({0, top + 0.1f, 0});  // out through the roof / window
+    for (const auto& e : candidates) {
+        DVec3 p = to_world(e);
+        double surface = 0;
+        if (!water_at(p, surface)) continue;
+        DVec3 feet{p.x, surface - swim_feet_below_surface, p.z};
+        if (&e == &candidates.back()) feet.y = std::max(feet.y, p.y);  // roof: never inside the car
+        DVec3 center = feet + DVec3{0, half_height + radius + 0.02, 0};
+        if (physics_.overlaps_capsule(center, half_height, radius)) continue;
         out = feet;
         return true;
     }

@@ -30,7 +30,8 @@ import sys
 import time
 
 MANDATORY = ("castlefield_walk_run_jump", "castlefield_swim", "castlefield_drive",
-             "castlefield_exit_blocked", "castlefield_save_load", "castlefield_interior")
+             "castlefield_exit_blocked", "castlefield_save_load", "castlefield_interior",
+             "castlefield_canal_exit")
 DEFAULT_PATTERN = "castlefield_*"
 IS_WINDOWS = os.name == "nt"
 ENGINE_CANDIDATES = ("bin/BobbinMill.exe", "build/windows-runtime/engine/BobbinMill.exe",

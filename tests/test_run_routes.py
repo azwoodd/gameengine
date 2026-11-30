@@ -18,7 +18,7 @@ ENGINE = ROOT / "build" / "linux" / "engine" / "BobbinMill"
 ROUTES = ROOT / "tests" / "routes"
 WORLD = ROOT / "worlds" / "castlefield"
 MANDATORY = ["castlefield_walk_run_jump", "castlefield_swim", "castlefield_drive",
-             "castlefield_exit_blocked", "castlefield_save_load", "castlefield_interior"]
+             "castlefield_exit_blocked", "castlefield_save_load", "castlefield_interior", "castlefield_canal_exit"]
 HAVE_ENGINE = ENGINE.is_file() and os.access(ENGINE, os.X_OK) and (WORLD / "store" / "active").is_file()
 POSIX = os.name != "nt"
 
