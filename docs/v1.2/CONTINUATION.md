@@ -41,7 +41,7 @@ Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan
 `road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
 ## Test totals (Linux, last full run)
-runtime_tests 386/0 · Python 196 OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
+runtime_tests 421/0 · Python 200+ OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
 `docs/evidence/v1.2/routes/`) · Castlefield traffic route (`tests/routes_traffic/castlefield_traffic.json`, run by
 hand with `--traffic 12 --virtual-fps 60 --duration 121`) · Blender 4.5.17: worldbuilder, devworld (--routes), vehicle
 (--routes), character (--runtime), roads (--runtime), osm (--runtime), publish_play — all exit 0.
