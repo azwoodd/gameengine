@@ -79,11 +79,17 @@ character frame, bind pose = the mesh's base geometry). Every vertex needs at le
 runtime skins it on the CPU each frame and draws it with the normal PBR pipeline; without `body.skm` the bone
 segments are drawn. Verified: Blender's own armature deformation equals our skinning within 6e-6 m; ozz
 sampling within 0.34 mm. Evidence image: `docs/evidence/v1.2/skinned-character-devworld-vulkan-lavapipe.png`
-(software Vulkan; Windows D3D not yet seen). Image textures on characters are not exported yet.
+(software Vulkan; Windows D3D not yet seen).
+
+**Textures**: a Principled BSDF with image textures on Base Color, Roughness/Metallic (or a packed ORM
+through Separate Color) and a tangent-space Normal Map is compiled by `bobbin_texc` into `textures/*.dds`
+(content-addressed, unchanged images are not recompiled) and listed per material in `character.json`;
+factors follow glTF (white base factor when textured; a channel without an image is baked into the ORM).
+Evidence: `docs/evidence/v1.2/textured-skinned-character-vulkan-lavapipe.png`.
 
 ## Not yet (next steps, in order)
 
-1. Character textures (base colour/normal/ORM through bobbin_texc), GPU skinning for crowds.
+1. GPU skinning for crowds; character LODs.
 2. Retargeting between differently proportioned rigs (beyond renaming): rest-pose-relative rotation transfer
    with per-bone length scaling; foot IK to keep contacts.
 3. Character LODs, attachment points, collision capsule fitted from the skeleton.

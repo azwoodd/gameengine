@@ -1,5 +1,5 @@
 STATUS Installed "bobbin_mill_worldbuilder"
-Info: Created world 8702c431 in <tmp>/character world; add content, then Publish All
+Info: Created world 410b764d in <tmp>/character world; add content, then Publish All
 Info: Standard humanoid added (23 bones, 4 starter clips)
 Info: bobbin humanoid: valid bobbin_humanoid_v1 rig
 Info: Character published: 23 joints, clips idle, run, seated, walk (run 4.20 m/s, walk 1.40 m/s); no skinned mesh (bone segments are drawn); a running engine reloads it within a second
@@ -7,26 +7,27 @@ Info: Character published: 23 joints, clips idle, run, seated, walk (run 4.20 m/
 [    0.4s] PASS Blender pose == packed FK in the runtime frame (worst 6.7e-06 m); walk speed 1.40 m/s
 [    0.4s] PASS faces -Z (toes ahead, left hand on -X); walk swings the left foot forward; seated knees forward, pelvis 0.56 m
 Info: Character published: 23 joints, clips idle, run, seated, walk (run 4.20 m/s, walk 1.40 m/s); skinned mesh 528 vertices from body; a running engine reloads it within a second
-[    0.6s] PASS skinned body exported (41984 bytes); Blender armature deformation == our skinning (worst 6.0e-06 m)
+[    0.9s] PASS textured skin: base colour image compiled to textures/373be3ede4d3ecc99ffd87c4_base.dds (BC7 DDS), factor white, UVs exact
+[    0.9s] PASS skinned body exported (41984 bytes); Blender armature deformation == our skinning (worst 6.0e-06 m)
 Error: missing standard bones: root, pelvis, spine_01, spine_02, spine_03, neck_01, head, clavicle_l ... - use Map Bone Names (Mixamo/Rigify names detected)
 Info: Renamed 22 bone(s), added root; run Validate Humanoid
 Info: bobbin humanoid.001: valid bobbin_humanoid_v1 rig
-[    0.6s] PASS Mixamo-named rig without root: refused with hint, Map Bone Names -> valid
+[    0.9s] PASS Mixamo-named rig without root: refused with hint, Map Bone Names -> valid
 Error: the character faces +Y; the standard faces -Y (rotate the armature 180 degrees about Z and apply)
 Error: left/right are swapped: *_l bones must be on +X (the character's left when it faces -Y)
 Error: character height 162.12 m is outside 1.2 .. 2.4 m (is the rig in metres? apply scale)
 Error: character needs clips for walk, run (name actions idle/walk/run or bind them)
-[    0.7s] PASS refused: rig facing +Y, centimetre rig, missing walk/run clips
+[    1.0s] PASS refused: rig facing +Y, centimetre rig, missing walk/run clips
 Info: Identified 1 mesh placements
 INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-05:10:41 | INFO: Starting glTF 2.0 export
-05:10:41 | INFO: Extracting primitive: ground
-05:10:41 | INFO: Primitives created: 1
-05:10:41 | INFO: Finished glTF 2.0 export in 0.0033693313598632812 s
+08:36:18 | INFO: Starting glTF 2.0 export
+08:36:18 | INFO: Extracting primitive: ground
+08:36:18 | INFO: Primitives created: 1
+08:36:18 | INFO: Finished glTF 2.0 export in 0.0034646987915039062 s
 
 Info: Publishing (full, 1 mesh export(s)) in the background
-[   38.0s] PASS runtime loaded the published character (+ skinned mesh) and walked/ran with it: character 'player' loaded: 23 joints; idle stands in for jump, fall, land, swim; skinned mesh: 528 vertices, 264 triangles, 1 materials
-[   38.0s] PASS character test complete on Blender 4.5.17 LTS
+[   38.4s] PASS runtime loaded the published character (+ skinned mesh) and walked/ran with it: character 'player' loaded: 23 joints; idle stands in for jump, fall, land, swim; skinned mesh: 528 vertices, 264 triangles, 1 materials
+[   38.4s] PASS character test complete on Blender 4.5.17 LTS
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 
 Blender quit

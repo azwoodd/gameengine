@@ -11,6 +11,7 @@ from mathutils import Matrix, Vector
 
 from .. import properties
 from ..services import humanoid as H
+from ..services import scene as scenesvc
 
 
 def _armature(context):
@@ -234,14 +235,17 @@ def export_skinned(arm, order):
         M = to_arm @ obj.matrix_world
         N = M.to_3x3().inverted().transposed()
         mesh.calc_loop_triangles()
-        uv_layer = mesh.uv_layers.active
+        uv_name = mesh.uv_layers.active.name if mesh.uv_layers.active is not None else None
         tangents = False
-        if uv_layer is not None:
+        if uv_name is not None:
             try:
-                mesh.calc_tangents(uvmap=uv_layer.name)
+                mesh.calc_tangents(uvmap=uv_name)
                 tangents = True
             except RuntimeError:
                 tangents = False  # n-gons: tangents fall back to a perpendicular of the normal
+        # calc_tangents() reallocates the mesh's layers: a UV layer reference taken before it reads stale data
+        # (found by tests/blender_character.py - textured characters came out with 0/1/2 UVs). Fetch it after.
+        uv_layer = mesh.uv_layers.get(uv_name) if uv_name is not None else None
         groups = {g.index: g.name for g in obj.vertex_groups}
         weights = []
         for v in mesh.vertices:
@@ -280,11 +284,71 @@ def export_skinned(arm, order):
                                       "joints": [j for _, j in pairs], "weights": [w for w, _ in pairs]})
                     indices.append(cache[key])
             rgba, metallic, rough = _principled(mat)
-            subs.append({"first": first, "count": len(indices) - first, "rgba": rgba, "metallic": metallic, "roughness": rough})
+            images = {}
+            if mat is not None:
+                const, images, img_problems = scenesvc.analyse_custom_material(mat)
+                if img_problems:
+                    raise ValueError("; ".join(img_problems))
+                rgba, metallic, rough = const["base_color"], const["metallic"], const["roughness"]
+                if any(r in images for r in ("orm", "roughness", "metallic")):
+                    # glTF rule: the factors multiply the ORM texture; bake an unlinked channel's constant into it
+                    images["_consts"] = {"metallic": metallic, "roughness": rough}
+                    metallic, rough = 1.0, 1.0
+            subs.append({"first": first, "count": len(indices) - first, "rgba": rgba, "metallic": metallic, "roughness": rough,
+                         "images": images})
         if tangents:
             mesh.free_tangents()
     return H.pack_skm1(order, verts, indices, subs), {"vertices": len(verts), "triangles": len(indices) // 3,
-                                                      "materials": len(subs), "objects": [o.name for o in objs]}
+                                                      "materials": len(subs), "objects": [o.name for o in objs],
+                                                      "images": [s_["images"] for s_ in subs]}
+
+
+def compile_character_textures(images_per_submesh, folder, tools_dir, max_size=2048):
+    """Compile each submesh's image textures with bobbin_texc into <folder>/textures/ (content-addressed names,
+    so unchanged images are not recompiled). Returns [{"base"|"normal"|"orm": "textures/....dds"}] per submesh."""
+    import hashlib
+    import subprocess
+    import sys as _sys
+    exe = Path(tools_dir) / ("bobbin_texc.exe" if _sys.platform == "win32" else "bobbin_texc")
+    if not exe.is_file():
+        raise ValueError(f"bobbin_texc not found in {tools_dir}: build the native tools to publish textured characters")
+    out_dir = Path(folder) / "textures"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    result = []
+    for images in images_per_submesh:
+        entry = {}
+        jobs = []
+        if "base" in images:
+            jobs.append(("base", ["--role", "base", "--base", images["base"]], [images["base"]]))
+        if "normal" in images:
+            jobs.append(("normal", ["--role", "normal", "--normal", images["normal"]], [images["normal"]]))
+        if "orm" in images:
+            jobs.append(("orm", ["--role", "orm", "--orm", images["orm"]], [images["orm"]]))
+        elif "roughness" in images or "metallic" in images:
+            args = ["--role", "orm"]
+            for role in ("roughness", "metallic"):
+                if role in images:
+                    args += [f"--{role}", images[role]]
+                else:
+                    args += [f"--{role}-const", f"{images.get('_consts', {}).get(role, 0.5):.4f}"]
+            jobs.append(("orm", args, [images[r] for r in ("roughness", "metallic") if r in images]))
+        for role, args, sources in jobs:
+            h = hashlib.sha256(f"{role}:{max_size}:{' '.join(a for a in args if not Path(a).is_absolute())}".encode())
+            for src in sources:
+                h.update(Path(src).read_bytes())
+            name = f"{h.hexdigest()[:24]}_{role}.dds"
+            target = out_dir / name
+            if not target.is_file():
+                tmp = out_dir / f".{name}.tmp"
+                run = subprocess.run([str(exe), *args, "--out", str(tmp), "--max-size", str(max_size)],
+                                     capture_output=True, text=True, timeout=600)
+                if run.returncode != 0:
+                    raise ValueError(f"texture compile failed ({role}, {Path(sources[0]).name}): "
+                                     f"{(run.stderr or run.stdout).strip()[-300:]}")
+                os.replace(tmp, target)
+            entry[role] = f"textures/{name}"
+        result.append(entry)
+    return result
 
 
 def publish_character(context, arm, folder):
@@ -310,6 +374,13 @@ def publish_character(context, arm, folder):
     skm, skin_info = export_skinned(arm, order)
     folder = Path(folder)
     (folder / "clips").mkdir(parents=True, exist_ok=True)
+    if skin_info and any(skin_info["images"]):
+        from ..services import paths
+        _, info = paths.engine_report(properties.engine_dir(), properties.prefs().tools_dir)
+        if not info.get("tools"):
+            raise ValueError("native tools (bobbin_texc) not found: needed for textured characters")
+        doc["materials"] = compile_character_textures(skin_info["images"], folder, info["tools"])
+    skin_info = {k: v for k, v in (skin_info or {}).items() if k != "images"}
     if skm is not None:
         tmp = folder / ".body.skm.tmp"
         tmp.write_bytes(skm)

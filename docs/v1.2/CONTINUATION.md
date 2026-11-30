@@ -20,7 +20,7 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 5 | Vehicle templates with your own body/wheel models (fitted definition, visual assets, hot rebuild) | ADR-015 | `blender_vehicle.py` |
 | 6 | Multiple vehicles per world (all features spawn; nearest is entered) | — | `devworld_two_vehicles`; route hashes bit-identical before/after |
 | 7 | Humanoid standard skeleton, Mixamo/Rigify mapping, clip export (in place + gait speed), runtime character packages with hot reload | `HUMANOID_STANDARD.md` | `test_humanoid.py`, runtime_tests golden FK, `blender_character.py`, `test_character_hot_reload.py` |
-| 8 | Skinned character meshes (SKM1, CPU skinning) | ADR-018 | runtime_tests, `blender_character.py` (Blender deform == ours, 6e-6 m) |
+| 8 | Skinned character meshes (SKM1, CPU skinning) with image textures (base/normal/ORM via bobbin_texc) | ADR-018 | runtime_tests, `blender_character.py` (Blender deform == ours, 6e-6 m) |
 | 9 | Road tools: Road From Curve (crown, kerbs, pavements, markings; edits preserved), Conform Terrain | `WORLDBUILDER_V1.2.md` | `test_roads.py`, `blender_roads.py` (runtime drive) |
 | 10 | Motion capture / motion matching research and plan (licences checked) | `MOTION_RESEARCH.md` | — |
 
@@ -29,14 +29,14 @@ Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan
 
 ## Test totals (Linux, last full run)
 runtime_tests 270/0 · CTest 3/3 · Python 169+ OK (18 skipped) · Castlefield routes 7/7 (46 checks) · dev world
-routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 8/8, roads 7/7.
+routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 9/9, roads 7/7.
 
 ## Not done / known limitations (priority order for the next agent)
 1. **Windows**: nothing in V1.2 has run on Windows/D3D. Follow `WINDOWS_TEST_PLAN.md` first.
 2. Engine_V1.2.zip not built (reference build is MSVC on the PC; see status table). WorldBuilder_V1.2.zip is
    built by `scripts/package_worldbuilder.py` (`dist/`, git-ignored).
 3. Roads: junctions, retaining walls, bridges/tunnels from curves, multiple splines per curve.
-4. Characters: image textures, retargeting between differently proportioned rigs, foot IK, GPU skinning
+4. Characters: retargeting between differently proportioned rigs, foot IK, GPU skinning
    for crowds, reference human (MPFB2/MakeHuman CC0 assets — licence to verify per asset).
 5. Motion capture prototype (needs the user's recordings; FreeMoCap is AGPL → separate tool only).
 6. Vehicles: motorcycle/bicycle controller, doors/lights parts, traffic AI.

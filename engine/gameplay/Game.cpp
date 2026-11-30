@@ -676,6 +676,22 @@ void Game::load_character(const std::vector<fs::path>& dirs) {
                     }
                     skin_remap_ = std::move(remap);
                     skin_mesh_ = std::move(mesh);
+                    character_dir_ = dir;
+                    skin_textures_.clear();
+                    auto doc = nlohmann::json::parse(read_text(dir / "character.json", 4u << 20));
+                    if (doc.contains("materials")) {
+                        for (const auto& m : doc["materials"]) {
+                            std::array<std::string, 3> t;
+                            const char* roles[3] = {"base", "normal", "orm"};
+                            for (int k = 0; k < 3; ++k) {
+                                std::string rel = m.value(roles[k], std::string());
+                                require(rel.empty() || (rel.rfind("textures/", 0) == 0 && rel.find("..") == std::string::npos),
+                                        "character: unsafe texture path");
+                                t[size_t(k)] = rel;
+                            }
+                            skin_textures_.push_back(t);
+                        }
+                    }
                     log_event(format("skinned mesh: %zu vertices, %zu triangles, %zu materials", skin_mesh_->base.vertices.size(),
                                      skin_mesh_->base.indices.size() / 3, skin_mesh_->materials.size()));
                 } catch (const std::exception& e) {
@@ -797,8 +813,19 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
                 skin_gpu_ = r.create_mesh(skin_mesh_->base, "player skinned", true);
                 for (std::size_t k = 0; k < skin_mesh_->materials.size(); ++k) {
                     const auto& m = skin_mesh_->materials[k];
+                    std::shared_ptr<GpuTexture> tex[3];
+                    for (int role = 0; role < 3 && k < skin_textures_.size(); ++role) {
+                        const std::string& rel = skin_textures_[k][size_t(role)];
+                        if (rel.empty()) continue;
+                        try {  // a bad texture falls back to the constants; the character still draws
+                            Bytes bytes = read_file(character_dir_ / rel, 256ull << 20);
+                            tex[role] = r.create_texture(parse_dds(bytes), "character " + rel, 0);
+                        } catch (const std::exception& e) {
+                            log_event("character texture " + rel + " rejected: " + e.what());
+                        }
+                    }
                     skin_materials_.push_back(r.create_material(constant_material("character", m.rgba[0], m.rgba[1], m.rgba[2], m.metallic, m.roughness),
-                                                                nullptr, nullptr, nullptr));
+                                                                tex[0], tex[1], tex[2]));
                     skin_material_list_.push_back(skin_materials_.back().get());
                 }
             }

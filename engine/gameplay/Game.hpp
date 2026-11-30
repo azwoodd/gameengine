@@ -12,6 +12,7 @@
 #include "core/Settings.hpp"
 #include "world/World.hpp"
 
+#include <array>
 #include <deque>
 #include <optional>
 
@@ -156,6 +157,8 @@ private:
     // Skinned player mesh (ADR-018): parsed SKM1, joint remap (mesh joint -> animator joint), GPU mesh.
     std::unique_ptr<SkinnedMesh> skin_mesh_;
     std::vector<fs::path> character_dirs_;
+    fs::path character_dir_;                                // loaded package
+    std::vector<std::array<std::string, 3>> skin_textures_; // per submesh: base, normal, orm (package-relative)
     std::int64_t character_stamp_ = 0;
     std::uint64_t character_poll_ = 0;
     std::int64_t character_stamp() const;

@@ -149,6 +149,23 @@ def main():
         bm.free()
         skin_mat = bpy.data.materials.new("skin")
         skin_mat.use_nodes = True
+        # Image texture on Base Color (a generated checker saved as PNG): compiled to DDS by Publish Character.
+        img = bpy.data.images.new("skin_checker", 64, 64)
+        px = []
+        for y in range(64):
+            for x in range(64):
+                on = ((x // 8) + (y // 8)) % 2
+                px += [0.85, 0.6, 0.45, 1.0] if on else [0.2, 0.25, 0.6, 1.0]
+        img.pixels = px
+        img.filepath_raw = str(Path(tmp) / "skin_checker.png")
+        img.file_format = "PNG"
+        img.save()
+        nt = skin_mat.node_tree
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.image = img
+        bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+        nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+        bsdf.inputs["Roughness"].default_value = 0.7
         body_mesh.materials.append(skin_mat)
         body = bpy.data.objects.new("body", body_mesh)
         bpy.context.collection.objects.link(body)
@@ -164,6 +181,19 @@ def main():
         op("bobbin.publish_character")
         skm = (pkg / "body.skm").read_bytes()
         assert skm[:4] == b"SKM1" and len(skm) > 1000, len(skm)
+        cdoc = json.loads((pkg / "character.json").read_text())
+        base_tex = cdoc["materials"][0]["base"]
+        assert (pkg / base_tex).read_bytes()[:4] == b"DDS ", base_tex
+        import struct
+        rgba = struct.unpack_from("<4f", skm, 32 + 23 * 32 + 8)
+        assert rgba == (1.0, 1.0, 1.0, 1.0), rgba  # textured: the factor is white (glTF rule)
+        nv, _, ns, nj = struct.unpack_from("<4I", skm, 8)
+        voff = 32 + nj * 32 + ns * 32
+        exported_uv = {(round(u, 4), round(1.0 - v, 4)) for u, v in
+                       (struct.unpack_from("<2f", skm, voff + 72 * k + 40) for k in range(nv))}
+        blender_uv = {(round(d.uv[0], 4), round(d.uv[1], 4)) for d in body_mesh.uv_layers.active.data}
+        assert exported_uv == blender_uv, (sorted(exported_uv)[:5], sorted(blender_uv)[:5])
+        ok(f"textured skin: base colour image compiled to {base_tex} (BC7 DDS), factor white, UVs exact")
         arm.animation_data.action = bpy.data.actions["walk"]
         bpy.context.scene.frame_set(int(walk.frame_range[0]) + 7)
         deps = bpy.context.evaluated_depsgraph_get()
@@ -254,6 +284,11 @@ def main():
             assert run.returncode == 0 and not failed, (run.returncode, failed, events, run.stdout[-1500:])
             ok(f"runtime loaded the published character (+ skinned mesh) and walked/ran with it: {'; '.join(events)}")
             (out / "world_path.txt").write_text(str(world))
+        if "--keep" in ARGS:
+            import shutil
+            keep = Path(ARGS[ARGS.index("--keep") + 1])
+            shutil.rmtree(keep, ignore_errors=True)
+            shutil.copytree(world, keep)
         addon.services.tasks.shutdown()
     ok(f"character test complete on Blender {bpy.app.version_string}")
 
