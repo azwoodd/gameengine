@@ -45,6 +45,8 @@ public:
     // Samples one clip at `time_s` (no blending) into model_matrices(); for golden tests and tools.
     bool sample_clip(MoveState state, float time_s);
     const std::string& package_name() const { return package_; }
+    // Bind (rest) pose model matrices, same joint order as model_matrices() (authored characters).
+    const std::vector<Mat4>& rest_models() const { return rest_models_; }
 
 private:
     struct Impl;
@@ -55,6 +57,7 @@ private:
     bool authored_ = false;
     float seated_pelvis_ = kSeatedPelvisHeight;
     std::string package_;
+    std::vector<Mat4> rest_models_;
 };
 
 }  // namespace bm

@@ -86,8 +86,9 @@ class Clips(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             subprocess.run([sys.executable, "-B", str(ROOT / "tools/character/make_fixture.py"), tmp], check=True,
                            capture_output=True)
-            for rel in ("character.json", "golden_fk.json", "clips/walk.json", "clips/seated.json"):
+            for rel in ("character.json", "golden_fk.json", "clips/walk.json", "clips/seated.json", "golden_skin.json"):
                 self.assertEqual((Path(tmp) / rel).read_text(), (ROOT / "fixtures/character/standard" / rel).read_text(), rel)
+            self.assertEqual((Path(tmp) / "body.skm").read_bytes(), (ROOT / "fixtures/character/standard/body.skm").read_bytes())
 
 
 if __name__ == "__main__":

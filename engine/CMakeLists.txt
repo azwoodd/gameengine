@@ -18,6 +18,7 @@ add_library(bobbin_runtime STATIC
   world/AssetManager.cpp world/World.cpp world/CandidatePrep.cpp
   render/Renderer.cpp
   anim/CharacterAnim.cpp
+  anim/SkinnedMesh.cpp
   gameplay/Input.cpp gameplay/Character.cpp gameplay/Vehicle.cpp gameplay/CameraRig.cpp
   gameplay/Interiors.cpp gameplay/Water.cpp gameplay/Save.cpp gameplay/Game.cpp
   app/Diagnostics.cpp app/Benchmark.cpp

@@ -35,12 +35,16 @@
    runtime packages with gait sync; Humanoid / Map Names / Validate / Publish Character operators;
    tests: test_humanoid (8), runtime_tests golden FK, blender_character (7 incl. runtime walk/run).
 
+8. Skinned character meshes (ADR-018): SKM1 export from Publish Character, CPU skinning + dynamic vertex
+   buffer, Blender deformation == ours (6e-6 m), lavapipe screenshot. Armature-deformed meshes are no longer
+   world placements. Motion research written (`docs/v1.2/MOTION_RESEARCH.md`).
+
 ## Current task
-Phase E research (motion capture, motion matching) + Phase D next step (skinned meshes).
+Review pass + next increments.
 
 ## Remaining (priority order)
-1. Skinned character meshes (glTF skin -> mesh payload joints/weights -> GPU skinning).
-2. Motion capture research/prototype (FreeMoCap/MediaPipe -> Blender -> standard rig -> Publish Character).
+1. Character textures; retarget-to-standard for differently proportioned rigs; foot IK.
+2. Motion capture prototype (FreeMoCap output -> standard rig) once the user has recordings.
 3. Multiple vehicles per world (runtime spawns only the first vehicle feature).
 4. Motorcycle/bicycle controller; vehicle doors/lights template parts.
 

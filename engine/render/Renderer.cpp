@@ -51,6 +51,8 @@ const char* backend_name(Backend b) {
 
 struct GpuMeshImpl {
     RefCntAutoPtr<IBuffer> vb, ib;
+    std::size_t vertex_count = 0;
+    bool dynamic = false;
 };
 struct GpuTextureImpl {
     RefCntAutoPtr<ITexture> tex;
@@ -621,18 +623,19 @@ void Renderer::resize(int w, int h) {
     if (d_->swap && w > 0 && h > 0) d_->swap->Resize(Uint32(w), Uint32(h));
 }
 
-std::shared_ptr<GpuMesh> Renderer::create_mesh(const MeshData& m, const std::string& name) {
+std::shared_ptr<GpuMesh> Renderer::create_mesh(const MeshData& m, const std::string& name, bool dynamic) {
     auto out = std::make_shared<GpuMesh>();
     out->impl = std::make_unique<GpuMeshImpl>();
     BufferDesc bd;
     std::string vbname = name + " VB", ibname = name + " IB";
     bd.Name = vbname.c_str();
-    bd.Usage = USAGE_IMMUTABLE;
+    bd.Usage = dynamic ? USAGE_DEFAULT : USAGE_IMMUTABLE;
     bd.BindFlags = BIND_VERTEX_BUFFER;
     bd.Size = m.vertices.size() * sizeof(MeshVertex);
     BufferData vd{m.vertices.data(), bd.Size};
     d_->device->CreateBuffer(bd, &vd, &out->impl->vb);
     bd.Name = ibname.c_str();
+    bd.Usage = USAGE_IMMUTABLE;
     bd.BindFlags = BIND_INDEX_BUFFER;
     bd.Size = m.indices.size() * 4;
     BufferData id{m.indices.data(), bd.Size};
@@ -643,7 +646,14 @@ std::shared_ptr<GpuMesh> Renderer::create_mesh(const MeshData& m, const std::str
     out->bounds = m.bounds;
     out->radius = m.radius;
     out->bytes = m.vertices.size() * sizeof(MeshVertex) + m.indices.size() * 4;
+    out->impl->vertex_count = m.vertices.size();
+    out->impl->dynamic = dynamic;
     return out;
+}
+
+void Renderer::update_mesh_vertices(GpuMesh& mesh, const MeshVertex* vertices, std::size_t count) {
+    if (!mesh.impl || !mesh.impl->dynamic || count != mesh.impl->vertex_count || count == 0) return;
+    d_->ctx->UpdateBuffer(mesh.impl->vb, 0, Uint64(count * sizeof(MeshVertex)), vertices, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
 }
 
 std::shared_ptr<GpuTexture> Renderer::create_texture(const DdsImage& img, const std::string& name, std::uint32_t source_first_mip) {

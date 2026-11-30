@@ -201,6 +201,92 @@ def sample_action(context, arm, action, order):
     return frames
 
 
+def skinned_objects(arm):
+    """Mesh objects deformed by `arm` through an Armature modifier."""
+    return sorted((o for o in bpy.data.objects if o.type == "MESH"
+                   and any(m.type == "ARMATURE" and m.object == arm for m in o.modifiers)), key=lambda o: o.name)
+
+
+def _principled(mat):
+    rgba, metallic, rough = [0.8, 0.8, 0.8, 1.0], 0.0, 0.6
+    if mat is not None:
+        rgba = list(mat.diffuse_color)
+        if mat.use_nodes and mat.node_tree:
+            b = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+            if b is not None:
+                rgba = list(b.inputs["Base Color"].default_value)
+                metallic = float(b.inputs["Metallic"].default_value)
+                rough = float(b.inputs["Roughness"].default_value)
+    return rgba, metallic, rough
+
+
+def export_skinned(arm, order):
+    """SKM1 bytes for every mesh skinned to `arm` (bind pose = the meshes' base geometry), one submesh per
+    (object, material). Vertices are split per corner where UV or normal differ. Returns None without meshes."""
+    objs = skinned_objects(arm)
+    if not objs:
+        return None, {}
+    joint = {n: i for i, n in enumerate(order)}
+    to_arm = arm.matrix_world.inverted()
+    verts, indices, subs = [], [], []
+    for obj in objs:
+        mesh = obj.data
+        M = to_arm @ obj.matrix_world
+        N = M.to_3x3().inverted().transposed()
+        mesh.calc_loop_triangles()
+        uv_layer = mesh.uv_layers.active
+        tangents = False
+        if uv_layer is not None:
+            try:
+                mesh.calc_tangents(uvmap=uv_layer.name)
+                tangents = True
+            except RuntimeError:
+                tangents = False  # n-gons: tangents fall back to a perpendicular of the normal
+        groups = {g.index: g.name for g in obj.vertex_groups}
+        weights = []
+        for v in mesh.vertices:
+            pairs = [(g.weight, joint[groups[g.group]]) for g in v.groups if groups.get(g.group) in joint and g.weight > 1e-4]
+            if not pairs:
+                raise ValueError(f"{obj.name}: vertex {v.index} has no bone weights (weight-paint it, or parent with "
+                                 "Automatic Weights)")
+            weights.append(pairs)
+        by_slot = {}
+        for tri in mesh.loop_triangles:
+            by_slot.setdefault(tri.material_index, []).append(tri)
+        for slot, tris in sorted(by_slot.items()):
+            mat = mesh.materials[slot] if slot < len(mesh.materials) else None
+            first = len(indices)
+            cache = {}
+            for tri in tris:
+                for li in tri.loops:
+                    loop = mesh.loops[li]
+                    vi = loop.vertex_index
+                    uv = tuple(uv_layer.data[li].uv) if uv_layer is not None else (0.0, 0.0)
+                    n = (N @ Vector(loop.normal)).normalized()
+                    key = (vi, round(uv[0], 5), round(uv[1], 5), round(n.x, 3), round(n.y, 3), round(n.z, 3))
+                    if key not in cache:
+                        p = M @ mesh.vertices[vi].co
+                        if tangents:
+                            t = (M.to_3x3() @ Vector(loop.tangent)).normalized()
+                            sign = float(loop.bitangent_sign)
+                        else:
+                            t = n.orthogonal().normalized()
+                            sign = 1.0
+                        pairs = weights[vi]
+                        cache[key] = len(verts)
+                        # glTF/runtime UVs: v down (1 - v); flipping v flips the bitangent sign.
+                        verts.append({"p": H.point_to_runtime(list(p)), "n": H.point_to_runtime(list(n)),
+                                      "t": H.point_to_runtime(list(t)) + [-sign], "uv": [uv[0], 1.0 - uv[1]],
+                                      "joints": [j for _, j in pairs], "weights": [w for w, _ in pairs]})
+                    indices.append(cache[key])
+            rgba, metallic, rough = _principled(mat)
+            subs.append({"first": first, "count": len(indices) - first, "rgba": rgba, "metallic": metallic, "roughness": rough})
+        if tangents:
+            mesh.free_tangents()
+    return H.pack_skm1(order, verts, indices, subs), {"vertices": len(verts), "triangles": len(indices) // 3,
+                                                      "materials": len(subs), "objects": [o.name for o in objs]}
+
+
 def publish_character(context, arm, folder):
     """Validate, sample every action named after a gameplay state, pack and write the character package."""
     problems = H.validate_skeleton(_bones(arm))
@@ -221,8 +307,15 @@ def publish_character(context, arm, folder):
         clips[state] = H.clip_record(state, fps, frames, order, parents, in_place=True, loop=state not in ("jump", "land"))
         states[state] = state
     doc = H.character_document(skeleton, clips, states)
+    skm, skin_info = export_skinned(arm, order)
     folder = Path(folder)
     (folder / "clips").mkdir(parents=True, exist_ok=True)
+    if skm is not None:
+        tmp = folder / ".body.skm.tmp"
+        tmp.write_bytes(skm)
+        os.replace(tmp, folder / "body.skm")
+    elif (folder / "body.skm").exists():
+        (folder / "body.skm").unlink()  # no skinned mesh any more: the runtime draws bone segments
     for state, clip in clips.items():
         tmp = folder / "clips" / f".{state}.json.tmp"
         tmp.write_text(H.dumps(clip), encoding="utf-8")
@@ -230,7 +323,8 @@ def publish_character(context, arm, folder):
     tmp = folder / ".character.json.tmp"
     tmp.write_text(H.dumps(doc), encoding="utf-8")
     os.replace(tmp, folder / "character.json")
-    return {"joints": len(order), "clips": sorted(clips), "speeds": {s: c["root_speed_mps"] for s, c in clips.items()}}
+    return {"joints": len(order), "clips": sorted(clips), "speeds": {s: c["root_speed_mps"] for s, c in clips.items()},
+            "skin": skin_info}
 
 
 class BOBBIN_OT_publish_character(bpy.types.Operator):
@@ -252,8 +346,11 @@ class BOBBIN_OT_publish_character(bpy.types.Operator):
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
         speeds = ", ".join(f"{s} {v:.2f} m/s" for s, v in info["speeds"].items() if v > 0.05)
+        skin = info["skin"]
+        mesh = (f"; skinned mesh {skin['vertices']} vertices from {', '.join(skin['objects'])}" if skin
+                else "; no skinned mesh (bone segments are drawn)")
         self.report({"INFO"}, f"Character published: {info['joints']} joints, clips {', '.join(info['clips'])}"
-                              f"{' (' + speeds + ')' if speeds else ''}; restart the engine to load it")
+                              f"{' (' + speeds + ')' if speeds else ''}{mesh}; restart the engine to load it")
         return {"FINISHED"}
 
 

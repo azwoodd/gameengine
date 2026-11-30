@@ -70,10 +70,20 @@ Re-publishing requires an engine restart (hot reload of characters is not implem
    `thigh_l`, …) and adds a `root` if missing. **Validate** lists what is still wrong.
 3. Name your actions after the states (or set `bobbin_state`), **Publish Character**, restart the engine.
 
+## Skinned mesh (ADR-018)
+
+Meshes with an Armature modifier targeting the published armature are exported by **Publish Character** to
+`body.skm` (SKM1: header, joint names, per-material submeshes with constant base colour/metallic/roughness,
+72-byte vertices = position/normal/tangent/uv + 4 joint indices + 4 weights, indices; all in the runtime
+character frame, bind pose = the mesh's base geometry). Every vertex needs at least one bone weight. The
+runtime skins it on the CPU each frame and draws it with the normal PBR pipeline; without `body.skm` the bone
+segments are drawn. Verified: Blender's own armature deformation equals our skinning within 6e-6 m; ozz
+sampling within 0.34 mm. Evidence image: `docs/evidence/v1.2/skinned-character-devworld-vulkan-lavapipe.png`
+(software Vulkan; Windows D3D not yet seen). Image textures on characters are not exported yet.
+
 ## Not yet (next steps, in order)
 
-1. **Skinned meshes**: compiler support for glTF skins (joint indices/weights in a mesh payload), GPU skinning
-   in the renderer (joint palette), so a real character mesh replaces the generated box segments.
+1. Character textures (base colour/normal/ORM through bobbin_texc), GPU skinning for crowds.
 2. Retargeting between differently proportioned rigs (beyond renaming): rest-pose-relative rotation transfer
    with per-bone length scaling; foot IK to keep contacts.
 3. Character LODs, attachment points, collision capsule fitted from the skeleton.

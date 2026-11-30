@@ -296,3 +296,61 @@ def character_document(skeleton, clips, states):
 
 def dumps(doc):
     return json.dumps(doc, separators=(",", ":"))
+
+
+# ---- skinned mesh (SKM1, ADR-018) ---------------------------------------------------------------------------
+def pack_skm1(joint_names, vertices, indices, submeshes):
+    """SKM1 payload. joint_names: skeleton joint order used by the joint indices. vertices: dicts with
+    p (3), n (3), t (4: xyz + handedness), uv (2), joints (<=4 ints), weights (<=4, normalised here) - all in
+    the runtime character frame. indices: triangle list. submeshes: [{"first", "count", "rgba", "metallic",
+    "roughness"}]."""
+    import struct
+    if not 3 <= len(vertices) <= 262144 or not 3 <= len(indices) <= 1572864 or len(indices) % 3:
+        raise ValueError(f"skinned mesh: {len(vertices)} vertices / {len(indices)} indices out of range")
+    if not 1 <= len(submeshes) <= 16:
+        raise ValueError("skinned mesh: 1..16 materials")
+    if not 1 <= len(joint_names) <= 256:
+        raise ValueError("skinned mesh: 1..256 joints")
+    out = bytearray(b"SKM1")
+    out += struct.pack("<7I", 1, len(vertices), len(indices), len(submeshes), len(joint_names), 0, 0)
+    for name in joint_names:
+        raw = name.encode("utf-8")
+        if not 0 < len(raw) < 32:
+            raise ValueError(f"skinned mesh: joint name {name!r} must be 1..31 bytes")
+        out += raw + b"\0" * (32 - len(raw))
+    for s in submeshes:
+        out += struct.pack("<2I6f", s["first"], s["count"], *s["rgba"], s["metallic"], s["roughness"])
+    for v in vertices:
+        pairs = sorted(zip(v["weights"], v["joints"]), reverse=True)[:4]
+        total = sum(w for w, _ in pairs)
+        if total <= 0:
+            raise ValueError("skinned mesh: a vertex has no bone weights (weight-paint every vertex)")
+        pairs = [(w / total, j) for w, j in pairs] + [(0.0, 0)] * (4 - len(pairs))
+        out += struct.pack("<12f", *v["p"], *v["n"], *v["t"], *v["uv"])
+        out += struct.pack("<4H", *[j for _, j in pairs])
+        out += struct.pack("<4f", *[w for w, _ in pairs])
+    out += struct.pack(f"<{len(indices)}I", *indices)
+    return bytes(out)
+
+
+def skin_reference(vertices, skeleton, rest_rows, pose_rows):
+    """Python reference of the runtime CPU skinning: positions for (pose) given local rows of rest and pose."""
+    def models(rows):
+        mats = []
+        for j, row in zip(skeleton["joints"], rows):
+            m = compose(row[0:3], row[3:7], row[7:10])
+            mats.append(m if j["parent"] < 0 else matmul(mats[j["parent"]], m))
+        return mats
+    rest, pose = models(rest_rows), models(pose_rows)
+    skin = [matmul(pose[j], inverse_rigid(rest[j])) for j in range(len(rest))]
+    out = []
+    for v in vertices:
+        pairs = sorted(zip(v["weights"], v["joints"]), reverse=True)[:4]
+        total = sum(w for w, _ in pairs)
+        p = [0.0, 0.0, 0.0]
+        for w, j in pairs:
+            m = skin[j]
+            for i in range(3):
+                p[i] += (w / total) * (m[i][0] * v["p"][0] + m[i][1] * v["p"][1] + m[i][2] * v["p"][2] + m[i][3])
+        out.append(p)
+    return out

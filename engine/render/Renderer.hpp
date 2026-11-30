@@ -111,7 +111,11 @@ public:
     const RenderSettings& settings() const;
     RenderSettings& settings();
 
-    std::shared_ptr<GpuMesh> create_mesh(const MeshData& data, const std::string& name);
+    // dynamic = true: the vertex buffer can be rewritten with update_mesh_vertices (CPU-skinned characters,
+    // ADR-018); same vertex layout and pipelines as static meshes.
+    std::shared_ptr<GpuMesh> create_mesh(const MeshData& data, const std::string& name, bool dynamic = false);
+    // Replaces all vertices of a dynamic mesh (count must equal the mesh's vertex count).
+    void update_mesh_vertices(GpuMesh& mesh, const MeshVertex* vertices, std::size_t count);
     std::shared_ptr<GpuTexture> create_texture(const DdsImage& image, const std::string& name, std::uint32_t source_first_mip);
     std::shared_ptr<GpuMaterial> create_material(const MaterialDef& def, std::shared_ptr<GpuTexture> base,
                                                  std::shared_ptr<GpuTexture> normal, std::shared_ptr<GpuTexture> orm);

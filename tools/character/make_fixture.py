@@ -94,6 +94,37 @@ def main():
         pos = H.forward_kinematics(skeleton, clips[name]["samples"][frame])
         golden[f"{name}@{frame}"] = {"time_s": frame / fps, "positions": {n: [round(c, 6) for c in p] for n, p in zip(order, pos)}}
     (out / "golden_fk.json").write_text(json.dumps({"fps": fps, "frames": golden}, indent=1))
+    # Skinned body: a box segment around every bone (runtime frame), rigidly weighted to the bone, with
+    # blended weights (50/50) at the knees and elbows; plus golden skinned positions for the walk at frame 7.
+    rest_rows = [j["t"] + j["r"] + j["s"] for j in skeleton["joints"]]
+    rest_pos = H.forward_kinematics(skeleton, rest_rows)
+    jindex = {n: i for i, n in enumerate(order)}
+    verts, idx = [], []
+    blend = {"calf_l": "thigh_l", "calf_r": "thigh_r", "lowerarm_l": "upperarm_l", "lowerarm_r": "upperarm_r"}
+    for name, parent, _ in H.STANDARD:
+        if parent is None or name == "root":
+            continue
+        a, b = rest_pos[jindex[parent]], rest_pos[jindex[name]]
+        lo = [min(a[k], b[k]) - 0.04 for k in range(3)]
+        hi = [max(a[k], b[k]) + 0.04 for k in range(3)]
+        base = len(verts)
+        for c in range(8):
+            p = [hi[0] if c & 1 else lo[0], hi[1] if c & 2 else lo[1], hi[2] if c & 4 else lo[2]]
+            joints, weights = [jindex[parent]], [1.0]
+            if parent in blend and p[1] > (a[1] + b[1]) / 2:  # upper end of a shin/forearm segment blends
+                joints, weights = [jindex[parent], jindex[blend[parent]]], [0.5, 0.5]
+            n = [p[k] - (lo[k] + hi[k]) / 2 for k in range(3)]
+            ln = math.sqrt(sum(x * x for x in n)) or 1.0
+            verts.append({"p": p, "n": [x / ln for x in n], "t": [1.0, 0.0, 0.0, 1.0], "uv": [0.0, 0.0],
+                          "joints": joints, "weights": weights})
+        for f in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
+            idx += [base + f[0], base + f[1], base + f[2], base + f[0], base + f[2], base + f[3]]
+    sub = [{"first": 0, "count": len(idx), "rgba": [0.7, 0.55, 0.45, 1.0], "metallic": 0.0, "roughness": 0.7}]
+    (out / "body.skm").write_bytes(H.pack_skm1(order, verts, idx, sub))
+    posed = H.skin_reference(verts, skeleton, rest_rows, clips["walk"]["samples"][7])
+    (out / "golden_skin.json").write_text(json.dumps({"clip": "walk", "frame": 7, "time_s": 7 / fps,
+                                                      "positions": [[round(c, 6) for c in p] for p in posed[::5]],
+                                                      "stride": 5}, indent=0))
     print(f"wrote {out}: {len(order)} joints, clips {sorted(clips)}, walk root speed {clips['walk']['root_speed_mps']} m/s "
           f"(source {clips['walk']['motion_source']})")
 

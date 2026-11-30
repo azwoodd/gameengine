@@ -42,7 +42,9 @@ def world_objects(scene):
 
 
 def is_placement_candidate(obj):
-    return obj.type == "MESH" and obj.bobbin.role == "NONE"
+    # Meshes deformed by an armature are character assets (Publish Character), never static world placements.
+    return (obj.type == "MESH" and obj.bobbin.role == "NONE"
+            and not any(m.type == "ARMATURE" for m in obj.modifiers))
 
 
 def bobbin_collections(obj):

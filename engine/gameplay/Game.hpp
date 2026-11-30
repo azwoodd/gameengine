@@ -2,6 +2,7 @@
 // day clock, save/load and revision activation. Fixed-tick simulation, interpolated presentation.
 #pragma once
 #include "anim/CharacterAnim.hpp"
+#include "anim/SkinnedMesh.hpp"
 #include "gameplay/CameraRig.hpp"
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
@@ -53,6 +54,8 @@ public:
     void teleport(const DVec3& feet);
     // Authored player character: the first of <dirs> holding character.json (docs/v1.2/HUMANOID_STANDARD.md).
     void load_character(const std::vector<fs::path>& dirs);
+    bool skinned_character() const { return skin_mesh_ != nullptr; }
+    std::size_t skinned_vertex_count() const { return skin_mesh_ ? skin_mesh_->base.vertices.size() : 0; }
 
     // State for streaming focus, diagnostics and route assertions.
     DVec3 focus() const;
@@ -128,6 +131,14 @@ private:
     void release_vehicle_visuals();
     const GpuMesh* visual_ready(VisualPart& part);
     void replace_vehicle(const VehicleDef& def);
+    // Skinned player mesh (ADR-018): parsed SKM1, joint remap (mesh joint -> animator joint), GPU mesh.
+    std::unique_ptr<SkinnedMesh> skin_mesh_;
+    std::vector<int> skin_remap_;
+    std::shared_ptr<GpuMesh> skin_gpu_;
+    std::vector<std::shared_ptr<GpuMaterial>> skin_materials_;
+    std::vector<const GpuMaterial*> skin_material_list_;
+    std::vector<MeshVertex> skin_scratch_;
+    std::vector<Mat4> skin_matrices_;
     // Procedural presentation meshes (original placeholder content).
     std::shared_ptr<GpuMesh> unit_box_, car_body_, car_wheel_;
     std::vector<std::shared_ptr<GpuMaterial>> body_materials_, car_materials_, wheel_materials_;

@@ -530,6 +530,17 @@ bool CharacterAnimator::load_package(const std::string& dir_text, std::string& e
         }
         authored_ = true;
         package_ = dir.filename().string();
+        {  // bind pose model matrices (skinning: inverse(rest_model) * pose_model)
+            std::vector<om::SoaTransform> rest_soa(d.skeleton->joint_rest_poses().begin(), d.skeleton->joint_rest_poses().end());
+            oa::LocalToModelJob ltm;
+            ltm.skeleton = d.skeleton.get();
+            ltm.input = ozz::make_span(rest_soa);
+            ltm.output = ozz::make_span(d.models);
+            require(ltm.Run(), "character: rest pose");
+            rest_models_.assign(size_t(n), Mat4{});
+            for (int i = 0; i < n; ++i)
+                for (int k = 0; k < 4; ++k) om::StorePtrU(d.models[size_t(remap[size_t(i)])].cols[k], rest_models_[size_t(i)].m[k]);
+        }
         // Seated pelvis height from the seated clip (no seated clip: callers hide the driver).
         update(0.f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
         if (present[Seated]) {

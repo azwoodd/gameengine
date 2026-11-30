@@ -556,6 +556,24 @@ void Game::load_character(const std::vector<fs::path>& dirs) {
                 if (!animator_.has_clip(st)) missing += std::string(missing.empty() ? "" : ", ") + move_state_name(st);
             log_event(format("character '%s' loaded: %d joints%s%s", dir.filename().string().c_str(), animator_.joint_count(),
                              missing.empty() ? "" : "; idle stands in for ", missing.c_str()));
+            std::error_code ec2;
+            if (fs::is_regular_file(dir / "body.skm", ec2)) {
+                try {
+                    auto mesh = std::make_unique<SkinnedMesh>(parse_skm1(read_file(dir / "body.skm", 64ull << 20)));
+                    std::vector<int> remap;
+                    for (const auto& name : mesh->joint_names) {
+                        int j = animator_.joint_index(name);
+                        require(j >= 0, "skinned mesh joint '" + name + "' is not in the skeleton");
+                        remap.push_back(j);
+                    }
+                    skin_remap_ = std::move(remap);
+                    skin_mesh_ = std::move(mesh);
+                    log_event(format("skinned mesh: %zu vertices, %zu triangles, %zu materials", skin_mesh_->base.vertices.size(),
+                                     skin_mesh_->base.indices.size() / 3, skin_mesh_->materials.size()));
+                } catch (const std::exception& e) {
+                    log_event(std::string("skinned mesh rejected (segments drawn instead): ") + e.what());
+                }
+            }
         } else {
             log_event("character in " + dir.string() + " rejected (procedural character kept): " + error);
         }
@@ -665,7 +683,37 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
             world = Mat4::translation(seat_origin) * Mat4::trs(Vec3(vp - cam.position), vq, 1.f);
         }
         const auto& models = animator_.model_matrices();
+        if (skin_mesh_ && renderer_) {
+            if (!skin_gpu_) {
+                skin_gpu_ = r.create_mesh(skin_mesh_->base, "player skinned", true);
+                for (std::size_t k = 0; k < skin_mesh_->materials.size(); ++k) {
+                    const auto& m = skin_mesh_->materials[k];
+                    skin_materials_.push_back(r.create_material(constant_material("character", m.rgba[0], m.rgba[1], m.rgba[2], m.metallic, m.roughness),
+                                                                nullptr, nullptr, nullptr));
+                    skin_material_list_.push_back(skin_materials_.back().get());
+                }
+            }
+            // CPU skinning (ADR-018): skin[j] = inverse(bind) * pose, in character space.
+            const auto& rest = animator_.rest_models();
+            skin_matrices_.resize(skin_remap_.size());
+            for (std::size_t k = 0; k < skin_remap_.size(); ++k) {
+                std::size_t j = std::size_t(skin_remap_[k]);
+                skin_matrices_[k] = inverse(rest[j]) * models[j];
+            }
+            skin_vertices(*skin_mesh_, skin_matrices_, skin_scratch_);
+            r.update_mesh_vertices(*skin_gpu_, skin_scratch_.data(), skin_scratch_.size());
+            DrawInstance di;
+            di.mesh = skin_gpu_.get();
+            di.materials = &skin_material_list_;
+            rows_from(world, di.rows);
+            di.center = world.transform_point(skin_gpu_->bounds.center());
+            di.radius = skin_gpu_->radius;
+            di.visible = cam.frustum.sphere_visible(di.center, di.radius);
+            di.cast_shadow = true;
+            r.submit(di);
+        }
         for (const auto& part : animator_.parts()) {
+            if (skin_mesh_ && renderer_) break;
             Mat4 m = scale_matrix(part.half_extents) * Mat4::translation(part.offset) * models[size_t(part.joint)] * world;
             DrawInstance di;
             di.mesh = unit_box_.get();

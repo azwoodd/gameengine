@@ -49,8 +49,11 @@
 [character package (V1.2 humanoid standard)]
   golden FK vs ozz sampling: worst joint error 3.57e-04 m over 5 frames
   ok
+[skinned mesh (ADR-018)]
+  CPU skinning vs Python reference: worst 3.38e-04 m over 36 vertices
+  ok
 [portals]
   ok
 [settings]
   ok
-262 checks, 0 failures
+270 checks, 0 failures

@@ -117,6 +117,68 @@ def main():
         assert S["calf_l"][2] < S["pelvis"][2] - 0.3 and abs(S["pelvis"][1] - 0.56) < 0.02, (S["calf_l"], S["pelvis"])
         ok("faces -Z (toes ahead, left hand on -X); walk swings the left foot forward; seated knees forward, pelvis 0.56 m")
 
+        # Skinned body: box segments around the bones (vertex groups = bone names, knees/elbows blended),
+        # deformed by an Armature modifier. Blender's own deformation must equal our skinning of the export.
+        bm = bmesh.new()
+        dverts = []
+        blend = {"calf_l": "thigh_l", "calf_r": "thigh_r", "lowerarm_l": "upperarm_l", "lowerarm_r": "upperarm_r"}
+        for bone in arm.data.bones:
+            if bone.parent is None:
+                continue
+            a, b = bone.parent.head_local, bone.head_local
+            lo = Vector([min(a[k], b[k]) - 0.04 for k in range(3)])
+            hi = Vector([max(a[k], b[k]) + 0.04 for k in range(3)])
+            vs = []
+            for c in range(8):
+                co = Vector((hi.x if c & 1 else lo.x, hi.y if c & 2 else lo.y, hi.z if c & 4 else lo.z))
+                vs.append(bm.verts.new(co))
+                w = {bone.parent.name: 1.0}
+                if bone.parent.name in blend and co.z > (a.z + b.z) / 2:
+                    w = {bone.parent.name: 0.5, blend[bone.parent.name]: 0.5}
+                dverts.append(w)
+            for f in ((0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)):
+                bm.faces.new([vs[i] for i in f])
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.verts.index_update()
+        uvl = bm.loops.layers.uv.verify()
+        for f in bm.faces:
+            for loop in f.loops:
+                loop[uvl].uv = (loop.vert.co.x + 0.5, loop.vert.co.z / 2)
+        body_mesh = bpy.data.meshes.new("body")
+        bm.to_mesh(body_mesh)
+        bm.free()
+        skin_mat = bpy.data.materials.new("skin")
+        skin_mat.use_nodes = True
+        body_mesh.materials.append(skin_mat)
+        body = bpy.data.objects.new("body", body_mesh)
+        bpy.context.collection.objects.link(body)
+        for bone in arm.data.bones:
+            body.vertex_groups.new(name=bone.name)
+        for vi, w in enumerate(dverts):
+            for name, weight in w.items():
+                body.vertex_groups[name].add([vi], weight, "REPLACE")
+        mod = body.modifiers.new("Armature", "ARMATURE")
+        mod.object = arm
+        body.parent = arm
+        select(arm)
+        op("bobbin.publish_character")
+        skm = (pkg / "body.skm").read_bytes()
+        assert skm[:4] == b"SKM1" and len(skm) > 1000, len(skm)
+        arm.animation_data.action = bpy.data.actions["walk"]
+        bpy.context.scene.frame_set(int(walk.frame_range[0]) + 7)
+        deps = bpy.context.evaluated_depsgraph_get()
+        ev = body.evaluated_get(deps).to_mesh()
+        blender_pos = [H.point_to_runtime(list(arm.matrix_world.inverted() @ body.matrix_world @ v.co)) for v in ev.vertices]
+        body.evaluated_get(deps).to_mesh_clear()
+        rest_rows = [j["t"] + j["r"] + j["s"] for j in doc["skeleton"]["joints"]]
+        ours = H.skin_reference([{"p": H.point_to_runtime(list(v.co)), "joints": [order.index(n) for n in w],
+                                  "weights": list(w.values())} for v, w in zip(body_mesh.vertices, dverts)],
+                                doc["skeleton"], rest_rows, clips["walk"]["samples"][7])
+        drift7 = speed * 7 / fps
+        worst = max(math.dist([b[0], b[1], b[2] + drift7], o) for b, o in zip(blender_pos, ours))
+        assert worst < 1e-4, worst
+        ok(f"skinned body exported ({len(skm)} bytes); Blender armature deformation == our skinning (worst {worst:.1e} m)")
+
         # Mixamo-named rig without a root: refused with a hint, then mapped.
         mix = arm.copy()
         mix.data = arm.data.copy()
@@ -187,9 +249,11 @@ def main():
                                   "--report", str(out / "character_walk")], capture_output=True, text=True, timeout=300)
             report = json.loads((out / "character_walk.json").read_text())
             failed = [r for r in report["script_results"] if r.get("pass") is False]
-            events = [e["text"] for e in report["events"] if "character" in e["text"]]
+            events = [e["text"] for e in report["events"] if "character" in e["text"] or "skinned" in e["text"]]
+            assert any("skinned mesh: 176 vertices" in e or "skinned mesh:" in e for e in events), events
             assert run.returncode == 0 and not failed, (run.returncode, failed, events, run.stdout[-1500:])
-            ok(f"runtime loaded the published character and walked/ran with it: {events[0]}")
+            ok(f"runtime loaded the published character (+ skinned mesh) and walked/ran with it: {'; '.join(events)}")
+            (out / "world_path.txt").write_text(str(world))
         addon.services.tasks.shutdown()
     ok(f"character test complete on Blender {bpy.app.version_string}")
 

@@ -2,6 +2,7 @@
 // fixture (G1), character physics at several tick rates (AC-04/AC-05), vehicle validation (AC-07/08),
 // save recovery (AC-12/13), water triangulation and animation sanity.
 #include "anim/CharacterAnim.hpp"
+#include "anim/SkinnedMesh.hpp"
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
@@ -835,6 +836,48 @@ static void test_character_package(const fs::path& root) {
     CHECK(!a.parts().empty());
 }
 
+static void test_skinned_mesh(const fs::path& root) {
+    // ADR-018: SKM1 parses, and CPU skinning with inverse(bind) * pose matches the Python reference.
+    const fs::path dir = root / "fixtures/character/standard";
+    Bytes raw = read_file(dir / "body.skm", 1 << 24);
+    SkinnedMesh mesh = parse_skm1(raw);
+    CHECK(mesh.joint_names.size() == 23 && mesh.base.vertices.size() == 22 * 8 && mesh.materials.size() == 1);
+    auto corrupt = [&](std::size_t at, std::uint8_t value) {
+        Bytes b = raw;
+        b[at] = value;
+        return throws([&] { parse_skm1(b); });
+    };
+    CHECK(corrupt(0, 'X'));                                   // magic
+    CHECK(throws([&] { Bytes b(raw.begin(), raw.end() - 4); parse_skm1(b); }));  // truncated
+    std::size_t first_vertex = 32 + 23 * 32 + 32;
+    CHECK(corrupt(first_vertex + 56 + 3, 0x40));              // first weight -> 2.x: weights no longer sum to 1
+    CharacterAnimator a;
+    std::string err;
+    CHECK(a.load_package(dir.string(), err));
+    auto golden = nlohmann::json::parse(read_text(dir / "golden_skin.json", 1 << 20));
+    CHECK(a.sample_clip(MoveState::Walk, golden["time_s"].get<float>()));
+    std::vector<Mat4> skin;
+    for (const auto& name : mesh.joint_names) {
+        int j = a.joint_index(name);
+        skin.push_back(inverse(a.rest_models()[size_t(j)]) * a.model_matrices()[size_t(j)]);
+    }
+    std::vector<MeshVertex> out;
+    skin_vertices(mesh, skin, out);
+    double worst = 0;
+    std::size_t stride = golden["stride"].get<std::size_t>(), k = 0;
+    for (const auto& p : golden["positions"]) {
+        const auto& v = out[k * stride];
+        worst = std::max(worst, std::hypot(std::hypot(v.px - p[0].get<double>(), v.py - p[1].get<double>()), v.pz - p[2].get<double>()));
+        ++k;
+    }
+    std::printf("  CPU skinning vs Python reference: worst %.2e m over %zu vertices\n", worst, k);
+    CHECK(k > 30 && worst < 1e-3);
+    // Bind pose reproduces the bind mesh exactly.
+    std::vector<Mat4> ident(mesh.joint_names.size());
+    skin_vertices(mesh, ident, out);
+    CHECK(std::fabs(out[17].px - mesh.base.vertices[17].px) < 1e-6f && std::fabs(out[17].py - mesh.base.vertices[17].py) < 1e-6f);
+}
+
 int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
@@ -853,6 +896,7 @@ int main(int argc, char** argv) {
                  {"save", [&] { test_save(fs::temp_directory_path() / "bobbin_runtime_tests"); }},
                  {"animation", test_animation},
                  {"character package (V1.2 humanoid standard)", [&] { test_character_package(root); }},
+                 {"skinned mesh (ADR-018)", [&] { test_skinned_mesh(root); }},
                  {"portals", test_portals},
                  {"settings", [&] { test_settings(fs::temp_directory_path() / "bobbin_settings_tests"); }}};
     for (auto& t : tests) {
