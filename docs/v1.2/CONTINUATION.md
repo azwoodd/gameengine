@@ -24,7 +24,7 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 9 | Road tools: Road From Curve (crown, kerbs, pavements, markings; edits preserved), Conform Terrain | `WORLDBUILDER_V1.2.md` | `test_roads.py`, `blender_roads.py` (runtime drive) |
 | 10 | Motion capture / motion matching research and plan (licences checked) | `MOTION_RESEARCH.md` | — |
 | 13 | Shared animation library: retargeting between differently proportioned standard rigs (Animation source) | `HUMANOID_STANDARD.md` | test_humanoid Retarget, blender_character |
-| 12 | Foot IK (two-bone legs onto ray-cast ground, pelvis lowering, smoothing; procedural and authored skeletons) | `HUMANOID_STANDARD.md` | runtime_tests foot IK |
+| 12 | Foot IK (two-bone legs onto ray-cast ground, pelvis lowering, smoothing, feet tilted to the ground normal up to 30 deg; procedural and authored skeletons) | `HUMANOID_STANDARD.md` | runtime_tests foot IK |
 | 14 | Publish & Play (publish, then start the engine; hot reload if it is already running; nothing starts on problems) | `WORLDBUILDER_V1.2.md` §4 | `blender_publish_play.py` (real runtime, headless) |
 | 15 | Junctions: kerb returns, corner pavements, give-way lines; angle-aware junction radius; Conform Terrain uses each road's width, junction surfaces, a slab-depth margin and refines coarse terrain (fixes ground showing through roads) | `WORLDBUILDER_V1.2.md` | `test_roads.py` JunctionLayout/ConformWide…, `blender_osm.py` (ray-cast: no poke-through) |
 | 16 | Real-World Block From OSM (one step: origin from the data, terrain, import, roads + junctions, conform, spawn; GB only) | `WORLDBUILDER_V1.2.md` | `blender_osm.py` (Publish & Play + runtime walk from the generated spawn) |
@@ -39,7 +39,7 @@ Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan
 `road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
 ## Test totals (Linux, last full run)
-runtime_tests 329/0 · Python 196 OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
+runtime_tests 341/0 · Python 196 OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
 `docs/evidence/v1.2/routes/`) · Castlefield traffic route (`tests/routes_traffic/castlefield_traffic.json`, run by
 hand with `--traffic 12 --virtual-fps 60 --duration 121`) · Blender 4.5.17: worldbuilder, devworld (--routes), vehicle
 (--routes), character (--runtime), roads (--runtime), osm (--runtime), publish_play — all exit 0.
@@ -51,7 +51,7 @@ hand with `--traffic 12 --virtual-fps 60 --duration 121`) · Blender 4.5.17: wor
 3. Roads: pedestrian crossings, dropped kerbs, roundabouts, retaining walls, bridges/tunnels from curves,
    multiple splines per curve. Junction patch is a fan from the centre: very uneven arm heights give a
    faceted surface (fine for normal gradients).
-4. Characters: foot rotation to slopes, GPU skinning
+4. Characters: GPU skinning
    for crowds, reference human (MPFB2/MakeHuman CC0 assets — licence to verify per asset).
 5. Motion capture prototype (needs the user's recordings; FreeMoCap is AGPL → separate tool only).
 6. Vehicles: motorcycle/bicycle controller, doors/lights parts. Traffic: lights/priority at junctions (only

@@ -607,7 +607,7 @@ Vec3 CharacterAnimator::foot_position(bool left) const {
     return f >= 0 ? pos_of(models_[size_t(f)]) : Vec3{};
 }
 
-float CharacterAnimator::apply_foot_ik(float ground_left, float ground_right, float dt) {
+float CharacterAnimator::apply_foot_ik(float ground_left, float ground_right, float dt, Vec3 normal_left, Vec3 normal_right) {
     // Bounded: a foot is never pulled more than 0.45 m (beyond that the capsule is on a ledge; leave the pose).
     ground_left = clampf(ground_left, -0.45f, 0.45f);
     ground_right = clampf(ground_right, -0.45f, 0.45f);
@@ -667,6 +667,16 @@ float CharacterAnimator::apply_foot_ik(float ground_left, float ground_right, fl
         rotate_about(models_, descendants(h), H, arc(K - H, K2 - H));
         Vec3 A1 = pos_of(models_[size_t(f)]);
         rotate_about(models_, descendants(kn), K2, arc(A1 - K2, T2 - K2));
+        // Tilt the foot to the ground slope about the ankle (bounded to 30 degrees, smoothed).
+        Vec3 n = normalize(side == 0 ? normal_left : normal_right);
+        if (length(n) < 0.5f || n.y < 0.2f) n = {0, 1, 0};
+        Vec3& sn = ik_normal_[side];
+        sn = normalize(sn + (n - sn) * k);
+        Quat tilt = arc({0, 1, 0}, sn);
+        float angle = std::acos(clampf(sn.y, -1.f, 1.f));
+        const float limit = 30.f * kPi / 180.f;
+        if (angle > limit) tilt = slerp(Quat{}, tilt, limit / angle);
+        if (angle > 1e-4f) rotate_about(models_, descendants(f), pos_of(models_[size_t(f)]), tilt);
     }
     return pelvis;
 }

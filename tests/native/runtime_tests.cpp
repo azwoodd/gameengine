@@ -924,6 +924,35 @@ static void test_foot_ik(const fs::path& root) {
         Vec3 B0 = b.foot_position(true);
         b.apply_foot_ik(0.3f, 0.f, 1.f / 60);
         CHECK(b.foot_position(true).y - B0.y < 0.15f);
+        // Slopes (V1.2): the foot tilts to the ground normal about the ankle, bounded to 30 degrees.
+        const char* foot_l = authored ? "foot_l" : "l_foot";
+        auto tilt_of = [&](float slope_deg) {
+            CharacterAnimator c, flat;  // compare with the same IK on level ground
+            if (authored) {
+                c.load_package((root / "fixtures/character/standard").string(), err);
+                flat.load_package((root / "fixtures/character/standard").string(), err);
+            }
+            c.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+            flat.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+            flat.apply_foot_ik(0.f, 0.f, 0.f);
+            Mat4 before = flat.model_matrices()[size_t(flat.joint_index(foot_l))];
+            float r = slope_deg * kPi / 180.f;
+            c.apply_foot_ik(0.f, 0.f, 0.f, {0, std::cos(r), std::sin(r)}, {0, 1, 0});
+            Mat4 after = c.model_matrices()[size_t(c.joint_index(foot_l))];
+            float worst = 0;
+            for (int row = 0; row < 3; ++row) {
+                Vec3 u = normalize(Vec3{before.m[row][0], before.m[row][1], before.m[row][2]});
+                Vec3 v = normalize(Vec3{after.m[row][0], after.m[row][1], after.m[row][2]});
+                worst = std::max(worst, std::acos(std::clamp(dot(u, v), -1.f, 1.f)) * 180.f / kPi);
+            }
+            CHECK(length(pos(before) - pos(after)) < 1e-4f);  // ankle stays put
+            return worst;
+        };
+        float t20 = tilt_of(20.f), t50 = tilt_of(50.f), t0 = tilt_of(0.f);
+        std::printf("  %s: foot tilt on 20 deg slope %.2f deg, on 50 deg %.2f deg (limit 30)\n", authored ? "authored" : "procedural", t20, t50);
+        CHECK(std::fabs(t20 - 20.f) < 0.05f);
+        CHECK(std::fabs(t50 - 30.f) < 0.05f);
+        CHECK(t0 < 1e-3f);
     }
 }
 

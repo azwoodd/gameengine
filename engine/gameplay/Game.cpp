@@ -818,6 +818,7 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
         bool grounded = st == MoveState::Idle || st == MoveState::Walk || st == MoveState::Run || st == MoveState::Land ||
                         st == MoveState::Wade;
         float off[2] = {0, 0};
+        Vec3 normal[2] = {{0, 1, 0}, {0, 1, 0}};
         if (grounded) {
             DVec3 feet = c.position();
             Quat yq = Quat::yaw(c.yaw());
@@ -825,10 +826,13 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
                 Vec3 local = animator_.foot_position(side == 0);
                 DVec3 w = feet + DVec3(yq.rotate({local.x, 0.f, local.z}));
                 RayHit hit;
-                if (physics_.raycast(w + DVec3{0, 0.6, 0}, {0, -1.2f, 0}, hit, false)) off[side] = float(hit.point.y - feet.y);
+                if (physics_.raycast(w + DVec3{0, 0.6, 0}, {0, -1.2f, 0}, hit, false)) {
+                    off[side] = float(hit.point.y - feet.y);
+                    normal[side] = yq.conjugate().rotate(hit.normal);  // character space
+                }
             }
         }
-        animator_.apply_foot_ik(off[0], off[1], dt);
+        animator_.apply_foot_ik(off[0], off[1], dt, normal[0], normal[1]);
     }
 }
 

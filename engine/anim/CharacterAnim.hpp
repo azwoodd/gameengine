@@ -46,7 +46,10 @@ public:
     // casts. Lowers the pelvis for the lower foot and bends each leg (two-bone IK, bone lengths and knee
     // direction kept) so the feet reach the ground; offsets are smoothed over `dt` (0 = apply at once).
     // Call after update(); returns the pelvis offset applied. Feet positions: foot_position().
-    float apply_foot_ik(float ground_left, float ground_right, float dt);
+    // normal_left/right: ground normals under the feet in character space (V1.2: feet tilt to slopes, at most
+    // 30 degrees, smoothed); the defaults (up) leave the foot orientation as animated.
+    float apply_foot_ik(float ground_left, float ground_right, float dt, Vec3 normal_left = {0, 1, 0},
+                        Vec3 normal_right = {0, 1, 0});
     Vec3 foot_position(bool left) const;  // model space, current pose
     // Samples one clip at `time_s` (no blending) into model_matrices(); for golden tests and tools.
     bool sample_clip(MoveState state, float time_s);
@@ -65,6 +68,7 @@ private:
     std::string package_;
     std::vector<Mat4> rest_models_;
     float ik_left_ = 0, ik_right_ = 0, ik_pelvis_ = 0;  // smoothed foot IK offsets
+    Vec3 ik_normal_[2] = {{0, 1, 0}, {0, 1, 0}};         // smoothed ground normals under the feet
 };
 
 }  // namespace bm
