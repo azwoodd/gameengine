@@ -423,6 +423,33 @@ def spawn_record(obj):
     return {"id": _ensure_id(obj, FEATURE_ID), "position_m": round_vec(loc), "yaw_deg": round(yaw, 4) + 0.0}
 
 
+def heading_yaw_deg(obj):
+    """Heading from the object's +Y axis: 0 = north, counter-clockwise positive (as spawns)."""
+    _, rot, _ = decompose(obj)
+    forward = rot @ Vector((0.0, 1.0, 0.0))
+    return math.degrees(math.atan2(-forward.x, forward.y))
+
+
+def water_feature(obj):
+    """Source water feature from a WATER-role mesh (world-space flat sheet) and its WATER_EXIT children."""
+    from . import authoring
+    mesh = obj.data
+    mw = obj.matrix_world
+    verts = [tuple(mw @ v.co) for v in mesh.vertices]
+    faces = [tuple(p.vertices) for p in mesh.polygons]
+    exits = [tuple(c.matrix_world.translation) for c in sorted(obj.children, key=lambda c: c.name)
+             if c.bobbin.role == "WATER_EXIT"]
+    record, _ = authoring.water_record(_ensure_id(obj, FEATURE_ID), verts, faces, float(obj.bobbin.water_depth), exits)
+    return record
+
+
+def vehicle_feature(obj, source_dir, engine_dir):
+    from . import authoring
+    rel, _ = authoring.stage_vehicle_definition(obj.bobbin.vehicle_definition, source_dir, engine_dir)
+    loc, _, _ = decompose(obj)
+    return authoring.vehicle_record(_ensure_id(obj, FEATURE_ID), rel, list(loc), heading_yaw_deg(obj))
+
+
 # ---- snapshot -------------------------------------------------------------------------------------------
 class ExportItem:
     def __init__(self, mesh, rep, fp):
@@ -536,6 +563,23 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
         if obj.bobbin.role == "SPAWN":
             value = spawn_record(obj)
             snap.features["spawns"][value["id"]] = value
+        elif obj.bobbin.role == "WATER":
+            if obj.type != "MESH":
+                problems.append(f"water {obj.name}: a water body must be a mesh sheet")
+                continue
+            try:
+                value = water_feature(obj)
+            except ValueError as error:
+                problems.append(f"water {obj.name}: {error}")
+                continue
+            snap.features["water"][value["id"]] = value
+        elif obj.bobbin.role == "VEHICLE":
+            try:
+                value = vehicle_feature(obj, source_dir, engine_dir)
+            except (ValueError, OSError) as error:
+                problems.append(f"vehicle {obj.name}: {error}")
+                continue
+            snap.features["vehicles"][value["id"]] = value
     ints, doors = interior_features(scene, scope, problems)
     for value in ints:
         snap.features["interiors"][value["id"]] = value

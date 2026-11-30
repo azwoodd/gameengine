@@ -1,0 +1,219 @@
+{
+  "adapter": "none",
+  "asset_revision": "cfa0b850d79c77190f2affedc1dd1c39526fc0481600792919acfaeb4c1ff84d",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 66,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 0,
+  "driver": "none",
+  "duration_s": 17.000000000000316,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision cfa0b850d79c active"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (-6.00, 0.20, 5.00)"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "revision cfa0b850d79c acknowledged active"
+    },
+    {
+      "t": 1.0000000521540642,
+      "text": "teleport to (-50.0, 0.5, 40.0)"
+    }
+  ],
+  "final": {
+    "position": [
+      -50.00001561921877,
+      0.0004291677614673972,
+      21.875053266528994
+    ],
+    "possession": "on_foot",
+    "state": "idle",
+    "vehicle": {
+      "flooded": false,
+      "forward_speed": -0.0,
+      "position": [
+        5.999993888640574,
+        0.0411055212242033,
+        2.0027606904434228
+      ],
+      "uprightness": 0.9999998211860657,
+      "water_depth": 0.0
+    }
+  },
+  "focus_position_hash": "1f02e3aece84da20",
+  "frames": 1020,
+  "gpu_telemetry": {
+    "api": "headless",
+    "device_memory_source": "no renderer (headless)",
+    "device_memory_valid": false
+  },
+  "materials": [
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 6,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 4,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "concrete",
+      "pending": -1,
+      "refs": 27,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "brick",
+      "pending": -1,
+      "refs": 24,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "stone",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "wood",
+      "pending": -1,
+      "refs": 6,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "slate",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "metal",
+      "pending": -1,
+      "refs": 6,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "glass",
+      "pending": -1,
+      "refs": 5,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "grass",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 59.999999999998884,
+    "cpu_frame_ms": 0.09427088823529402,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_local_bytes": 0,
+    "median_ms": 16.666666666666668,
+    "over_100_ms": 0,
+    "over_33_3_ms": 0,
+    "over_50_ms": 0,
+    "p95_ms": 16.666666666666668,
+    "p99_ms": 16.666666666666668,
+    "peak_private_commit_bytes": 79319040,
+    "peak_working_set_bytes": 19402752,
+    "private_commit_bytes": 79319040,
+    "resident_geometry_bytes": 955296,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 0,
+    "working_set_bytes": 19402752
+  },
+  "placements": 81,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [
+    {
+      "check": "expect state swim",
+      "detail": {
+        "actual": "swim"
+      },
+      "pass": true,
+      "t": 2.9999999999999942
+    },
+    {
+      "check": "expect not_state swim",
+      "detail": {
+        "actual": "idle"
+      },
+      "pass": true,
+      "t": 15.50000000000035
+    },
+    {
+      "check": "expect grounded",
+      "detail": {
+        "state": "idle"
+      },
+      "pass": true,
+      "t": 16.000000000000373
+    },
+    {
+      "check": "expect height_gt -0.1",
+      "detail": {
+        "y": 0.0004291677614673972
+      },
+      "pass": true,
+      "t": 16.000000000000373
+    }
+  ],
+  "sim_seconds": 17.000000000000316,
+  "simulation_state_hash": "5502cb7721669fcf",
+  "state_hash": "1f02e3aece84da20",
+  "streaming": {
+    "active_placements": 81,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 4,
+    "static_bodies": 75,
+    "visible": 0
+  },
+  "virtual_fps": 60.0,
+  "world": "dev test world"
+}

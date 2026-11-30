@@ -64,13 +64,23 @@ def source_placement_close(a, b):
             and _quat_close(a["rotation_xyzw"], b["rotation_xyzw"]))
 
 
-def compile_feature(name, value):
-    """Runtime form of the feature kinds WorldBuilder authors (for comparison with the active index)."""
+def compile_feature(name, value, source_dir=None):
+    """Runtime form of the feature kinds WorldBuilder authors (for comparison with the active index).
+    None means "cannot compare": the feature is always sent."""
     if name == "spawns":
         return {"id": value["id"], "position_m": basis(value["position_m"]), "yaw_deg": value["yaw_deg"]}
     if name in ("interiors", "doors"):
         return copy.deepcopy(value)
-    return None  # water, roads, vehicles are passed through from the base manifest, never compared here
+    if name == "water":  # V1.2: authored in Blender
+        from .authoring import compile_water
+        return compile_water(value)
+    if name == "vehicles" and source_dir is not None:
+        from .authoring import compile_vehicle
+        try:
+            return compile_vehicle(value, source_dir)
+        except (OSError, ValueError, KeyError):
+            return None
+    return None  # roads are passed through from the base manifest, never compared here
 
 
 def _close_json(a, b, tol=1e-5):
@@ -146,7 +156,7 @@ def full_manifest(world_id, cell_m, snap, base=None):
     return manifest, problems
 
 
-def delta_packet(world_id, index, snap, known=None):
+def delta_packet(world_id, index, snap, known=None, source_dir=None):
     """Version-2 transaction packet with only the changes against `index` (the active v3 revision).
     known: WorldBuilder's record of the source asset/material records behind that revision, or None.
     Returns (packet or None when nothing changed, summary dict, problems)."""
@@ -191,7 +201,7 @@ def delta_packet(world_id, index, snap, known=None):
     for name in FEATURE_LISTS:
         published_features = {f["id"]: f for f in index.get("features", {}).get(name, [])}
         for fid, value in sorted(snap.features.get(name, {}).items()):
-            runtime = compile_feature(name, value)
+            runtime = compile_feature(name, value, source_dir)
             prior = published_features.get(fid)
             if prior is None or runtime is None or not _close_json(prior, runtime):
                 ops["feature"].append({"kind": "feature", "list": name, "value": value})

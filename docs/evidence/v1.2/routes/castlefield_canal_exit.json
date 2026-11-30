@@ -35,7 +35,7 @@
     },
     {
       "t": 2.0000001043081284,
-      "text": "teleport to (141.5, 6.4, -75.3)"
+      "text": "teleport to (141.8, 6.4, -75.2)"
     },
     {
       "t": 2.5166667979210615,
@@ -52,25 +52,25 @@
   ],
   "final": {
     "position": [
-      145.69562060347127,
-      6.831974164973828,
-      -57.093404794243014
+      145.6956206115519,
+      6.83197475818629,
+      -57.093402275003854
     ],
     "possession": "on_foot",
     "state": "idle",
     "vehicle": {
       "flooded": true,
-      "forward_speed": -5.693436833098531e-09,
+      "forward_speed": -5.226465873420238e-07,
       "position": [
-        149.99989824302205,
-        4.543459705409354,
-        -67.00123509606135
+        149.9998939074871,
+        4.543459593897568,
+        -67.00120190249784
       ],
       "uprightness": 1.0,
-      "water_depth": 1.4335403442382813
+      "water_depth": 1.4335404634475708
     }
   },
-  "focus_position_hash": "aaf99e1c2c1f814a",
+  "focus_position_hash": "62ca3de05e973d18",
   "frames": 1170,
   "gpu_telemetry": {
     "api": "headless",
@@ -179,7 +179,7 @@
   ],
   "metrics": {
     "average_fps": 59.99999999999947,
-    "cpu_frame_ms": 0.2970859752136753,
+    "cpu_frame_ms": 0.24079208632478646,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
@@ -190,13 +190,13 @@
     "over_50_ms": 0,
     "p95_ms": 16.666666666666668,
     "p99_ms": 16.666666666666668,
-    "peak_private_commit_bytes": 106233856,
-    "peak_working_set_bytes": 46391296,
-    "private_commit_bytes": 106233856,
+    "peak_private_commit_bytes": 105562112,
+    "peak_working_set_bytes": 45924352,
+    "private_commit_bytes": 105562112,
     "resident_geometry_bytes": 16282272,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 46391296
+    "working_set_bytes": 45924352
   },
   "placements": 452,
   "render": {
@@ -221,7 +221,7 @@
     {
       "check": "expect vehicle_flooded",
       "detail": {
-        "depth": 1.433541178703308
+        "depth": 1.4335410594940186
       },
       "pass": true,
       "t": 5.999999999999984
@@ -267,15 +267,15 @@
     {
       "check": "expect height_gt 5.9",
       "detail": {
-        "y": 6.831974164973828
+        "y": 6.83197475818629
       },
       "pass": true,
       "t": 18.50000000000023
     }
   ],
   "sim_seconds": 19.500000000000174,
-  "simulation_state_hash": "0a6781220b0ce9b9",
-  "state_hash": "aaf99e1c2c1f814a",
+  "simulation_state_hash": "48574cf1b2259994",
+  "state_hash": "62ca3de05e973d18",
   "streaming": {
     "active_placements": 452,
     "culled": 0,

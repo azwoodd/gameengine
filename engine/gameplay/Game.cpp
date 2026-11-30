@@ -234,6 +234,7 @@ void Game::fixed_tick(float dt, const InputState& in) {
         }
         double y = any ? std::max(top + clearance, bottom_clear) : vehicle_spawn_.y + clearance;
         vehicle_->create(d, {vehicle_spawn_.x, y, vehicle_spawn_.z}, vehicle_yaw_);
+        vehicle_->drive(0, 0, 0, true);  // parked
         vehicle_pending_ = false;
         log_event("vehicle '" + vehicle_def_.name + "' ready");
     }
@@ -417,6 +418,7 @@ bool Game::exit_vehicle(std::string& reason) {
         log_event(std::string("player ") + kPlayerId + " exit refused: all exits blocked (remains seated)");
         return false;
     }
+    v->drive(0, 0, 0, true);  // parking brake: an empty car must not roll away on a slope (dev world ramp)
     character_->set_enabled(true);
     character_->teleport(exit);
     possession_ = Possession::OnFoot;

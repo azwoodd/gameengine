@@ -1,6 +1,6 @@
-"""Build dist/WorldBuilder_V1.0.zip from blender_addon/ and print its SHA-256.
+"""Build dist/WorldBuilder_V1.2.zip from blender_addon/ and print its SHA-256.
 
-    python3 scripts/package_worldbuilder.py [--blender PATH] [--output dist/WorldBuilder_V1.0.zip] [--no-blender]
+    python3 scripts/package_worldbuilder.py [--blender PATH] [--output dist/WorldBuilder_V1.2.zip] [--no-blender]
 
 With a Blender executable (--blender or $BLENDER) the archive is built with `blender --command extension build`
 and checked with `blender --command extension validate`. Without one, zipfile writes the same layout (extension
@@ -63,7 +63,7 @@ def verify(output, manifest):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--blender", default=os.environ.get("BLENDER"))
-    p.add_argument("--output", type=Path, default=ROOT / "dist" / "WorldBuilder_V1.0.zip")
+    p.add_argument("--output", type=Path, default=ROOT / "dist" / "WorldBuilder_V1.2.zip")
     p.add_argument("--no-blender", action="store_true", help="always use the zipfile fallback")
     a = p.parse_args()
     manifest = tomllib.loads((SOURCE / "blender_manifest.toml").read_text())

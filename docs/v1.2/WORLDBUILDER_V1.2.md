@@ -1,0 +1,82 @@
+# WorldBuilder V1.2 — install, set up and author a world in Blender
+
+WorldBuilder is the Blender extension that authors Bobbin Mill worlds. Blender is the editor and the
+source of truth: what you model, place and mark in Blender is what the engine runs. The engine never builds
+permanent world geometry itself. V1.2 adds a **Blender-first** workflow: start a blank world, model it,
+publish it, and play it, with no geographic data, terminal commands or engine rebuilds.
+
+Tested: Blender **4.5.17 LTS** on Linux x64, in background mode (`tests/blender_worldbuilder.py` 16/16,
+`tests/blender_devworld.py` 15/15 including the real runtime). **Not yet tested:** Windows Blender, Blender 5.x
+with this V1.2 build, and looking at the panels in an interactive Blender window.
+
+## 1. Install (once)
+
+1. Build or download `WorldBuilder_V1.2.zip` (from source: `python scripts/package_worldbuilder.py --blender <blender.exe>`;
+   it lands in `dist/`).
+2. Blender > Edit > Preferences > Get Extensions > the drop-down (top right) > **Install from Disk…** >
+   choose the ZIP. Enable **Bobbin Mill WorldBuilder**.
+3. In the extension's preferences set **Engine location** to the Bobbin Mill folder (the folder with
+   `tools/assetc/revision.py`, `assets/` and the built engine). The native asset tools must be built
+   (`./scripts/build_runtime.ps1` builds them into `build/tools`).
+4. GIS Python is only needed for importing real geographic chunks (Castlefield-style); ignore it for
+   Blender-authored worlds.
+
+## 2. Start a world
+
+3D Viewport > Sidebar (N) > **WorldBuilder** > **Author**:
+
+* **New World Project** — pick an empty folder. It creates `world.json`, `source/` and `store/` and makes it
+  this scene's world project. It refuses a folder that already holds files or a world.
+* **Create Dev Test World** (optional) — builds the reference test scene described in
+  `docs/v1.2/DEV_TEST_WORLD.md` so you can see every feature working before modelling your own.
+
+Save the `.blend` next to the world folder; the scene remembers its world project.
+
+## 3. Model the world
+
+Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north, +Z up**.
+
+| You want | Do this in Blender |
+|---|---|
+| Terrain, roads, pavements, kerbs, bridges, buildings, props | Model meshes. Each object is a *placement*; objects sharing one mesh share one *asset*. Select them and **Identity > Assign Missing IDs**. Apply non-uniform scale (Ctrl+A) |
+| Collision | Per mesh (Assets panel): mesh (exact, for terrain/roads/buildings), convex, box (cheap, for props/steps), none |
+| Materials | **Assign Library Material** (brick, asphalt, pavement, grass, concrete, slate, glass, wood, metal, stone, …) or a Principled BSDF with image textures (base colour, roughness/metallic or packed ORM, normal map) |
+| Water you can swim in | Model a **flat** sheet (plane or any flat mesh, one piece, no holes) at the water surface height, select it, **Water Body**, set **Depth**. The outline and Z are the water surface |
+| Places a swimmer climbs out | Select the water body, put the 3D cursor on the bank, **Water Exit** |
+| Player start | **Spawn** at the 3D cursor; its green +Y arrow is the facing direction |
+| A drivable car | **Vehicle** at the 3D cursor; +Y arrow = the car's heading. *Definition* = `hatchback` (from the engine's `data/vehicles/`) or any vehicle JSON file (copied into `source/vehicles/` on publish) |
+| LODs, shadows, always-resident | Assets panel per mesh |
+| Interiors with portals and doors | Interiors panel (unchanged from V1, see `docs/WORLDBUILDER_V1.md`) |
+
+Roads and terrain: model the road surface and grade the terrain to it (lower the terrain under the road,
+add embankments), as the dev test world does. The engine does not move your terrain.
+
+## 4. Publish and play
+
+**Publish > Publish All** (or Publish Collection). WorldBuilder validates first and lists every problem
+(missing IDs, copied placements, non-uniform scale, missing materials, a water sheet that is not flat or has
+holes, a vehicle definition the engine would reject), and **nothing is published** while any problem remains.
+Then it exports changed meshes, compiles them in the background (progress bar, Cancel) and activates a new
+revision. Unchanged scenes publish nothing; after the first publish only changes are sent (moving a car
+sends one vehicle operation, changing a pond's depth sends one water operation).
+
+**World > Launch Engine** starts Bobbin Mill on the world. While it runs, every publish appears in the game
+without restarting (the engine validates the new revision completely before swapping; a bad revision is
+rejected and the previous one stays). The World panel shows the engine's acknowledgement: *active* or
+*rejected* with the reason.
+
+**Revisions > Roll back** returns to any earlier revision.
+
+## 5. In the game
+
+WASD move, Shift run, Space jump, E enter/exit vehicle, **R put an overturned car back on its wheels**,
+F1 diagnostics, F2 free camera, F5/F9 quick save/load. Driving into deep water floods the engine; press E to
+get out and swim.
+
+## Known limitations (V1.2)
+
+* One vehicle per world is spawned by the runtime (the first vehicle feature).
+* No road/terrain tools yet (curve-based roads, terrain sculpt brushes, kerb/junction generators): model them
+  as meshes. Planned in the order of `docs/v1.2/CONTINUATION.md`.
+* The vehicle placeholder body is generated from the definition; custom car models are Phase C.
+* Windows Blender has not been tested with V1.2.

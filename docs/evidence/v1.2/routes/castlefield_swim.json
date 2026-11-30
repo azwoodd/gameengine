@@ -50,11 +50,11 @@
       "flooded": false,
       "forward_speed": -0.0,
       "position": [
-        141.9026660641045,
-        6.356584496569553,
-        -76.60539692666869
+        142.20964442903863,
+        6.383652918902726,
+        -76.56677232292425
       ],
-      "uprightness": 0.9862593412399292,
+      "uprightness": 0.9852288365364075,
       "water_depth": 0.0
     }
   },
@@ -167,7 +167,7 @@
   ],
   "metrics": {
     "average_fps": 59.99999999999899,
-    "cpu_frame_ms": 0.3269820091145834,
+    "cpu_frame_ms": 0.3291348476562498,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
@@ -178,13 +178,13 @@
     "over_50_ms": 0,
     "p95_ms": 16.666666666666668,
     "p99_ms": 16.666666666666668,
-    "peak_private_commit_bytes": 105271296,
-    "peak_working_set_bytes": 45633536,
-    "private_commit_bytes": 105271296,
+    "peak_private_commit_bytes": 108195840,
+    "peak_working_set_bytes": 48422912,
+    "private_commit_bytes": 108195840,
     "resident_geometry_bytes": 16282272,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 45633536
+    "working_set_bytes": 48422912
   },
   "placements": 452,
   "render": {
@@ -248,7 +248,7 @@
     }
   ],
   "sim_seconds": 12.800000000000216,
-  "simulation_state_hash": "2e047d8f9c12a90f",
+  "simulation_state_hash": "56556a8ba5706a70",
   "state_hash": "4fbcffebdc2210b5",
   "streaming": {
     "active_placements": 452,

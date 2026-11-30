@@ -68,6 +68,42 @@ class BOBBIN_PT_project(_Base, bpy.types.Panel):
         _task_box(layout)
 
 
+class BOBBIN_PT_author(_Base, bpy.types.Panel):
+    """V1.2 Blender-first authoring: every button here has a working publish and runtime path."""
+    bl_label = "Author"
+    bl_parent_id = "BOBBIN_PT_project"
+
+    def draw(self, context):
+        layout = self.layout
+        col = layout.column(align=True)
+        col.operator("bobbin.new_world", icon="FILE_NEW")
+        col.operator("bobbin.create_test_world", icon="WORLD")
+        layout.label(text="Gameplay features at the 3D cursor:")
+        row = layout.row(align=True)
+        row.operator("bobbin.create_spawn", text="Spawn", icon="EMPTY_SINGLE_ARROW")
+        row.operator("bobbin.add_vehicle", text="Vehicle", icon="AUTO")
+        row = layout.row(align=True)
+        row.operator("bobbin.make_water", icon="MOD_OCEAN")
+        row.operator("bobbin.add_water_exit", icon="EMPTY_SINGLE_ARROW")
+        obj = context.active_object
+        if obj is None:
+            return
+        b = obj.bobbin
+        if b.role == "WATER":
+            box = layout.box()
+            box.label(text=f"Water body: {obj.name}", icon="MOD_OCEAN")
+            box.prop(b, "water_depth")
+            exits = [c for c in obj.children if c.bobbin.role == "WATER_EXIT"]
+            box.label(text=f"Surface Z {obj.matrix_world.translation.z:.2f} m, {len(exits)} exit(s)")
+        elif b.role == "VEHICLE":
+            box = layout.box()
+            box.label(text=f"Vehicle: {obj.name}", icon="AUTO")
+            box.prop(b, "vehicle_definition")
+            box.label(text="Heading: the empty's +Y axis (green arrow)")
+        elif b.role == "WATER_EXIT":
+            layout.label(text="Water exit: keep it on the bank at ground height", icon="INFO")
+
+
 class BOBBIN_PT_identity(_Base, bpy.types.Panel):
     bl_label = "Identity"
     bl_parent_id = "BOBBIN_PT_project"
@@ -317,12 +353,12 @@ class BOBBIN_PT_not_v1(_Base, bpy.types.Panel):
 
     def draw(self, context):
         col = self.layout.column(align=True)
-        for text in ("Terrain sculpt/paint/grade: not available in V1", "Road/rail/water curve editing: not available in V1",
+        for text in ("Terrain sculpt/paint/grade: not available in V1", "Road/rail curve tools: not available yet (model roads as meshes)",
                      "Navigation meshes and lane graphs: not available in V1", "DDS profile/bake controls: not available in V1",
                      "Collision/LOD preview overlays: not available in V1", "Engine spawn-at-cursor: not available in V1",
                      "Chunk lock/unlock editing (use source/overrides.json): not available in V1"):
             col.label(text=text, icon="INFO")
 
 
-classes = (BOBBIN_PT_project, BOBBIN_PT_identity, BOBBIN_PT_world, BOBBIN_PT_chunks, BOBBIN_PT_assets,
+classes = (BOBBIN_PT_project, BOBBIN_PT_author, BOBBIN_PT_identity, BOBBIN_PT_world, BOBBIN_PT_chunks, BOBBIN_PT_assets,
            BOBBIN_PT_interiors, BOBBIN_PT_publish, BOBBIN_PT_revisions, BOBBIN_PT_diagnostics, BOBBIN_PT_not_v1)

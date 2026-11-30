@@ -374,6 +374,11 @@ struct ScriptRunner {
             } else if (what == "vehicle_flooded") {
                 auto* v = game.vehicle();
                 expect(v && v->engine_flooded(), action, {{"depth", game.vehicle_water_depth()}}, t);
+            } else if (what == "vehicle_speed_lt") {
+                float lim;
+                ss >> lim;
+                auto* v = game.vehicle();
+                expect(v && std::fabs(v->forward_speed()) < lim, action, {{"speed", v ? v->forward_speed() : 0.f}}, t);
             } else if (what == "vehicle_upright_gt") {
                 float u;
                 ss >> u;

@@ -362,7 +362,7 @@ void Vehicle::place(const DVec3& to, float yaw) {
     // Wheels spun up freely while off the ground would launch the car on touchdown.
     for (JPH::Wheel* w : d_->constraint->GetWheels()) w->SetAngularVelocity(0);
     d_->controller->GetEngine().SetCurrentRPM(def_.min_rpm);
-    d_->controller->SetDriverInput(0, 0, 0, 0);
+    d_->controller->SetDriverInput(0, 0, 0, 1);  // placed at rest with the handbrake on
     prev_pos = to;
     prev_rot = up;
 }

@@ -149,7 +149,7 @@ def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
     else:
         if index is None:
             raise PublishError(["no active revision: publish a full snapshot first"])
-        packet, summary, problems = delta_packet(world["id"], index, snap, known)
+        packet, summary, problems = delta_packet(world["id"], index, snap, known, source)
         if problems:
             raise PublishError(problems)
         plan.update(summary=summary)

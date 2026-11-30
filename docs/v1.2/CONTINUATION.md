@@ -17,11 +17,18 @@
 3. Gameplay defects V01–V06, C01 fixed with reproducer tests (`docs/v1.2/GAMEPLAY_DEFECTS.md`):
    runtime_tests 127/0, routes 7/7 (46 assertions, new `castlefield_canal_exit`), Python 149 OK.
 
+4. Phase B WorldBuilder (`docs/v1.2/WORLDBUILDER_V1.2.md`): existing V1 suite re-verified on Blender 4.5.17
+   (16/16 incl. real runtime ack); new Author panel — New World Project, Water Body / Water Exit, Vehicle
+   Spawn, Create Dev Test World (`docs/v1.2/DEV_TEST_WORLD.md`); water/vehicle features full + delta
+   published; validation before publish; `tests/blender_devworld.py` 15/15 incl. 3 runtime routes on the
+   Blender-authored world (ramp drive, pond swim, building + stairs). Parked cars now hold the handbrake.
+   Unit tests `tests/test_worldbuilder_authoring.py` (8). WorldBuilder version 1.2.0 → `dist/WorldBuilder_V1.2.zip`.
+
 ## Current task
-Phase B: WorldBuilder audit and Blender-first authoring workflow.
+Phase C: reusable vehicle template (Blender) with custom body/wheel meshes → runtime.
 
 ## Remaining (priority order)
-1. WorldBuilder audit (Blender 5.3/4.5 in container if available) and Blender-first authoring workflow.
+1. Out-of-world recovery (a car or player that falls off the map edge falls forever) — found in dev world.
 2. Vehicle template (Blender) → compiled vehicle → drivable in runtime.
 3. Humanoid skeleton standard + external rig import.
 4. Animation import/retarget/blend; motion capture research; rendering.
@@ -47,4 +54,6 @@ then `python3 -B scripts/run_routes.py --engine build/linux/engine/BobbinMill --
 (always pass `--out`; the default overwrites V1 evidence).
 
 ## Uncommitted work / experiments
-None at the time of writing.
+None at the time of writing. Blender 4.5.17 for tests: download from download.blender.org (sha256 checked),
+run tests with isolated BLENDER_USER_* folders (see the test docstrings). The Castlefield geo-generation part
+of tests/blender_worldbuilder.py (`--castlefield`) needs the EA LiDAR cache (`data/cache/ea`, not in git): NOT RUN.

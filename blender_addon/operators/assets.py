@@ -134,9 +134,10 @@ class BOBBIN_OT_delete_from_world(bpy.types.Operator):
         stones = context.scene.bobbin_world.deletions
         removed = 0
         for obj in list(context.selected_objects):
-            if obj.bobbin.role == "SPAWN" and obj.get(scenesvc.FEATURE_ID):
+            feature_list = {"SPAWN": "spawns", "WATER": "water", "VEHICLE": "vehicles"}.get(obj.bobbin.role)
+            if feature_list and obj.get(scenesvc.FEATURE_ID):
                 stone = stones.add()
-                stone.target, stone.kind, stone.label = obj[scenesvc.FEATURE_ID], "feature:spawns", obj.name
+                stone.target, stone.kind, stone.label = obj[scenesvc.FEATURE_ID], f"feature:{feature_list}", obj.name
             elif obj.type == "MESH" and obj.get(PLACEMENT):
                 stone = stones.add()
                 stone.target, stone.kind, stone.label = obj[PLACEMENT], "placement", obj.name

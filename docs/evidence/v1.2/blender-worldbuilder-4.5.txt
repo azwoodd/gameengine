@@ -1,0 +1,87 @@
+[    0.0s] Blender 4.5.17 LTS (2f5ec98689b8), Python 3.11.15 at <scratch>/blender-4.5.17-linux-x64/4.5/python/bin/python3.11
+STATUS Installed "bobbin_mill_worldbuilder"
+[    0.2s] PASS installed WorldBuilder_V1.2.zip into <scratch>/iso45/ext/user_default; enable/disable/re-enable x2
+Info: Engine OK: /home/user/gameengine
+Warning: source/ does not exist yet; it is created on first publish.
+Info: store/ does not exist yet; the first publish creates it.
+Info: World OK: <tmp>/tiny world
+Info: Assigned library material concrete
+Info: Identified 4 mesh placements
+Info: Test Block: world collection 83f106a0
+Info: Marked 1 object(s) as assets
+Info: Portal graph OK: 1 interior(s), 1 door(s)
+Info: Wrote <tmp>/tiny world/source/worldbuilder/interiors.json
+Error: portal portal 2: side B needs a room or 'outside'
+Error: portal 5a3a7f1f-399d-423c-814b-af51f6610c1d: end 'missing-B' is not a room of interior e446716a-05d0-4364-be84-d9bac9af77d2 or 'outside'
+INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
+04:18:27 | INFO: Starting glTF 2.0 export
+04:18:27 | INFO: Extracting primitive: Sphere
+04:18:27 | INFO: Primitives created: 1
+04:18:27 | INFO: Finished glTF 2.0 export in 0.004579782485961914 s
+
+04:18:27 | INFO: Starting glTF 2.0 export
+04:18:27 | INFO: Extracting primitive: Cube.001
+04:18:27 | INFO: Primitives created: 1
+04:18:27 | INFO: Finished glTF 2.0 export in 0.003076314926147461 s
+
+Error: portal portal 2: side B needs a room or 'outside'
+Info: Portal graph OK: 1 interior(s), 1 door(s)
+[    0.3s] PASS interiors: rooms/portals match fixtures/golden/interior.json in the shell's local runtime frame; door hinge, door-portal binding, schema; broken graph blocks publish
+Info: World extent unknown (no generated chunks or geo.json acquisition chunks): bounds not checked
+Info: Portal graph: 1 interior(s), 2 rooms, 3 portals, 1 doors checked
+Info: 4 placements, 2 assets checked: no blocking problems
+Info: Diagnostics: 0 error(s), 0 warning(s)
+Error: shared B.001: select just the copied object and use Identify Copied Placement.
+Error: shared B.001: non-uniform scale (1.0, 2.0, 1.0) is not supported for placements; apply the scale to the mesh (Ctrl+A) or make it uniform
+Error: shared B: select just the copied object and use Identify Copied Placement.
+Info: World extent unknown (no generated chunks or geo.json acquisition chunks): bounds not checked
+Info: Portal graph: 1 interior(s), 2 rooms, 3 portals, 1 doors checked
+Error: Diagnostics: 3 error(s), 0 warning(s)
+Error: mesh bare: no material slots (assign a library or PBR material)
+Error: 1 material problem(s) in 3 meshes
+Error: 1 mesh object(s) without IDs (select them, Assign Missing IDs): no material
+Error: mesh bare: no material slots (assign a library or PBR material)
+Info: World extent unknown (no generated chunks or geo.json acquisition chunks): bounds not checked
+Info: Portal graph: 1 interior(s), 2 rooms, 3 portals, 1 doors checked
+Error: Diagnostics: 2 error(s), 0 warning(s)
+Info: Materials OK: 2 meshes
+[    0.3s] PASS diagnostics: copied placement ID, non-uniform scale, missing IDs, missing material; validate materials
+Info: Publishing (full, 0 mesh export(s)) in the background
+[    3.7s] PASS native bobbin_probe verified revision 94200e9cfc32: {
+  "assets": 2,
+  "doors": 1,
+  "failures": [],
+  "interiors": 1,
+  "materials": 2,
+  "objects": 8,
+  "ok": true,
+  "payload_bytes": 4232080,
+  "placements": 4,
+  "revision": "94200e9cfc329d62622f6ef
+[    3.7s] PASS full publish -> revision 94200e9cfc32 (8 objects; 4 placements sharing 2 assets; interiors, doors, spawn, collection)
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[    7.0s] PASS transform-only publish -> placement-only delta, revision 4f2e4f01ef8c, 0 new objects, assets identical
+Info: Nothing to publish: the scene matches the active revision
+[    7.0s] PASS unchanged scene -> nothing to publish, no revision written
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[    7.2s] PASS corrupt texture -> exit 6, active still 4f2e4f01ef8c: Compile/IO failure (native tool, GLB, texture or disk). Nothing changed; the previous revision stays active. (bobbin_texc failed (exit 2): u
+[    7.4s] PASS stale expected parent -> exit 4 (conflict), active unchanged
+Info: Publishing (delta, 0 mesh export(s)) in the background
+Info: Cancelling Publish (delta)
+[    7.5s] PASS cancelled publish -> exit 5, active still 4f2e4f01ef8c
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   10.7s] PASS collection publish -> 0a3c543ec114
+[   13.9s] PASS rollback -> active == 94200e9cfc32 (revisions listed via parent chain and store listing)
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   17.2s] PASS publish after rollback -> bfd67d41decc with parent 94200e9cfc32
+Info: 1 object(s) deleted; publish a delta to remove them from the world
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   20.4s] PASS delete from world -> tombstone -> delete op, revision d3ac5ee70169
+Info: Engine started (pid 13638)
+[   20.9s] runtime initial ack: {'reason': 'activated at frame 8', 'revision': 'd3ac5ee70169080b11b056ee5af918825e6fbc04b1bbfc6b4ed18eb9605bda19', 'state': 'active', 'telemetry': {'collisions_ready': 1, 'geometry_bytes': 1296, 'meshes_ready': 1, 'texture_bytes': 0, 'texture_retiring_bytes': 0, 'textures_ready': 0}, 'mtime': 1796012327.4067323}
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   21.4s] PASS real runtime (headless) acknowledged ee56a774b937: activated at frame 468
+[   26.5s] PASS WorldBuilder extension test complete on Blender 4.5.17 LTS
+Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
+
+Blender quit

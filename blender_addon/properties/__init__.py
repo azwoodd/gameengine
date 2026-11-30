@@ -114,7 +114,16 @@ class BobbinObjectSettings(bpy.types.PropertyGroup):
         ("ROOM", "Room volume", "Interior room bounds (box)"),
         ("PORTAL", "Portal", "Interior portal opening (planar polygon)"),
         ("HINGE", "Door hinge", "Hinge position of a door"),
-        ("SPAWN", "Spawn", "Player spawn (yaw from the object's +Y axis)")])
+        ("SPAWN", "Spawn", "Player spawn (yaw from the object's +Y axis)"),
+        ("WATER", "Water body", "Flat mesh sheet: its outline and height are the water surface; swimmable"),
+        ("WATER_EXIT", "Water exit", "Empty on a bank where a swimmer climbs out (child of the water body)"),
+        ("VEHICLE", "Vehicle spawn", "Drivable vehicle (definition file; heading from the object's +Y axis)")])
+    water_depth: FloatProperty(name="Depth", default=1.8, min=0.05, max=1000.0, unit="LENGTH",
+                               description="Depth below the surface (the swimmable volume's bottom)")
+    vehicle_definition: StringProperty(name="Definition", default="hatchback",
+                                       description="Vehicle definition JSON: a name in the engine's data/vehicles, "
+                                                   "a path relative to the world's source/ folder, or any file "
+                                                   "(copied into source/vehicles/ on publish)")
     interior_shell: PointerProperty(name="Shell", type=bpy.types.Object,
                                     description="Mesh placement whose local frame holds this room/portal")
     room_a: PointerProperty(name="Room A", type=bpy.types.Object)

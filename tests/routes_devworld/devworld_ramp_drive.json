@@ -1,0 +1,22 @@
+{"description": "Dev test world: drive the hatchback east on the main road, then up the 8 % ramp road onto the plateau (roads shape the terrain; no terrain poking through the road); exit on the slope and the parked car stays put.",
+ "steps": [
+  {"t0": 2.0, "action": "to_vehicle"},
+  {"t0": 2.5, "interact": true},
+  {"t0": 2.7, "action": "expect possession driving"},
+  {"t0": 2.8, "action": "mark drive"},
+  {"t0": 2.8, "t1": 5.8, "throttle": 1.0},
+  {"t0": 5.0, "action": "expect speed_gt 3.0"},
+  {"t0": 5.9, "action": "expect moved_from_mark_gt 10.0"},
+  {"t0": 5.9, "t1": 9.0, "brake": 1.0},
+  {"t0": 9.2, "action": "place_vehicle 40.0 0.3 -8.0 0"},
+  {"t0": 9.3, "action": "mark ramp"},
+  {"t0": 9.5, "t1": 15.5, "throttle": 1.0},
+  {"t0": 15.4, "action": "expect height_gt 2.0"},
+  {"t0": 15.4, "action": "expect speed_gt 4.0"},
+  {"t0": 15.4, "action": "expect vehicle_upright_gt 0.95"},
+  {"t0": 15.5, "t1": 21.0, "brake": 1.0, "handbrake": true},
+  {"t0": 21.5, "interact": true},
+  {"t0": 21.7, "action": "expect possession on_foot"},
+  {"t0": 23.0, "action": "expect grounded"},
+  {"t0": 25.0, "action": "expect vehicle_speed_lt 0.2"}
+ ]}
