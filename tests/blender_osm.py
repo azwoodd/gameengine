@@ -101,9 +101,16 @@ def main():
         nrm = (-d.y, d.x)  # measure across the road (grid north differs from true north by ~0.2 deg here)
         across = [v.co.x * nrm[0] + v.co.y * nrm[1] for v in road_mesh.data.vertices]
         assert abs((max(across) - min(across)) - 9.0) < 0.05, max(across) - min(across)  # OSM width 9 m
+        patches = [o for o in bpy.data.objects if o.get("bobbin_junction")]
+        assert len(patches) == 1, [o.name for o in patches]  # Test Street crosses the primary road once
+        jx, jy = patches[0].location.x, patches[0].location.y
+        for o in bpy.data.objects:
+            if str(o.get("bobbin_road_part", "")).startswith("pavement"):
+                near = min((o.matrix_world @ v.co - patches[0].location).xy.length for v in o.data.vertices)
+                assert near > 3.0, (o.name, near)  # no pavement runs across the junction
         select(terrain)
         op("bobbin.conform_terrain")
-        ok("Roads From Selected Curves (OSM widths, rounded corners) + Conform Terrain")
+        ok(f"Roads From Selected Curves (OSM widths, rounded corners, 1 junction patch, pavements cut) + Conform Terrain")
         bpy.context.scene.cursor.location = (-20, -15, 3)
         op("bobbin.create_spawn")
         op("bobbin.publish", scope="ALL")

@@ -1,6 +1,6 @@
 {
   "adapter": "none",
-  "asset_revision": "2d06b40a9ed4c32f61da4d039f85e8c9f4dcd18f440b982024d1ce9382e95a51",
+  "asset_revision": "af1ec97ec96658ec4f94f1f1a3f7f86276e82cfdf87264af07868438816713c5",
   "assets": {
     "cancelled": 0,
     "collisions_failed": 0,
@@ -14,12 +14,12 @@
   "benchmark": "manual",
   "collision_waits": 0,
   "driver": "none",
-  "duration_s": 7.020499431,
+  "duration_s": 7.019873978000001,
   "engine": "Bobbin Mill 1.0",
   "events": [
     {
       "t": 0.0,
-      "text": "revision 2d06b40a9ed4 active"
+      "text": "revision af1ec97ec966 active"
     },
     {
       "t": 0.01666666753590107,
@@ -31,7 +31,7 @@
     },
     {
       "t": 0.01666666753590107,
-      "text": "revision 2d06b40a9ed4 acknowledged active"
+      "text": "revision af1ec97ec966 acknowledged active"
     },
     {
       "t": 2.0000001043081284,
@@ -67,7 +67,7 @@
     }
   },
   "focus_position_hash": "aca8b27923e8a762",
-  "frames": 3217,
+  "frames": 3223,
   "gpu_telemetry": {
     "api": "headless",
     "device_memory_source": "no renderer (headless)",
@@ -77,13 +77,6 @@
     {
       "desired": 3,
       "name": "asphalt",
-      "pending": -1,
-      "refs": 1,
-      "resident": -1
-    },
-    {
-      "desired": 3,
-      "name": "road_marking_paint",
       "pending": -1,
       "refs": 1,
       "resident": -1
@@ -101,28 +94,35 @@
       "pending": -1,
       "refs": 1,
       "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "road_marking_paint",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
     }
   ],
   "metrics": {
-    "average_fps": 458.22950797415996,
-    "cpu_frame_ms": 0.055978884986011765,
+    "average_fps": 459.1250512617108,
+    "cpu_frame_ms": 0.052290617437170415,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
     "gpu_local_bytes": 0,
-    "median_ms": 2.14222899999994,
+    "median_ms": 2.1375419999998257,
     "over_100_ms": 0,
     "over_33_3_ms": 0,
     "over_50_ms": 0,
-    "p95_ms": 2.309599000000162,
-    "p99_ms": 2.455235,
-    "peak_private_commit_bytes": 75141120,
-    "peak_working_set_bytes": 15822848,
-    "private_commit_bytes": 75141120,
+    "p95_ms": 2.3023460000000107,
+    "p99_ms": 2.4651819999999964,
+    "peak_private_commit_bytes": 75206656,
+    "peak_working_set_bytes": 15900672,
+    "private_commit_bytes": 75206656,
     "resident_geometry_bytes": 1062168,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 15822848
+    "working_set_bytes": 15900672
   },
   "placements": 5,
   "render": {

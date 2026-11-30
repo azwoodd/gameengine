@@ -101,9 +101,10 @@ def warnings(points, params):
     return out
 
 
-def build_strip(points, section, thickness, uv_scale=4.0):
+def build_strip(points, section, thickness, uv_scale=4.0, keep=None):
     """Extruded strip: section = [(offset, dz)] left->right. Returns (vertices, quads, uvs per quad corner).
-    Top surface, the two side faces and the bottom are generated (closed for collision)."""
+    Top surface, the two side faces and the bottom are generated (closed for collision). keep[i] False drops
+    segment i (between points i and i+1), e.g. inside a junction; every remaining run is capped."""
     fr = frames(points)
     verts, faces, uvs = [], [], []
     m = len(section)
@@ -120,8 +121,11 @@ def build_strip(points, section, thickness, uv_scale=4.0):
             row.append(len(verts))
             verts.append((p[0] + n[0] * off, p[1] + n[1] * off, p[2] + dz - thickness))
         rows.append((row, along))
+    keep = keep if keep is not None else [True] * (len(rows) - 1)
     ring = 2 * m
-    for (ra, va), (rb, vb) in zip(rows, rows[1:]):
+    for i, ((ra, va), (rb, vb)) in enumerate(zip(rows, rows[1:])):
+        if not keep[i]:
+            continue
         for k in range(ring):  # top (k < m-1), right wall, bottom, left wall: a closed strip for collision
             a, b = ra[k], ra[(k + 1) % ring]
             c, d = rb[(k + 1) % ring], rb[k]
@@ -129,12 +133,28 @@ def build_strip(points, section, thickness, uv_scale=4.0):
             ua = k / max(1, m - 1)
             ub = (k + 1) / max(1, m - 1)
             uvs.append(((ua, va / uv_scale), (ua, vb / uv_scale), (ub, vb / uv_scale), (ub, va / uv_scale)))
-    # end caps
-    for (row, _), flip in ((rows[0], False), (rows[-1], True)):
-        cap = list(row)
-        faces.append(tuple(cap if flip else reversed(cap)))
-        uvs.append(tuple((0.0, 0.0) for _ in cap))
-    return verts, faces, uvs
+    # caps at the start and end of every kept run
+    for i in range(len(rows)):
+        before = i > 0 and keep[i - 1]
+        after = i < len(rows) - 1 and keep[i]
+        if after and not before:
+            faces.append(tuple(reversed(rows[i][0])))
+            uvs.append(tuple((0.0, 0.0) for _ in rows[i][0]))
+        if before and not after:
+            faces.append(tuple(rows[i][0]))
+            uvs.append(tuple((0.0, 0.0) for _ in rows[i][0]))
+    used = sorted({v for f in faces for v in f})
+    remap = {v: k for k, v in enumerate(used)}
+    return [verts[v] for v in used], [tuple(remap[v] for v in f) for f in faces], uvs
+
+
+def segment_keep(points, exclusions):
+    """Per segment: False when its midpoint lies inside an exclusion circle (x, y, r)."""
+    keep = []
+    for a, b in zip(points, points[1:]):
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        keep.append(not any(math.hypot(mx - x, my - y) < r for x, y, r in exclusions))
+    return keep
 
 
 def fillet(points, radius, segments_per_90=6):
@@ -178,13 +198,110 @@ def fillet(points, radius, segments_per_90=6):
     return out
 
 
-def road_geometry(centreline, params=None):
-    """{part: (verts, faces, uvs)} for the carriageway and both pavements (kerb faces are the pavement edges).
-    Sharp corners are rounded first (radius = half the road width + pavement + 1 m)."""
+def road_points(centreline, params=None):
     p = dict(DEFAULTS, **(params or {}))
-    pts = resample(fillet(centreline, p["width"] / 2 + p["pavement"] + 1.0), p["step"])
+    return resample(fillet(centreline, p["width"] / 2 + p["pavement"] + 1.0), p["step"])
+
+
+def road_geometry(centreline, params=None, exclusions=()):
+    """{part: (verts, faces, uvs)} for the carriageway and both pavements (kerb faces are the pavement edges).
+    Sharp corners are rounded first (radius = half the road width + pavement + 1 m). Segments inside the
+    exclusion circles (junctions) are left out."""
+    p = dict(DEFAULTS, **(params or {}))
+    pts = road_points(centreline, p)
     prof = profile(p)
-    return {name: build_strip(pts, section, p["thickness"]) for name, section in prof.items()}, pts
+    keep = segment_keep(pts, exclusions)
+    return {name: build_strip(pts, section, p["thickness"], keep=keep) for name, section in prof.items()}, pts
+
+
+# ---- junctions ----------------------------------------------------------------------------------------------
+def _seg_intersect(a, b, c, d):
+    """Plan intersection of segments ab and cd: (t along ab, u along cd) or None."""
+    r = (b[0] - a[0], b[1] - a[1])
+    q = (d[0] - c[0], d[1] - c[1])
+    den = r[0] * q[1] - r[1] * q[0]
+    if abs(den) < 1e-12:
+        return None
+    t = ((c[0] - a[0]) * q[1] - (c[1] - a[1]) * q[0]) / den
+    u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den
+    if 0 <= t <= 1 and 0 <= u <= 1:
+        return t, u
+    return None
+
+
+def junctions(roads, merge=3.0):
+    """roads: {name: (resampled points, params)}. Crossings and T-junctions between different roads (an end
+    within the other road's half width also counts). Returns [{"x", "y", "z", "roads": set, "radius"}]."""
+    found = []
+    names = sorted(roads)
+
+    def add(x, y, z, a, b):
+        pa, pb = roads[a][1], roads[b][1]
+        radius = max(dict(DEFAULTS, **pa)["width"] / 2 + dict(DEFAULTS, **pa)["pavement"],
+                     dict(DEFAULTS, **pb)["width"] / 2 + dict(DEFAULTS, **pb)["pavement"]) + 1.5
+        for j in found:
+            if math.hypot(j["x"] - x, j["y"] - y) < merge:
+                j["roads"] |= {a, b}
+                j["radius"] = max(j["radius"], radius)
+                return
+        found.append({"x": x, "y": y, "z": z, "roads": {a, b}, "radius": radius})
+
+    for i, a in enumerate(names):
+        pa = roads[a][0]
+        for b in names[i + 1:]:
+            pb = roads[b][0]
+            box_a = (min(p[0] for p in pa), min(p[1] for p in pa), max(p[0] for p in pa), max(p[1] for p in pa))
+            box_b = (min(p[0] for p in pb), min(p[1] for p in pb), max(p[0] for p in pb), max(p[1] for p in pb))
+            pad = 20.0
+            if box_a[0] > box_b[2] + pad or box_b[0] > box_a[2] + pad or box_a[1] > box_b[3] + pad or box_b[1] > box_a[3] + pad:
+                continue
+            for s0, s1 in zip(pa, pa[1:]):
+                for t0, t1 in zip(pb, pb[1:]):
+                    hit = _seg_intersect(s0, s1, t0, t1)
+                    if hit:
+                        t, u = hit
+                        x, y = s0[0] + (s1[0] - s0[0]) * t, s0[1] + (s1[1] - s0[1]) * t
+                        za = s0[2] + (s1[2] - s0[2]) * t
+                        zb = t0[2] + (t1[2] - t0[2]) * u
+                        add(x, y, (za + zb) / 2, a, b)
+            # T-junctions: an end of one road close to the other road's centreline
+            for end_pts, other, me, them in ((pa, pb, a, b), (pb, pa, b, a)):
+                for e in (end_pts[0], end_pts[-1]):
+                    d, z, _ = nearest_on_polyline(other, e[0], e[1])
+                    if d < dict(DEFAULTS, **roads[them][1])["width"] / 2 + 0.5:
+                        add(e[0], e[1], (e[2] + z) / 2, me, them)
+    return found
+
+
+def junction_patch(junction, cut_edges, thickness=0.3):
+    """Asphalt patch closing a junction: the convex hull (plan) of the carriageway edge points where the
+    roads were cut, at their heights. cut_edges: [(x, y, z)]. Returns (vertices, faces) - a closed slab."""
+    pts = sorted({(round(x, 4), round(y, 4)): (x, y, z) for x, y, z in cut_edges}.values())
+    if len(pts) < 3:
+        return [], []
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    lower, upper = [], []
+    for p in pts:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(pts):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    hull = lower[:-1] + upper[:-1]  # counter-clockwise
+    if len(hull) < 3:
+        return [], []
+    n = len(hull)
+    verts = [tuple(p) for p in hull] + [(x, y, z - thickness) for x, y, z in hull]
+    faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+    for k in range(n):
+        a, b = k, (k + 1) % n
+        faces.append((a, n + a, n + b, b))
+    return verts, faces
 
 
 def nearest_on_polyline(points, x, y):
@@ -235,7 +352,7 @@ def conform(vertices, roads, params=None, embankment=0.5, margin=0.05):
     return out, worst
 
 
-def markings(points, params=None, dash=4.0, gap=8.0, line_width=0.1, lift=0.006, edge_inset=0.3):
+def markings(points, params=None, dash=4.0, gap=8.0, line_width=0.1, lift=0.006, edge_inset=0.3, exclusions=()):
     """Road markings as thin quads lying on the carriageway (lift above the surface): a dashed centre line
     (UK-style 4 m / 8 m) and solid edge lines `edge_inset` in from each kerb. Returns (vertices, quads)."""
     p = dict(DEFAULTS, **(params or {}))
@@ -247,6 +364,7 @@ def markings(points, params=None, dash=4.0, gap=8.0, line_width=0.1, lift=0.006,
         return -p["crossfall"] * min(abs(off), half) + lift
 
     def strip(off, ranges):
+        runs = []
         for s0, s1 in ranges:
             # sample the run between arc lengths s0..s1 at the centreline frames inside it
             pts_in = []
@@ -254,8 +372,16 @@ def markings(points, params=None, dash=4.0, gap=8.0, line_width=0.1, lift=0.006,
             for i, (q, t, n) in enumerate(fr):
                 if i:
                     along += math.dist(fr[i - 1][0][:2], q[:2])
-                if s0 - 1e-9 <= along <= s1 + 1e-9:
+                inside = any(math.hypot(q[0] - x, q[1] - y) < r for x, y, r in exclusions)
+                if s0 - 1e-9 <= along <= s1 + 1e-9 and not inside:
                     pts_in.append((q, n))
+                elif pts_in and inside:  # a junction splits the run
+                    if len(pts_in) >= 2:
+                        runs.append(pts_in)
+                    pts_in = []
+            if len(pts_in) >= 2:
+                runs.append(pts_in)
+        for pts_in in runs:
             if len(pts_in) < 2:
                 continue
             base = len(verts)

@@ -1,80 +1,88 @@
 STATUS Installed "bobbin_mill_worldbuilder"
-Info: Created world 10192efe in <tmp>/osm world; add content, then Publish All
+Info: Created world 7461a9fa in <tmp>/osm world; add content, then Publish All
 Info: Identified 1 mesh placements
 Warning: way 203: 1 node(s) outside the export, skipped
 Info: OSM: 3 buildings, 2 road centrelines (c) OpenStreetMap contributors (ODbL). Select road curves > Roads From Selected Curves
-[    0.2s] PASS Import OSM: 3 buildings (heights from tags, on the terrain), 2 road curves, ODbL provenance recorded
+[    0.3s] PASS Import OSM: 3 buildings (heights from tags, on the terrain), 2 road curves, ODbL provenance recorded
 Warning: Test Street: tight bend: 6.0 m radius
-Info: Test Street: road 91 sections, max gradient 2.0 %, tightest bend 6 m. Conform Terrain To Roads next
-Info: osm road 201: road 51 sections, max gradient 0.0 %, tightest bend inf m. Conform Terrain To Roads next
+Info: Test Street: road 91 sections, max gradient 2.0 %, tightest bend 6 m, 0 junction(s) (0 patch(es) in the network). Conform Terrain To Roads next
+Info: osm road 201: road 51 sections, max gradient 0.0 %, tightest bend inf m, 1 junction(s) (1 patch(es) in the network). Conform Terrain To Roads next
+Warning: Test Street: tight bend: 6.0 m radius
+Info: Test Street: road 91 sections, max gradient 2.0 %, tightest bend 6 m, 1 junction(s) (1 patch(es) in the network). Conform Terrain To Roads next
+Info: osm road 201: road 51 sections, max gradient 0.0 %, tightest bend inf m, 1 junction(s) (1 patch(es) in the network). Conform Terrain To Roads next
 Info: Built 2 road(s); 0 refused (see warnings)
 Info: terrain: graded to 2 road(s); largest change 0.21 m
-[    0.7s] PASS Roads From Selected Curves (OSM widths, rounded corners) + Conform Terrain
+[    0.7s] PASS Roads From Selected Curves (OSM widths, rounded corners, 1 junction patch, pavements cut) + Conform Terrain
 INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: osm building 100
-08:42:24 | INFO: Primitives created: 2
-08:42:24 | INFO: Finished glTF 2.0 export in 0.004862308502197266 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: osm building 100
+08:48:19 | INFO: Primitives created: 2
+08:48:19 | INFO: Finished glTF 2.0 export in 0.003623485565185547 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: Test Street markings
-08:42:24 | INFO: Primitives created: 1
-08:42:24 | INFO: Finished glTF 2.0 export in 0.0036878585815429688 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: Test Street markings
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.0044002532958984375 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: Test Street pavement_left
-08:42:24 | INFO: Primitives created: 1
-08:42:24 | INFO: Finished glTF 2.0 export in 0.0031685829162597656 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: Test Street pavement_left
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.0031642913818359375 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: Test Street pavement_right
-08:42:24 | INFO: Primitives created: 1
-08:42:24 | INFO: Finished glTF 2.0 export in 0.003214120864868164 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: Test Street pavement_right
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.003027200698852539 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: Test Street road
-08:42:24 | INFO: Primitives created: 1
-08:42:24 | INFO: Finished glTF 2.0 export in 0.0037546157836914062 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: Test Street road
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.003468036651611328 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: osm building 101
-08:42:24 | INFO: Primitives created: 2
-08:42:24 | INFO: Finished glTF 2.0 export in 0.002789020538330078 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,49
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.002264738082885742 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: osm building 102
-08:42:24 | INFO: Primitives created: 2
-08:42:24 | INFO: Finished glTF 2.0 export in 0.002710580825805664 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: osm building 101
+08:48:19 | INFO: Primitives created: 2
+08:48:19 | INFO: Finished glTF 2.0 export in 0.003310680389404297 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: osm road 201 markings
-08:42:24 | INFO: Primitives created: 1
-08:42:24 | INFO: Finished glTF 2.0 export in 0.0030956268310546875 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: osm building 102
+08:48:19 | INFO: Primitives created: 2
+08:48:19 | INFO: Finished glTF 2.0 export in 0.0029277801513671875 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: osm road 201 pavement_left
-08:42:24 | INFO: Primitives created: 1
-08:42:24 | INFO: Finished glTF 2.0 export in 0.0029697418212890625 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: osm road 201 markings
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.0031087398529052734 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:24 | INFO: Extracting primitive: osm road 201 pavement_right
-08:42:24 | INFO: Primitives created: 1
-08:42:24 | INFO: Finished glTF 2.0 export in 0.0025806427001953125 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: osm road 201 pavement_left
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.0028264522552490234 s
 
-08:42:24 | INFO: Starting glTF 2.0 export
-08:42:25 | INFO: Extracting primitive: osm road 201 road
-08:42:25 | INFO: Primitives created: 1
-08:42:25 | INFO: Finished glTF 2.0 export in 0.0027387142181396484 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: osm road 201 pavement_right
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.002593994140625 s
 
-08:42:25 | INFO: Starting glTF 2.0 export
-08:42:25 | INFO: Extracting primitive: terrain
-08:42:25 | INFO: Primitives created: 1
-08:42:25 | INFO: Finished glTF 2.0 export in 0.018053293228149414 s
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: osm road 201 road
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.0026738643646240234 s
 
-Info: Publishing (full, 12 mesh export(s)) in the background
-[   32.3s] PASS published: 12 placements
-[   37.0s] PASS runtime: walked in the imported block
-[   37.1s] PASS OSM import test complete on Blender 4.5.17 LTS
+08:48:19 | INFO: Starting glTF 2.0 export
+08:48:19 | INFO: Extracting primitive: terrain
+08:48:19 | INFO: Primitives created: 1
+08:48:19 | INFO: Finished glTF 2.0 export in 0.016974449157714844 s
+
+Info: Publishing (full, 13 mesh export(s)) in the background
+[   31.5s] PASS published: 13 placements
+[   36.2s] PASS runtime: walked in the imported block
+[   36.3s] PASS OSM import test complete on Blender 4.5.17 LTS
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 
 Blender quit

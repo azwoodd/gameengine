@@ -64,7 +64,7 @@ Accuracy: WGS84 → National Grid uses the OS Helmert transformation (about 5 m;
 2 cm on 20 points); align by eye against aerial reference if needed. Licence: OSM data is (c) OpenStreetMap
 contributors, ODbL 1.0 — the import is recorded in `source/osm_provenance.json`, and a released game must
 credit OpenStreetMap contributors. Example: `docs/evidence/v1.2/osm-import-block-vulkan-lavapipe.png`
-(synthetic test data; note the crossing roads — junctions are not generated yet).
+(synthetic test data).
 
 ### Roads and terrain
 
@@ -131,8 +131,10 @@ get out and swim.
 ## Known limitations (V1.2)
 
 * Vehicles are entered by walking to the driver's door of the nearest one (E). There is no traffic AI yet.
-* Road tools cover single roads; junctions, road markings, retaining walls, bridges and tunnels from curves
-  are not generated yet (model them; the dev test world shows a bridge built by hand).
+* Junctions: where roads cross or meet (T), each road stops at a junction circle and one asphalt patch
+  joins them (rebuilt automatically; hand-edited patches are kept). Pavement corners end squarely (no kerb
+  returns), and junction markings (give-way lines, crossings) are not generated. Retaining walls, bridges
+  and tunnels from curves are not generated (model them; the dev test world shows a bridge built by hand).
 * Vehicle parts are rigid (body + spinning/steering wheels). Doors, lights and steering-wheel parts, and
   motorcycles/bicycles (need their own controller), are not implemented yet.
 * Delete a vehicle with **Assets > Delete From World** (it also removes its template parts); deleting the

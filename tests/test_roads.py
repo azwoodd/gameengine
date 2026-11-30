@@ -70,6 +70,31 @@ class Markings(unittest.TestCase):
         self.assertIn(12.0, dash_x)
 
 
+class Junctions(unittest.TestCase):
+    def test_crossing_and_t_junction_found_and_cut(self):
+        ew = R.road_points([(-60, 0, 1.0), (60, 0, 1.0)])
+        ns = R.road_points([(0, -60, 1.0), (0, 60, 1.0)])
+        t = R.road_points([(40, 3.0, 1.0), (40, 60, 1.0)])   # T: starts at the east-west road's edge
+        js = R.junctions({"ew": (ew, {}), "ns": (ns, {}), "t": (t, {})})
+        self.assertEqual(len(js), 2)
+        cross = min(js, key=lambda j: math.hypot(j["x"], j["y"]))
+        self.assertAlmostEqual(cross["x"], 0.0, places=6)
+        self.assertEqual(cross["roads"], {"ew", "ns"})
+        self.assertGreater(cross["radius"], 3.65 + 2.0)
+        excl = [(j["x"], j["y"], j["radius"]) for j in js]
+        parts, pts = R.road_geometry([(-60, 0, 1.0), (60, 0, 1.0)], exclusions=excl)
+        verts = parts["pavement_left"][0]
+        self.assertFalse(any(math.hypot(v[0], v[1] - 4.65) < cross["radius"] - 2.5 for v in verts))  # pavement cut
+        road_verts = parts["road"][0]
+        self.assertTrue(any(v[0] < -20 for v in road_verts) and any(v[0] > 20 for v in road_verts))
+        mv, mq = R.markings(pts, exclusions=excl)
+        self.assertFalse(any(math.hypot(v[0], v[1]) < cross["radius"] - 2.5 for v in mv))
+        edges = [(x, y, 1.0) for x in (-cross["radius"], cross["radius"]) for y in (-3.65, 3.65)] + \
+                [(x, y, 1.0) for y in (-cross["radius"], cross["radius"]) for x in (-3.65, 3.65)]
+        pv, pf = R.junction_patch(cross, edges)
+        self.assertEqual(len(pv), 16) and self.assertEqual(len(pf), 2 + 8)
+
+
 class Conform(unittest.TestCase):
     def test_terrain_follows_road_with_embankments(self):
         road = R.resample([(-50, 0, 2.0), (50, 0, 2.0)], 2.0)

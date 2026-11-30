@@ -146,18 +146,25 @@ class BOBBIN_OT_roads_from_selected(bpy.types.Operator):
             self.report({"ERROR"}, "Select road curves (e.g. the 'OSM roads' collection)")
             return {"CANCELLED"}
         built, failed = 0, []
-        for c in curves:
-            for o in context.selected_objects:
-                o.select_set(False)
-            c.select_set(True)
-            context.view_layer.objects.active = c
-            try:
-                r = bpy.ops.bobbin.road_from_curve(width=float(c.get(ROAD_WIDTH, 7.3)),
-                                                   pavement=0.0 if c.get("osm_highway") in ("footway", "path", "cycleway") else 2.0)
-            except RuntimeError as error:
-                failed.append(f"{c.name}: {str(error).splitlines()[0][:120]}")
-                continue
-            built += r == {"FINISHED"}
+        ok = []
+        # Two passes: build every road, then rebuild them all once the network is complete so every road
+        # leaves room for every junction (linear, unlike rebuilding neighbours after each road).
+        for rebuild in (False, True):
+            for c in (ok if rebuild else curves):
+                for o in context.selected_objects:
+                    o.select_set(False)
+                c.select_set(True)
+                context.view_layer.objects.active = c
+                try:
+                    r = bpy.ops.bobbin.road_from_curve(width=float(c.get(ROAD_WIDTH, 7.3)), update_neighbours=False,
+                                                       pavement=0.0 if c.get("osm_highway") in ("footway", "path", "cycleway") else 2.0)
+                except RuntimeError as error:
+                    if not rebuild:
+                        failed.append(f"{c.name}: {str(error).splitlines()[0][:120]}")
+                    continue
+                if not rebuild and r == {"FINISHED"}:
+                    ok.append(c)
+                    built += 1
         for f in failed[:10]:
             self.report({"WARNING"}, f)
         self.report({"INFO"}, f"Built {built} road(s); {len(failed)} refused (see warnings)")
