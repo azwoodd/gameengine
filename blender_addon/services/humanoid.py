@@ -376,13 +376,53 @@ def _orthonormal(m):
     return [[cols[j][i] for j in range(3)] for i in range(3)]
 
 
-def retarget_frames(order, parents, src_rest, src_frames, tgt_rest):
+def _align(a, b):
+    """Smallest rotation (3x3) taking unit vector a onto unit vector b (Rodrigues)."""
+    na, nb = math.sqrt(sum(x * x for x in a)) or 1.0, math.sqrt(sum(x * x for x in b)) or 1.0
+    a = [x / na for x in a]
+    b = [x / nb for x in b]
+    v = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    c = sum(x * y for x, y in zip(a, b))
+    if c < -0.999999:  # opposite: 180 degrees about any axis perpendicular to a
+        axis = [0.0, -a[2], a[1]] if abs(a[0]) < 0.9 else [-a[2], 0.0, a[0]]
+        n = math.sqrt(sum(x * x for x in axis))
+        u = [x / n for x in axis]
+        return [[2 * u[i] * u[j] - (1.0 if i == j else 0.0) for j in range(3)] for i in range(3)]
+    k = 1.0 / (1.0 + c)
+    vx = [[0.0, -v[2], v[1]], [v[2], 0.0, -v[0]], [-v[1], v[0], 0.0]]
+    vx2 = _mul3(vx, vx)
+    return [[(1.0 if i == j else 0.0) + vx[i][j] + vx2[i][j] * k for j in range(3)] for i in range(3)]
+
+
+def _bone_direction(rest, name, children):
+    """Rest direction of a bone: head to its (first) child's head, else its own Y axis (Blender bone axis)."""
+    for c in children.get(name, []):
+        if c in rest:
+            d = [rest[c][i][3] - rest[name][i][3] for i in range(3)]
+            if sum(x * x for x in d) > 1e-12:
+                return d
+    return [rest[name][i][1] for i in range(3)]
+
+
+def retarget_frames(order, parents, src_rest, src_frames, tgt_rest, align_rest=True):
     """Armature-space pose matrices of a target rig from a source rig's animation (both standard skeletons).
     order: joints, parents first; parents: name -> parent name; *_rest: name -> 4x4 rest matrix; src_frames:
     [{name: 4x4 pose}]. Rotations transfer relative to each rig's rest pose (delta = Rsrc_pose Rsrc_rest^-1,
     target = delta Rtgt_rest), so different bone rolls do not matter; the target keeps its own bone lengths;
-    the pelvis travel and bob are scaled by the ratio of pelvis heights. Rest poses should both be A- or
-    both T-pose (the difference between them is carried into the result)."""
+    the pelvis travel and bob are scaled by the ratio of pelvis heights. align_rest: rigs whose rest poses
+    differ (an A-pose target for a T-pose animation, or the reverse) are matched bone by bone: each target
+    bone is first turned onto the source rest direction (smallest rotation), so limbs point where the source's
+    point instead of keeping the rest-pose difference (V1.2)."""
+    children = {}
+    for n in order:
+        if parents.get(n) is not None:
+            children.setdefault(parents[n], []).append(n)
+    align = {}
+    for n in order:
+        if align_rest and n in src_rest and n in tgt_rest and n not in ("root", "pelvis"):
+            align[n] = _align(_bone_direction(tgt_rest, n, children), _bone_direction(src_rest, n, children))
+        else:
+            align[n] = [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]
     scale = (tgt_rest["pelvis"][2][3] - tgt_rest["root"][2][3]) / max(1e-6, src_rest["pelvis"][2][3] - src_rest["root"][2][3])
     out = []
     for f in src_frames:
@@ -393,7 +433,7 @@ def retarget_frames(order, parents, src_rest, src_frames, tgt_rest):
             else:  # a bone only the target has (fingers, twist): follow its parent rigidly
                 delta = deltas.get(parents[name]) or [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]
             deltas[name] = delta
-            rot = _mul3(delta, _orthonormal(tgt_rest[name]))
+            rot = _mul3(delta, _mul3(align[name], _orthonormal(tgt_rest[name])))
             p = parents[name]
             if p is None or name == "pelvis":
                 sp = [f[name][i][3] - src_rest[name][i][3] for i in range(3)] if name in f else [0.0, 0.0, 0.0]

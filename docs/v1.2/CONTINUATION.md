@@ -32,6 +32,7 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 18 | Ambient traffic (ADR-019): lane graph from road features, AI cars as vehicle slots (pure pursuit, speed control, keep distance, mutual-wait tie-break, despawn out of sight); `--traffic N`; WorldBuilder publishes road curves as road features and passes its Traffic preference | ADR-019, `WORLDBUILDER_V1.2.md` | runtime_tests traffic, `tests/routes_traffic/castlefield_traffic.json` (run with `--traffic 12 --virtual-fps 60`, not by run_routes.py), `blender_osm.py` |
 | 19 | Street furniture from Road From Curve: lamp posts + street trees on 4 shared meshes (new constant library material `foliage`), clear of junctions/buildings, stable IDs, hand-moved pieces kept | `WORLDBUILDER_V1.2.md` | `test_roads.py` StreetFurniture, `blender_roads.py` |
 | 20 | Ambient pedestrians (ADR-020): walk lines behind the kerbs + footways, kinematic walkers with their own animator and clothing palettes, wait for player/cars; cars yield; `--pedestrians N` + WorldBuilder preference | ADR-020 | runtime_tests walk network, `blender_osm.py` |
+| 21 | Retargeting across different rest poses (T-pose animation on an A-pose rig and the reverse): per-bone rest-direction alignment | `HUMANOID_STANDARD.md` | test_humanoid `test_t_pose_animation_on_a_pose_rig`, blender_character |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
@@ -50,7 +51,7 @@ hand with `--traffic 12 --virtual-fps 60 --duration 121`) · Blender 4.5.17: wor
 3. Roads: pedestrian crossings, dropped kerbs, roundabouts, retaining walls, bridges/tunnels from curves,
    multiple splines per curve. Junction patch is a fan from the centre: very uneven arm heights give a
    faceted surface (fine for normal gradients).
-4. Characters: retargeting across different rest poses (T vs A), foot rotation to slopes, GPU skinning
+4. Characters: foot rotation to slopes, GPU skinning
    for crowds, reference human (MPFB2/MakeHuman CC0 assets — licence to verify per asset).
 5. Motion capture prototype (needs the user's recordings; FreeMoCap is AGPL → separate tool only).
 6. Vehicles: motorcycle/bicycle controller, doors/lights parts. Traffic: lights/priority at junctions (only

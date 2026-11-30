@@ -155,3 +155,38 @@ class Retarget(unittest.TestCase):
         a, b = rel(frames[1], src), rel(out[1], tgt)
         self.assertAlmostEqual(math.atan2(-a[1], -a[2]), math.atan2(-b[1], -b[2]), places=9)
         self.assertAlmostEqual(out[2]["pelvis"][1][3] - out[0]["pelvis"][1][3], -0.2 * 0.85, places=9)  # travel scaled
+
+    def test_t_pose_animation_on_a_pose_rig(self):
+        """V1.2: a T-pose source (arms horizontal) drives the standard A-pose rig: arms follow the source
+        directions instead of keeping the 42-degree rest difference; legs (same rest) are unchanged."""
+        order = [n for n, _, _ in H.STANDARD]
+        parents = {n: p for n, p, _ in H.STANDARD}
+        a_pose = self.rig()
+        t_pose = self.rig()
+        for side, sign in (("l", 1), ("r", -1)):
+            shoulder = [a_pose[f"upperarm_{side}"][i][3] for i in range(3)]
+            hand = [a_pose[f"hand_{side}"][i][3] for i in range(3)]
+            ang = -math.atan2(hand[2] - shoulder[2], abs(hand[0] - shoulder[0])) * sign  # raise to horizontal
+            ry = [[math.cos(ang), 0, math.sin(ang)], [0, 1, 0], [-math.sin(ang), 0, math.cos(ang)]]
+            for n in (f"upperarm_{side}", f"lowerarm_{side}", f"hand_{side}"):
+                m = t_pose[n]
+                d = [m[i][3] - shoulder[i] for i in range(3)]
+                q = [shoulder[i] + sum(ry[i][j] * d[j] for j in range(3)) for i in range(3)]
+                rot = H._mul3(ry, H._rot3(m))
+                t_pose[n] = [rot[0] + [q[0]], rot[1] + [q[1]], rot[2] + [q[2]], [0, 0, 0, 1]]
+
+        def direction(f, a, b):
+            d = [f[b][i][3] - f[a][i][3] for i in range(3)]
+            n = math.sqrt(sum(x * x for x in d))
+            return [x / n for x in d]
+
+        out = H.retarget_frames(order, parents, t_pose, [t_pose], a_pose)[0]
+        for side in ("l", "r"):
+            for a, b in ((f"upperarm_{side}", f"lowerarm_{side}"), (f"lowerarm_{side}", f"hand_{side}")):
+                src, got = direction(t_pose, a, b), direction(out, a, b)
+                self.assertGreater(sum(x * y for x, y in zip(src, got)), 1 - 1e-9, (a, src, got))
+        for n in ("thigh_l", "calf_l", "foot_l"):  # same rest: unchanged
+            self.assertLess(max(abs(out[n][i][3] - a_pose[n][i][3]) for i in range(3)), 1e-9)
+        old = H.retarget_frames(order, parents, t_pose, [t_pose], a_pose, align_rest=False)[0]
+        d_old = direction(old, "upperarm_l", "lowerarm_l")
+        self.assertLess(d_old[2], -0.5)  # without alignment the arm keeps hanging in the A pose
