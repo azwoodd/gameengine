@@ -121,6 +121,8 @@ VehicleDef parse_vehicle(const std::string& text) {
         if (j.contains("motorcycle")) {
             d.caster_deg = num(j["motorcycle"], "caster_deg", d.caster_deg, 0, 45);
             d.max_lean_deg = num(j["motorcycle"], "max_lean_deg", d.max_lean_deg, 5, 60);
+            d.lean_spring = num(j["motorcycle"], "lean_spring", d.lean_spring, 10, 100000);
+            d.lean_damping = num(j["motorcycle"], "lean_damping", d.lean_damping, 1, 20000);
         }
         d.anti_roll_stiffness = 0;  // no axle pairs
     } else {
@@ -299,6 +301,8 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
     if (bike) {
         auto* ms = new JPH::MotorcycleControllerSettings;
         ms->mMaxLeanAngle = JPH::DegreesToRadians(def.max_lean_deg);
+        ms->mLeanSpringConstant = def.lean_spring;
+        ms->mLeanSpringDamping = def.lean_damping;
         cs = ms;
     } else {
         cs = new JPH::WheeledVehicleControllerSettings;

@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "name": "bicycle",
+  "comment": "Original placeholder town bicycle (V1.2), on the Jolt motorcycle controller (two in-line wheels, front steers with caster, rear driven; leans into turns, held upright at rest). The 'engine' stands in for the rider's legs: low torque and rpm give a ~25 km/h top speed. Mass includes a rider. Lean spring 1500/300 (Jolt's defaults are tuned for ~240 kg and flip a 110 kg bike). Wheelbase 1.05 m, 700c-size wheels.",
+  "controller": "motorcycle",
+  "motorcycle": {
+    "caster_deg": 25,
+    "max_lean_deg": 35,
+    "lean_spring": 1500,
+    "lean_damping": 300
+  },
+  "mass_kg": 110,
+  "body": {
+    "half_extents": [
+      0.15,
+      0.25,
+      0.45
+    ],
+    "offset": [
+      0,
+      0.65,
+      0
+    ]
+  },
+  "center_of_mass_offset": [
+    0,
+    -0.2,
+    0
+  ],
+  "engine": {
+    "max_torque_nm": 40,
+    "min_rpm": 300,
+    "max_rpm": 1000
+  },
+  "transmission": {
+    "gear_ratios": [
+      2.4,
+      1.8,
+      1.4
+    ],
+    "reverse_ratio": 2.0,
+    "differential_ratio": 2.6
+  },
+  "brakes": {
+    "max_brake_torque_nm": 180,
+    "handbrake_torque_nm": 120
+  },
+  "steering": {
+    "max_angle_deg": 35
+  },
+  "suspension": {
+    "min_length": 0.1,
+    "max_length": 0.25,
+    "frequency_hz": 2.2,
+    "damping": 0.6,
+    "anti_roll_stiffness": 0
+  },
+  "tyres": {
+    "radius": 0.34,
+    "width": 0.04,
+    "longitudinal_friction": 1.1,
+    "lateral_friction": 1.0
+  },
+  "wheels": [
+    {
+      "position": [
+        0.0,
+        0.45,
+        -0.52
+      ],
+      "steer": true
+    },
+    {
+      "position": [
+        0.0,
+        0.45,
+        0.53
+      ],
+      "drive": true,
+      "handbrake": true
+    }
+  ],
+  "seat": [
+    0.0,
+    0.9,
+    0.2
+  ],
+  "exits": [
+    [
+      0.8,
+      0.05,
+      0.0
+    ],
+    [
+      -0.8,
+      0.05,
+      0.0
+    ],
+    [
+      0.0,
+      0.05,
+      1.4
+    ]
+  ],
+  "water": {
+    "wading_depth": 0.4,
+    "buoyancy_fraction": 0.2
+  },
+  "paint": [
+    0.1,
+    0.25,
+    0.45
+  ]
+}

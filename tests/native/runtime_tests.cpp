@@ -1149,6 +1149,35 @@ static void test_motorcycle(const fs::path& root) {
     CHECK(right_lean < -0.1f);        // ...leaning to the right (into the turn)
     CHECK(min_up > 0.5f);            // ...leaning, without falling over
     CHECK(min_up < 0.995f);          // and it really leans into the turn
+    // Bicycle on the same controller: light, slow, still held upright and stable in a turn.
+    {
+        auto bdef = parse_vehicle(read_text(root / "data/vehicles/bicycle.json", 1 << 20));
+        PhysicsWorld bp;
+        bp.init(1024, 1);
+        bp.add_static(PhysicsWorld::box_shape({300, 0.5f, 300}), {0, -0.5, 0}, {}, 1.0f, 0);
+        bp.optimize_broadphase();
+        Vehicle b(bp);
+        b.create(bdef, {0, 0.6, 0}, 0);
+        for (int i = 0; i < 120; ++i) {
+            b.drive(0, 0, 0, true);
+            bp.step(1.f / 60);
+        }
+        float b_rest = b.uprightness();
+        for (int i = 0; i < 600; ++i) {
+            b.drive(1.f, 0, 0, false);
+            bp.step(1.f / 60);
+        }
+        float b_speed = b.forward_speed(), b_min = 1.f;
+        for (int i = 0; i < 180; ++i) {
+            b.drive(0.6f, 0, 0.25f, false);
+            bp.step(1.f / 60);
+            b_min = std::min(b_min, b.uprightness());
+        }
+        std::printf("  bicycle: upright at rest %.3f, %.1f km/h after 10 s, min uprightness in a turn %.2f\n", b_rest, b_speed * 3.6f, b_min);
+        CHECK(b_rest > 0.95f);
+        CHECK(b_speed * 3.6f > 12.f && b_speed * 3.6f < 40.f);  // a bicycle, not a motorbike
+        CHECK(b_min > 0.5f);
+    }
     bool rejected = false;
     try {
         parse_vehicle(R"({"version": 1, "mass_kg": 200, "controller": "motorcycle", "wheels": [{"position": [0, 0.6, 0.7], "drive": true}, {"position": [0, 0.6, -0.7], "steer": true}]})");

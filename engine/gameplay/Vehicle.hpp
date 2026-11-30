@@ -30,6 +30,7 @@ struct VehicleDef {
     // controller leans the bike into turns and keeps it upright; no reverse gear: brake input only brakes).
     std::string controller = "car";
     float caster_deg = 30, max_lean_deg = 45;
+    float lean_spring = 5000, lean_damping = 1000;  // Jolt defaults (tuned for ~240 kg); lighter bikes need less
     // Jolt's pitch/roll limit constraint. V1.1 used 60 deg: a tipped car was then held at exactly 60 deg
     // (on its side, or hanging over a canal edge) instead of falling or settling. 180 = off (default);
     // an overturned car is put back with recover().

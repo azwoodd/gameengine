@@ -45,7 +45,7 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
 | Places a swimmer climbs out | Select the water body, put the 3D cursor on the bank, **Water Exit** |
 | Player start | **Spawn** at the 3D cursor; its green +Y arrow is the facing direction |
 | A drivable car | **Vehicle** at the 3D cursor; +Y arrow = the car's heading. *Definition* = `hatchback` (from the engine's `data/vehicles/`) or any vehicle JSON file (copied into `source/vehicles/` on publish) |
-| A motorbike | **Vehicle** with *Definition* = `motorbike`: two wheels, leans into turns, held upright when stopped, no reverse gear |
+| A motorbike / bicycle | **Vehicle** with *Definition* = `motorbike` or `bicycle`: two wheels, leans into turns, held upright when stopped, no reverse gear (the bicycle tops out near 25 km/h) |
 | LODs, shadows, always-resident | Assets panel per mesh |
 | Interiors with portals and doors | Interiors panel (unchanged from V1, see `docs/WORLDBUILDER_V1.md`) |
 
@@ -196,9 +196,9 @@ get out and swim.
   kept. Not generated yet: pedestrian crossings, dropped kerbs, traffic islands, roundabouts, lane arrows.
   Retaining walls, bridges and tunnels from curves are not generated (model them; the dev test world shows a
   bridge built by hand).
-* Vehicle parts are rigid (body + spinning/steering wheels). Doors, lights and steering-wheel parts, and
-  bicycles (pedalling rider), are not implemented yet. Motorbikes use Jolt's motorcycle controller; the rider
-  uses the seated pose.
+* Vehicle parts are rigid (body + spinning/steering wheels). Doors and steering-wheel parts are not
+  implemented yet (give your own lamp meshes the `lamp_glow` material to light them at night). Motorbikes and
+  bicycles use Jolt's motorcycle controller; the rider uses the seated pose (no pedalling animation).
 * Delete a vehicle with **Assets > Delete From World** (it also removes its template parts); deleting the
   object with X leaves the published vehicle in the world.
 * Windows Blender has not been tested with V1.2.
