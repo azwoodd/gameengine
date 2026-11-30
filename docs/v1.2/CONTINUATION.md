@@ -30,12 +30,17 @@
    `tests/blender_vehicle.py` 7/7 incl. runtime (5/5 visual parts loaded, driven, hot rebuild).
    ADR-016 (Blender-first features), ADR-017 (vehicle stability defaults).
 
+7. Phase D humanoid standard (`docs/v1.2/HUMANOID_STANDARD.md`): 23-bone bobbin_humanoid_v1, validation,
+   Mixamo/Rigify name mapping, exact Blender->runtime frame (P conj), clip packing (in place, root speed),
+   runtime packages with gait sync; Humanoid / Map Names / Validate / Publish Character operators;
+   tests: test_humanoid (8), runtime_tests golden FK, blender_character (7 incl. runtime walk/run).
+
 ## Current task
-Phase D: standard humanoid skeleton + external character import + animation clips.
+Phase E research (motion capture, motion matching) + Phase D next step (skinned meshes).
 
 ## Remaining (priority order)
-1. Humanoid skeleton standard + external rig import.
-2. Animation import/retarget/blend; motion capture research; rendering.
+1. Skinned character meshes (glTF skin -> mesh payload joints/weights -> GPU skinning).
+2. Motion capture research/prototype (FreeMoCap/MediaPipe -> Blender -> standard rig -> Publish Character).
 3. Multiple vehicles per world (runtime spawns only the first vehicle feature).
 4. Motorcycle/bicycle controller; vehicle doors/lights template parts.
 

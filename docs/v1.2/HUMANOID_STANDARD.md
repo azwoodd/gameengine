@@ -1,0 +1,81 @@
+# Bobbin humanoid standard v1 (`bobbin_humanoid_v1`)
+
+One skeleton for the player, NPCs and every animation clip, so characters share one animation library and
+captured motion (Phase E) has a fixed target. Implemented in `blender_addon/services/humanoid.py`
+(authoritative table), the WorldBuilder **Author** panel, and the runtime `CharacterAnimator::load_package`.
+
+## Skeleton
+
+23 bones, UE-mannequin-style names (familiar to most tools; names only, no third-party data):
+
+```
+root (ground, between the feet)
+└ pelvis
+  ├ spine_01 ─ spine_02 ─ spine_03 ─┬ neck_01 ─ head
+  │                                 ├ clavicle_l ─ upperarm_l ─ lowerarm_l ─ hand_l
+  │                                 └ clavicle_r ─ upperarm_r ─ lowerarm_r ─ hand_r
+  ├ thigh_l ─ calf_l ─ foot_l ─ ball_l
+  └ thigh_r ─ calf_r ─ foot_r ─ ball_r
+```
+
+Optional extra bones are allowed (exported, not required): fingers (`thumb_*`, `index_*`, `middle_*`,
+`ring_*`, `pinky_*`), twist bones (`*_twist*`), `ik_*`, `attach_*` (props, weapons).
+
+## Conventions (Blender side)
+
+| Item | Rule | Checked by Validate Humanoid |
+|---|---|---|
+| Units | metres; apply object scale | height 1.2–2.4 m, unscaled armature object |
+| Facing | the character faces **−Y** (Blender front view looks at its face) | toes (ball) ahead of the ankles |
+| Sides | `_l` bones on **+X** (the character's left) | hands/thighs on the right sides |
+| Origin | `root` at the armature origin, on the ground between the feet | root within 5 cm of the origin |
+| Rest pose | A-pose or T-pose; the rest pose is the bind pose | — |
+| Bone roll/orientation | free (the exporter uses full bone matrices) | — |
+
+## Runtime frame
+
+The runtime character space faces **−Z**, +Y up, +X is the character's right. Export conjugates every joint
+matrix by P: (x, y, z) → (−x, z, y), a proper rotation (180° about the vertical + Z-up→Y-up). Nothing is
+mirrored, so the character's left stays its left, and it faces forward, not backwards (V1.2 defect C01 was
+this class of error). Verified: Blender pose positions equal the exported data within 7e-6 m
+(`tests/blender_character.py`), and Python forward kinematics equal ozz sampling within 0.4 mm (ozz's own
+quantisation; `runtime_tests` "character package").
+
+## Clips and states
+
+Actions named `idle`, `walk`, `run` (required) and `jump`, `fall`, `land`, `swim`, `seated` (optional) — or
+any action with a custom property `bobbin_state` — are sampled at the scene frame rate over the action's
+frame range. Walk/run cycles should start at the same foot contact (left heel strike) because they share one
+gait phase, and loop seamlessly (first frame = last frame).
+
+* **In place.** Locomotion is physics-driven, so horizontal travel is removed: the root's, or the pelvis's
+  when the root is static (Mixamo-style "hips move forward" clips). Only the straight start→end trend is
+  removed; sway is kept. The travel speed is recorded (`root_speed_mps`) and the runtime plays walk/run at
+  `character speed / clip speed`, so feet do not slide.
+* Missing optional states fall back to idle; without a `seated` clip the driver is hidden in vehicles.
+
+## Package (`<world>/characters/player/`)
+
+`character.json` (version 1: skeleton joints with local rest t/r/s in the runtime frame, parents first; clip
+list) and `clips/<state>.json` (per frame, per joint: t3 r4 s3). The runtime loads
+`<world>/characters/player`, else `<data>/characters/player`, at start-up; on any error it logs the reason
+and keeps the built-in procedural character. Size limits: 4 MiB skeleton, 64 MiB per clip, 2400 frames.
+Re-publishing requires an engine restart (hot reload of characters is not implemented yet).
+
+## Workflow in WorldBuilder
+
+1. **Humanoid** — adds the standard armature at the cursor with original starter clips (idle/walk/run/seated)
+   so publishing works immediately.
+2. For a Mixamo or Rigify rig: **Map Names** renames bones (`mixamorig:Hips` → `pelvis`, `DEF-thigh.L` →
+   `thigh_l`, …) and adds a `root` if missing. **Validate** lists what is still wrong.
+3. Name your actions after the states (or set `bobbin_state`), **Publish Character**, restart the engine.
+
+## Not yet (next steps, in order)
+
+1. **Skinned meshes**: compiler support for glTF skins (joint indices/weights in a mesh payload), GPU skinning
+   in the renderer (joint palette), so a real character mesh replaces the generated box segments.
+2. Retargeting between differently proportioned rigs (beyond renaming): rest-pose-relative rotation transfer
+   with per-bone length scaling; foot IK to keep contacts.
+3. Character LODs, attachment points, collision capsule fitted from the skeleton.
+4. Reference human: MakeHuman/MPFB2 assets (CC0 per MakeHuman's licence statement — to be verified before
+   use; the asset host was not reachable from the cloud container) mapped to this skeleton.

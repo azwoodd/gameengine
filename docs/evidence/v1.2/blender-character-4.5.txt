@@ -1,0 +1,30 @@
+STATUS Installed "bobbin_mill_worldbuilder"
+Info: Created world 9737e266 in <tmp>/character world; add content, then Publish All
+Info: Standard humanoid added (23 bones, 4 starter clips)
+Info: bobbin humanoid: valid bobbin_humanoid_v1 rig
+Info: Character published: 23 joints, clips idle, run, seated, walk (run 4.20 m/s, walk 1.40 m/s); restart the engine to load it
+[    0.4s] PASS template validated and published: 23 joints, clips ['idle', 'run', 'seated', 'walk']
+[    0.4s] PASS Blender pose == packed FK in the runtime frame (worst 6.7e-06 m); walk speed 1.40 m/s
+[    0.4s] PASS faces -Z (toes ahead, left hand on -X); walk swings the left foot forward; seated knees forward, pelvis 0.56 m
+Error: missing standard bones: root, pelvis, spine_01, spine_02, spine_03, neck_01, head, clavicle_l ... - use Map Bone Names (Mixamo/Rigify names detected)
+Info: Renamed 22 bone(s), added root; run Validate Humanoid
+Info: bobbin humanoid.001: valid bobbin_humanoid_v1 rig
+[    0.5s] PASS Mixamo-named rig without root: refused with hint, Map Bone Names -> valid
+Error: the character faces +Y; the standard faces -Y (rotate the armature 180 degrees about Z and apply)
+Error: left/right are swapped: *_l bones must be on +X (the character's left when it faces -Y)
+Error: character height 162.12 m is outside 1.2 .. 2.4 m (is the rig in metres? apply scale)
+Error: character needs clips for walk, run (name actions idle/walk/run or bind them)
+[    0.6s] PASS refused: rig facing +Y, centimetre rig, missing walk/run clips
+Info: Identified 1 mesh placements
+INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
+04:48:27 | INFO: Starting glTF 2.0 export
+04:48:27 | INFO: Extracting primitive: ground
+04:48:27 | INFO: Primitives created: 1
+04:48:27 | INFO: Finished glTF 2.0 export in 0.004991769790649414 s
+
+Info: Publishing (full, 1 mesh export(s)) in the background
+[   38.0s] PASS runtime loaded the published character and walked/ran with it: character 'player' loaded: 23 joints; idle stands in for jump, fall, land, swim
+[   38.0s] PASS character test complete on Blender 4.5.17 LTS
+Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
+
+Blender quit

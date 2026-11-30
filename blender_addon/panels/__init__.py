@@ -90,6 +90,13 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         row = layout.row(align=True)
         row.operator("bobbin.set_vehicle_part", text="Set As Body").part = "BODY"
         row.operator("bobbin.set_vehicle_part", text="Set As Wheels").part = "WHEEL"
+        layout.label(text="Player character (standard humanoid):")
+        row = layout.row(align=True)
+        row.operator("bobbin.create_humanoid_template", text="Humanoid", icon="ARMATURE_DATA")
+        row.operator("bobbin.map_bone_names", text="Map Names", icon="SORTALPHA")
+        row = layout.row(align=True)
+        row.operator("bobbin.validate_humanoid", text="Validate", icon="CHECKMARK")
+        row.operator("bobbin.publish_character", text="Publish Character", icon="EXPORT")
         obj = context.active_object
         if obj is None:
             return
