@@ -11,6 +11,7 @@ from bpy.props import FloatProperty
 from mathutils import Matrix, Vector
 
 from .. import properties
+from ..services import road_network as N
 from ..services import roads as R
 from ..services import scene as scenesvc
 from ..services.common import new_uuid
@@ -22,6 +23,7 @@ FP = "bobbin_road_fp"           # mesh fingerprint when generated (edit detectio
 PARAMS = "bobbin_road_params"   # on the curve: the cross-section it was built with (for junctions)
 JUNCTION = "bobbin_junction"    # generated junction patch -> key
 JUNCTION_PART = "bobbin_junction_part"  # other generated junction pieces -> [key, "corners" | "give_way"]
+ORIGINAL = "bobbin_road_original"  # on the curve: the surveyed points before Repair Alignment (JSON)
 MATERIAL = {"road": "asphalt", "pavement_left": "pavement", "pavement_right": "pavement"}
 
 
@@ -103,6 +105,16 @@ def _junction_object(existing, key, part, name, verts, faces, uvs, centre, colle
             loop[uvl].uv = uvs[k][n] if uvs is not None else ((loop.vert.co.x + centre.x) / 4, (loop.vert.co.y + centre.y) / 4)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if part in ("patch", "corners"):
+        # V1.3: orient by height, not by winding (non-manifold patches could come out with tops facing down).
+        faces = list(bm.faces)
+        up = R.orient_slab_faces([[tuple(v.co) for v in f.verts] for f in faces])
+        for f, want_up in zip(faces, up):
+            if want_up is None:
+                continue
+            f.normal_update()
+            if (f.normal.z > 0) != want_up:
+                f.normal_flip()
     if part == "give_way":
         for f in bm.faces:  # flat paint: face up
             if f.normal.z < 0:
@@ -287,6 +299,235 @@ def _road_objects(curve_name):
     return [o for o in bpy.data.objects if o.get(SOURCE) == curve_name and o.type == "MESH"]
 
 
+# ---- V1.3 network rebuild (ADR-023): plan everything, validate, then commit ------------------------------
+def road_curves(context, overrides=None):
+    """Curves that are roads: built before (cross-section stored) or given in overrides {curve: params}."""
+    overrides = overrides or {}
+    return [o for o in bpy.data.objects if o.type == "CURVE" and (o.get(PARAMS) is not None or o.name in overrides)]
+
+
+def network_inputs(context, overrides=None):
+    """({curve: (resampled points, params)}, {curve: [problems]}) - a road with an unusable alignment is left out
+    and reported (Repair Alignment fixes it) instead of being built folded."""
+    overrides = overrides or {}
+    roads, refused = {}, {}
+    for c in road_curves(context, overrides):
+        params = overrides.get(c.name) or json.loads(c.get(PARAMS, "{}"))
+        try:
+            pts = R.road_points(centreline(c), params)
+        except ValueError as error:
+            refused[c.name] = [str(error)]
+            continue
+        bad = R.problems(pts, dict(R.DEFAULTS, **params))
+        if bad:
+            refused[c.name] = bad
+            continue
+        roads[c.name] = (pts, params)
+    return roads, refused
+
+
+def _append(dst, verts, faces, uvs):
+    base = len(dst[0])
+    dst[0].extend(verts)
+    dst[1].extend(tuple(i + base for i in f) for f in faces)
+    dst[2].extend(uvs)
+
+
+def plan_geometry(roads, markings=True):
+    """Everything the rebuild would create, computed without touching Blender: (plan, {road: {part: (verts,
+    faces, uvs)}}, {junction key: (junction, layout)}, problems). Problems block the commit."""
+    plan = N.plan(roads)
+    mitre = N.joint_normals(plan, roads)
+    parts_by_road, problems = {}, list(plan["problems"])
+    for name, (pts, prm) in roads.items():
+        p = dict(R.DEFAULTS, **prm)
+        sl = N.arclengths(pts)
+        prof = R.profile(p)
+        parts = {k: ([], [], []) for k in prof}
+        parts["markings"] = ([], [], [])
+        for s0, s1 in plan["spans"][name]:
+            seg = N.slice_points(pts, sl, s0, s1)
+            if len(seg) < 2:
+                continue
+            normals = {}
+            if s0 < 1e-6 and (name, "start") in mitre:
+                normals[0] = mitre[(name, "start")]
+            if s1 > sl[-1] - 1e-6 and (name, "end") in mitre:
+                normals[len(seg) - 1] = mitre[(name, "end")]
+            for part, section in prof.items():
+                if part != "road" and p["pavement"] <= 0:
+                    continue
+                _append(parts[part], *R.build_strip(seg, section, p["thickness"], normals=normals))
+            if markings:
+                mv, mf = R.markings(seg, p)
+                _append(parts["markings"], mv, mf, [tuple((0.0, 0.0) for _ in f) for f in mf])
+        parts_by_road[name] = parts
+    layouts = {}
+    for j in plan["junctions"]:
+        if len(j["arms"]) < 2:
+            continue
+        try:
+            layout = R.junction_layout(j, j["arms"])
+        except (ValueError, ZeroDivisionError) as error:
+            layout, why = None, str(error)
+        else:
+            why = "no layout"
+        if layout is None:
+            problems.append(f"junction {j['key']}: could not be laid out ({why})")
+            continue
+        layouts[j["key"]] = (j, layout)
+    return plan, parts_by_road, layouts, problems
+
+
+def _write_road_part(curve, name, verts, faces, uvs, collection, engine, existing, kept):
+    obj = existing.get(name)
+    if not verts:
+        if obj is not None and obj.get(FP) == scenesvc.fingerprint(obj.data):
+            bpy.data.objects.remove(obj)
+        return
+    bm = bmesh.new()
+    vs = [bm.verts.new(v) for v in verts]
+    uvl = bm.loops.layers.uv.verify()
+    for f, uv in zip(faces, uvs):
+        try:
+            face = bm.faces.new([vs[i] for i in f])
+        except ValueError:
+            continue
+        for loop, c in zip(face.loops, uv):
+            loop[uvl].uv = c
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    xs = [v[0] for v in verts]
+    ys = [v[1] for v in verts]
+    zs = [v[2] for v in verts]
+    centre = Vector(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2))
+    for v in bm.verts:
+        v.co -= centre
+    if obj is not None and obj.get(FP) != scenesvc.fingerprint(obj.data):
+        kept.append(obj.name)  # edited by hand: keep it, build the new geometry beside it
+        obj = None
+    if obj is None:
+        mesh = bpy.data.meshes.new(f"{curve.name} {name}")
+        mesh[ASSET] = new_uuid()
+        obj = bpy.data.objects.new(f"{curve.name} {name}", mesh)
+        obj[PLACEMENT] = new_uuid()
+        obj[SOURCE] = curve.name
+        obj[PART] = name
+        collection.objects.link(obj)
+        mesh.materials.append(_paint_material() if name == "markings" else scenesvc.ensure_library_material(MATERIAL[name], engine))
+    mesh = obj.data
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.bobbin.collision = "none" if name == "markings" else "mesh"
+    mesh.bobbin.cast_shadow = name != "markings"
+    obj.location = centre
+    obj.rotation_euler = (0, 0, 0)
+    obj.scale = (1, 1, 1)
+    obj[FP] = scenesvc.fingerprint(mesh)
+
+
+def rebuild_network(context, engine, overrides=None, markings=None, furniture=None, allow_regression=False):
+    """Plan, validate and only then replace the generated roads and junctions of the whole network (brief §5.4:
+    a failed junction never removes a working road). Returns a dict report; report["committed"] False means
+    nothing in the scene was changed."""
+    overrides = overrides or {}
+    roads, refused = network_inputs(context, overrides)
+    report = {"committed": False, "refused": refused, "problems": [], "warnings": [], "kept": [], "roads": len(roads),
+              "junctions": 0, "joints": 0}
+    regressions = [n for n in refused if _road_objects(n) and n not in overrides]
+    if regressions and not allow_regression:
+        report["problems"].append("these roads were built before and are now invalid; nothing was changed: "
+                                  + ", ".join(sorted(regressions)) + " (Repair Alignment, or move the curve back)")
+        return report
+    try:
+        plan, parts_by_road, layouts, problems = plan_geometry(roads)
+    except (ValueError, ZeroDivisionError) as error:
+        report["problems"].append(f"network planning failed: {error}")
+        return report
+    report["warnings"] += plan["warnings"]
+    if problems:
+        report["problems"] += problems
+        return report
+    # ---- commit (validated) ----
+    for name, prm in overrides.items():
+        c = bpy.data.objects.get(name)
+        if c is not None and name in roads:
+            c[PARAMS] = json.dumps(prm)
+    for name, parts in parts_by_road.items():
+        curve = bpy.data.objects[name]
+        prm = json.loads(curve.get(PARAMS, "{}"))
+        want_marks = markings if markings is not None else bool(json.loads(curve.get("bobbin_road_options", "{}")).get("markings", True))
+        want_furn = furniture if furniture is not None else bool(json.loads(curve.get("bobbin_road_options", "{}")).get("furniture", True))
+        curve["bobbin_road_options"] = json.dumps({"markings": want_marks, "furniture": want_furn})
+        existing = {o.get(PART): o for o in _road_objects(name)}
+        collection = curve.users_collection[0] if curve.users_collection else context.collection
+        for part, (verts, faces, uvs) in parts.items():
+            if part == "markings" and not want_marks:
+                verts, faces, uvs = [], [], []
+            _write_road_part(curve, part, verts, faces, uvs, collection, engine, existing, report["kept"])
+        pts = roads[name][0]
+        excl = [(j["x"], j["y"], j["radius"]) for j in plan["junctions"] if name in j["roads"]]
+        p = dict(R.DEFAULTS, **prm)
+        build_furniture(curve, pts, p if want_furn else dict(p, pavement=0.0), excl, collection, engine)
+    report["junctions"] = _commit_junctions(context, engine, layouts, roads)
+    report["joints"] = len(plan["joints"])
+    report["committed"] = True
+    report["plan"] = plan
+    return report
+
+
+def _commit_junctions(context, engine, layouts, roads):
+    existing = {}
+    for o in bpy.data.objects:
+        if o.type != "MESH":
+            continue
+        if o.get(JUNCTION):
+            existing[(o[JUNCTION], "patch")] = o
+        elif o.get(JUNCTION_PART):
+            try:
+                key, part = json.loads(o[JUNCTION_PART])
+            except (ValueError, TypeError):
+                continue
+            existing[(key, part)] = o
+    made = 0
+    for key, (j, layout) in layouts.items():
+        first = bpy.data.objects.get(j["roads"][0])
+        collection = first.users_collection[0] if first and first.users_collection else context.collection
+        centre = Vector((j["x"], j["y"], j["z"]))
+        pv, pf = layout["patch"]
+        cv, cf, cu = layout["corners"]
+        gv, gq = layout["give_way"]
+        _junction_object(existing, key, "patch", f"junction {key}", pv, pf, None, centre, collection,
+                         scenesvc.ensure_library_material("asphalt", engine), "mesh")
+        _junction_object(existing, key, "corners", f"junction {key} pavements", cv, cf, cu, centre, collection,
+                         scenesvc.ensure_library_material("pavement", engine), "mesh")
+        _junction_object(existing, key, "give_way", f"junction {key} give way", gv, gq,
+                         [tuple((0.0, 0.0) for _ in q) for q in gq], centre, collection, _paint_material(), "none")
+        made += 1
+    built_roads = set(roads)
+    for (key, part), obj in existing.items():
+        if key in layouts:
+            continue
+        # A junction that no longer exists (e.g. V1.2's false junction at an OSM way split): remove its unedited
+        # pieces - but only when all of its roads were part of this rebuild (never touch an untouched area).
+        roads_of = set(key.split("@")[0].split("+"))
+        if roads_of <= built_roads | {r for r in roads_of if bpy.data.objects.get(r) is None} and \
+                obj.get(FP) == scenesvc.fingerprint(obj.data):
+            bpy.data.objects.remove(obj)
+    return made
+
+
+def report_network(op, report, curve_name=None):
+    for name, bad in sorted(report["refused"].items())[:15]:
+        op.report({"WARNING"}, f"{name}: not built - {'; '.join(bad)}. Use Repair Alignment on it")
+    for w in report["warnings"][:10]:
+        op.report({"WARNING"}, w)
+    for p in report["problems"][:10]:
+        op.report({"ERROR"}, p)
+    for name in report["kept"]:
+        op.report({"WARNING"}, f"{name} was edited by hand and was kept; the regenerated part was added beside it")
+
+
 class BOBBIN_OT_road_from_curve(bpy.types.Operator):
     """Build an editable road (crowned carriageway, kerbs, pavements) along the active curve. Run again after
     moving the curve: unedited road meshes update in place (same IDs); hand-edited ones are kept"""
@@ -308,102 +549,151 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
 
     def execute(self, context):
         curve = context.active_object
+        if curve is None or curve.type != "CURVE":
+            self.report({"ERROR"}, "Select a curve (Add > Curve) drawn along the road centre")
+            return {"CANCELLED"}
         engine = properties.engine_dir()
         params = {"width": self.width, "crossfall": self.crossfall / 100, "kerb": self.kerb, "pavement": self.pavement,
                   "step": self.step}
         try:
-            net = road_network(context, extra=(curve, params))
-            excl = junction_exclusions(net, curve.name)
-            parts, pts = R.road_geometry(centreline(curve), params, exclusions=excl)
+            pts = R.road_points(centreline(curve), params)
         except ValueError as error:
             self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
-        stored_params = dict(params)
-        params = dict(R.DEFAULTS, **params)
-        bad = R.problems(pts, params)
+        bad = R.problems(pts, dict(R.DEFAULTS, **params))
         if bad:
             for p in bad:
-                self.report({"ERROR"}, f"{curve.name}: {p}")
+                self.report({"ERROR"}, f"{curve.name}: {p} - use Repair Alignment (keeps it within a set distance of "
+                                       "the drawn/surveyed line)")
             return {"CANCELLED"}
-        existing = {o.get(PART): o for o in _road_objects(curve.name)}
-        kept = []
-        collection = curve.users_collection[0] if curve.users_collection else context.collection
-        if self.markings:
-            mv, mf = R.markings(pts, params, exclusions=excl)
-            parts = dict(parts)
-            parts["markings"] = (mv, mf, [tuple((0.0, 0.0) for _ in f) for f in mf])
-        elif "markings" in existing and existing["markings"].get(FP) == scenesvc.fingerprint(existing["markings"].data):
-            bpy.data.objects.remove(existing.pop("markings"))
-        for name, (verts, faces, uvs) in parts.items():
-            if name != "road" and self.pavement <= 0:
-                continue
-            bm = bmesh.new()
-            vs = [bm.verts.new(v) for v in verts]
-            uvl = bm.loops.layers.uv.verify()
-            for f, uv in zip(faces, uvs):
-                try:
-                    face = bm.faces.new([vs[i] for i in f])
-                except ValueError:
-                    continue
-                for loop, c in zip(face.loops, uv):
-                    loop[uvl].uv = c
-            # n-gon end caps break tangent generation on export: triangulate them
-            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-            centre = Vector(pts[len(pts) // 2])
-            for v in bm.verts:
-                v.co -= centre
-            obj = existing.get(name)
-            if obj is not None and obj.get(FP) != scenesvc.fingerprint(obj.data):
-                kept.append(obj.name)  # edited by hand: keep it, build the new geometry beside it
-                obj = None
-            if obj is None:
-                mesh = bpy.data.meshes.new(f"{curve.name} {name}")
-                mesh[ASSET] = new_uuid()
-                obj = bpy.data.objects.new(f"{curve.name} {name}", mesh)
-                obj[PLACEMENT] = new_uuid()
-                obj[SOURCE] = curve.name
-                obj[PART] = name
-                collection.objects.link(obj)
-                mesh.materials.append(_paint_material() if name == "markings" else scenesvc.ensure_library_material(MATERIAL[name], engine))
-            mesh = obj.data
-            bm.to_mesh(mesh)
-            bm.free()
-            mesh.bobbin.collision = "none" if name == "markings" else "mesh"
-            mesh.bobbin.cast_shadow = name != "markings"
-            obj.location = centre
-            obj.rotation_euler = (0, 0, 0)
-            obj.scale = (1, 1, 1)
-            obj[FP] = scenesvc.fingerprint(mesh)
-        curve[PARAMS] = json.dumps(stored_params)
-        furniture = 0
-        # Off: an empty layout removes the unedited pieces (hand-moved ones are kept).
-        furniture = build_furniture(curve, pts, params if self.furniture else dict(params, pavement=0.0), excl,
-                                    collection, engine)
-        # Neighbouring roads must leave room for this road's junctions too: rebuild those that cross it
-        # (unedited parts only), then the junction patches.
-        if self.update_neighbours:
-            for other in sorted({n for j in R.junctions(road_network(context)) if curve.name in j["roads"] for n in j["roads"]} - {curve.name}):
-                oc = bpy.data.objects.get(other)
-                if oc is not None:
-                    op = json.loads(oc.get(PARAMS, "{}"))
-                    sel = context.view_layer.objects.active
-                    context.view_layer.objects.active = oc
-                    try:
-                        bpy.ops.bobbin.road_from_curve(update_neighbours=False, **{k: (v * 100 if k == "crossfall" else v) for k, v in op.items()})
-                    except (RuntimeError, TypeError):
-                        pass
-                    context.view_layer.objects.active = sel
-        junction_count = build_junction_patches(context, engine)
+        curve["bobbin_road_options"] = json.dumps({"markings": bool(self.markings), "furniture": bool(self.furniture)})
+        # V1.3: the whole network is planned and validated first; nothing changes unless it all succeeds.
+        report = rebuild_network(context, engine, overrides={curve.name: params})
+        report_network(self, report, curve.name)
+        if not report["committed"]:
+            return {"CANCELLED"}
         a = R.analyse(pts)
-        for w in R.warnings(pts, params):
+        for w in R.warnings(pts, dict(R.DEFAULTS, **params)):
             self.report({"WARNING"}, f"{curve.name}: {w}")
-        for name in kept:
-            self.report({"WARNING"}, f"{name} was edited by hand and was kept; the regenerated part was added beside it")
         self.report({"INFO"}, f"{curve.name}: road {len(pts)} sections, max gradient {a['max_gradient'] * 100:.1f} %, "
-                              f"tightest bend {a['min_radius']:.0f} m, {len(excl)} junction(s) "
-                              f"({junction_count} patch(es) in the network). Conform Terrain To Roads next")
+                              f"tightest bend {a['min_radius']:.0f} m; network {report['roads']} road(s), "
+                              f"{report['junctions']} junction(s), {report['joints']} joint(s). Conform Terrain To Roads next")
         return {"FINISHED"}
+
+
+class BOBBIN_OT_rebuild_roads(bpy.types.Operator):
+    """Rebuild every road and junction from its curve (after editing curves or repairing alignments). The whole
+    network is planned and validated first; if anything fails nothing is changed"""
+    bl_idname = "bobbin.rebuild_roads"
+    bl_label = "Rebuild Road Network"
+    bl_options = {"REGISTER", "UNDO"}
+    allow_regression: bpy.props.BoolProperty(
+        name="Build without invalid roads", default=False,
+        description="Rebuild the others even if a road that was built before is now invalid (its old meshes stay)")
+
+    def execute(self, context):
+        report = rebuild_network(context, properties.engine_dir(), allow_regression=self.allow_regression)
+        report_network(self, report)
+        if not report["committed"]:
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Rebuilt {report['roads']} road(s), {report['junctions']} junction(s), "
+                              f"{report['joints']} joint(s); {len(report['refused'])} refused")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_repair_alignment(bpy.types.Operator):
+    """Make the selected road curves buildable without hiding the change: bends are rounded to the radius the
+    road needs while staying within Max offset of the original line, and heights are smoothed to the Max gradient.
+    The original points are kept on the curve (Restore Original Alignment). Reports how far it moved"""
+    bl_idname = "bobbin.repair_alignment"
+    bl_label = "Repair Alignment"
+    bl_options = {"REGISTER", "UNDO"}
+    horizontal: bpy.props.BoolProperty(name="Round tight bends", default=True)
+    max_offset: FloatProperty(name="Max offset", default=2.0, min=0.1, max=20.0, unit="LENGTH",
+                              description="How far the road may move sideways from the original (surveyed) line")
+    vertical: bpy.props.BoolProperty(name="Smooth heights", default=True)
+    max_grade: FloatProperty(name="Max gradient %", default=10.0, min=1.0, max=20.0)
+    smooth_m: FloatProperty(name="Smoothing length", default=15.0, min=1.0, max=100.0, unit="LENGTH")
+    max_change: FloatProperty(name="Max height change", default=1.5, min=0.05, max=20.0, unit="LENGTH")
+    rebuild: bpy.props.BoolProperty(name="Rebuild roads", default=True)
+
+    def execute(self, context):
+        curves = [o for o in context.selected_objects if o.type == "CURVE"]
+        if not curves:
+            self.report({"ERROR"}, "Select road curves")
+            return {"CANCELLED"}
+        changed = 0
+        for c in curves:
+            try:
+                pts = centreline(c)
+            except ValueError as error:
+                self.report({"ERROR"}, str(error))
+                continue
+            if c.get(ORIGINAL) is None:
+                c[ORIGINAL] = json.dumps([[round(v, 4) for v in p] for p in pts])
+            params = dict(R.DEFAULTS, **json.loads(c.get(PARAMS, "{}")))
+            if ROAD_WIDTH_KEY in c and PARAMS not in c:
+                params["width"] = float(c[ROAD_WIDTH_KEY])
+            notes = []
+            if self.horizontal:
+                need = params["width"] / 2 + params["pavement"] + 1.0
+                pts, radius, offset = N.smooth_alignment(pts, need, self.max_offset)
+                notes.append(f"tightest bend {radius:.1f} m (needs {need:.1f}), moved up to {offset:.2f} m")
+            if self.vertical:
+                pts, grade, change = N.fit_profile(pts, self.max_grade / 100, self.smooth_m, self.max_change)
+                notes.append(f"max gradient {grade * 100:.1f} %, heights changed up to {change:.2f} m")
+            try:
+                _set_curve_points(c, pts)
+            except ValueError as error:
+                self.report({"ERROR"}, str(error))
+                continue
+            changed += 1
+            still = R.problems(R.road_points(pts, params), params)
+            level = {"WARNING"} if still else {"INFO"}
+            self.report(level, f"{c.name}: " + "; ".join(notes) + (f" - still: {'; '.join(still)}" if still else ""))
+        if self.rebuild and changed:
+            report = rebuild_network(context, properties.engine_dir(),
+                                     overrides={c.name: json.loads(c.get(PARAMS)) for c in curves if c.get(PARAMS)} or None)
+            report_network(self, report)
+        return {"FINISHED"} if changed else {"CANCELLED"}
+
+
+class BOBBIN_OT_restore_alignment(bpy.types.Operator):
+    """Put the selected road curves back on the original (surveyed) points saved by Repair Alignment"""
+    bl_idname = "bobbin.restore_alignment"
+    bl_label = "Restore Original Alignment"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        n = 0
+        for c in context.selected_objects:
+            if c.type == "CURVE" and c.get(ORIGINAL):
+                try:
+                    _set_curve_points(c, [tuple(p) for p in json.loads(c[ORIGINAL])])
+                except ValueError as error:
+                    self.report({"ERROR"}, str(error))
+                    continue
+                del c[ORIGINAL]
+                n += 1
+        self.report({"INFO"} if n else {"WARNING"}, f"Restored {n} curve(s)" if n else "No repaired curve selected")
+        return {"FINISHED"} if n else {"CANCELLED"}
+
+
+ROAD_WIDTH_KEY = "bobbin_road_width"  # set by Import OSM
+
+
+def _set_curve_points(curve, pts):
+    """Replace the curve's single spline by a poly spline through world-space `pts`."""
+    data = curve.data
+    if len(data.splines) > 1:
+        raise ValueError(f"{curve.name}: the curve has {len(data.splines)} splines; separate them first (one road per curve)")
+    inv = curve.matrix_world.inverted()
+    data.splines.clear()
+    sp = data.splines.new("POLY")
+    sp.points.add(len(pts) - 1)
+    for point, p in zip(sp.points, pts):
+        q = inv @ Vector(p)
+        point.co = (q.x, q.y, q.z, 1.0)
 
 
 class BOBBIN_OT_conform_terrain(bpy.types.Operator):
@@ -451,39 +741,174 @@ class BOBBIN_OT_conform_terrain(bpy.types.Operator):
         bm.free()
         return len(chosen)
 
+    passes: bpy.props.IntProperty(name="Repair passes", default=3, min=0, max=8,
+                                  description="Refine and re-grade wherever terrain triangles still rise above the "
+                                              "finished road surfaces")
+
+    def _terrains(self, context):
+        generated = (SOURCE, JUNCTION, JUNCTION_PART, FURNITURE)
+        objs = [o for o in context.selected_objects if o.type == "MESH" and not any(o.get(k) for k in generated)]
+        active = context.active_object
+        if not objs and active is not None and active.type == "MESH" and not any(active.get(k) for k in generated):
+            objs = [active]
+        return objs
+
     def execute(self, context):
-        terrain = context.active_object
-        if terrain is None or terrain.type != "MESH" or terrain.get(SOURCE):
-            self.report({"ERROR"}, "Select the terrain mesh (not a road)")
+        terrains = self._terrains(context)
+        if not terrains:
+            self.report({"ERROR"}, "Select the terrain mesh or tiles (not roads)")
             return {"CANCELLED"}
-        net = road_network(context)  # each road with its own cross-section and rounded corners
-        roads = [net[name] for name in sorted(net)]
-        js = R.junctions(net)
-        surfaces = []
-        for j in js:
-            layout = R.junction_layout(j, R.junction_arms(j, net, js))
-            if layout is not None:
-                surfaces += layout["surface"]
-        if not roads:
+        roads_in, refused = network_inputs(context)
+        if not roads_in:
             self.report({"ERROR"}, "No roads: build one with Road From Curve first")
             return {"CANCELLED"}
-        refined = 0
-        if self.refine:
-            try:
-                refined = self._refine(terrain, roads, js)
-            except ValueError as error:
-                self.report({"ERROR"}, str(error))
-                return {"CANCELLED"}
-        mw = terrain.matrix_world
-        inv = mw.inverted()
-        world = [tuple(mw @ v.co) for v in terrain.data.vertices]
-        new_z, worst = R.conform(world, roads, embankment=self.embankment, surfaces=surfaces)
-        for v, (x, y, _), z in zip(terrain.data.vertices, world, new_z):
-            v.co = inv @ Vector((x, y, z))
-        terrain.data.update()
-        self.report({"INFO"}, f"{terrain.name}: graded to {len(roads)} road(s) and {len(js)} junction(s); largest change "
-                              f"{worst:.2f} m" + (f"; {refined} face(s) refined near the roads" if refined else ""))
+        plan = N.plan(roads_in)
+        roads = [roads_in[name] for name in sorted(roads_in)]
+        js = [{"x": j["x"], "y": j["y"], "radius": j["radius"], "roads": set(j["roads"])} for j in plan["junctions"]]
+        surfaces = []
+        for j in plan["junctions"]:
+            if len(j["arms"]) >= 2:
+                layout = R.junction_layout(j, j["arms"])
+                if layout is not None:
+                    surfaces += layout["surface"]
+        road_tris = _road_top_triangles()
+        lines = []
+        total_left = 0
+        for terrain in terrains:
+            refined = 0
+            if self.refine:
+                try:
+                    refined = self._refine(terrain, roads, js)
+                except ValueError as error:
+                    self.report({"ERROR"}, str(error))
+                    return {"CANCELLED"}
+            worst = 0.0
+            left = []
+            for attempt in range(self.passes + 1):
+                worst = max(worst, _grade(terrain, roads, surfaces, self.embankment))
+                left = R.protrusions(_terrain_triangles(terrain), road_tris)
+                if not left or attempt == self.passes:
+                    break
+                refined += _refine_at(terrain, [(x, y) for x, y, _, _ in left])
+            total_left += len(left)
+            lines.append(f"{terrain.name}: largest change {worst:.2f} m, {refined} face(s) refined, "
+                         + (f"{len(left)} point(s) still above a road (worst {left[0][2] - left[0][3]:.3f} m at "
+                            f"{left[0][0]:.1f}, {left[0][1]:.1f})" if left else "no terrain above any road surface"))
+        for line in lines:
+            self.report({"WARNING"} if total_left else {"INFO"}, line)
+        for name, bad in sorted(refused.items())[:5]:
+            self.report({"WARNING"}, f"{name}: not graded (road not built: {'; '.join(bad)})")
+        self.report({"WARNING"} if total_left else {"INFO"},
+                    f"Graded {len(terrains)} terrain object(s) to {len(roads)} road(s) and {len(js)} junction(s)"
+                    + (f"; {total_left} point(s) still above roads - raise Repair passes or lower Refined spacing"
+                       if total_left else "; checked against the road triangles: clear"))
         return {"FINISHED"}
 
 
-classes = (BOBBIN_OT_road_from_curve, BOBBIN_OT_conform_terrain)
+SOURCE_Z = "bobbin_source_z"     # per terrain vertex: surveyed / hand-edited height (world z) before grading
+CONFORM_Z = "bobbin_conform_z"   # per terrain vertex: the height the last grading wrote
+
+
+def _attr(mesh, name):
+    a = mesh.attributes.get(name)
+    if a is None or a.domain != "POINT" or a.data_type != "FLOAT":
+        return None
+    out = [0.0] * len(mesh.vertices)
+    a.data.foreach_get("value", out)
+    return out
+
+
+def _set_attr(mesh, name, values):
+    a = mesh.attributes.get(name)
+    if a is None:
+        a = mesh.attributes.new(name, "FLOAT", "POINT")
+    a.data.foreach_set("value", values)
+
+
+def _grade(terrain, roads, surfaces, embankment):
+    """Grade one terrain object non-destructively (R.conform_base) and store the bookkeeping attributes.
+    Returns the largest height change from the surveyed/edited heights."""
+    mesh = terrain.data
+    mw = terrain.matrix_world
+    inv = mw.inverted()
+    world = [mw @ v.co for v in mesh.vertices]
+    current = [w.z for w in world]
+    source = _attr(mesh, SOURCE_Z)
+    last = _attr(mesh, CONFORM_Z)
+    base, new_source = R.conform_base(current, source or [None] * len(current), last or [None] * len(current))
+    new_z, worst = R.conform([(w.x, w.y, b) for w, b in zip(world, base)], roads, embankment=embankment, surfaces=surfaces)
+    written = []
+    for v, w, z in zip(mesh.vertices, world, new_z):
+        v.co = inv @ Vector((w.x, w.y, z))
+        written.append((mw @ v.co).z)
+    mesh.update()
+    _set_attr(mesh, SOURCE_Z, new_source)
+    _set_attr(mesh, CONFORM_Z, written)
+    return worst
+
+
+def _terrain_triangles(terrain):
+    mesh = terrain.data
+    mesh.calc_loop_triangles()
+    mw = terrain.matrix_world
+    co = [tuple(mw @ v.co) for v in mesh.vertices]
+    return [tuple(co[i] for i in t.vertices) for t in mesh.loop_triangles]
+
+
+def _road_top_triangles():
+    """World-space top-surface triangles of the generated carriageways, pavements, junction patches and corner
+    pavements (markings and give-way paint excluded; the slabs' sides and bottoms excluded)."""
+    out = []
+    for o in bpy.data.objects:
+        if o.type != "MESH":
+            continue
+        part = o.get(PART)
+        jpart = o.get(JUNCTION_PART)
+        if not (part in ("road", "pavement_left", "pavement_right") or o.get(JUNCTION) or
+                (jpart and '"corners"' in jpart)):
+            continue
+        mesh = o.data
+        mesh.calc_loop_triangles()
+        mw = o.matrix_world
+        n3 = mw.to_3x3()
+        co = [tuple(mw @ v.co) for v in mesh.vertices]
+        for t in mesh.loop_triangles:
+            if abs((n3 @ t.normal).normalized().z) > 0.3:   # tops and undersides; protrusions() keeps the top
+                out.append(tuple(co[i] for i in t.vertices))
+    return out
+
+
+def _refine_at(terrain, points, cell=2.0):
+    """Subdivide (once) the terrain faces whose plan bounds contain any of `points`. Returns the faces refined."""
+    mw = terrain.matrix_world
+    hits = {}
+    for x, y in points:
+        hits.setdefault((int(math.floor(x / cell)), int(math.floor(y / cell))), []).append((x, y))
+    bm = bmesh.new()
+    bm.from_mesh(terrain.data)
+    chosen = []
+    for f in bm.faces:
+        ws = [mw @ v.co for v in f.verts]
+        x0, x1 = min(w.x for w in ws), max(w.x for w in ws)
+        y0, y1 = min(w.y for w in ws), max(w.y for w in ws)
+        found = False
+        for gx in range(int(math.floor(x0 / cell)), int(math.floor(x1 / cell)) + 1):
+            for gy in range(int(math.floor(y0 / cell)), int(math.floor(y1 / cell)) + 1):
+                if any(x0 <= x <= x1 and y0 <= y <= y1 for x, y in hits.get((gx, gy), ())):
+                    found = True
+                    break
+            if found:
+                break
+        if found:
+            chosen.append(f)
+    if chosen:
+        edges = list({e for f in chosen for e in f.edges})
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=1, use_grid_fill=True)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        bm.to_mesh(terrain.data)
+    bm.free()
+    return len(chosen)
+
+
+classes = (BOBBIN_OT_road_from_curve, BOBBIN_OT_rebuild_roads, BOBBIN_OT_repair_alignment, BOBBIN_OT_restore_alignment,
+           BOBBIN_OT_conform_terrain)

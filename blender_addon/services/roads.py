@@ -101,11 +101,16 @@ def warnings(points, params):
     return out
 
 
-def build_strip(points, section, thickness, uv_scale=4.0, keep=None):
+def build_strip(points, section, thickness, uv_scale=4.0, keep=None, normals=None):
     """Extruded strip: section = [(offset, dz)] left->right. Returns (vertices, quads, uvs per quad corner).
     Top surface, the two side faces and the bottom are generated (closed for collision). keep[i] False drops
-    segment i (between points i and i+1), e.g. inside a junction; every remaining run is capped."""
+    segment i (between points i and i+1), e.g. inside a junction; every remaining run is capped.
+    normals (V1.3): {point index: (nx, ny)} replaces the left normal there - a mitred joint between two roads
+    (the vector may be longer than 1 so the road keeps its width across the mitre)."""
     fr = frames(points)
+    for i, n in (normals or {}).items():
+        k = i % len(fr)
+        fr[k] = (fr[k][0], fr[k][1], tuple(n))
     verts, faces, uvs = [], [], []
     m = len(section)
     along = 0.0
@@ -157,9 +162,12 @@ def segment_keep(points, exclusions):
     return keep
 
 
-def fillet(points, radius, segments_per_90=6):
+def fillet(points, radius, segments_per_90=6, gentle_deg=None):
     """Round the polyline's corners with circular arcs of `radius` (reduced where the neighbouring segments
-    are too short). OSM ways and poly curves have sharp vertices; a road cannot follow a zero-radius corner."""
+    are too short). OSM ways and poly curves have sharp vertices; a road cannot follow a zero-radius corner.
+    gentle_deg (V1.3): corners turning less than this are samples of a curve, not designed corners - they get
+    the largest arc that fits their legs (a 200 m curve stays a 200 m curve; V1.2 gave every vertex a ~7 m arc
+    and reported "tight bend" on gentle curves)."""
     if len(points) < 3 or radius <= 0:
         return [tuple(p) for p in points]
     out = [tuple(points[0])]
@@ -176,7 +184,10 @@ def fillet(points, radius, segments_per_90=6):
         if turn < math.radians(2):
             out.append(tuple(b))
             continue
-        t = radius / math.tan(inner / 2)   # tangent length from the corner
+        use = radius
+        if gentle_deg is not None and turn < math.radians(gentle_deg):
+            use = max(radius, 0.5 * min(lu, lv) * math.tan(inner / 2))   # tangent length = half the shorter leg
+        t = use / math.tan(inner / 2)   # tangent length from the corner
         t = min(t, 0.5 * lu, 0.5 * lv)
         r = t * math.tan(inner / 2)
         p1 = (b[0] + u[0] / lu * t, b[1] + u[1] / lu * t)
@@ -200,7 +211,7 @@ def fillet(points, radius, segments_per_90=6):
 
 def road_points(centreline, params=None):
     p = dict(DEFAULTS, **(params or {}))
-    return resample(fillet(centreline, p["width"] / 2 + p["pavement"] + 1.0), p["step"])
+    return resample(fillet(centreline, p["width"] / 2 + p["pavement"] + 1.0, gentle_deg=30.0), p["step"])
 
 
 def road_geometry(centreline, params=None, exclusions=()):
@@ -383,11 +394,20 @@ def conform(vertices, roads, params=None, embankment=0.5, margin=0.05, surfaces=
     tris = []
     for t in surfaces:
         tris.append((t, (min(v[0] for v in t), min(v[1] for v in t), max(v[0] for v in t), max(v[1] for v in t))))
+    # V1.3: grid index of the surface triangles (8 m cells, grown by the 6 m embankment reach) - V1.2 tested every
+    # junction triangle against every terrain vertex.
+    cell, reach_pad = 8.0, 6.0
+    grid = {}
+    for k, (_, (x0, y0, x1, y1)) in enumerate(tris):
+        for gx in range(int(math.floor((x0 - reach_pad) / cell)), int(math.floor((x1 + reach_pad) / cell)) + 1):
+            for gy in range(int(math.floor((y0 - reach_pad) / cell)), int(math.floor((y1 + reach_pad) / cell)) + 1):
+                grid.setdefault((gx, gy), []).append(k)
     out = []
     worst = 0.0
     for x, y, z in vertices:
         target = None
-        for t, (x0, y0, x1, y1) in tris:
+        near = [tris[k] for k in grid.get((int(math.floor(x / cell)), int(math.floor(y / cell))), ())]
+        for t, (x0, y0, x1, y1) in near:
             if x0 - 1e-9 <= x <= x1 + 1e-9 and y0 - 1e-9 <= y <= y1 + 1e-9:
                 tz = _tri_z(t, x, y)
                 if tz is not None:
@@ -417,11 +437,41 @@ def conform(vertices, roads, params=None, embankment=0.5, margin=0.05, surfaces=
                     cand = min(max(z, edge - bound), edge + bound)
                     if best is None or abs(cand - z) > abs(best - z):
                         best = cand
+            # V1.3 defect R06: embankments around junction surfaces too (corner pavements reach beyond the road
+            # footprints; V1.2 left the ground beside them untouched, so terrain triangles crossed their edges).
+            for t, (x0, y0, x1, y1) in near:
+                reach = 6.0
+                if not (x0 - reach <= x <= x1 + reach and y0 - reach <= y <= y1 + reach):
+                    continue
+                d, sz = _nearest_on_triangle(t, x, y)
+                edge = sz - margin
+                reach = abs(z - edge) / embankment if embankment > 0 else 0.0
+                if d < reach:
+                    bound = embankment * d
+                    cand = min(max(z, edge - bound), edge + bound)
+                    if best is None or abs(cand - z) > abs(best - z):
+                        best = cand
             if best is not None:
                 target = best
         worst = max(worst, abs(target - z))
         out.append(target)
     return out, worst
+
+
+def _nearest_on_triangle(tri, x, y):
+    """(plan distance from (x, y) to the triangle, surface z at the nearest point)."""
+    z = _tri_z(tri, x, y)
+    if z is not None:
+        return 0.0, z
+    best = (math.inf, 0.0)
+    for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        l2 = dx * dx + dy * dy
+        t = 0.0 if l2 < 1e-12 else max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / l2))
+        d = math.hypot(x - a[0] - dx * t, y - a[1] - dy * t)
+        if d < best[0]:
+            best = (d, a[2] + (b[2] - a[2]) * t)
+    return best
 
 
 def faces_near_roads(faces, roads, junction_list=(), pad=2.0):
@@ -752,4 +802,113 @@ def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree
                     z = q[2] + edge_dz + p["pavement_fall"] * p["pavement"]
                     out.append(("tree", x, y, z, 0.0))
                 d += tree_spacing
+    return out
+
+
+# ---- V1.3: validation against the actual triangles (brief §6) ---------------------------------------------
+def _bary_z(tri, x, y):
+    return _tri_z(tri, x, y)
+
+
+def protrusions(terrain_tris, surface_tris, tolerance=0.005, cell=4.0, limit=5000):
+    """Where the terrain is above a finished road surface. V1.2 checked only terrain vertex heights, so a terrain
+    triangle spanning a crown or a kerb could still cut through the road between its vertices (V1.3 defect R06).
+
+    terrain_tris / surface_tris: [((x, y, z), (x, y, z), (x, y, z))] in world metres; surface triangles may include
+    the slabs' undersides (only the uppermost surface at each point is tested, whatever the face orientation).
+    Tested both ways:
+      * every surface triangle's corners, edge midpoints and centroid against the terrain triangle under it;
+      * every terrain vertex that lies over a surface triangle against that surface.
+    Returns [(x, y, terrain_z, surface_z)] (at most `limit`), worst first."""
+    def index(tris):
+        grid = {}
+        for k, t in enumerate(tris):
+            x0 = min(v[0] for v in t); x1 = max(v[0] for v in t)
+            y0 = min(v[1] for v in t); y1 = max(v[1] for v in t)
+            for gx in range(int(math.floor(x0 / cell)), int(math.floor(x1 / cell)) + 1):
+                for gy in range(int(math.floor(y0 / cell)), int(math.floor(y1 / cell)) + 1):
+                    grid.setdefault((gx, gy), []).append(k)
+        return grid
+
+    def z_at(grid, tris, x, y):
+        best = None
+        for k in grid.get((int(math.floor(x / cell)), int(math.floor(y / cell))), ()):
+            z = _tri_z(tris[k], x, y)
+            if z is not None and (best is None or z > best):
+                best = z
+        return best
+
+    tgrid = index(terrain_tris)
+    sgrid = index(surface_tris)
+    out = []
+    for t in surface_tris:
+        a, b, c = t
+        samples = [a, b, c, tuple((a[i] + b[i]) / 2 for i in range(3)), tuple((b[i] + c[i]) / 2 for i in range(3)),
+                   tuple((c[i] + a[i]) / 2 for i in range(3)), tuple((a[i] + b[i] + c[i]) / 3 for i in range(3))]
+        for x, y, z in samples:
+            top = z_at(sgrid, surface_tris, x, y)
+            if top is not None and z < top - 0.01:
+                continue  # a slab's underside: only the uppermost finished surface matters
+            tz = z_at(tgrid, terrain_tris, x, y)
+            if tz is not None and tz > z + tolerance:
+                out.append((x, y, tz, z))
+    seen = set()
+    for t in terrain_tris:
+        for x, y, z in t:
+            key = (round(x, 4), round(y, 4))
+            if key in seen:
+                continue
+            seen.add(key)
+            sz = z_at(sgrid, surface_tris, x, y)
+            if sz is not None and z > sz + tolerance:
+                out.append((x, y, z, sz))
+    out.sort(key=lambda p: -(p[2] - p[3]))
+    return out[:limit]
+
+
+def conform_base(current, source, last):
+    """Non-destructive re-conform (V1.3): per vertex, the height to grade from. A vertex unchanged since the
+    last conform (current == last) grades from its surveyed `source` height, so moving or removing a road
+    restores the ground it no longer needs; a vertex edited by hand since then grades from its edited height
+    (manual sculpting is kept) and that becomes its new source. Returns (base heights, new source heights)."""
+    base, new_source = [], []
+    for c, s, l in zip(current, source, last):
+        if s is None or l is None or abs(c - l) > 1e-4:
+            base.append(c)
+            new_source.append(c)
+        else:
+            base.append(s)
+            new_source.append(s)
+    return base, new_source
+
+
+def orient_slab_faces(faces_xyz):
+    """For a closed slab given as face polygons [[(x, y, z), ...]]: True for faces that must point up (the top
+    surface), False for faces that must point down (the underside), None for side walls. Decided by height, not by
+    winding (V1.3: junction patches came out of recalc_face_normals with some top faces pointing down)."""
+    horiz = []
+    for f in faces_xyz:
+        if len(f) < 3:
+            horiz.append(None)
+            continue
+        ax, ay = f[1][0] - f[0][0], f[1][1] - f[0][1]
+        bx, by = f[2][0] - f[0][0], f[2][1] - f[0][1]
+        area = abs(ax * by - ay * bx)
+        span = max(abs(p[2] - f[0][2]) for p in f)
+        horiz.append(area > 1e-8 and span < 0.5 * math.sqrt(area) + 0.05)
+    tris = []
+    for k, f in enumerate(faces_xyz):
+        if horiz[k]:
+            for i in range(1, len(f) - 1):
+                tris.append((f[0], f[i], f[i + 1]))
+    out = []
+    for k, f in enumerate(faces_xyz):
+        if not horiz[k]:
+            out.append(None)
+            continue
+        cx = sum(p[0] for p in f) / len(f)
+        cy = sum(p[1] for p in f) / len(f)
+        cz = sum(p[2] for p in f) / len(f)
+        above = any((z := _tri_z(t, cx, cy)) is not None and z > cz + 0.05 for t in tris)
+        out.append(not above)
     return out

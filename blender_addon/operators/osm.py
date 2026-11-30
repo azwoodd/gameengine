@@ -158,29 +158,23 @@ class BOBBIN_OT_roads_from_selected(bpy.types.Operator):
         if not curves:
             self.report({"ERROR"}, "Select road curves (e.g. the 'OSM roads' collection)")
             return {"CANCELLED"}
-        built, failed = 0, []
-        ok = []
-        # Two passes: build every road, then rebuild them all once the network is complete so every road
-        # leaves room for every junction (linear, unlike rebuilding neighbours after each road).
-        for rebuild in (False, True):
-            for c in (ok if rebuild else curves):
-                for o in context.selected_objects:
-                    o.select_set(False)
-                c.select_set(True)
-                context.view_layer.objects.active = c
-                try:
-                    r = bpy.ops.bobbin.road_from_curve(width=float(c.get(ROAD_WIDTH, 7.3)), update_neighbours=False,
-                                                       pavement=0.0 if c.get("osm_highway") in ("footway", "path", "cycleway") else 2.0)
-                except RuntimeError as error:
-                    if not rebuild:
-                        failed.append(f"{c.name}: {str(error).splitlines()[0][:120]}")
-                    continue
-                if not rebuild and r == {"FINISHED"}:
-                    ok.append(c)
-                    built += 1
-        for f in failed[:10]:
-            self.report({"WARNING"}, f)
-        self.report({"INFO"}, f"Built {built} road(s); {len(failed)} refused (see warnings)")
+        from . import roads as road_ops
+        # V1.3: one network rebuild (planned and validated as a whole) instead of building each road twice; split
+        # OSM ways become joints, not junctions.
+        overrides = {}
+        for c in curves:
+            prm = json.loads(c.get(road_ops.PARAMS, "{}")) if c.get(road_ops.PARAMS) else {}
+            if not prm:
+                prm = {"width": float(c.get(ROAD_WIDTH, 7.3)),
+                       "pavement": 0.0 if c.get("osm_highway") in ("footway", "path", "cycleway") else 2.0}
+            overrides[c.name] = prm
+        report = road_ops.rebuild_network(context, properties.engine_dir(), overrides=overrides, allow_regression=True)
+        road_ops.report_network(self, report)
+        if not report["committed"]:
+            return {"CANCELLED"}
+        built = len([c for c in curves if c.name not in report["refused"]])
+        self.report({"INFO"}, f"Built {built} road(s), {report['junctions']} junction(s), {report['joints']} joint(s); "
+                              f"{len([c for c in curves if c.name in report['refused']])} refused (Repair Alignment)")
         return {"FINISHED"} if built else {"CANCELLED"}
 
 

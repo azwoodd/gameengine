@@ -80,7 +80,10 @@ class RealEngine(unittest.TestCase):
         code, log = run(RUNNER, "--out", out)
         self.assertEqual(code, 0, log)
         s = summary(out)
-        self.assertEqual(sorted(s["passed"]), sorted(MANDATORY))
+        # Every mandatory route, and every other route in tests/routes (V1.3 added castlefield_swim_camera), passed.
+        self.assertLessEqual(set(MANDATORY), set(s["passed"]))
+        self.assertEqual(sorted(s["passed"]), sorted(s["executed"]))
+        self.assertEqual((s["failed"], s["errored"]), ([], []))
         self.assertEqual(s["failed_assertions"], 0)
         self.assertGreaterEqual(s["total_assertions"], len(MANDATORY))
 
