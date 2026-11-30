@@ -145,6 +145,101 @@ def write_fixture(path):
     return uvs[1]
 
 
+def write_hierarchy_fixture(path):
+    """Sketchfab-style hierarchy: root node scaled 0.01 and rotated (geometry in centimetres), a wall mesh used by
+    a mirrored node (scale -1, 1, 1) and an unmirrored one, and a 10 cm leaf. Single material, no textures."""
+    blob = bytearray()
+    views, accessors = [], []
+
+    def acc(values, kind, comp=5126, target=34962):
+        while len(blob) % 4:
+            blob.append(0)
+        flat = [c for v in values for c in (v if isinstance(v, tuple) else (v,))]
+        data = struct.pack("<%d%s" % (len(flat), "f" if comp == 5126 else "I"), *flat)
+        views.append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data), "target": target})
+        blob.extend(data)
+        a = {"bufferView": len(views) - 1, "componentType": comp, "count": len(values), "type": kind}
+        if kind == "VEC3" and comp == 5126:
+            a["min"] = [min(v[k] for v in values) for k in range(3)]
+            a["max"] = [max(v[k] for v in values) for k in range(3)]
+        accessors.append(a)
+        return len(accessors) - 1
+
+    meshes = []
+    for name, size in (("Wall", 300.0), ("plant_leaf", 10.0)):
+        pos, nrm, uvs, idx = grid(2, 2, size)
+        # A slanted wall (x grows with depth) so mirroring in X is visible in the face normal.
+        pos = [(x, y, x * 0.5) for x, y, _ in pos]
+        n = (-0.4472136, 0.0, 0.8944272)
+        meshes.append({"name": name, "primitives": [{"attributes": {
+            "POSITION": acc(pos, "VEC3"), "NORMAL": acc([n] * len(pos), "VEC3"), "TEXCOORD_0": acc(uvs[1], "VEC2")},
+            "indices": acc(idx, "SCALAR", 5125, 34963), "material": 0}]})
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+           "nodes": [{"name": "Sketchfab_model", "children": [1], "rotation": [-0.7071068, 0, 0, 0.7071068]},
+                     {"name": "root_cm", "scale": [0.01, 0.01, 0.01], "children": [2, 3, 4]},
+                     {"name": "Wall_left", "mesh": 0, "scale": [-1, 1, 1], "translation": [-400, 0, 0]},
+                     {"name": "Wall_right", "mesh": 0, "translation": [400, 0, 0]},
+                     {"name": "plant_leaf", "mesh": 1, "translation": [0, 0, 100]}],
+           "meshes": meshes, "materials": [{"name": "Plaster", "pbrMetallicRoughness": {
+               "baseColorFactor": [0.8, 0.78, 0.7, 1], "metallicFactor": 0, "roughnessFactor": 0.9}}],
+           "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(blob)}]}
+    js = json.dumps(doc).encode()
+    js += b" " * (-len(js) % 4)
+    blob += b"\x00" * (-len(blob) % 4)
+    path.write_bytes(b"glTF" + struct.pack("<II", 2, 12 + 8 + len(js) + 8 + len(blob)) +
+                     struct.pack("<I4s", len(js), b"JSON") + js + struct.pack("<I4s", len(blob), b"BIN\x00") + bytes(blob))
+
+
+def visual_normals(obj):
+    """World-space front-face normals as glTF and Blender render them: a node with a negative determinant has
+    clockwise front faces, so the visible normal is the inverse-transpose of the local winding normal with no
+    sign change. After baking the mirror into the mesh (and reversing the winding) the plain winding normal under
+    the now rigid transform must equal it."""
+    n3 = obj.matrix_world.to_3x3().inverted().transposed()
+    return [(n3 @ p.normal).normalized() for p in obj.data.polygons]
+
+
+def prepare_hierarchy(addon, tmp):
+    """§12.6/§13: prepare a whole imported hierarchy from its root."""
+    glb = tmp / "hierarchy.glb"
+    write_hierarchy_fixture(glb)
+    before_objs = set(bpy.data.objects)
+    op("import_scene.gltf", filepath=str(glb))
+    created = [o for o in bpy.data.objects if o not in before_objs]
+    root = next(o for o in created if o.parent is None)
+    walls = sorted((o for o in created if o.type == "MESH" and o.name.startswith("Wall")), key=lambda o: o.name)
+    leaf = next(o for o in created if o.type == "MESH" and o.name.startswith("plant_leaf"))
+    assert len(walls) == 2 and walls[0].data == walls[1].data, [(o.name, o.data.name) for o in walls]
+    expected = {o.name: visual_normals(o) for o in walls}
+    world_pos = {o.name: o.matrix_world.translation.copy() for o in created}
+    names = set(addon.services.materials.library_names(str(ROOT)))
+    problems = [addon.services.scene.scale_problem(o) for o in walls]
+    assert any(problems), "the mirrored wall must be refused as a placement before preparation"
+    for o in bpy.context.view_layer.objects:
+        o.select_set(o == root)
+    bpy.context.view_layer.objects.active = root
+    op("bobbin.prepare_imported", inspect_only=True)
+    inspect_report = sys.modules[MODULE].operators.prepare.BOBBIN_OT_prepare_imported.last
+    assert any("mirrored" in c for c in inspect_report.changes), inspect_report.text()
+    assert walls[0].data.users == 2, "inspect must not change anything"
+    op("bobbin.prepare_imported")
+    report = sys.modules[MODULE].operators.prepare.BOBBIN_OT_prepare_imported.last
+    for o in walls + [leaf]:
+        assert addon.services.scene.scale_problem(o) is None, addon.services.scene.scale_problem(o)
+        assert (o.matrix_world.translation - world_pos[o.name]).length < 1e-4, o.name
+        assert "bobbin_placement_id" in o and "bobbin_asset_id" in o.data
+    for o in walls:
+        for a, b in zip(expected[o.name], visual_normals(o)):
+            assert a.dot(b) > 0.999, (o.name, tuple(a), tuple(b))
+    assert walls[0].data != walls[1].data, "the mirrored copy needs its own mesh"
+    assert leaf.data.bobbin.collision == "none" and walls[0].data.bobbin.collision == "mesh"
+    dims = [round(v, 2) for v in walls[1].dimensions]
+    assert max(dims) > 2.5, dims   # 300 cm wall -> 3 m
+    ok(f"prepare hierarchy: mirrored + non-uniform scale baked with outward normals, shared mesh split, IDs, "
+       f"collision mesh/none (leaf), wall {dims} m; {len(report.changes)} change(s)")
+    return walls + [leaf]
+
+
 def glb_doc(path):
     data = Path(path).read_bytes()
     n = struct.unpack_from("<I", data, 12)[0]
@@ -336,6 +431,15 @@ def main():
         ok(f"compiled revision: Brickwall metallic {compiled['metallic']}, roughness {compiled['roughness']}, "
            "base/normal/orm textures")
         diagnostics(addon, world, tmp)
+        prepared = prepare_hierarchy(addon, tmp)
+        op("bobbin.publish", scope="ALL", mode="DELTA")
+        task = addon.services.tasks.current()
+        addon.services.tasks.run_until_idle(900)
+        assert addon.services.publish.last["status"] == "published", addon.services.publish.last
+        rev = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text().strip()).read_bytes())
+        ids = {o["bobbin_placement_id"] for o in prepared}
+        assert ids <= {p["id"] for p in rev["placements"]}, "prepared parts must be published"
+        ok("prepared hierarchy published (3 placements)")
         library_previews(addon)
         ok(f"V1.3 asset pipeline test complete on Blender {bpy.app.version_string}")
     finally:

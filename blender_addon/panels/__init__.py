@@ -236,6 +236,29 @@ class BOBBIN_PT_assets(_Base, bpy.types.Panel):
         layout = self.layout
         layout.operator("bobbin.mark_asset", icon="ASSET_MANAGER")
         layout.operator("bobbin.mark_world_collection", icon="OUTLINER_COLLECTION")
+        # V1.3: imported models (a root Empty with many meshes) are prepared and given collision as a whole.
+        box = layout.box()
+        box.label(text="Imported model", icon="IMPORT")
+        row = box.row(align=True)
+        row.operator("bobbin.prepare_imported", text="Inspect", icon="VIEWZOOM").inspect_only = True
+        row.operator("bobbin.prepare_imported", text="Prepare", icon="CHECKMARK").inspect_only = False
+        row = box.row(align=True)
+        row.operator_menu_enum("bobbin.set_collision", "mode", text="Collision for All", icon="MOD_PHYSICS")
+        row.operator("bobbin.show_collision", text="", icon="SHADING_SOLID").off = False
+        row.operator("bobbin.show_collision", text="", icon="MATERIAL").off = True
+        selected = [o for o in context.selected_objects]
+        if selected:
+            from ..operators.prepare import hierarchy, world_meshes
+            meshes = world_meshes(hierarchy(context))
+            counts = {}
+            for m in meshes:
+                counts[m.data.bobbin.collision] = counts.get(m.data.bobbin.collision, 0) + 1
+            box.label(text=f"{len(meshes)} mesh(es) under the selection: " +
+                           (", ".join(f"{n} {k}" for k, n in sorted(counts.items())) or "none"))
+        from ..operators.prepare import BOBBIN_OT_prepare_imported as _prep
+        if _prep.last is not None:
+            for line in _prep.last.text().splitlines()[:8]:
+                box.label(text=line[:90])
         obj = context.active_object
         if obj is not None and obj.type == "MESH" and obj.bobbin.role == "NONE":
             box = layout.box()
