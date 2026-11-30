@@ -42,11 +42,16 @@
 9. Character hot reload; multiple vehicles per world (VehicleSlot; simulation hashes of every existing route
    bit-identical before/after the refactor); dev world has a second parked car (`devworld_two_vehicles`).
 
+10. Road tools: Road From Curve (crowned carriageway, kerbs, pavements; gradient/radius checks; hand edits
+    preserved on regeneration) and Conform Terrain To Roads (cut/fill + embankments);
+    tests/test_roads.py (4), tests/blender_roads.py 7/7 incl. a runtime drive on the road.
+
 ## Current task
 Review pass + next increments.
 
 ## Remaining (priority order)
-1. Character textures; retarget-to-standard for differently proportioned rigs; foot IK.
+1. Road junctions/markings/retaining walls; character textures; retargeting for differently proportioned
+   rigs; foot IK.
 2. Motion capture prototype (FreeMoCap output -> standard rig) once the user has recordings.
 4. Motorcycle/bicycle controller; vehicle doors/lights template parts.
 

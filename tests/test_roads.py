@@ -1,0 +1,69 @@
+"""V1.2 road tools (blender_addon/services/roads.py): cross-section, gradient/radius checks and terrain
+conforming (roads shape the terrain; no terrain above a road surface; embankments blend back)."""
+import importlib.util
+import math
+from pathlib import Path
+import sys
+import types
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+for name in ("wb_addon", "wb_addon.services"):
+    sys.modules.setdefault(name, types.ModuleType(name))
+spec = importlib.util.spec_from_file_location("wb_addon.services.roads", ROOT / "blender_addon/services/roads.py")
+R = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(R)
+
+
+class Geometry(unittest.TestCase):
+    def test_crown_kerb_and_closed_strip(self):
+        parts, pts = R.road_geometry([(0, 0, 1.0), (40, 0, 1.0)])
+        verts, faces, uvs = parts["road"]
+        top = [v for v in verts if abs(v[0]) < 1e-9]  # first row
+        zs = sorted({round(v[2], 5) for v in top})
+        self.assertIn(1.0, zs)                                    # crown at the centreline height
+        self.assertIn(round(1.0 - 0.025 * 3.65, 5), zs)           # edges 2.5 % lower
+        lv, _, _ = parts["pavement_left"]
+        kerb_top = max(v[2] for v in lv if abs(v[0]) < 1e-9 and abs(v[1] - 3.65) < 1e-6)
+        self.assertAlmostEqual(kerb_top, 1.0 - 0.025 * 3.65 + 0.125, places=6)
+        self.assertEqual(len(faces), (len(pts) - 1) * 6 + 2)    # 3-point section: 6 quads per segment + caps
+        self.assertTrue(all(len(f) in (4, 6) for f in faces))  # 6-gon caps are triangulated by the operator
+
+    def test_resample_and_frames(self):
+        pts = R.resample([(0, 0, 0), (10, 0, 1)], 2.0)
+        self.assertEqual(len(pts), 6)
+        p, t, n = R.frames(pts)[2]
+        self.assertAlmostEqual(t[0], 1.0)
+        self.assertAlmostEqual(n[1], 1.0)  # left of an eastbound road is north
+
+    def test_gradient_and_radius_checks(self):
+        steep = R.resample([(0, 0, 0), (20, 0, 5)], 2.0)  # 25 %
+        self.assertTrue(any("gradient" in p for p in R.problems(steep, R.DEFAULTS)))
+        bend = [(5 * math.cos(a / 20 * math.pi), 5 * math.sin(a / 20 * math.pi), 0) for a in range(21)]
+        self.assertTrue(any("bend radius" in p for p in R.problems(R.resample(bend, 1.0), R.DEFAULTS)))
+        ok = R.resample([(0, 0, 0), (100, 0, 6)], 2.0)  # 6 %
+        self.assertEqual(R.problems(ok, R.DEFAULTS), [])
+        self.assertEqual(R.warnings(ok, R.DEFAULTS), [])
+
+
+class Conform(unittest.TestCase):
+    def test_terrain_follows_road_with_embankments(self):
+        road = R.resample([(-50, 0, 2.0), (50, 0, 2.0)], 2.0)
+        grid = [(x, y, z) for x in range(-20, 21, 2) for y in range(-20, 21) for z in (0.0, 5.0)]
+        new, worst = R.conform(grid, [road])
+        for (x, y, z0), z in zip(grid, new):
+            surface = 2.0 - 0.025 * min(abs(y), 3.65) + (0.125 if abs(y) > 3.65 else 0.0)
+            if abs(y) <= 5.65:
+                self.assertLess(z, surface)                   # never above the road / pavement surface
+                self.assertGreater(z, surface - 0.1)          # and not left in a trench under it
+            else:
+                edge = 2.0 - 0.025 * 3.65 + 0.125 - 0.05
+                d = abs(y) - 5.65
+                self.assertLessEqual(abs(z - edge), 0.5 * d + 1e-9 if abs(z0 - edge) > 0.5 * d else abs(z0 - edge) + 1e-9)
+        self.assertGreater(worst, 1.0)
+        far = R.conform([(0, 40, 9.0)], [road])[0][0]
+        self.assertEqual(far, 9.0)  # beyond the embankment the original ground is untouched
+
+
+if __name__ == "__main__":
+    unittest.main()

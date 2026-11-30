@@ -48,8 +48,21 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
 | LODs, shadows, always-resident | Assets panel per mesh |
 | Interiors with portals and doors | Interiors panel (unchanged from V1, see `docs/WORLDBUILDER_V1.md`) |
 
-Roads and terrain: model the road surface and grade the terrain to it (lower the terrain under the road,
-add embankments), as the dev test world does. The engine does not move your terrain.
+### Roads and terrain
+
+1. Draw a curve (Add > Curve > Bezier, or a poly curve) along the road's centre line, at the road height
+   (give the points Z for gradients).
+2. **Author > Road From Curve** builds editable meshes: a crowned carriageway (default 7.3 m, 2.5 %
+   crossfall), kerbs (0.125 m) and pavements (2 m), with UVs, asphalt/pavement library materials and mesh
+   collision. Adjust the cross-section in the operator panel (F9). It refuses gradients over 20 % and bends
+   tighter than the road's half width, and warns above 10 % or under 15 m radius.
+3. Select the terrain mesh, **Conform Terrain**: the ground under the road and pavements is set just below the
+   finished surface, and cut/fill embankments (1:2 by default) blend back to the original ground. Ctrl+Z undoes.
+4. Move the curve and run **Road From Curve** again: road meshes you have not edited update in place (same
+   IDs, so the publish is a small delta); a road mesh you edited by hand is kept and the new part is added
+   beside it — your edits are never overwritten.
+
+The engine never moves your terrain or roads: what you see in Blender is what is published.
 
 ## 3a. Your own vehicle (template)
 
@@ -99,8 +112,8 @@ get out and swim.
 ## Known limitations (V1.2)
 
 * Vehicles are entered by walking to the driver's door of the nearest one (E). There is no traffic AI yet.
-* No road/terrain tools yet (curve-based roads, terrain sculpt brushes, kerb/junction generators): model them
-  as meshes. Planned in the order of `docs/v1.2/CONTINUATION.md`.
+* Road tools cover single roads; junctions, road markings, retaining walls, bridges and tunnels from curves
+  are not generated yet (model them; the dev test world shows a bridge built by hand).
 * Vehicle parts are rigid (body + spinning/steering wheels). Doors, lights and steering-wheel parts, and
   motorcycles/bicycles (need their own controller), are not implemented yet.
 * Delete a vehicle with **Assets > Delete From World** (it also removes its template parts); deleting the

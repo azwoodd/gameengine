@@ -1,0 +1,180 @@
+{
+  "adapter": "none",
+  "asset_revision": "df70b7169f9fa48601d31487084f42edd841470baa258d0d5ddcd52b90210bcc",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 4,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 0,
+  "driver": "none",
+  "duration_s": 7.020530184000001,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision df70b7169f9f active"
+    },
+    {
+      "t": 0.01666666753590107,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (-40.99, -0.41, 41.67)"
+    },
+    {
+      "t": 0.01666666753590107,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.01666666753590107,
+      "text": "revision df70b7169f9f acknowledged active"
+    },
+    {
+      "t": 2.0000001043081284,
+      "text": "teleport to (-46.2, 0.4, 38.9)"
+    },
+    {
+      "t": 2.5166667979210615,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 entered vehicle 'hatchback' (driver seat)"
+    }
+  ],
+  "final": {
+    "position": [
+      -30.951267995105695,
+      0.7369305627224918,
+      24.548805449517992
+    ],
+    "possession": "driving",
+    "state": "seated",
+    "vehicle": {
+      "flooded": false,
+      "forward_speed": 8.709772109985352,
+      "name": "hatchback",
+      "position": [
+        -30.951267995105695,
+        0.7369305627224918,
+        24.548805449517992
+      ],
+      "uprightness": 0.9990747570991516,
+      "visual_parts": 0,
+      "visual_parts_loaded": 0,
+      "water_depth": 0.0,
+      "wheel_radius": 0.3100000023841858
+    }
+  },
+  "focus_position_hash": "3ba1039f92091afc",
+  "frames": 3222,
+  "gpu_telemetry": {
+    "api": "headless",
+    "device_memory_source": "no renderer (headless)",
+    "device_memory_valid": false
+  },
+  "materials": [
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 2,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "grass",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 458.9396976517578,
+    "cpu_frame_ms": 0.05434242582247048,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_local_bytes": 0,
+    "median_ms": 2.1414110000000095,
+    "over_100_ms": 0,
+    "over_33_3_ms": 0,
+    "over_50_ms": 0,
+    "p95_ms": 2.3154480000000532,
+    "p99_ms": 2.4383649999997203,
+    "peak_private_commit_bytes": 75018240,
+    "peak_working_set_bytes": 15835136,
+    "private_commit_bytes": 75018240,
+    "resident_geometry_bytes": 965520,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 0,
+    "working_set_bytes": 15835136
+  },
+  "placements": 4,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [
+    {
+      "check": "expect possession driving",
+      "detail": {
+        "actual": "driving"
+      },
+      "pass": true,
+      "t": 2.6999999999999953
+    },
+    {
+      "mark": "r",
+      "position": [
+        -46.986983451459196,
+        0.11779275908180864,
+        37.67015198576143
+      ],
+      "state": "seated",
+      "t": 2.799999999999995
+    },
+    {
+      "check": "expect moved_from_mark_gt 15.0",
+      "detail": {
+        "distance": 17.170508978896336
+      },
+      "pass": true,
+      "t": 6.599999999999982
+    },
+    {
+      "check": "expect vehicle_upright_gt 0.95",
+      "detail": {
+        "uprightness": 0.9991427659988403
+      },
+      "pass": true,
+      "t": 6.599999999999982
+    }
+  ],
+  "sim_seconds": 7.016666666666647,
+  "simulation_state_hash": "c9747dac9fd75e72",
+  "state_hash": "3ba1039f92091afc",
+  "streaming": {
+    "active_placements": 4,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 4,
+    "static_bodies": 4,
+    "visible": 0
+  },
+  "virtual_fps": 0.0,
+  "world": "road world"
+}

@@ -13,7 +13,9 @@ V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pendin
 | Vehicle/swim defects V01–V06, C01 | PASS (container) / PARTIAL (visual) | `docs/v1.2/GAMEPLAY_DEFECTS.md`, runtime_tests, routes |
 | Out-of-world recovery | PASS (container) | route `devworld_out_of_world` |
 | WorldBuilder Blender-first authoring (new world, water, vehicles, dev test world) | PASS (Blender 4.5.17 background) | `docs/v1.2/WORLDBUILDER_V1.2.md`, `tests/blender_devworld.py` |
-| Dev test world | PASS (built, published, 4 runtime routes) | `docs/v1.2/DEV_TEST_WORLD.md` |
+| Road tools (curve roads, terrain conforming) | PASS (Blender 4.5.17 background + runtime drive) | `tests/blender_roads.py` |
+| Multiple vehicles per world | PASS (container) | route `devworld_two_vehicles` |
+| Dev test world | PASS (built, published, 5 runtime routes) | `docs/v1.2/DEV_TEST_WORLD.md` |
 | Vehicle templates + custom models (ADR-015) | PASS (container) / PARTIAL (visual) | `tests/blender_vehicle.py` |
 | Humanoid standard + clips + runtime package | PASS (container) | `docs/v1.2/HUMANOID_STANDARD.md`, `tests/blender_character.py` |
 | Skinned character meshes (CPU skinning, ADR-018) + character hot reload | PASS (container, lavapipe image) / PARTIAL (D3D not seen) | `docs/v1.2/HUMANOID_STANDARD.md`, `docs/evidence/v1.2/skinned-character-devworld-vulkan-lavapipe.png` |
