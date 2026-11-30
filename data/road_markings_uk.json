@@ -1,0 +1,19 @@
+{
+ "status": "PROVISIONAL: these dimensions have NOT been verified against the Traffic Signs Manual Chapter 5 (DfT, 2018) or Manual for Streets. The DfT document host (assets.publishing.service.gov.uk) was blocked by the V1.3 build environment's network policy. Verify every value against TSM Ch.5 before relying on it; WorldBuilder reads this table, so corrections need no code change.",
+ "units": "metres",
+ "lines": {
+  "centre": {"width": 0.10, "mark": 4.0, "gap": 8.0, "colour": "white", "note": "centre line (V1.2 default kept)"},
+  "hazard": {"width": 0.15, "mark": 6.0, "gap": 2.0, "colour": "white", "note": "hazard warning line"},
+  "lane": {"width": 0.10, "mark": 3.0, "gap": 9.0, "colour": "white", "note": "lane line between same-direction lanes"},
+  "solid": {"width": 0.10, "mark": 0.0, "gap": 0.0, "colour": "white", "note": "continuous line"},
+  "edge": {"width": 0.10, "mark": 0.0, "gap": 0.0, "colour": "white", "inset": 0.30, "note": "edge of carriageway"},
+  "single_yellow": {"width": 0.075, "kerb_offset": 0.25, "colour": "yellow", "note": "waiting restrictions"},
+  "double_yellow": {"width": 0.075, "spacing": 0.075, "kerb_offset": 0.25, "colour": "yellow", "note": "no waiting at any time"},
+  "bus_lane": {"width": 0.25, "mark": 0.0, "gap": 0.0, "colour": "white", "lane_width": 3.0},
+  "cycle_lane": {"width": 0.15, "mark": 0.0, "gap": 0.0, "colour": "white", "lane_width": 1.5, "note": "mandatory (solid) cycle lane"},
+  "cycle_lane_advisory": {"width": 0.10, "mark": 1.0, "gap": 1.0, "colour": "white", "lane_width": 1.5},
+  "parking_bay": {"width": 0.05, "bay_width": 2.0, "colour": "white"},
+  "give_way": {"width": 0.20, "mark": 0.6, "gap": 0.3, "spacing": 0.3, "colour": "white", "note": "V1.2 junction layout"},
+  "stop": {"width": 0.30, "colour": "white"}
+ }
+}

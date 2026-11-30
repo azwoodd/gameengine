@@ -92,6 +92,8 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         row.operator("bobbin.road_from_curve", icon="CURVE_PATH")
         row.operator("bobbin.rebuild_roads", text="Rebuild All", icon="FILE_REFRESH")
         row = layout.row(align=True)
+        row.operator("bobbin.add_marking_range", text="Marking Range", icon="IPO_LINEAR")
+        row = layout.row(align=True)
         row.operator("bobbin.repair_alignment", icon="MOD_SMOOTH")
         row.operator("bobbin.restore_alignment", text="Restore", icon="LOOP_BACK")
         layout.operator("bobbin.conform_terrain", text="Conform Terrain (selected tiles)", icon="MOD_DISPLACE")

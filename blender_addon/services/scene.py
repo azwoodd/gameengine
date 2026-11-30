@@ -603,7 +603,9 @@ def road_feature(obj):
         step *= 2
         pts = R.resample(R.fillet(centreline(obj), p["width"] / 2 + p["pavement"] + 1.0), step)
     kind = str(obj.get("osm_highway") or "residential")
-    oneway = bool(obj.get("osm_oneway", False))
+    oneway = bool(obj.get("osm_oneway", False)) or bool(params.get("oneway", False))
+    if params.get("drive") is False:  # V1.3 presets: cycle routes and pedestrian areas carry no traffic
+        kind = {"cycle_route": "cycleway", "pedestrian_area": "pedestrian"}.get(params.get("preset"), "footway")
     return {"id": _ensure_id(obj, FEATURE_ID), "kind": kind[:64], "name": obj.name[:256],
             "lanes": 0 if kind in NOT_DRIVEABLE else (1 if oneway else 2), "oneway": oneway,
             "width_m": round(float(p["width"]), 3), "layer": 0,

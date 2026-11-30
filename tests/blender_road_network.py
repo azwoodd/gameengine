@@ -231,6 +231,34 @@ def main():
     assert not left, left[:3]
     ok(f"conform over 2 tiles: no terrain triangle above any road ({len(road_tris)} road triangles checked), shared "
        f"edge identical ({len(common)} vertices); moving a road restores the ground it left (max {max(restored):.3f} m)")
+    # 6. UK presets and markings (provisional dimensions, data/road_markings_uk.json).
+    res_road = curve("high street", [(-60.0, 80.0, 0.0), (60.0, 80.0, 0.0)])
+    select(res_road)
+    op("bobbin.road_from_curve", preset="residential", left_kerb="double_yellow", furniture=False)
+    op("bobbin.add_marking_range", start=20.0, end=40.0, side="right", kind="single_yellow")
+    parts = {o.get("bobbin_road_part"): o for o in bpy.data.objects if o.get("bobbin_road_source") == "high street"}
+    assert "yellow_lines" in parts and parts["yellow_lines"].data.materials[0].name == "road marking yellow", parts
+    ys = [(parts["yellow_lines"].matrix_world @ v.co).y for v in parts["yellow_lines"].data.vertices]
+    assert min(ys) > 80.0 - 2.75 - 0.01 and max(ys) < 80.0 + 2.75 + 0.01, (min(ys), max(ys))
+    right = [parts["yellow_lines"].matrix_world @ v.co for v in parts["yellow_lines"].data.vertices]
+    right = [v for v in right if v.y < 80.0]    # right of travel (eastbound): south
+    assert right and min(v.x for v in right) > -60 + 20 - 0.01 and max(v.x for v in right) < -60 + 40 + 0.01
+    assert "markings" not in parts or not parts["markings"].data.polygons, "residential preset: no centre line"
+    dual = curve("ring road", [(-60.0, 140.0, 0.0), (60.0, 140.0, 0.0)])
+    select(dual)
+    op("bobbin.road_from_curve", preset="dual_carriageway", furniture=False)
+    dparts = {o.get("bobbin_road_part"): o for o in bpy.data.objects if o.get("bobbin_road_source") == "ring road"}
+    assert "reservation" in dparts and dparts["reservation"].data.materials[0].name.startswith("grass"), dparts
+    assert dparts["markings"].data.polygons, "dual carriageway lane / edge lines"
+    feature = addon.services.scene.road_feature(dual)
+    assert feature["width_m"] > 17 and feature["lanes"] == 2
+    cyc = curve("canal cycle route", [(-60.0, 200.0, 0.0), (60.0, 200.0, 0.0)])
+    select(cyc)
+    op("bobbin.road_from_curve", preset="cycle_route", furniture=False)
+    assert addon.services.scene.road_feature(cyc)["lanes"] == 0
+    ok("UK presets: residential with double yellows + a single-yellow range on the right only, dual carriageway "
+       "with a grass central reservation and lane lines, cycle route without traffic lanes")
+
     flipped = 0
     for o in bpy.data.objects:
         if o.type == "MESH" and (o.get("bobbin_junction") or '"corners"' in str(o.get("bobbin_junction_part", ""))):

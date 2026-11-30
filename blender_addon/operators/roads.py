@@ -12,6 +12,7 @@ from mathutils import Matrix, Vector
 
 from .. import properties
 from ..services import road_network as N
+from ..services import road_presets as RP
 from ..services import roads as R
 from ..services import scene as scenesvc
 from ..services.common import new_uuid
@@ -24,18 +25,19 @@ PARAMS = "bobbin_road_params"   # on the curve: the cross-section it was built w
 JUNCTION = "bobbin_junction"    # generated junction patch -> key
 JUNCTION_PART = "bobbin_junction_part"  # other generated junction pieces -> [key, "corners" | "give_way"]
 ORIGINAL = "bobbin_road_original"  # on the curve: the surveyed points before Repair Alignment (JSON)
-MATERIAL = {"road": "asphalt", "pavement_left": "pavement", "pavement_right": "pavement"}
+MATERIAL = {"road": "asphalt", "pavement_left": "pavement", "pavement_right": "pavement", "reservation": "grass"}
 
 
-def _paint_material():
-    mat = bpy.data.materials.get("road marking paint")
+def _paint_material(name="road marking paint", colour=(0.85, 0.85, 0.82, 1.0)):
+    mat = bpy.data.materials.get(name)
     if mat is None:
-        mat = bpy.data.materials.new("road marking paint")
-        mat.use_nodes = True
+        mat = bpy.data.materials.new(name)
+        if hasattr(mat, "use_nodes"):
+            mat.use_nodes = True
         bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-        bsdf.inputs["Base Color"].default_value = (0.85, 0.85, 0.82, 1.0)
+        bsdf.inputs["Base Color"].default_value = colour
         bsdf.inputs["Roughness"].default_value = 0.55
-        mat.diffuse_color = (0.85, 0.85, 0.82, 1.0)
+        mat.diffuse_color = colour
     return mat
 
 
@@ -333,7 +335,7 @@ def _append(dst, verts, faces, uvs):
     dst[2].extend(uvs)
 
 
-def plan_geometry(roads, markings=True):
+def plan_geometry(roads, markings=True, engine=None):
     """Everything the rebuild would create, computed without touching Blender: (plan, {road: {part: (verts,
     faces, uvs)}}, {junction key: (junction, layout)}, problems). Problems block the commit."""
     plan = N.plan(roads)
@@ -343,8 +345,13 @@ def plan_geometry(roads, markings=True):
         p = dict(R.DEFAULTS, **prm)
         sl = N.arclengths(pts)
         prof = R.profile(p)
+        res = float(p.get("reservation", 0.0) or 0.0)
+        if res > 0:  # V1.3 dual carriageway: a raised, kerbed central reservation on the crown
+            prof = dict(prof, reservation=[(res / 2, p["kerb"]), (-res / 2, p["kerb"])])
         parts = {k: ([], [], []) for k in prof}
         parts["markings"] = ([], [], [])
+        parts["yellow_lines"] = ([], [], [])
+        lines, _ = RP.load_table(engine)
         for s0, s1 in plan["spans"][name]:
             seg = N.slice_points(pts, sl, s0, s1)
             if len(seg) < 2:
@@ -359,8 +366,10 @@ def plan_geometry(roads, markings=True):
                     continue
                 _append(parts[part], *R.build_strip(seg, section, p["thickness"], normals=normals))
             if markings:
-                mv, mf = R.markings(seg, p)
-                _append(parts["markings"], mv, mf, [tuple((0.0, 0.0) for _ in f) for f in mf])
+                marks = RP.markings(seg, p, lines, s_offset=s0)
+                for colour, part in (("white", "markings"), ("yellow", "yellow_lines")):
+                    mv, mf = marks[colour]
+                    _append(parts[part], mv, mf, [tuple((0.0, 0.0) for _ in f) for f in mf])
         parts_by_road[name] = parts
     layouts = {}
     for j in plan["junctions"]:
@@ -414,12 +423,19 @@ def _write_road_part(curve, name, verts, faces, uvs, collection, engine, existin
         obj[SOURCE] = curve.name
         obj[PART] = name
         collection.objects.link(obj)
-        mesh.materials.append(_paint_material() if name == "markings" else scenesvc.ensure_library_material(MATERIAL[name], engine))
+        if name == "markings":
+            mesh.materials.append(_paint_material())
+        elif name == "yellow_lines":
+            mesh.materials.append(_paint_material("road marking yellow", (0.85, 0.62, 0.05, 1.0)))
+        else:
+            surface = json.loads(curve.get(PARAMS, "{}")).get("surface") if name == "road" else None
+            mesh.materials.append(scenesvc.ensure_library_material(surface or MATERIAL[name], engine))
     mesh = obj.data
     bm.to_mesh(mesh)
     bm.free()
-    mesh.bobbin.collision = "none" if name == "markings" else "mesh"
-    mesh.bobbin.cast_shadow = name != "markings"
+    paint = name in ("markings", "yellow_lines")
+    mesh.bobbin.collision = "none" if paint else "mesh"
+    mesh.bobbin.cast_shadow = not paint
     obj.location = centre
     obj.rotation_euler = (0, 0, 0)
     obj.scale = (1, 1, 1)
@@ -440,7 +456,7 @@ def rebuild_network(context, engine, overrides=None, markings=None, furniture=No
                                   + ", ".join(sorted(regressions)) + " (Repair Alignment, or move the curve back)")
         return report
     try:
-        plan, parts_by_road, layouts, problems = plan_geometry(roads)
+        plan, parts_by_road, layouts, problems = plan_geometry(roads, engine=engine)
     except (ValueError, ZeroDivisionError) as error:
         report["problems"].append(f"network planning failed: {error}")
         return report
@@ -462,7 +478,7 @@ def rebuild_network(context, engine, overrides=None, markings=None, furniture=No
         existing = {o.get(PART): o for o in _road_objects(name)}
         collection = curve.users_collection[0] if curve.users_collection else context.collection
         for part, (verts, faces, uvs) in parts.items():
-            if part == "markings" and not want_marks:
+            if part in ("markings", "yellow_lines") and not want_marks:
                 verts, faces, uvs = [], [], []
             _write_road_part(curve, part, verts, faces, uvs, collection, engine, existing, report["kept"])
         pts = roads[name][0]
@@ -544,6 +560,15 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
                                      description="Dashed centre line and edge lines (no collision)")
     furniture: bpy.props.BoolProperty(name="Street lamps and trees", default=True,
                                       description="Lamp posts behind the kerbs and trees in the verges (shared meshes)")
+    preset: bpy.props.EnumProperty(
+        name="Street type", default="CUSTOM",
+        items=[("CUSTOM", "Custom", "Use the widths below")] +
+              [(k, v["label"], "UK starting point (editable): " + ", ".join(f"{x} {v[x]}" for x in ("width", "pavement") if x in v))
+               for k, v in RP.PRESETS.items()])
+    left_kerb: bpy.props.EnumProperty(name="Left kerb", default="none",
+                                      items=[(k, k.replace("_", " ").capitalize(), "") for k in RP.SIDE_MARKINGS])
+    right_kerb: bpy.props.EnumProperty(name="Right kerb", default="none",
+                                       items=[(k, k.replace("_", " ").capitalize(), "") for k in RP.SIDE_MARKINGS])
     update_neighbours: bpy.props.BoolProperty(name="Update crossing roads", default=True, options={"SKIP_SAVE"},
                                               description="Rebuild roads that cross this one so both leave the junction open")
 
@@ -555,6 +580,12 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
         engine = properties.engine_dir()
         params = {"width": self.width, "crossfall": self.crossfall / 100, "kerb": self.kerb, "pavement": self.pavement,
                   "step": self.step}
+        if self.preset != "CUSTOM":
+            params = dict(params, **RP.preset_params(self.preset))
+        old = json.loads(curve.get(PARAMS, "{}"))
+        if old.get("ranges"):
+            params["ranges"] = old["ranges"]  # local marking ranges survive a rebuild with new settings
+        params["left_kerb"], params["right_kerb"] = self.left_kerb, self.right_kerb
         try:
             pts = R.road_points(centreline(curve), params)
         except ValueError as error:
@@ -578,6 +609,40 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
         self.report({"INFO"}, f"{curve.name}: road {len(pts)} sections, max gradient {a['max_gradient'] * 100:.1f} %, "
                               f"tightest bend {a['min_radius']:.0f} m; network {report['roads']} road(s), "
                               f"{report['junctions']} junction(s), {report['joints']} joint(s). Conform Terrain To Roads next")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_add_marking_range(bpy.types.Operator):
+    """Give a stretch of the active road its own kerb-side marking (e.g. double yellow lines from 0 to 15 m on the
+    left); ranges override the side's default, the last one wins, and they follow the road when it is rebuilt"""
+    bl_idname = "bobbin.add_marking_range"
+    bl_label = "Add Marking Range"
+    bl_options = {"REGISTER", "UNDO"}
+    start: FloatProperty(name="From (m along the road)", default=0.0, min=0.0)
+    end: FloatProperty(name="To (m)", default=15.0, min=0.0)
+    side: bpy.props.EnumProperty(name="Side", items=[("left", "Left", ""), ("right", "Right", ""), ("both", "Both", "")])
+    kind: bpy.props.EnumProperty(name="Marking", items=[(k, k.replace("_", " ").capitalize(), "") for k in RP.SIDE_MARKINGS])
+    clear: bpy.props.BoolProperty(name="Remove all ranges instead", default=False)
+
+    def execute(self, context):
+        curve = context.active_object
+        if curve is None or curve.type != "CURVE" or curve.get(PARAMS) is None:
+            self.report({"ERROR"}, "Select a road curve built with Road From Curve")
+            return {"CANCELLED"}
+        params = json.loads(curve[PARAMS])
+        if self.clear:
+            params["ranges"] = []
+        else:
+            if self.end <= self.start:
+                self.report({"ERROR"}, "To must be greater than From")
+                return {"CANCELLED"}
+            params.setdefault("ranges", []).append({"from": round(self.start, 3), "to": round(self.end, 3),
+                                                    "side": self.side, "kind": self.kind})
+        report = rebuild_network(context, properties.engine_dir(), overrides={curve.name: params})
+        report_network(self, report)
+        if not report["committed"]:
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{curve.name}: {len(params.get('ranges', []))} marking range(s)")
         return {"FINISHED"}
 
 
@@ -910,5 +975,5 @@ def _refine_at(terrain, points, cell=2.0):
     return len(chosen)
 
 
-classes = (BOBBIN_OT_road_from_curve, BOBBIN_OT_rebuild_roads, BOBBIN_OT_repair_alignment, BOBBIN_OT_restore_alignment,
+classes = (BOBBIN_OT_road_from_curve, BOBBIN_OT_rebuild_roads, BOBBIN_OT_add_marking_range, BOBBIN_OT_repair_alignment, BOBBIN_OT_restore_alignment,
            BOBBIN_OT_conform_terrain)
