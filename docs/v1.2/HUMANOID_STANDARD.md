@@ -54,6 +54,17 @@ gait phase, and loop seamlessly (first frame = last frame).
   `character speed / clip speed`, so feet do not slide.
 * Missing optional states fall back to idle; without a `seated` clip the driver is hidden in vehicles.
 
+## Shared animation library (retargeting)
+
+Set **Animation source** on a character's armature (Author panel, with the armature active) to another
+standard rig — e.g. your library rig, a Mixamo rig after Map Names, or a capture rig. Publish Character then
+plays that rig's actions on this character: each bone's rotation is transferred relative to the two rigs'
+rest poses (so different bone rolls do not matter), the character keeps its own bone lengths, and the hip
+travel/bob is scaled by the ratio of pelvis heights (so gait speed scales too). Both rigs should share the
+rest-pose convention (both A-pose or both T-pose). Bones only the character has follow their parent.
+Verified: a 0.85x character plays a 1.4 m/s walk at 1.19 m/s with its own bone lengths
+(`tests/blender_character.py`, `tests/test_humanoid.py` Retarget).
+
 ## Package (`<world>/characters/player/`)
 
 `character.json` (version 1: skeleton joints with local rest t/r/s in the runtime frame, parents first; clip
@@ -90,8 +101,7 @@ Evidence: `docs/evidence/v1.2/textured-skinned-character-vulkan-lavapipe.png`.
 ## Not yet (next steps, in order)
 
 1. GPU skinning for crowds; character LODs.
-2. Retargeting between differently proportioned rigs (beyond renaming): rest-pose-relative rotation transfer
-   with per-bone length scaling. (Foot IK exists since V1.2: two-bone leg IK onto ray-cast ground with a
+2. Retargeting across different rest poses (T vs A) and IK-based contact preservation after retargeting. (Foot IK exists since V1.2: two-bone leg IK onto ray-cast ground with a
    lowered pelvis, smoothed; foot rotation to the slope normal is not done yet.)
 3. Character LODs, attachment points, collision capsule fitted from the skeleton.
 4. Reference human: MakeHuman/MPFB2 assets (CC0 per MakeHuman's licence statement — to be verified before

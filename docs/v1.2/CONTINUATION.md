@@ -23,6 +23,7 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 8 | Skinned character meshes (SKM1, CPU skinning) with image textures (base/normal/ORM via bobbin_texc) | ADR-018 | runtime_tests, `blender_character.py` (Blender deform == ours, 6e-6 m) |
 | 9 | Road tools: Road From Curve (crown, kerbs, pavements, markings; edits preserved), Conform Terrain | `WORLDBUILDER_V1.2.md` | `test_roads.py`, `blender_roads.py` (runtime drive) |
 | 10 | Motion capture / motion matching research and plan (licences checked) | `MOTION_RESEARCH.md` | — |
+| 13 | Shared animation library: retargeting between differently proportioned standard rigs (Animation source) | `HUMANOID_STANDARD.md` | test_humanoid Retarget, blender_character |
 | 12 | Foot IK (two-bone legs onto ray-cast ground, pelvis lowering, smoothing; procedural and authored skeletons) | `HUMANOID_STANDARD.md` | runtime_tests foot IK |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
@@ -31,7 +32,7 @@ Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan
 
 ## Test totals (Linux, last full run)
 runtime_tests 291/0 · CTest 3/3 · Python 169+ OK (18 skipped) · Castlefield routes 7/7 (46 checks) · dev world
-routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 9/9, roads 7/7, osm 5/5.
+routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 10/10, roads 7/7, osm 5/5.
 
 ## Not done / known limitations (priority order for the next agent)
 1. **Windows**: nothing in V1.2 has run on Windows/D3D. Follow `WINDOWS_TEST_PLAN.md` first.
@@ -39,7 +40,7 @@ routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, c
    built by `scripts/package_worldbuilder.py` (`dist/`, git-ignored).
 3. Roads: junction kerb returns and junction markings (junction patches exist: roads stop at a junction
    circle, one asphalt patch joins them), retaining walls, bridges/tunnels from curves, multiple splines per curve.
-4. Characters: retargeting between differently proportioned rigs, foot rotation to slopes, GPU skinning
+4. Characters: retargeting across different rest poses (T vs A), foot rotation to slopes, GPU skinning
    for crowds, reference human (MPFB2/MakeHuman CC0 assets — licence to verify per asset).
 5. Motion capture prototype (needs the user's recordings; FreeMoCap is AGPL → separate tool only).
 6. Vehicles: motorcycle/bicycle controller, doors/lights parts, traffic AI.

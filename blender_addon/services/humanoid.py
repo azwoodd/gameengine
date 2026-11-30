@@ -354,3 +354,60 @@ def skin_reference(vertices, skeleton, rest_rows, pose_rows):
                 p[i] += (w / total) * (m[i][0] * v["p"][0] + m[i][1] * v["p"][1] + m[i][2] * v["p"][2] + m[i][3])
         out.append(p)
     return out
+
+
+# ---- retargeting (V1.2): share one animation library between differently proportioned characters ---------
+def _rot3(m):
+    return [[m[i][j] for j in range(3)] for i in range(3)]
+
+
+def _mul3(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _t3(a):
+    return [[a[j][i] for j in range(3)] for i in range(3)]
+
+
+def _orthonormal(m):
+    """Rotation part with scale removed (columns normalised)."""
+    cols = [[m[i][j] for i in range(3)] for j in range(3)]
+    cols = [[c / (math.sqrt(sum(x * x for x in col)) or 1.0) for c in col] for col in cols]
+    return [[cols[j][i] for j in range(3)] for i in range(3)]
+
+
+def retarget_frames(order, parents, src_rest, src_frames, tgt_rest):
+    """Armature-space pose matrices of a target rig from a source rig's animation (both standard skeletons).
+    order: joints, parents first; parents: name -> parent name; *_rest: name -> 4x4 rest matrix; src_frames:
+    [{name: 4x4 pose}]. Rotations transfer relative to each rig's rest pose (delta = Rsrc_pose Rsrc_rest^-1,
+    target = delta Rtgt_rest), so different bone rolls do not matter; the target keeps its own bone lengths;
+    the pelvis travel and bob are scaled by the ratio of pelvis heights. Rest poses should both be A- or
+    both T-pose (the difference between them is carried into the result)."""
+    scale = (tgt_rest["pelvis"][2][3] - tgt_rest["root"][2][3]) / max(1e-6, src_rest["pelvis"][2][3] - src_rest["root"][2][3])
+    out = []
+    for f in src_frames:
+        pose, deltas = {}, {}
+        for name in order:
+            if name in f and name in src_rest:
+                delta = _mul3(_orthonormal(f[name]), _t3(_orthonormal(src_rest[name])))
+            else:  # a bone only the target has (fingers, twist): follow its parent rigidly
+                delta = deltas.get(parents[name]) or [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]
+            deltas[name] = delta
+            rot = _mul3(delta, _orthonormal(tgt_rest[name]))
+            p = parents[name]
+            if p is None or name == "pelvis":
+                sp = [f[name][i][3] - src_rest[name][i][3] for i in range(3)] if name in f else [0.0, 0.0, 0.0]
+                pos = [tgt_rest[name][i][3] + sp[i] * scale for i in range(3)]
+                if p is None:
+                    pos = [f[name][i][3] * scale for i in range(3)] if name == "root" else pos
+            else:
+                # child head relative to the parent, in the parent's rest frame, carried by the parent's pose
+                pr, cr = tgt_rest[p], tgt_rest[name]
+                off = [cr[i][3] - pr[i][3] for i in range(3)]
+                local = [sum(_orthonormal(pr)[k][i] * off[k] for k in range(3)) for i in range(3)]  # R^T off
+                ppose = pose[p]
+                prot = _orthonormal(ppose)
+                pos = [ppose[i][3] + sum(prot[i][k] * local[k] for k in range(3)) for i in range(3)]
+            pose[name] = [rot[0] + [pos[0]], rot[1] + [pos[1]], rot[2] + [pos[2]], [0.0, 0.0, 0.0, 1.0]]
+        out.append(pose)
+    return out

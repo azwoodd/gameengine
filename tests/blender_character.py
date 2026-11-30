@@ -209,6 +209,37 @@ def main():
         assert worst < 1e-4, worst
         ok(f"skinned body exported ({len(skm)} bytes); Blender armature deformation == our skinning (worst {worst:.1e} m)")
 
+        # Shared animation library: a smaller character (0.85x, no actions of its own) plays the first rig's
+        # actions retargeted to its proportions.
+        bpy.context.scene.cursor.location = (3, 0, 0)
+        op("bobbin.create_humanoid_template", starter_clips=False)
+        small = bpy.context.view_layer.objects.active
+        small.location = (0, 0, 0)
+        small.scale = (0.85, 0.85, 0.85)
+        bpy.ops.object.transform_apply(location=True, scale=True)
+        small.bobbin.animation_source = bpy.data.objects[arm_name]
+        op("bobbin.validate_humanoid")
+        body.modifiers["Armature"].object = None   # the skinned body belongs to the first rig
+        op("bobbin.publish_character")
+        sdoc = json.loads((pkg / "character.json").read_text())
+        swalk = json.loads((pkg / "clips" / "walk.json").read_text())
+        sorder = [j["name"] for j in sdoc["skeleton"]["joints"]]
+        srest = dict(zip(sorder, H.forward_kinematics(sdoc["skeleton"], [j["t"] + j["r"] + j["s"] for j in sdoc["skeleton"]["joints"]])))
+        q = (len(swalk["samples"]) - 1) // 4
+        spose = dict(zip(sorder, H.forward_kinematics(sdoc["skeleton"], swalk["samples"][q])))
+        for a_, b_ in (("thigh_l", "calf_l"), ("calf_l", "foot_l"), ("upperarm_r", "lowerarm_r")):
+            assert abs(math.dist(spose[a_], spose[b_]) - math.dist(srest[a_], srest[b_])) < 1e-3, (a_, b_)
+        assert spose["foot_l"][2] < spose["foot_r"][2] - 0.15, (spose["foot_l"], spose["foot_r"])
+        assert abs(swalk["root_speed_mps"] - 1.4 * 0.85) < 0.01, swalk["root_speed_mps"]
+        assert abs(srest["head"][1] - 0.85 * 1.62) < 0.01, srest["head"]
+        ok(f"shared animation library: 0.85x character plays the source walk retargeted (bone lengths kept, "
+           f"stride speed {swalk['root_speed_mps']:.2f} m/s)")
+        body.modifiers["Armature"].object = bpy.data.objects[arm_name]
+        bpy.data.objects.remove(small)
+        arm = bpy.data.objects[arm_name]
+        select(arm)
+        op("bobbin.publish_character")
+
         # Mixamo-named rig without a root: refused with a hint, then mapped.
         mix = arm.copy()
         mix.data = arm.data.copy()

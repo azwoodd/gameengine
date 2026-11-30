@@ -123,6 +123,10 @@ class BobbinObjectSettings(bpy.types.PropertyGroup):
         ("VEHICLE_SEAT", "Vehicle driver seat", "Driver's hip point (the seated pelvis goes here)"),
         ("VEHICLE_EXIT", "Vehicle exit", "Where the driver stands after getting out (on the ground beside a door)"),
         ("VEHICLE_COM", "Vehicle centre of mass", "Centre of mass of the parent vehicle")])
+    animation_source: PointerProperty(name="Animation source", type=bpy.types.Object,
+                                      poll=lambda self, obj: obj.type == "ARMATURE",
+                                      description="Standard rig whose actions this character plays (retargeted to this "
+                                                  "character's proportions); empty = this armature's own actions")
     vehicle_drive: EnumProperty(name="Drive", default="FWD", items=[
         ("FWD", "Front-wheel drive", ""), ("RWD", "Rear-wheel drive", ""), ("AWD", "All-wheel drive", "")])
     water_depth: FloatProperty(name="Depth", default=1.8, min=0.05, max=1000.0, unit="LENGTH",

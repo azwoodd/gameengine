@@ -130,6 +130,10 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
             box.label(text="Heading: the empty's +Y axis (green arrow)")
         elif b.role in {"VEHICLE_BODY", "VEHICLE_WHEEL", "VEHICLE_SEAT", "VEHICLE_EXIT", "VEHICLE_COM"}:
             layout.label(text=f"{b.role.replace('_', ' ').title()} of {obj.parent.name if obj.parent else '?'}", icon="AUTO")
+        elif obj.type == "ARMATURE":
+            box = layout.box()
+            box.label(text=f"Character rig: {obj.name}", icon="ARMATURE_DATA")
+            box.prop(b, "animation_source")
         elif b.role == "WATER_EXIT":
             layout.label(text="Water exit: keep it on the bank at ground height", icon="INFO")
 

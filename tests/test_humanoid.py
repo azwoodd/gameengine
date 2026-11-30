@@ -93,3 +93,65 @@ class Clips(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Retarget(unittest.TestCase):
+    def rig(self, scale=1.0, roll=0.0):
+        """Rest matrices: bone frames at the heads, rotated by `roll` about Z (different bone rolls)."""
+        c, s = math.cos(roll), math.sin(roll)
+        R = [[c, -s, 0], [s, c, 0], [0, 0, 1]]
+        return {n: [R[0] + [h[0] * scale], R[1] + [h[1] * scale], R[2] + [h[2] * scale], [0, 0, 0, 1]] for n, p, h in H.STANDARD}
+
+    def walk(self, rest, k):
+        """A pose: left thigh swings forward by 0.4 rad about the world X axis, pelvis moves 0.1*k forward."""
+        import copy
+        pose = copy.deepcopy(rest)
+        a = 0.4
+        rx = [[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]]
+        parents = {n: p for n, p, _ in H.STANDARD}
+        order = [n for n, _, _ in H.STANDARD]
+        def desc(root):
+            out = []
+            for n in order:
+                q = n
+                while q is not None:
+                    if q == root:
+                        out.append(n)
+                        break
+                    q = parents[q]
+            return out
+        hip = [rest["thigh_l"][i][3] for i in range(3)]
+        for n in desc("thigh_l"):
+            m = pose[n]
+            rot = H._mul3(rx, H._rot3(m))
+            p = [m[i][3] - hip[i] for i in range(3)]
+            p = [hip[i] + sum(rx[i][j] * p[j] for j in range(3)) for i in range(3)]
+            pose[n] = [rot[0] + [p[0]], rot[1] + [p[1]], rot[2] + [p[2]], [0, 0, 0, 1]]
+        for n in desc("pelvis"):
+            pose[n][1][3] -= 0.1 * k
+        return pose
+
+    def test_identity_and_proportions(self):
+        order = [n for n, _, _ in H.STANDARD]
+        parents = {n: p for n, p, _ in H.STANDARD}
+        src = self.rig()
+        frames = [self.walk(src, k) for k in range(3)]
+        same = H.retarget_frames(order, parents, src, frames, src)
+        for f, g in zip(frames, same):
+            for n in order:
+                self.assertLess(max(abs(f[n][i][j] - g[n][i][j]) for i in range(3) for j in range(4)), 1e-9, n)
+        tgt = self.rig(scale=0.85, roll=0.7)   # smaller character, every bone rolled differently
+        out = H.retarget_frames(order, parents, src, frames, tgt)
+        for n in order:
+            p = parents[n]
+            if p is None or n == "pelvis":
+                continue
+            rest_len = math.dist([tgt[n][i][3] for i in range(3)], [tgt[p][i][3] for i in range(3)])
+            pose_len = math.dist([out[2][n][i][3] for i in range(3)], [out[2][p][i][3] for i in range(3)])
+            self.assertAlmostEqual(rest_len, pose_len, places=9)        # target bone lengths kept
+        # the motion transfers: left foot forward (-Y) relative to the hip by the same angle, scaled
+        def rel(f, rig):
+            return [f["foot_l"][i][3] - f["thigh_l"][i][3] for i in range(3)]
+        a, b = rel(frames[1], src), rel(out[1], tgt)
+        self.assertAlmostEqual(math.atan2(-a[1], -a[2]), math.atan2(-b[1], -b[2]), places=9)
+        self.assertAlmostEqual(out[2]["pelvis"][1][3] - out[0]["pelvis"][1][3], -0.2 * 0.85, places=9)  # travel scaled

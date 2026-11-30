@@ -362,12 +362,23 @@ def publish_character(context, arm, folder):
     order = [j["name"] for j in skeleton["joints"]]
     parents = {b["name"]: b["parent"] for b in bones}
     fps = context.scene.render.fps / context.scene.render.fps_base
+    source = arm.bobbin.animation_source
+    if source is not None and source != arm:
+        sp = H.validate_skeleton(_bones(source))
+        if sp:
+            raise ValueError(f"animation source {source.name}: " + "; ".join(sp))
+        src_rest = {b.name: [list(row) for row in b.matrix_local] for b in source.data.bones}
+        src_order = [n for n in order if n in src_rest]
     states, clips = {}, {}
     for action in bpy.data.actions:
         state = action.get("bobbin_state") or action.name.lower()
         if state not in H.STATES or state in states:
             continue
-        frames = sample_action(context, arm, action, order)
+        if source is not None and source != arm:
+            # Shared animation library: play the source rig's action on this character's proportions.
+            frames = H.retarget_frames(order, parents, src_rest, sample_action(context, source, action, src_order), rest)
+        else:
+            frames = sample_action(context, arm, action, order)
         clips[state] = H.clip_record(state, fps, frames, order, parents, in_place=True, loop=state not in ("jump", "land"))
         states[state] = state
     doc = H.character_document(skeleton, clips, states)
