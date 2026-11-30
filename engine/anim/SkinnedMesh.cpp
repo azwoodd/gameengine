@@ -1,5 +1,6 @@
 #include "SkinnedMesh.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
