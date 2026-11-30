@@ -506,6 +506,7 @@ int main(int argc, char** argv) {
     auto assets_ptr = std::make_unique<AssetManager>(store, renderer.get(), 2);
     auto world_ptr = std::make_unique<World>(*assets_ptr, physics);
     auto game_ptr = std::make_unique<Game>(renderer.get(), physics, *assets_ptr, *world_ptr, opt.data_dir);
+    game_ptr->load_character({opt.world_dir / "characters" / "player", opt.data_dir / "characters" / "player"});
     AssetManager& assets = *assets_ptr;
     World& world = *world_ptr;
     Game& game = *game_ptr;

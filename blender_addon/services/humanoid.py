@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Bobbin humanoid standard (V1.2, docs/v1.2/HUMANOID_STANDARD.md): skeleton, name maps, validation,
+coordinate conversion and animation clip packing. Pure Python (no bpy): unit-tested in
+tests/test_humanoid.py; the Blender operators feed it bone matrices.
+
+Frames
+  Blender armature space: the character faces -Y, +Z up, +X is the character's LEFT (Blender, Rigify, MPFB and
+  imported Mixamo rigs all face -Y). Runtime character space: faces -Z, +Y up, +X is the character's RIGHT.
+  The mapping P: (x, y, z) -> (-x, z, y) is a proper rotation (det +1): a 180-degree turn about the vertical
+  plus Blender's Z-up to the runtime's Y-up. Joint frames are conjugated (P M P^-1), so local transforms and
+  positions stay consistent and nothing is mirrored. Getting this wrong makes characters face or walk
+  backwards (cf. V1.2 defect C01).
+"""
+import json
+import math
+
+SKELETON_NAME = "bobbin_humanoid_v1"
+FORMAT_VERSION = 1
+
+# name, parent, head position (Blender armature space, metres) for a 1.80 m A-pose rest. Bones point from
+# their head to their child's head (tails are only for display). "root" sits on the ground between the feet.
+STANDARD = [
+    ("root", None, (0.0, 0.0, 0.0)),
+    ("pelvis", "root", (0.0, 0.0, 0.98)),
+    ("spine_01", "pelvis", (0.0, 0.01, 1.08)),
+    ("spine_02", "spine_01", (0.0, 0.01, 1.20)),
+    ("spine_03", "spine_02", (0.0, 0.0, 1.33)),
+    ("neck_01", "spine_03", (0.0, -0.01, 1.52)),
+    ("head", "neck_01", (0.0, -0.02, 1.62)),
+    ("clavicle_l", "spine_03", (0.03, -0.02, 1.47)),
+    ("upperarm_l", "clavicle_l", (0.18, 0.0, 1.46)),
+    ("lowerarm_l", "upperarm_l", (0.38, 0.01, 1.28)),
+    ("hand_l", "lowerarm_l", (0.55, -0.02, 1.12)),
+    ("clavicle_r", "spine_03", (-0.03, -0.02, 1.47)),
+    ("upperarm_r", "clavicle_r", (-0.18, 0.0, 1.46)),
+    ("lowerarm_r", "upperarm_r", (-0.38, 0.01, 1.28)),
+    ("hand_r", "lowerarm_r", (-0.55, -0.02, 1.12)),
+    ("thigh_l", "pelvis", (0.10, 0.0, 0.93)),
+    ("calf_l", "thigh_l", (0.11, -0.01, 0.50)),
+    ("foot_l", "calf_l", (0.12, 0.03, 0.08)),
+    ("ball_l", "foot_l", (0.12, -0.11, 0.02)),
+    ("thigh_r", "pelvis", (-0.10, 0.0, 0.93)),
+    ("calf_r", "thigh_r", (-0.11, -0.01, 0.50)),
+    ("foot_r", "calf_r", (-0.12, 0.03, 0.08)),
+    ("ball_r", "foot_r", (-0.12, -0.11, 0.02)),
+]
+REQUIRED = [name for name, _, _ in STANDARD]
+PARENT = {name: parent for name, parent, _ in STANDARD}
+# Optional bones (allowed, exported when present): fingers and twist bones under the standard parents.
+OPTIONAL_PREFIXES = ("thumb_", "index_", "middle_", "ring_", "pinky_", "upperarm_twist", "lowerarm_twist",
+                     "thigh_twist", "calf_twist", "ik_", "attach_")
+STATES = ("idle", "walk", "run", "jump", "fall", "land", "swim", "seated")
+REQUIRED_STATES = ("idle", "walk", "run")
+
+# Common source rigs -> standard names. Retarget by renaming when the hierarchy matches.
+MIXAMO = {"Hips": "pelvis", "Spine": "spine_01", "Spine1": "spine_02", "Spine2": "spine_03", "Neck": "neck_01",
+          "Head": "head", "LeftShoulder": "clavicle_l", "LeftArm": "upperarm_l", "LeftForeArm": "lowerarm_l",
+          "LeftHand": "hand_l", "RightShoulder": "clavicle_r", "RightArm": "upperarm_r", "RightForeArm": "lowerarm_r",
+          "RightHand": "hand_r", "LeftUpLeg": "thigh_l", "LeftLeg": "calf_l", "LeftFoot": "foot_l",
+          "LeftToeBase": "ball_l", "RightUpLeg": "thigh_r", "RightLeg": "calf_r", "RightFoot": "foot_r",
+          "RightToeBase": "ball_r"}
+RIGIFY_DEF = {"DEF-spine": "pelvis", "DEF-spine.001": "spine_01", "DEF-spine.002": "spine_02",
+              "DEF-spine.003": "spine_03", "DEF-spine.004": "neck_01", "DEF-spine.006": "head",
+              "DEF-shoulder.L": "clavicle_l", "DEF-upper_arm.L": "upperarm_l", "DEF-forearm.L": "lowerarm_l",
+              "DEF-hand.L": "hand_l", "DEF-shoulder.R": "clavicle_r", "DEF-upper_arm.R": "upperarm_r",
+              "DEF-forearm.R": "lowerarm_r", "DEF-hand.R": "hand_r", "DEF-thigh.L": "thigh_l", "DEF-shin.L": "calf_l",
+              "DEF-foot.L": "foot_l", "DEF-toe.L": "ball_l", "DEF-thigh.R": "thigh_r", "DEF-shin.R": "calf_r",
+              "DEF-foot.R": "foot_r", "DEF-toe.R": "ball_r"}
+
+
+def map_name(name):
+    """Standard name for a bone of a known source rig (None when unknown). Handles 'mixamorig:' prefixes."""
+    base = name.split(":", 1)[-1]
+    if base in MIXAMO:
+        return MIXAMO[base]
+    if name in RIGIFY_DEF:
+        return RIGIFY_DEF[name]
+    return name if name in PARENT else None
+
+
+# ---- small matrix helpers (row-major 4x4 lists; column vectors: p' = M p) --------------------------------------
+P = [[-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]]
+P_INV = [[-1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0]]  # P is its own inverse
+
+
+def matmul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def inverse_rigid(m):
+    """Inverse of a rotation(+uniform scale)+translation matrix."""
+    r = [[m[j][i] for j in range(3)] for i in range(3)]  # transpose
+    s2 = sum(m[0][k] ** 2 for k in range(3)) or 1.0
+    r = [[r[i][j] / s2 for j in range(3)] for i in range(3)]
+    t = [-sum(r[i][k] * m[k][3] for k in range(3)) for i in range(3)]
+    return [r[0] + [t[0]], r[1] + [t[1]], r[2] + [t[2]], [0.0, 0.0, 0.0, 1.0]]
+
+
+def to_runtime(m):
+    """Conjugate a Blender-armature-space joint matrix into the runtime character frame."""
+    return matmul(matmul(P, m), P_INV)
+
+
+def point_to_runtime(p):
+    return [-p[0] + 0.0, p[2] + 0.0, p[1] + 0.0]
+
+
+def decompose(m):
+    """(translation, quaternion xyzw, scale) of a 4x4 with positive scale."""
+    sx = math.sqrt(sum(m[i][0] ** 2 for i in range(3)))
+    sy = math.sqrt(sum(m[i][1] ** 2 for i in range(3)))
+    sz = math.sqrt(sum(m[i][2] ** 2 for i in range(3)))
+    r = [[m[i][0] / sx, m[i][1] / sy, m[i][2] / sz] for i in range(3)]
+    tr = r[0][0] + r[1][1] + r[2][2]
+    if tr > 0:
+        s = math.sqrt(tr + 1.0) * 2
+        q = [(r[2][1] - r[1][2]) / s, (r[0][2] - r[2][0]) / s, (r[1][0] - r[0][1]) / s, 0.25 * s]
+    elif r[0][0] > r[1][1] and r[0][0] > r[2][2]:
+        s = math.sqrt(1.0 + r[0][0] - r[1][1] - r[2][2]) * 2
+        q = [0.25 * s, (r[0][1] + r[1][0]) / s, (r[0][2] + r[2][0]) / s, (r[2][1] - r[1][2]) / s]
+    elif r[1][1] > r[2][2]:
+        s = math.sqrt(1.0 + r[1][1] - r[0][0] - r[2][2]) * 2
+        q = [(r[0][1] + r[1][0]) / s, 0.25 * s, (r[1][2] + r[2][1]) / s, (r[0][2] - r[2][0]) / s]
+    else:
+        s = math.sqrt(1.0 + r[2][2] - r[0][0] - r[1][1]) * 2
+        q = [(r[0][2] + r[2][0]) / s, (r[1][2] + r[2][1]) / s, 0.25 * s, (r[1][0] - r[0][1]) / s]
+    n = math.sqrt(sum(c * c for c in q))
+    q = [c / n for c in q]
+    if q[3] < 0:
+        q = [-c for c in q]
+    return [m[0][3], m[1][3], m[2][3]], q, [sx, sy, sz]
+
+
+def compose(t, q, s=(1.0, 1.0, 1.0)):
+    x, y, z, w = q
+    r = [[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+         [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+         [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]]
+    return [[r[i][0] * s[0], r[i][1] * s[1], r[i][2] * s[2], t[i]] for i in range(3)] + [[0.0, 0.0, 0.0, 1.0]]
+
+
+def _r(v, n=6):
+    return [round(x, n) + 0.0 for x in v]
+
+
+# ---- validation -------------------------------------------------------------------------------------------
+def validate_skeleton(bones):
+    """bones: [{"name", "parent" (name or None), "head": (x, y, z) armature space}] in the armature's rest pose.
+    Returns a list of problems (empty = valid)."""
+    problems = []
+    names = [b["name"] for b in bones]
+    by_name = {b["name"]: b for b in bones}
+    missing = [n for n in REQUIRED if n not in by_name]
+    if missing:
+        unknown = [n for n in names if n not in PARENT and not n.startswith(OPTIONAL_PREFIXES)]
+        mappable = [n for n in unknown if map_name(n)]
+        hint = " - use Map Bone Names (Mixamo/Rigify names detected)" if mappable else ""
+        problems.append(f"missing standard bones: {', '.join(missing[:8])}{' ...' if len(missing) > 8 else ''}{hint}")
+        return problems
+    if len(set(names)) != len(names):
+        problems.append("duplicate bone names")
+    for name in REQUIRED:
+        want = PARENT[name]
+        got = by_name[name]["parent"]
+        if got != want:
+            problems.append(f"bone {name}: parent must be {want or '(none)'}, is {got or '(none)'}")
+    for b in bones:
+        if b["name"] not in PARENT and not b["name"].startswith(OPTIONAL_PREFIXES):
+            problems.append(f"bone {b['name']}: not part of the standard (rename it, or prefix extra bones with attach_)")
+    if problems:
+        return problems
+    head = lambda n: by_name[n]["head"]
+    height = head("head")[2] + 0.12 - head("root")[2]
+    if not 1.2 <= height <= 2.4:
+        problems.append(f"character height {height:.2f} m is outside 1.2 .. 2.4 m (is the rig in metres? apply scale)")
+    if any(abs(c) > 0.05 for c in head("root")):
+        problems.append("root must be at the armature origin (ground, between the feet)")
+    # Facing: the toes (ball) are in front of the ankles. Blender standard: the character faces -Y.
+    fwd = (head("ball_l")[1] - head("foot_l")[1]) + (head("ball_r")[1] - head("foot_r")[1])
+    if fwd > 0:
+        problems.append("the character faces +Y; the standard faces -Y (rotate the armature 180 degrees about Z and apply)")
+    # Left side is +X when facing -Y.
+    if not head("hand_l")[0] > 0 > head("hand_r")[0] or not head("thigh_l")[0] > 0 > head("thigh_r")[0]:
+        problems.append("left/right are swapped: *_l bones must be on +X (the character's left when it faces -Y)")
+    if head("pelvis")[2] < head("calf_l")[2]:
+        problems.append("pelvis is below the knees (upside down?)")
+    return problems
+
+
+# ---- packing ------------------------------------------------------------------------------------------------
+def order_bones(bones):
+    """Parents before children; standard bones in standard order, extra bones after their parents."""
+    by_name = {b["name"]: b for b in bones}
+    out, seen = [], set()
+
+    def visit(name):
+        if name in seen:
+            return
+        parent = by_name[name]["parent"]
+        if parent:
+            visit(parent)
+        seen.add(name)
+        out.append(name)
+
+    for name in REQUIRED:
+        visit(name)
+    for b in bones:
+        visit(b["name"])
+    return out
+
+
+def skeleton_record(bones, rest_matrices):
+    """bones: as validate_skeleton (validated); rest_matrices: name -> 4x4 armature-space rest matrix.
+    Returns the runtime skeleton record (local rest transforms in the runtime frame)."""
+    order = order_bones(bones)
+    index = {n: i for i, n in enumerate(order)}
+    parent = {b["name"]: b["parent"] for b in bones}
+    joints = []
+    for name in order:
+        model = to_runtime(rest_matrices[name])
+        p = parent[name]
+        local = model if p is None else matmul(inverse_rigid(to_runtime(rest_matrices[p])), model)
+        t, q, s = decompose(local)
+        joints.append({"name": name, "parent": index[p] if p else -1, "t": _r(t), "r": _r(q, 7), "s": _r(s, 5)})
+    return {"version": FORMAT_VERSION, "skeleton": SKELETON_NAME, "frame": "runtime: -Z forward, +Y up, metres",
+            "joints": joints}
+
+
+def clip_record(name, fps, frames, order, parents, in_place=True, loop=True):
+    """frames: list (per frame) of {bone: 4x4 armature-space pose matrix}. Returns the clip record: per frame,
+    per joint local (t, r, s) in the runtime frame. With in_place, the root's horizontal motion and yaw are
+    removed (physics moves the character) and the average horizontal root speed is recorded for gait sync."""
+    if fps <= 0 or not frames:
+        raise ValueError(f"clip {name}: no frames")
+    if len(frames) > 2400:
+        raise ValueError(f"clip {name}: {len(frames)} frames (at most 2400)")
+    # Locomotion drift: the root's horizontal travel, or the pelvis's when the root is static (Mixamo-style
+    # clips move the hips). Only the straight start->end trend is removed, so the gait's sway is kept.
+    def horizontal(f, bone):
+        p = point_to_runtime([f[bone][i][3] for i in range(3)])
+        return p[0], p[2]
+    source = "root"
+    r0, r1 = horizontal(frames[0], "root"), horizontal(frames[-1], "root")
+    if math.dist(r0, r1) < 0.05:
+        source = "pelvis"
+    a, b = horizontal(frames[0], source), horizontal(frames[-1], source)
+    count = len(frames)
+    duration = (count - 1) / fps if count > 1 else 1.0 / fps
+    speed = math.dist(a, b) / duration if count > 1 else 0.0
+    samples = []
+    for k, f in enumerate(frames):
+        model = {name: to_runtime(f[name]) for name in order}
+        if in_place:
+            u = k / (count - 1) if count > 1 else 0.0
+            dx, dz = (b[0] - a[0]) * u, (b[1] - a[1]) * u
+            rt, rq, rs = decompose(model["root"])
+            # root: keep its height, drop its yaw and horizontal travel; everything else follows the root
+            fixed = compose([rt[0] - dx if source == "pelvis" else 0.0, rt[1], rt[2] - dz if source == "pelvis" else 0.0],
+                            [0.0, 0.0, 0.0, 1.0], rs)
+            if source == "root":
+                fixed = compose([0.0, rt[1], 0.0], [0.0, 0.0, 0.0, 1.0], rs)
+            delta = matmul(fixed, inverse_rigid(model["root"]))
+            model = {name: matmul(delta, m) for name, m in model.items()}
+        row = []
+        for n in order:
+            p = parents[n]
+            local = model[n] if p is None else matmul(inverse_rigid(model[p]), model[n])
+            t, q, s = decompose(local)
+            row.append(_r(t, 5) + _r(q, 6) + _r(s, 4))
+        samples.append(row)
+    return {"version": FORMAT_VERSION, "name": name, "skeleton": SKELETON_NAME, "fps": fps, "loop": bool(loop),
+            "root_speed_mps": round(speed, 4), "motion_source": source, "joints": list(order), "samples": samples}
+
+
+def forward_kinematics(skeleton, local_rows):
+    """Model-space positions (runtime frame) from local (t, r, s) rows; for golden tests."""
+    out = []
+    mats = []
+    for j, row in zip(skeleton["joints"], local_rows):
+        m = compose(row[0:3], row[3:7], row[7:10])
+        if j["parent"] >= 0:
+            m = matmul(mats[j["parent"]], m)
+        mats.append(m)
+        out.append([m[0][3], m[1][3], m[2][3]])
+    return out
+
+
+def character_document(skeleton, clips, states):
+    """character.json: the skeleton plus the clip files bound to gameplay states."""
+    missing = [s for s in REQUIRED_STATES if s not in states]
+    if missing:
+        raise ValueError(f"character needs clips for {', '.join(missing)} (name actions idle/walk/run or bind them)")
+    return {"version": FORMAT_VERSION, "skeleton": skeleton, "clips": [{"state": s, "file": f"clips/{states[s]}.json"}
+                                                                       for s in STATES if s in states]}
+
+
+def dumps(doc):
+    return json.dumps(doc, separators=(",", ":"))

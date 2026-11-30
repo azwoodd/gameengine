@@ -13,7 +13,11 @@
 #include <ozz/base/maths/soa_transform.h>
 
 #include <array>
+#include <filesystem>
 #include <functional>
+#include <map>
+
+#include <nlohmann/json.hpp>
 
 namespace bm {
 
@@ -177,6 +181,10 @@ struct CharacterAnimator::Impl {
     float targets[ClipCount] = {1, 0, 0, 0, 0, 0, 0, 0};
     float clip_time[ClipCount] = {};
     float land_time = 0, jump_time = 0;
+    float duration[ClipCount] = {2.4f, 1.0f, 0.68f, 0.6f, 0.8f, 0.35f, 1.6f, 1.0f};
+    float clip_speed[ClipCount] = {};   // authored walk/run: root speed of the clip (gait sync)
+    bool present[ClipCount] = {true, true, true, true, true, true, true, true};
+    std::vector<std::string> joint_names;
 };
 
 CharacterAnimator::CharacterAnimator() : d_(std::make_unique<Impl>()) {
@@ -281,16 +289,26 @@ void CharacterAnimator::update(float dt, MoveState state, float speed, float vsp
         case MoveState::Swim: d.targets[Swim] = 1; break;
         case MoveState::Seated: d.targets[Seated] = 1; break;
     }
+    // States without an authored clip use idle.
+    for (int c = 0; c < ClipCount; ++c)
+        if (!d.present[c] && d.targets[c] > 0) {
+            d.targets[Idle] += d.targets[c];
+            d.targets[c] = 0;
+        }
     float fade = dt > 0 ? std::min(1.f, dt / 0.15f) : 1.f;
     for (int c = 0; c < ClipCount; ++c) d.weights[c] += (d.targets[c] - d.weights[c]) * fade;
 
     // Phase-synchronised locomotion: walk and run share one normalised gait phase.
-    float cycle = kDurations[Walk] + (kDurations[Run] - kDurations[Walk]) * run_blend;
+    float cycle = d.duration[Walk] + (d.duration[Run] - d.duration[Walk]) * run_blend;
     float rate = state == MoveState::Wade ? 0.6f : 1.f;
-    phase_ = std::fmod(phase_ + dt * rate * std::max(0.35f, speed / std::max(0.1f, walk_speed + (run_speed - walk_speed) * run_blend)) / cycle, 1.f);
-    for (int c : {Idle, Fall, Swim, Seated}) d.clip_time[c] = std::fmod(d.clip_time[c] + dt / kDurations[c], 1.f);
-    d.land_time = state == MoveState::Land ? std::min(1.f, d.land_time + dt / kDurations[Land]) : 0.f;
-    d.jump_time = state == MoveState::Jump ? std::min(1.f, d.jump_time + dt / kDurations[Jump]) : 0.f;
+    // Gait sync: an authored clip records its own root speed, so playback = character speed / clip speed and
+    // the feet do not slide; procedural clips use the configured walk/run speeds.
+    float clip_v = d.clip_speed[Walk] + (d.clip_speed[Run] - d.clip_speed[Walk]) * run_blend;
+    float ref_v = clip_v > 0.1f ? clip_v : walk_speed + (run_speed - walk_speed) * run_blend;
+    phase_ = std::fmod(phase_ + dt * rate * std::max(0.35f, speed / std::max(0.1f, ref_v)) / cycle, 1.f);
+    for (int c : {Idle, Fall, Swim, Seated}) d.clip_time[c] = std::fmod(d.clip_time[c] + dt / d.duration[c], 1.f);
+    d.land_time = state == MoveState::Land ? std::min(1.f, d.land_time + dt / d.duration[Land]) : 0.f;
+    d.jump_time = state == MoveState::Jump ? std::min(1.f, d.jump_time + dt / d.duration[Jump]) : 0.f;
     (void)vspeed;
 
     std::vector<oa::BlendingJob::Layer> layers;
@@ -321,6 +339,259 @@ void CharacterAnimator::update(float dt, MoveState state, float speed, float vsp
         const auto& m = d.models[size_t(d.remap[i])];
         for (int c = 0; c < 4; ++c) om::StorePtrU(m.cols[c], models_[i].m[c]);
     }
+}
+
+// ---- authored characters (docs/v1.2/HUMANOID_STANDARD.md) ---------------------------------------------------
+namespace {
+std::string read_limited(const std::filesystem::path& p, std::size_t limit) {
+    std::error_code ec;
+    auto size = std::filesystem::file_size(p, ec);
+    require(!ec, "character: cannot read " + p.string());
+    require(size <= limit, "character: " + p.filename().string() + " is too large");
+    return read_text(p, limit);
+}
+Vec3 vec3(const nlohmann::json& a, std::size_t at = 0) {
+    require(a.is_array() && a.size() >= at + 3, "character: expected 3 numbers");
+    Vec3 v{a[at].get<float>(), a[at + 1].get<float>(), a[at + 2].get<float>()};
+    require(std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z), "character: non-finite value");
+    return v;
+}
+om::Quaternion quat(const nlohmann::json& a, std::size_t at = 0) {
+    require(a.is_array() && a.size() >= at + 4, "character: expected a quaternion");
+    om::Quaternion q(a[at].get<float>(), a[at + 1].get<float>(), a[at + 2].get<float>(), a[at + 3].get<float>());
+    float n = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);
+    require(std::isfinite(n) && n > 0.5f && n < 1.5f, "character: invalid rotation");
+    return om::Quaternion(q.x / n, q.y / n, q.z / n, q.w / n);
+}
+// Thickness of the generated box segment for a standard bone (procedural stand-in until skinned meshes).
+float bone_thickness(const std::string& n) {
+    if (n.rfind("spine", 0) == 0 || n == "pelvis") return 0.15f;
+    if (n.rfind("thigh", 0) == 0) return 0.075f;
+    if (n.rfind("calf", 0) == 0) return 0.06f;
+    if (n.rfind("upperarm", 0) == 0) return 0.055f;
+    if (n.rfind("lowerarm", 0) == 0) return 0.045f;
+    if (n.rfind("neck", 0) == 0) return 0.05f;
+    if (n.rfind("foot", 0) == 0) return 0.05f;
+    return 0.035f;
+}
+int bone_material(const std::string& n) {
+    if (n == "head" || n.rfind("hand", 0) == 0 || n.rfind("neck", 0) == 0 || n.rfind("lowerarm", 0) == 0) return 0;
+    if (n.rfind("spine", 0) == 0 || n.rfind("upperarm", 0) == 0 || n.rfind("clavicle", 0) == 0) return 1;
+    if (n.rfind("foot", 0) == 0 || n.rfind("ball", 0) == 0) return 3;
+    return 2;
+}
+}  // namespace
+
+bool CharacterAnimator::load_package(const std::string& dir_text, std::string& error) {
+    namespace fs = std::filesystem;
+    using nlohmann::json;
+    try {
+        fs::path dir(dir_text);
+        json doc = json::parse(read_limited(dir / "character.json", 4u << 20));
+        require(doc.value("version", 0) == 1, "character: version must be 1");
+        const json& sk = doc.at("skeleton");
+        require(sk.value("skeleton", std::string()) == "bobbin_humanoid_v1", "character: not a bobbin_humanoid_v1 skeleton");
+        const json& joints = sk.at("joints");
+        require(joints.is_array() && joints.size() >= 2 && joints.size() <= 256, "character: 2..256 joints");
+        const int n = int(joints.size());
+        std::vector<std::string> names(static_cast<std::size_t>(n));
+        std::vector<int> parent(static_cast<std::size_t>(n));
+        std::vector<ozz::math::Transform> rest(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const json& j = joints[size_t(i)];
+            names[size_t(i)] = j.at("name").get<std::string>();
+            parent[size_t(i)] = j.at("parent").get<int>();
+            require(parent[size_t(i)] < i && parent[size_t(i)] >= -1, "character: joints must list parents first");
+            require(i == 0 || parent[size_t(i)] >= 0, "character: one root joint");
+            Vec3 t = vec3(j.at("t")), sc = vec3(j.at("s"));
+            rest[size_t(i)].translation = om::Float3(t.x, t.y, t.z);
+            rest[size_t(i)].rotation = quat(j.at("r"));
+            rest[size_t(i)].scale = om::Float3(sc.x, sc.y, sc.z);
+        }
+        oa::offline::RawSkeleton raw;
+        std::function<void(oa::offline::RawSkeleton::Joint::Children&, int)> build = [&](oa::offline::RawSkeleton::Joint::Children& out, int p) {
+            for (int i = 0; i < n; ++i) {
+                if (parent[size_t(i)] != p) continue;
+                out.emplace_back();
+                auto& jj = out.back();
+                jj.name = names[size_t(i)];
+                jj.transform = rest[size_t(i)];
+                build(jj.children, i);
+            }
+        };
+        build(raw.roots, -1);
+        require(raw.Validate(), "character: invalid skeleton");
+        auto skeleton = oa::offline::SkeletonBuilder()(raw);
+        require(skeleton != nullptr, "character: skeleton build failed");
+        const int nj = skeleton->num_joints();
+        std::map<std::string, int> ozz_index;
+        for (int k = 0; k < nj; ++k) ozz_index[skeleton->joint_names()[size_t(k)]] = k;
+        std::vector<int> remap(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) remap[size_t(i)] = ozz_index.at(names[size_t(i)]);
+
+        static const std::map<std::string, int> kState = {{"idle", Idle}, {"walk", Walk}, {"run", Run}, {"jump", Jump},
+                                                          {"fall", Fall}, {"land", Land}, {"swim", Swim}, {"seated", Seated}};
+        std::vector<ozz::unique_ptr<oa::Animation>> clips(ClipCount);
+        float duration[ClipCount] = {}, speed[ClipCount] = {};
+        bool present[ClipCount] = {};
+        for (const auto& c : doc.at("clips")) {
+            auto st = kState.find(c.at("state").get<std::string>());
+            require(st != kState.end(), "character: unknown clip state");
+            std::string file = c.at("file").get<std::string>();
+            require(file.find("..") == std::string::npos && !file.empty() && file[0] != '/', "character: unsafe clip path");
+            json clip = json::parse(read_limited(dir / file, 64u << 20));
+            require(clip.value("skeleton", std::string()) == "bobbin_humanoid_v1", "character: clip " + file + " skeleton");
+            float fps = clip.at("fps").get<float>();
+            const json& cj = clip.at("joints");
+            const json& samples = clip.at("samples");
+            require(fps > 0 && fps <= 240 && samples.is_array() && !samples.empty() && samples.size() <= 2400, "character: clip " + file + " frames");
+            oa::offline::RawAnimation anim;
+            anim.duration = samples.size() > 1 ? float(samples.size() - 1) / fps : 1.f / fps;
+            anim.name = st->first;
+            anim.tracks.resize(size_t(nj));
+            std::vector<int> track(cj.size(), -1);
+            for (std::size_t k = 0; k < cj.size(); ++k) {
+                auto it = ozz_index.find(cj[k].get<std::string>());
+                if (it != ozz_index.end()) track[k] = it->second;
+            }
+            for (std::size_t f = 0; f < samples.size(); ++f) {
+                float t = std::min(anim.duration, float(f) / fps);
+                const json& row = samples[f];
+                require(row.size() == cj.size(), "character: clip " + file + " row size");
+                for (std::size_t k = 0; k < cj.size(); ++k) {
+                    if (track[k] < 0) continue;
+                    const json& v = row[k];
+                    require(v.size() == 10, "character: sample must be t3 r4 s3");
+                    Vec3 tr = vec3(v, 0), sc = vec3(v, 7);
+                    auto& tk = anim.tracks[size_t(track[k])];
+                    tk.translations.push_back({t, om::Float3(tr.x, tr.y, tr.z)});
+                    tk.rotations.push_back({t, quat(v, 3)});
+                    tk.scales.push_back({t, om::Float3(sc.x, sc.y, sc.z)});
+                }
+            }
+            for (int k = 0; k < nj; ++k) {  // joints the clip does not animate keep their rest pose
+                auto& tk = anim.tracks[size_t(k)];
+                if (tk.translations.empty()) {
+                    int i = -1;
+                    for (int q = 0; q < n; ++q)
+                        if (remap[size_t(q)] == k) i = q;
+                    tk.translations.push_back({0.f, rest[size_t(i)].translation});
+                    tk.rotations.push_back({0.f, rest[size_t(i)].rotation});
+                    tk.scales.push_back({0.f, rest[size_t(i)].scale});
+                }
+            }
+            require(anim.Validate(), "character: invalid clip " + file);
+            clips[size_t(st->second)] = oa::offline::AnimationBuilder()(anim);
+            require(clips[size_t(st->second)] != nullptr, "character: clip build failed " + file);
+            duration[st->second] = anim.duration;
+            speed[st->second] = clip.value("root_speed_mps", 0.f);
+            present[st->second] = true;
+        }
+        for (int c : {Idle, Walk, Run}) require(present[c], std::string("character: missing ") + kClipNames[c] + " clip");
+
+        // Commit (nothing above touched the animator).
+        auto& d = *d_;
+        d.skeleton = std::move(skeleton);
+        d.clips.clear();
+        d.contexts.clear();
+        d.locals.clear();
+        for (int c = 0; c < ClipCount; ++c) {
+            d.clips.push_back(present[c] ? std::move(clips[size_t(c)]) : nullptr);
+            d.duration[c] = present[c] ? std::max(1e-3f, duration[c]) : 1.f;
+            d.clip_speed[c] = speed[c];
+            d.present[c] = present[c];
+            d.weights[c] = d.targets[c] = c == Idle ? 1.f : 0.f;
+            d.clip_time[c] = 0;
+            d.contexts.push_back(std::make_unique<oa::SamplingJob::Context>(nj));
+            d.locals.emplace_back(size_t(d.skeleton->num_soa_joints()));
+        }
+        for (int c = 0; c < ClipCount; ++c)
+            if (!d.clips[size_t(c)]) d.clips[size_t(c)] = oa::offline::AnimationBuilder()(oa::offline::RawAnimation{});
+        d.blended.assign(size_t(d.skeleton->num_soa_joints()), {});
+        d.models.assign(size_t(nj), {});
+        d.remap = remap;
+        d.joint_names = names;
+        models_.assign(size_t(n), Mat4{});
+        // Generated box segments: each joint to its first child (head and feet get end boxes).
+        parts_.clear();
+        for (int i = 0; i < n; ++i) {
+            int child = -1;
+            for (int k = i + 1; k < n && child < 0; ++k)
+                if (parent[size_t(k)] == i) child = k;
+            const std::string& nm = names[size_t(i)];
+            if (nm == "root") continue;
+            float th = bone_thickness(nm);
+            Vec3 v = child >= 0 ? Vec3{rest[size_t(child)].translation.x, rest[size_t(child)].translation.y, rest[size_t(child)].translation.z}
+                                : Vec3{0, nm == "head" ? 0.22f : 0.06f, 0};
+            if (nm.rfind("spine", 0) == 0 || nm == "pelvis") v = child >= 0 ? v : Vec3{0, 0.1f, 0};
+            Vec3 half{std::fabs(v.x) * 0.5f + th, std::fabs(v.y) * 0.5f + th, std::fabs(v.z) * 0.5f + th};
+            if (nm == "head") half = {0.1f, 0.12f, 0.11f};
+            parts_.push_back({i, v * 0.5f, half, bone_material(nm)});
+        }
+        authored_ = true;
+        package_ = dir.filename().string();
+        // Seated pelvis height from the seated clip (no seated clip: callers hide the driver).
+        update(0.f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+        if (present[Seated]) {
+            for (int k = 0; k < 30; ++k) update(1.f / 30, MoveState::Seated, 0, 0, 1.8f, 5.4f);
+            int pelvis = joint_index("pelvis");
+            seated_pelvis_ = pelvis >= 0 ? models_[size_t(pelvis)].m[3][1] : kSeatedPelvisHeight;
+            update(1.f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+        }
+        error.clear();
+        return true;
+    } catch (const std::exception& e) {
+        error = e.what();
+        return false;
+    }
+}
+
+bool CharacterAnimator::sample_clip(MoveState state, float time_s) {
+    auto& d = *d_;
+    int c = state == MoveState::Walk ? Walk : state == MoveState::Run ? Run : state == MoveState::Seated ? Seated
+          : state == MoveState::Swim ? Swim : state == MoveState::Jump ? Jump : state == MoveState::Fall ? Fall
+          : state == MoveState::Land ? Land : Idle;
+    if (!d.present[c]) return false;
+    oa::SamplingJob job;
+    job.animation = d.clips[size_t(c)].get();
+    job.context = d.contexts[size_t(c)].get();
+    job.ratio = clampf(time_s / d.duration[c], 0.f, 1.f);
+    job.output = ozz::make_span(d.locals[size_t(c)]);
+    if (!job.Run()) return false;
+    oa::LocalToModelJob ltm;
+    ltm.skeleton = d.skeleton.get();
+    ltm.input = ozz::make_span(d.locals[size_t(c)]);
+    ltm.output = ozz::make_span(d.models);
+    if (!ltm.Run()) return false;
+    for (size_t i = 0; i < models_.size(); ++i) {
+        const auto& m = d.models[size_t(d.remap[i])];
+        for (int k = 0; k < 4; ++k) om::StorePtrU(m.cols[k], models_[i].m[k]);
+    }
+    return true;
+}
+
+bool CharacterAnimator::has_clip(MoveState s) const {
+    int c = 0;
+    switch (s) {
+        case MoveState::Idle: case MoveState::Walk: case MoveState::Run: case MoveState::Wade: return true;
+        case MoveState::Jump: case MoveState::ClimbOut: c = Jump; break;
+        case MoveState::Fall: c = Fall; break;
+        case MoveState::Land: c = Land; break;
+        case MoveState::Swim: c = Swim; break;
+        case MoveState::Seated: c = Seated; break;
+    }
+    return d_->present[c];
+}
+
+int CharacterAnimator::joint_index(const std::string& name) const {
+    if (d_->joint_names.empty()) {
+        for (int i = 0; i < kJointCount; ++i)
+            if (name == kJoints[i].name) return i;
+        return name == kRightFoot.name ? kJointCount : -1;
+    }
+    for (std::size_t i = 0; i < d_->joint_names.size(); ++i)
+        if (d_->joint_names[i] == name) return int(i);
+    return -1;
 }
 
 std::string CharacterAnimator::debug_weights() const {

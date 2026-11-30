@@ -32,6 +32,19 @@ public:
     const std::vector<BodyPart>& parts() const { return parts_; }
     std::string debug_weights() const;
     float phase() const { return phase_; }
+    // Authored character (V1.2, docs/v1.2/HUMANOID_STANDARD.md): <dir>/character.json (standard skeleton in
+    // the runtime frame) and its clips, exported by WorldBuilder. Replaces the procedural skeleton and clips;
+    // states without a clip fall back to idle (seated without a clip hides the driver). On failure the
+    // animator is unchanged and `error` says why.
+    bool load_package(const std::string& dir, std::string& error);
+    bool authored() const { return authored_; }
+    bool has_clip(MoveState state) const;
+    // Pelvis height above the origin in the seated pose (procedural: kSeatedPelvisHeight).
+    float seated_pelvis_height() const { return seated_pelvis_; }
+    int joint_index(const std::string& name) const;
+    // Samples one clip at `time_s` (no blending) into model_matrices(); for golden tests and tools.
+    bool sample_clip(MoveState state, float time_s);
+    const std::string& package_name() const { return package_; }
 
 private:
     struct Impl;
@@ -39,6 +52,9 @@ private:
     std::vector<Mat4> models_;
     std::vector<BodyPart> parts_;
     float phase_ = 0;
+    bool authored_ = false;
+    float seated_pelvis_ = kSeatedPelvisHeight;
+    std::string package_;
 };
 
 }  // namespace bm

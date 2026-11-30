@@ -51,6 +51,8 @@ public:
     bool save(const fs::path& path, std::string& error, SaveFault fault = SaveFault::None);
     bool load(const fs::path& path, std::string& error);
     void teleport(const DVec3& feet);
+    // Authored player character: the first of <dirs> holding character.json (docs/v1.2/HUMANOID_STANDARD.md).
+    void load_character(const std::vector<fs::path>& dirs);
 
     // State for streaming focus, diagnostics and route assertions.
     DVec3 focus() const;

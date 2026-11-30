@@ -392,7 +392,7 @@ void Game::fixed_tick(float dt, const InputState& in) {
             v->transform(p, q);
             // Logical seated position (save/diagnostics). Rendering uses the interpolated vehicle
             // transform directly so the driver cannot lag the car (V1.2 defect V02).
-            character_->place(v->seat_position() - DVec3{0, CharacterAnimator::kSeatedPelvisHeight, 0}, quat_yaw(q));
+            character_->place(v->seat_position() - DVec3{0, animator_.seated_pelvis_height(), 0}, quat_yaw(q));
         }
     }
     last_focus_ = f;
@@ -545,6 +545,24 @@ bool Game::exit_vehicle(std::string& reason) {
     return true;
 }
 
+void Game::load_character(const std::vector<fs::path>& dirs) {
+    for (const auto& dir : dirs) {
+        std::error_code ec;
+        if (!fs::is_regular_file(dir / "character.json", ec)) continue;
+        std::string error;
+        if (animator_.load_package(dir.string(), error)) {
+            std::string missing;
+            for (auto st : {MoveState::Jump, MoveState::Fall, MoveState::Land, MoveState::Swim, MoveState::Seated})
+                if (!animator_.has_clip(st)) missing += std::string(missing.empty() ? "" : ", ") + move_state_name(st);
+            log_event(format("character '%s' loaded: %d joints%s%s", dir.filename().string().c_str(), animator_.joint_count(),
+                             missing.empty() ? "" : "; idle stands in for ", missing.c_str()));
+        } else {
+            log_event("character in " + dir.string() + " rejected (procedural character kept): " + error);
+        }
+        return;
+    }
+}
+
 void Game::teleport(const DVec3& feet) {
     if (possession_ == Possession::Driving) {
         character_->set_enabled(true);
@@ -630,7 +648,9 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
 
 void Game::render(Renderer& r, const Camera& cam, float alpha) {
     water_.render(r, cam);
-    bool hide_driver = possession_ == Possession::Driving && vehicle() && vehicle_->def().hide_driver;
+    // An authored character without a seated clip would stand through the roof: hide it while driving.
+    bool hide_driver = possession_ == Possession::Driving && vehicle() &&
+                       (vehicle_->def().hide_driver || !animator_.has_clip(MoveState::Seated));
     if (spawned_ && unit_box_ && !hide_driver) {
         DVec3 feet = lerp(character_->previous_position(), character_->position(), double(alpha));
         float yaw = character_->previous_yaw() + wrap_angle(character_->yaw() - character_->previous_yaw()) * alpha;
@@ -641,7 +661,7 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
             DVec3 vp;
             Quat vq;
             vehicle_->interpolated(alpha, vp, vq);
-            Vec3 seat_origin = vehicle_->def().seat - Vec3{0, CharacterAnimator::kSeatedPelvisHeight, 0};
+            Vec3 seat_origin = vehicle_->def().seat - Vec3{0, animator_.seated_pelvis_height(), 0};
             world = Mat4::translation(seat_origin) * Mat4::trs(Vec3(vp - cam.position), vq, 1.f);
         }
         const auto& models = animator_.model_matrices();

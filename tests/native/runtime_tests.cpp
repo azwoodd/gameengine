@@ -17,6 +17,8 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Body/BodyInterface.h>
 
+#include <nlohmann/json.hpp>
+
 #include <cstdio>
 #include <fstream>
 #include <functional>
@@ -782,6 +784,57 @@ static void test_swim_orientation() {
     CHECK(vel.z < -0.5f && dot(normalize(Vec3{vel.x, 0, vel.z}), facing) > 0.95f);
 }
 
+static void test_character_package(const fs::path& root) {
+    // V1.2 humanoid standard: the packed fixture (tools/character/make_fixture.py) loads into ozz and the
+    // sampled model-space joint positions match Python's forward kinematics (frame conversion, quaternion
+    // packing and hierarchy agree); the character faces -Z (feet/toes ahead of the ankles at rest).
+    CharacterAnimator a;
+    std::string err;
+    CHECK(!a.load_package((root / "fixtures/does-not-exist").string(), err) && !err.empty());
+    CHECK(!a.authored() && a.joint_count() == 17);  // unchanged after a failed load
+    bool ok = a.load_package((root / "fixtures/character/standard").string(), err);
+    if (!ok) std::printf("  load: %s\n", err.c_str());
+    CHECK(ok && a.authored() && a.joint_count() == 23);
+    if (!ok) return;
+    auto golden = nlohmann::json::parse(read_text(root / "fixtures/character/standard/golden_fk.json", 1 << 22));
+    double worst = 0;
+    for (auto& [key, g] : golden["frames"].items()) {
+        std::string clip = key.substr(0, key.find('@'));
+        MoveState st = clip == "walk" ? MoveState::Walk : clip == "run" ? MoveState::Run : MoveState::Seated;
+        CHECK(a.sample_clip(st, g["time_s"].get<float>()));
+        for (auto& [name, p] : g["positions"].items()) {
+            int j = a.joint_index(name);
+            CHECK(j >= 0);
+            if (j < 0) continue;
+            const auto& m = a.model_matrices()[size_t(j)];
+            double e = std::hypot(std::hypot(m.m[3][0] - p[0].get<double>(), m.m[3][1] - p[1].get<double>()), m.m[3][2] - p[2].get<double>());
+            worst = std::max(worst, e);
+        }
+    }
+    std::printf("  golden FK vs ozz sampling: worst joint error %.2e m over %zu frames\n", worst, golden["frames"].size());
+    CHECK(worst < 1e-3);  // ozz stores 16-bit quaternions and half-float translations: ~0.4 mm; a frame error is cm..m
+    a.sample_clip(MoveState::Idle, 0.f);
+    const auto& M = a.model_matrices();
+    float toe_z = M[size_t(a.joint_index("ball_l"))].m[3][2], ankle_z = M[size_t(a.joint_index("foot_l"))].m[3][2];
+    float left_x = M[size_t(a.joint_index("hand_l"))].m[3][0];
+    CHECK(toe_z < ankle_z);   // toes forward of the ankle: faces -Z (not backwards)
+    CHECK(left_x < 0);        // character's left hand on -X (runtime right is +X)
+    // Walk: drift removed (in place) and gait synced to the clip's own 1.4 m/s.
+    a.sample_clip(MoveState::Walk, 0.f);
+    float p0 = M[size_t(a.joint_index("pelvis"))].m[3][2];
+    a.sample_clip(MoveState::Walk, 1.0f);
+    float p1 = M[size_t(a.joint_index("pelvis"))].m[3][2];
+    CHECK(std::fabs(p1 - p0) < 1e-3);
+    CHECK(std::fabs(a.seated_pelvis_height() - 0.56f) < 0.01f);
+    CHECK(a.has_clip(MoveState::Seated) && !a.has_clip(MoveState::Swim));
+    // Blended update keeps working on the authored skeleton (falls back to idle for missing states).
+    for (int i = 0; i < 60; ++i) a.update(1.f / 60, MoveState::Swim, 1.f, 0, 1.8f, 5.4f);
+    CHECK(a.debug_weights().find("idle") != std::string::npos);
+    for (int i = 0; i < 60; ++i) a.update(1.f / 60, MoveState::Walk, 1.4f, 0, 1.8f, 5.4f);
+    CHECK(a.debug_weights().find("walk") != std::string::npos);
+    CHECK(!a.parts().empty());
+}
+
 int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
@@ -799,6 +852,7 @@ int main(int argc, char** argv) {
                  {"swim orientation (V1.2 C01)", test_swim_orientation},
                  {"save", [&] { test_save(fs::temp_directory_path() / "bobbin_runtime_tests"); }},
                  {"animation", test_animation},
+                 {"character package (V1.2 humanoid standard)", [&] { test_character_package(root); }},
                  {"portals", test_portals},
                  {"settings", [&] { test_settings(fs::temp_directory_path() / "bobbin_settings_tests"); }}};
     for (auto& t : tests) {
