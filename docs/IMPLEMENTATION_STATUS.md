@@ -19,6 +19,10 @@ V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pendin
 | Real-World Block From OSM (one-step beginner flow) | PASS (synthetic fixture, Linux headless runtime) | `tests/blender_osm.py` |
 | Ambient traffic (ADR-019) | PASS (Linux headless: Castlefield 12 cars 120 s, OSM block; no GPU/Windows run) | runtime_tests traffic, `docs/evidence/v1.2/traffic-castlefield.json`, `tests/blender_osm.py` |
 | Ambient pedestrians (ADR-020) | PASS (Linux headless + software-Vulkan screenshot; no GPU/Windows run) | runtime_tests walk network, `tests/blender_osm.py` |
+| Motorcycles (Jolt MotorcycleController; two-wheeled templates) | PASS (Linux: runtime_tests + Blender dev world ride; no Windows/GPU run) | runtime_tests motorcycle, `tests/blender_devworld.py --routes`, `docs/evidence/v1.2/motorbike-devworld-vulkan-lavapipe.jpg` |
+| Night lighting (emissive materials ADR-021, street-lamp point lights, headlights) | PARTIAL (Vulkan/lavapipe screenshots only; D3D11/D3D12 shader compile NOT RUN; lights unshadowed) | `docs/evidence/v1.2/osm-block-night-headlights-vulkan-lavapipe.jpg` |
+| Character retargeting across rest poses (T/A) + feet tilted to slopes | PASS (Linux) | test_humanoid, runtime_tests foot IK |
+| Procedural OSM buildings, facade styles, lit windows; street furniture | PASS (Linux; synthetic OSM fixture) | test_buildings, test_roads, `tests/blender_osm.py` |
 | Publish & Play (publish then launch; hot reload when running) | PASS (Linux headless runtime; Windows launch NOT RUN) | `tests/blender_publish_play.py` |
 | Textured skinned characters | PASS (container, lavapipe image) | `tests/blender_character.py` |
 | Multiple vehicles per world | PASS (container) | route `devworld_two_vehicles` |
