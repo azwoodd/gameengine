@@ -1,0 +1,238 @@
+{
+  "adapter": "none",
+  "asset_revision": "0e8bd1355f58613cfd2146f158e5b310be76348729d88729f0e5e0487146caec",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 4,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 0,
+  "driver": "none",
+  "duration_s": 8.019467483,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision 0e8bd1355f58 active"
+    },
+    {
+      "t": 0.01666666753590107,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (0.00, 0.05, 8.00)"
+    },
+    {
+      "t": 0.01666666753590107,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.01666666753590107,
+      "text": "revision 0e8bd1355f58 acknowledged active"
+    },
+    {
+      "t": 2.1000001095235348,
+      "text": "teleport to (1.4, 0.3, 0.2)"
+    },
+    {
+      "t": 2.5166667979210615,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 entered vehicle 'hatchback' (driver seat)"
+    }
+  ],
+  "final": {
+    "position": [
+      -0.006784403466017339,
+      0.021660875374050592,
+      -37.06914923615119
+    ],
+    "possession": "driving",
+    "state": "seated",
+    "vehicle": {
+      "flooded": false,
+      "forward_speed": 9.225666999816895,
+      "name": "hatchback",
+      "position": [
+        -0.006784403466017339,
+        0.021660875374050592,
+        -37.06914923615119
+      ],
+      "uprightness": 0.9999994039535522,
+      "visual_parts": 5,
+      "visual_parts_loaded": 5,
+      "water_depth": 0.0,
+      "wheel_radius": 0.3100000023841858
+    }
+  },
+  "focus_position_hash": "599c8fc3232ac2ad",
+  "frames": 3696,
+  "gpu_telemetry": {
+    "api": "headless",
+    "device_memory_source": "no renderer (headless)",
+    "device_memory_valid": false
+  },
+  "materials": [
+    {
+      "desired": 3,
+      "name": "wheel_hub",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "imported_paint",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "car_paint",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "imported_paint.001",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "imported_tyre.001",
+      "pending": -1,
+      "refs": 4,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "car_glass",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "imported_tyre",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "car_trim",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "tyre",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 460.878481998329,
+    "cpu_frame_ms": 0.04793500162337659,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_local_bytes": 0,
+    "median_ms": 2.1386430000003287,
+    "over_100_ms": 0,
+    "over_33_3_ms": 0,
+    "over_50_ms": 0,
+    "p95_ms": 2.287134000000357,
+    "p99_ms": 2.416159000000029,
+    "peak_private_commit_bytes": 73084928,
+    "peak_working_set_bytes": 13586432,
+    "private_commit_bytes": 73084928,
+    "resident_geometry_bytes": 17520,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 0,
+    "working_set_bytes": 13586432
+  },
+  "placements": 1,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [
+    {
+      "check": "expect vehicle_visuals_loaded",
+      "detail": {
+        "loaded": 5,
+        "referenced": 5
+      },
+      "pass": true,
+      "t": 1.9999999999999978
+    },
+    {
+      "check": "expect possession driving",
+      "detail": {
+        "actual": "driving"
+      },
+      "pass": true,
+      "t": 2.6999999999999953
+    },
+    {
+      "mark": "d",
+      "position": [
+        -0.00035161713685891887,
+        0.022323106125440972,
+        -5.302874228618748e-08
+      ],
+      "state": "seated",
+      "t": 2.799999999999995
+    },
+    {
+      "check": "expect moved_from_mark_gt 8.0",
+      "detail": {
+        "distance": 15.275607892746171
+      },
+      "pass": true,
+      "t": 5.899999999999984
+    },
+    {
+      "check": "expect vehicle_upright_gt 0.95",
+      "detail": {
+        "uprightness": 0.9999289512634277
+      },
+      "pass": true,
+      "t": 5.999999999999984
+    }
+  ],
+  "sim_seconds": 8.016666666666644,
+  "simulation_state_hash": "80f8d31e9ee82daa",
+  "state_hash": "599c8fc3232ac2ad",
+  "streaming": {
+    "active_placements": 1,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 4,
+    "static_bodies": 1,
+    "visible": 0
+  },
+  "virtual_fps": 0.0,
+  "world": "vehicle world"
+}

@@ -138,6 +138,10 @@ class BOBBIN_OT_delete_from_world(bpy.types.Operator):
             if feature_list and obj.get(scenesvc.FEATURE_ID):
                 stone = stones.add()
                 stone.target, stone.kind, stone.label = obj[scenesvc.FEATURE_ID], f"feature:{feature_list}", obj.name
+                # A vehicle's template parts and a water body's exits go with it.
+                for child in list(obj.children_recursive):
+                    if child.bobbin.role in scenesvc.VEHICLE_PART_ROLES | {"WATER_EXIT"}:
+                        bpy.data.objects.remove(child)
             elif obj.type == "MESH" and obj.get(PLACEMENT):
                 stone = stones.add()
                 stone.target, stone.kind, stone.label = obj[PLACEMENT], "placement", obj.name

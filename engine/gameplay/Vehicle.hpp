@@ -45,6 +45,12 @@ struct VehicleDef {
     Vec3 seat{0.38f, 0.75f, -0.1f};   // driver seat hip (H-)point, right-hand drive; the seated pelvis goes here
     std::vector<Vec3> exits;          // candidate exit points (feet), vehicle frame, in preference order
     float paint[3] = {0.55f, 0.06f, 0.05f};
+    // Optional authored visuals (V1.2, ADR-015): asset UUIDs in the world revision. The body mesh is in the
+    // vehicle frame; each wheel mesh is centred on its wheel with the axle along X (wheel model space).
+    // Empty: the placeholder body/wheels generated from the dimensions are drawn.
+    std::string visual_body;
+    std::vector<std::string> visual_wheels;  // one per wheel (same order as `wheels`)
+    bool hide_driver = false;                // e.g. a body without an interior
 };
 
 // Parses and validates a vehicle definition (AC-07/AC-08). Throws DataError on invalid input.

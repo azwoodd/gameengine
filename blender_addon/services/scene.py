@@ -443,6 +443,58 @@ def water_feature(obj):
     return record
 
 
+VEHICLE_PART_ROLES = {"VEHICLE_BODY", "VEHICLE_WHEEL", "VEHICLE_SEAT", "VEHICLE_EXIT", "VEHICLE_COM"}
+
+
+def vehicle_parts(root):
+    """Template parts under a VEHICLE root (any depth), by role."""
+    parts = {r: [] for r in VEHICLE_PART_ROLES}
+    for child in sorted(root.children_recursive, key=lambda c: c.name):
+        if child.bobbin.role in parts:
+            parts[child.bobbin.role].append(child)
+    return parts
+
+
+def _vehicle_frame(root, obj):
+    """Matrix from obj's local space to the root's local (authoring) space."""
+    return root.matrix_world.inverted() @ obj.matrix_world
+
+
+def _runtime(v):
+    return [v[0] + 0.0, v[2] + 0.0, -v[1] + 0.0]  # authoring (x right, y forward, z up) -> vehicle frame
+
+
+def bake_vehicle_mesh(context, root, obj, keep_translation):
+    """Evaluated mesh of `obj` (modifiers applied) baked into the vehicle frame: the body keeps its offset from
+    the root; a wheel keeps only its rotation/scale, so its mesh is centred on the wheel. The baked mesh gets
+    a stable asset ID derived from the source mesh and the transform, so unchanged parts are not re-exported."""
+    import uuid
+    depsgraph = context.evaluated_depsgraph_get()
+    rel = _vehicle_frame(root, obj)
+    if not keep_translation:
+        rel = rel.to_3x3().to_4x4()
+    mesh = bpy.data.meshes.new_from_object(obj.evaluated_get(depsgraph), preserve_all_data_layers=True, depsgraph=depsgraph)
+    mesh.transform(rel)
+    if rel.determinant() < 0:
+        mesh.flip_normals()
+    mesh.name = f"__vehicle_{obj.name}"
+    source_id = obj.data.get(ASSET) or obj.data.name
+    key = f"{source_id}:{[round(x, 5) for row in rel for x in row]}"
+    mesh[ASSET] = str(uuid.uuid5(uuid.NAMESPACE_URL, "bobbin-vehicle-part:" + key))
+    mesh.bobbin.collision = "none"
+    mesh.bobbin.cast_shadow = obj.data.bobbin.cast_shadow
+    return mesh
+
+
+def wheel_measure(mesh):
+    """Radius (max distance from the axle, X) and width (X extent) of a wheel mesh centred on its wheel."""
+    if not mesh.vertices:
+        return 0.0, 0.0
+    xs = [v.co.x for v in mesh.vertices]
+    r = max(math.hypot(v.co.y, v.co.z) for v in mesh.vertices)
+    return r, max(xs) - min(xs)
+
+
 def vehicle_feature(obj, source_dir, engine_dir):
     from . import authoring
     rel, _ = authoring.stage_vehicle_definition(obj.bobbin.vehicle_definition, source_dir, engine_dir)
@@ -559,6 +611,7 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
         record["glb"], record["materials"] = rel, ids
         snap.assets[record["id"]] = record
         exported += 1
+    templates = []
     for obj in scope:
         if obj.bobbin.role == "SPAWN":
             value = spawn_record(obj)
@@ -574,12 +627,22 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
                 continue
             snap.features["water"][value["id"]] = value
         elif obj.bobbin.role == "VEHICLE":
+            parts = vehicle_parts(obj)
+            if parts["VEHICLE_BODY"] or parts["VEHICLE_WHEEL"]:
+                templates.append((obj, parts))  # needs mesh export: handled below
+                continue
             try:
                 value = vehicle_feature(obj, source_dir, engine_dir)
             except (ValueError, OSError) as error:
                 problems.append(f"vehicle {obj.name}: {error}")
                 continue
             snap.features["vehicles"][value["id"]] = value
+    for root, parts in templates:
+        try:
+            exported += vehicle_template_feature(context, root, parts, engine_dir, source_dir, state, export_dir,
+                                                 material_id_for, snap, problems)
+        except (ValueError, OSError, RuntimeError) as error:
+            problems.append(f"vehicle {root.name}: {error}")
     ints, doors = interior_features(scene, scope, problems)
     for value in ints:
         snap.features["interiors"][value["id"]] = value
@@ -591,6 +654,107 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
         elif stone.kind.startswith("feature:"):
             snap.feature_deletions.append((stone.kind[8:], stone.target))
     return snap, problems, {"exported": exported, "notes": notes, "meshes": len(meshes)}
+
+
+class _NoModifiers:
+    modifiers = ()
+
+
+def vehicle_template_feature(context, root, parts, engine_dir, source_dir, state, export_dir, material_id_for, snap,
+                             problems):
+    """Publish a vehicle template: bake and export its body/wheel meshes as assets, fit the definition from the
+    parts (authoring.fit_vehicle_definition), write it to source/vehicles/<feature id>.json and add the vehicle
+    feature. Returns the number of meshes exported."""
+    from . import authoring
+    _, base = authoring.stage_vehicle_definition(root.bobbin.vehicle_definition, source_dir, engine_dir)
+    if len(parts["VEHICLE_BODY"]) != 1:
+        raise ValueError(f"a vehicle template needs exactly one body mesh (found {len(parts['VEHICLE_BODY'])})")
+    names = set(matlib.library_names(engine_dir))
+    exported = 0
+    baked = []
+    try:
+        body_obj = parts["VEHICLE_BODY"][0]
+        body = bake_vehicle_mesh(context, root, body_obj, True)
+        baked.append(body)
+        wheels = []
+        for w in parts["VEHICLE_WHEEL"]:
+            # Bake with its offset, then recentre on the bounds centre: the wheel centre is measured from the
+            # geometry, so an imported wheel does not need its origin set exactly.
+            mesh = bake_vehicle_mesh(context, root, w, True)
+            baked.append(mesh)
+            if not mesh.vertices:
+                raise ValueError(f"wheel {w.name}: empty mesh")
+            lo = [min(v.co[k] for v in mesh.vertices) for k in range(3)]
+            hi = [max(v.co[k] for v in mesh.vertices) for k in range(3)]
+            mid = Vector([(lo[k] + hi[k]) / 2 for k in range(3)])
+            mesh.transform(Matrix.Translation(-mid))
+            if (hi[0] - lo[0]) > min(hi[1] - lo[1], hi[2] - lo[2]):
+                raise ValueError(f"wheel {w.name}: the axle must run along the vehicle's X axis (rotate the wheel "
+                                 "so it is wider in Y/Z than in X)")
+            radius, width = wheel_measure(mesh)
+            centre = _runtime(mid)
+            # Identical wheels (same source mesh and orientation) share one asset after recentring.
+            import uuid
+            rot = _vehicle_frame(root, w).to_3x3()
+            key = f"{w.data.get(ASSET) or w.data.name}:wheel:{[round(x, 5) for row in rot for x in row]}"
+            mesh[ASSET] = str(uuid.uuid5(uuid.NAMESPACE_URL, "bobbin-vehicle-part:" + key))
+            wheels.append({"centre": centre, "radius": radius, "width": width, "mesh": mesh})
+        asset_ids = {}
+        for mesh in [body] + [w["mesh"] for w in wheels]:
+            if mesh[ASSET] in asset_ids or mesh[ASSET] in snap.assets:
+                asset_ids[mesh[ASSET]] = mesh[ASSET]
+                continue
+            mats = mesh_material_problems(mesh, names)
+            if mats:
+                raise ValueError("; ".join(mats))
+            fp = fingerprint(mesh)
+            settings, problem = asset_settings_record(mesh)
+            if problem:
+                raise ValueError(problem)
+            record = {"id": mesh[ASSET], "glb": None, "materials": None, **settings}
+            cached = state.mesh(mesh[ASSET])
+            if cached and cached.get("fingerprint") == fp and (Path(source_dir) / cached["glb"]).is_file():
+                rel, gltf_names = cached["glb"], cached.get("gltf_materials", [])
+            else:
+                rel, gltf_names = export_mesh(context, ExportItem(mesh, _NoModifiers(), fp), export_dir, source_dir)
+                state.set_mesh(mesh[ASSET], fp, rel)
+                state.data["meshes"][mesh[ASSET]]["gltf_materials"] = gltf_names
+                exported += 1
+            by_name = {m.name: m for m in mesh.materials if m is not None}
+            ids = [material_id_for(by_name.get(n)) for n in gltf_names]
+            if None in ids:
+                raise ValueError(f"mesh {mesh.name}: material problem")
+            record["glb"], record["materials"] = rel, ids
+            snap.assets[record["id"]] = record
+            asset_ids[mesh[ASSET]] = mesh[ASSET]
+        lo = [min(v.co[k] for v in body.vertices) for k in range(3)]
+        hi = [max(v.co[k] for v in body.vertices) for k in range(3)]
+        bounds = (_runtime(lo), _runtime(hi))
+        bounds = ([min(bounds[0][k], bounds[1][k]) for k in range(3)], [max(bounds[0][k], bounds[1][k]) for k in range(3)])
+        point = lambda o: _runtime(_vehicle_frame(root, o).translation)
+        doc, fit_problems = authoring.fit_vehicle_definition(
+            base, bounds, [{"centre": w["centre"], "radius": w["radius"], "width": w["width"], "asset": w["mesh"][ASSET]}
+                           for w in wheels],
+            seat=point(parts["VEHICLE_SEAT"][0]) if parts["VEHICLE_SEAT"] else None,
+            exits=[point(e) for e in parts["VEHICLE_EXIT"]],
+            com=point(parts["VEHICLE_COM"][0]) if parts["VEHICLE_COM"] else None,
+            drive=root.bobbin.vehicle_drive, body_asset=body[ASSET], name=base.get("name"))
+        if fit_problems:
+            raise ValueError("; ".join(fit_problems))
+    finally:
+        for mesh in baked:
+            bpy.data.meshes.remove(mesh)
+    fid = _ensure_id(root, FEATURE_ID)
+    rel_def = f"{authoring.VEHICLE_DIR}/{fid}.json"
+    path = Path(source_dir) / rel_def
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = json.dumps(doc, indent=1, sort_keys=True) + "\n"
+    if not path.is_file() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8")
+    loc, _, _ = decompose(root)
+    value = authoring.vehicle_record(fid, rel_def, list(loc), heading_yaw_deg(root))
+    snap.features["vehicles"][value["id"]] = value
+    return exported
 
 
 def export_mesh(context, item, export_dir, source_dir):

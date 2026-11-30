@@ -214,3 +214,95 @@ def compile_vehicle(value, source_dir):
     definition = read_json(Path(source_dir) / value["definition"])
     return {"id": value["id"], "definition": definition, "position_m": basis(value["position_m"]),
             "yaw_deg": value["yaw_deg"]}
+
+
+# ---- vehicle templates (ADR-015) ---------------------------------------------------------------------------
+def static_suspension_length(doc):
+    su = doc.get("suspension", {})
+    lo, hi, f = su.get("min_length", 0.25), su.get("max_length", 0.45), su.get("frequency_hz", 1.6)
+    compression = 9.81 / (2 * math.pi * f) ** 2
+    return min(hi, max(lo, hi - compression))
+
+
+def fit_vehicle_definition(base, body_bounds, wheels, seat=None, exits=(), com=None, drive="FWD", body_asset=None,
+                           name=None):
+    """Vehicle definition from template parts, everything in the runtime vehicle frame (+X right, +Y up,
+    -Z forward; origin = the template root). Dynamics (mass, engine, gearbox, brakes, suspension tuning, tyre
+    friction) come from `base`; geometry is fitted from the parts:
+      body_bounds: (min xyz, max xyz) of the body mesh -> collision box;
+      wheels: [{"centre": xyz, "radius": r, "width": w, "asset": uuid or None}] -> paired, ordered, flagged;
+      seat / exits / com: points (None/empty keep the base values).
+    Returns (definition, problems)."""
+    doc = json.loads(json.dumps(base))
+    problems = []
+    if name:
+        doc["name"] = name
+    lo, hi = body_bounds
+    half = [round((hi[k] - lo[k]) / 2, 4) for k in range(3)]
+    centre = [round((hi[k] + lo[k]) / 2, 4) + 0.0 for k in range(3)]
+    if min(half) < 0.1:
+        problems.append(f"vehicle body is too thin for a collision box ({[2 * h for h in half]} m)")
+    doc["body"] = {"half_extents": half, "offset": centre}
+    if len(wheels) == 2:
+        problems.append("two-wheeled vehicles need the motorcycle/bicycle controller, which is not implemented yet")
+    if len(wheels) not in (4, 6, 8):
+        problems.append(f"a car template needs 4, 6 or 8 wheels (found {len(wheels)})")
+        return doc, problems
+    axles = []
+    for w in sorted(wheels, key=lambda w: w["centre"][2]):
+        if axles and abs(axles[-1][0]["centre"][2] - w["centre"][2]) < 0.15:
+            axles[-1].append(w)
+        else:
+            axles.append([w])
+    if any(len(a) != 2 for a in axles):
+        problems.append("wheels must form left/right pairs on axles (same Z within 15 cm): "
+                        + ", ".join(str(len(a)) for a in axles) + " wheel(s) per axle found")
+        return doc, problems
+    radius = max(w["radius"] for w in wheels)
+    width = max(w["width"] for w in wheels)
+    if not 0.1 <= radius <= 1.5:
+        problems.append(f"wheel radius {radius:.3f} m out of range (0.1 .. 1.5 m); is the wheel mesh in metres?")
+    if any(abs(w["radius"] - radius) > 0.02 for w in wheels):
+        problems.append("all wheels must have the same radius (within 2 cm) - the controller uses one tyre size")
+    attach = static_suspension_length(doc)
+    out_wheels, visuals = [], []
+    for k, axle in enumerate(axles):
+        left, right = sorted(axle, key=lambda w: w["centre"][0])
+        if not left["centre"][0] < 0 < right["centre"][0]:
+            problems.append(f"axle {k}: one wheel must be left (-X) and one right (+X) of the vehicle centre")
+        front, rear = k == 0, k == len(axles) - 1
+        for w in (left, right):
+            c = w["centre"]
+            out_wheels.append({"position": [round(c[0], 4) + 0.0, round(c[1] + attach, 4), round(c[2], 4) + 0.0],
+                               "steer": front, "drive": drive == "AWD" or (front and drive == "FWD") or (rear and drive == "RWD"),
+                               "handbrake": rear})
+            visuals.append(w.get("asset"))
+    doc["wheels"] = out_wheels
+    doc.setdefault("tyres", {})
+    doc["tyres"]["radius"] = round(radius, 4)
+    doc["tyres"]["width"] = round(width, 4)
+    inside = lambda p, m=0.0: all(lo[k] + m <= p[k] <= hi[k] - m for k in range(3))
+    if seat is not None:
+        if not inside(seat):
+            problems.append("driver seat is outside the body")
+        doc["seat"] = [round(v, 4) + 0.0 for v in seat]
+    if exits:
+        for k, e in enumerate(exits):
+            if lo[0] - 0.35 < e[0] < hi[0] + 0.35 and lo[2] - 0.35 < e[2] < hi[2] + 0.35:
+                problems.append(f"exit {k} is under or too close to the body (needs 0.35 m clearance for the player)")
+        doc["exits"] = [[round(v, 4) + 0.0 for v in e] for e in exits]
+    if com is not None:
+        if not inside(com):
+            problems.append("centre of mass is outside the body")
+        doc["center_of_mass_offset"] = [round(com[k] - centre[k], 4) + 0.0 for k in range(3)]
+    visual = {}
+    if body_asset:
+        visual["body"] = body_asset
+    if all(visuals):
+        visual["wheels"] = visuals
+    elif any(visuals):
+        problems.append("either every wheel or no wheel must have a mesh")
+    if visual:
+        doc["visual"] = visual
+    problems += check_vehicle_definition(doc)
+    return doc, problems

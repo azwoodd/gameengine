@@ -50,4 +50,4 @@
   ok
 [settings]
   ok
-127 checks, 0 failures
+130 checks, 0 failures

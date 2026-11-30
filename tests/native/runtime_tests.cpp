@@ -122,6 +122,17 @@ static void test_vehicle_defs(const fs::path& root) {
     CHECK(bad("\"anti_roll_stiffness\": 2500", "\"anti_roll_stiffness\": 15000"));  // unstable in Jolt
     CHECK(bad("\"wading_depth\": 0.5", "\"wading_depth\": 0"));
     CHECK(throws([] { parse_vehicle("{not json"); }));
+    // ADR-015 visual section: optional; one UUID per wheel.
+    const std::string uuid = "\"0b8e4a1c-2f3d-4e5f-8a9b-1c2d3e4f5a6b\"";
+    std::string with_visual = good;
+    with_visual.insert(with_visual.rfind('}'), ", \"visual\": {\"body\": " + uuid + ", \"wheels\": [" + uuid + ", " + uuid + ", " + uuid +
+                                                  ", " + uuid + "], \"hide_driver\": true}");
+    auto dv = parse_vehicle(with_visual);
+    CHECK(dv.visual_body.size() == 36 && dv.visual_wheels.size() == 4 && dv.hide_driver);
+    std::string short_list = good;
+    short_list.insert(short_list.rfind('}'), ", \"visual\": {\"wheels\": [" + uuid + "]}");
+    CHECK(throws([&] { parse_vehicle(short_list); }));
+    CHECK(d.visual_body.empty() && d.visual_wheels.empty());  // placeholder by default
 }
 
 // Flat ground + a 0.3 m step + a ledge for character tests.

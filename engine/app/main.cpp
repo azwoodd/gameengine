@@ -374,6 +374,9 @@ struct ScriptRunner {
             } else if (what == "vehicle_flooded") {
                 auto* v = game.vehicle();
                 expect(v && v->engine_flooded(), action, {{"depth", game.vehicle_water_depth()}}, t);
+            } else if (what == "vehicle_visuals_loaded") {
+                auto [refd, loaded] = game.vehicle_visual_status();
+                expect(refd > 0 && loaded == refd, action, {{"referenced", refd}, {"loaded", loaded}}, t);
             } else if (what == "vehicle_speed_lt") {
                 float lim;
                 ss >> lim;
@@ -943,6 +946,11 @@ int main(int argc, char** argv) {
             meta["final"]["vehicle"] = {{"position", {vp.x, vp.y, vp.z}}, {"uprightness", v->uprightness()},
                                         {"forward_speed", v->forward_speed()}, {"flooded", v->engine_flooded()},
                                         {"water_depth", game.vehicle_water_depth()}};
+            auto [refd, loaded] = game.vehicle_visual_status();
+            meta["final"]["vehicle"]["visual_parts"] = refd;
+            meta["final"]["vehicle"]["visual_parts_loaded"] = loaded;
+            meta["final"]["vehicle"]["name"] = v->def().name;
+            meta["final"]["vehicle"]["wheel_radius"] = v->def().wheel_radius;
         }
         bench.write(opt.report, meta.dump());
         BM_INFO("report written: %s.json", opt.report.string().c_str());

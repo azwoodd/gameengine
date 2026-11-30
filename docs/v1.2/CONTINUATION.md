@@ -24,14 +24,20 @@
    Blender-authored world (ramp drive, pond swim, building + stairs). Parked cars now hold the handbrake.
    Unit tests `tests/test_worldbuilder_authoring.py` (8). WorldBuilder version 1.2.0 → `dist/WorldBuilder_V1.2.zip`.
 
+5. Out-of-world recovery (kill plane) with route `devworld_out_of_world`.
+6. Phase C vehicle templates (ADR-015): Vehicle Template / Set As Body / Set As Wheels, fitted definition,
+   visual assets, compiler reference check, runtime visuals + in-place rebuild on republish;
+   `tests/blender_vehicle.py` 7/7 incl. runtime (5/5 visual parts loaded, driven, hot rebuild).
+   ADR-016 (Blender-first features), ADR-017 (vehicle stability defaults).
+
 ## Current task
-Phase C: reusable vehicle template (Blender) with custom body/wheel meshes → runtime.
+Phase D: standard humanoid skeleton + external character import + animation clips.
 
 ## Remaining (priority order)
-1. Out-of-world recovery (a car or player that falls off the map edge falls forever) — found in dev world.
-2. Vehicle template (Blender) → compiled vehicle → drivable in runtime.
-3. Humanoid skeleton standard + external rig import.
-4. Animation import/retarget/blend; motion capture research; rendering.
+1. Humanoid skeleton standard + external rig import.
+2. Animation import/retarget/blend; motion capture research; rendering.
+3. Multiple vehicles per world (runtime spawns only the first vehicle feature).
+4. Motorcycle/bicycle controller; vehicle doors/lights template parts.
 
 ## Windows verification still required
 Everything in `docs/v1.2/WINDOWS_CORRECTIONS.md` "Windows re-validation needed".

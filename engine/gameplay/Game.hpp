@@ -44,6 +44,9 @@ public:
     // vehicle is upright or still moving quickly.
     bool recover_vehicle(std::string& reason);
     float vehicle_water_depth() const { return vehicle_water_depth_; }
+    // Authored vehicle visual parts: (referenced, loaded). Loaded = mesh entry Ready (GPU upload is not
+    // required, so headless runs can check the pipeline).
+    std::pair<int, int> vehicle_visual_status();
     // Persistence.
     bool save(const fs::path& path, std::string& error, SaveFault fault = SaveFault::None);
     bool load(const fs::path& path, std::string& error);
@@ -111,6 +114,18 @@ private:
     double sim_time_ = 0;
     std::deque<GameEvent> events_;
     std::string message_;
+    // Authored vehicle visuals (ADR-015): [0] body, [1..] wheels; empty digest = use the placeholder.
+    struct VisualPart {
+        std::string mesh;                     // object digest, acquired from the asset manager
+        std::vector<std::uint32_t> materials; // revision material indices, acquired
+        std::vector<const GpuMaterial*> resolved;
+    };
+    std::vector<VisualPart> vehicle_visuals_;
+    std::string vehicle_json_;  // definition currently spawned (to detect republished changes)
+    void acquire_vehicle_visuals();
+    void release_vehicle_visuals();
+    const GpuMesh* visual_ready(VisualPart& part);
+    void replace_vehicle(const VehicleDef& def);
     // Procedural presentation meshes (original placeholder content).
     std::shared_ptr<GpuMesh> unit_box_, car_body_, car_wheel_;
     std::vector<std::shared_ptr<GpuMaterial>> body_materials_, car_materials_, wheel_materials_;

@@ -119,6 +119,20 @@ VehicleDef parse_vehicle(const std::string& text) {
         for (const auto& e : j["exits"]) d.exits.push_back(vec(e, "exit"));
     }
     if (d.exits.empty()) d.exits = {{1.5f, 0.05f, 0.f}, {-1.5f, 0.05f, 0.f}, {0.f, 0.05f, 3.f}};
+    if (j.contains("visual")) {
+        const json& vis = j["visual"];
+        require(vis.is_object(), "vehicle: visual must be an object");
+        auto uuid = [](const json& v, const char* what) {
+            require(v.is_string() && v.get<std::string>().size() == 36, std::string("vehicle: visual ") + what + " must be an asset UUID");
+            return v.get<std::string>();
+        };
+        if (vis.contains("body")) d.visual_body = uuid(vis["body"], "body");
+        if (vis.contains("wheels")) {
+            require(vis["wheels"].is_array() && vis["wheels"].size() == d.wheels.size(), "vehicle: visual wheels must list one asset per wheel");
+            for (const auto& w : vis["wheels"]) d.visual_wheels.push_back(uuid(w, "wheel"));
+        }
+        d.hide_driver = vis.value("hide_driver", false);
+    }
     if (j.contains("paint")) {
         Vec3 c = vec(j["paint"], "paint");
         for (int i = 0; i < 3; ++i) d.paint[i] = clampf(c[i], 0, 1);

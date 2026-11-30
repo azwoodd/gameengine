@@ -57,13 +57,17 @@
     "vehicle": {
       "flooded": false,
       "forward_speed": -0.15192575752735138,
+      "name": "hatchback",
       "position": [
         142.2607408464109,
         6.3236834109977735,
         -76.13161159022123
       ],
       "uprightness": 0.9955747723579407,
-      "water_depth": 0.0
+      "visual_parts": 0,
+      "visual_parts_loaded": 0,
+      "water_depth": 0.0,
+      "wheel_radius": 0.3100000023841858
     }
   },
   "focus_position_hash": "82efaffcdd25a462",
@@ -175,7 +179,7 @@
   ],
   "metrics": {
     "average_fps": 59.999999999999034,
-    "cpu_frame_ms": 0.30509070399999966,
+    "cpu_frame_ms": 0.3438469813333331,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
@@ -186,13 +190,13 @@
     "over_50_ms": 0,
     "p95_ms": 16.666666666666668,
     "p99_ms": 16.666666666666668,
-    "peak_private_commit_bytes": 105472000,
-    "peak_working_set_bytes": 45932544,
-    "private_commit_bytes": 105472000,
+    "peak_private_commit_bytes": 105828352,
+    "peak_working_set_bytes": 45928448,
+    "private_commit_bytes": 105828352,
     "resident_geometry_bytes": 16282272,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 45932544
+    "working_set_bytes": 45928448
   },
   "placements": 452,
   "render": {

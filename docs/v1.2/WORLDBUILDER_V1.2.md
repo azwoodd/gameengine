@@ -51,6 +51,29 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
 Roads and terrain: model the road surface and grade the terrain to it (lower the terrain under the road,
 add embankments), as the dev test world does. The engine does not move your terrain.
 
+## 3a. Your own vehicle (template)
+
+1. Put the 3D cursor where the car should park and click **Author > Vehicle Template**. You get a correctly
+   scaled hatchback: a `vehicle template` empty (its green +Y arrow is the car's forward direction; its origin
+   is the ground under the car), a placeholder body, four wheels, a driver seat, two exits and a centre of mass.
+2. Import or model your car body (Meshy, Sketchfab, photogrammetry or your own; check the licence). Join it
+   into one mesh (Ctrl+J). Select it, then shift-select the template so it is active, **Set As Body**. With
+   *Fit to template* it is scaled to the template's length (handles centimetre-scale imports) and set on the
+   template's ground clearance; move/scale it afterwards if needed.
+3. Select one wheel mesh (modelled as a **left** wheel, axle left-right), shift-select the template,
+   **Set As Wheels**. It is copied to all four wheel positions (rotated for the right side) and scaled to the
+   template tyre size. Move the wheels to your body's wheel arches; the wheel centre is measured from the
+   geometry, so the object origin does not matter.
+4. Move **driver seat** (hip point), **exit** markers (on the ground beside the doors) and **centre of mass**
+   if needed. Choose *Drive* (FWD/RWD/AWD) on the template.
+5. Publish. WorldBuilder fits the definition from the parts: wheel order and pairs, steering (front axle),
+   handbrake (rear axle), tyre radius/width from the wheel mesh, collision box from the body, seat, exits,
+   centre of mass. Mass, engine, gearbox, brakes and suspension tuning come from *Dynamics from* (default
+   `hatchback`; point it at your own JSON to tune). Problems are listed and nothing is published: e.g. a seat
+   outside the body, an exit under the car, wheels that do not pair left/right, a two-wheeler (bike controller
+   not implemented yet), wheels in centimetres.
+6. With the engine running, every republish rebuilds the car in place (you keep driving).
+
 ## 4. Publish and play
 
 **Publish > Publish All** (or Publish Collection). WorldBuilder validates first and lists every problem
@@ -78,5 +101,8 @@ get out and swim.
 * One vehicle per world is spawned by the runtime (the first vehicle feature).
 * No road/terrain tools yet (curve-based roads, terrain sculpt brushes, kerb/junction generators): model them
   as meshes. Planned in the order of `docs/v1.2/CONTINUATION.md`.
-* The vehicle placeholder body is generated from the definition; custom car models are Phase C.
+* Vehicle parts are rigid (body + spinning/steering wheels). Doors, lights and steering-wheel parts, and
+  motorcycles/bicycles (need their own controller), are not implemented yet.
+* Delete a vehicle with **Assets > Delete From World** (it also removes its template parts); deleting the
+  object with X leaves the published vehicle in the world.
 * Windows Blender has not been tested with V1.2.

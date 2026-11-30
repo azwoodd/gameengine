@@ -1,6 +1,6 @@
 {
   "adapter": "none",
-  "asset_revision": "cfa0b850d79c77190f2affedc1dd1c39526fc0481600792919acfaeb4c1ff84d",
+  "asset_revision": "473e4d106bf08dd065df5dae0a581bc1f24048e58dbe8a52d5556063cfdb2fad",
   "assets": {
     "cancelled": 0,
     "collisions_failed": 0,
@@ -19,7 +19,7 @@
   "events": [
     {
       "t": 0.0,
-      "text": "revision cfa0b850d79c active"
+      "text": "revision 473e4d106bf0 active"
     },
     {
       "t": 0.03333333507180214,
@@ -31,7 +31,7 @@
     },
     {
       "t": 0.03333333507180214,
-      "text": "revision cfa0b850d79c acknowledged active"
+      "text": "revision 473e4d106bf0 acknowledged active"
     },
     {
       "t": 2.0000001043081284,
@@ -57,13 +57,17 @@
     "vehicle": {
       "flooded": false,
       "forward_speed": -0.0,
+      "name": "hatchback",
       "position": [
         6.000087408953277,
         0.03986021471384449,
         2.000886283538204
       ],
       "uprightness": 0.9999998211860657,
-      "water_depth": 0.0
+      "visual_parts": 0,
+      "visual_parts_loaded": 0,
+      "water_depth": 0.0,
+      "wheel_radius": 0.3100000023841858
     }
   },
   "focus_position_hash": "af8286d2f258f73b",
@@ -147,7 +151,7 @@
   ],
   "metrics": {
     "average_fps": 59.99999999999963,
-    "cpu_frame_ms": 0.1021065041666666,
+    "cpu_frame_ms": 0.10182175208333338,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
@@ -158,13 +162,13 @@
     "over_50_ms": 0,
     "p95_ms": 16.666666666666668,
     "p99_ms": 16.666666666666668,
-    "peak_private_commit_bytes": 79310848,
-    "peak_working_set_bytes": 19431424,
-    "private_commit_bytes": 79310848,
+    "peak_private_commit_bytes": 79323136,
+    "peak_working_set_bytes": 19259392,
+    "private_commit_bytes": 79323136,
     "resident_geometry_bytes": 955296,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 19431424
+    "working_set_bytes": 19259392
   },
   "placements": 81,
   "render": {
@@ -243,5 +247,5 @@
     "visible": 0
   },
   "virtual_fps": 60.0,
-  "world": "devworld_kept"
+  "world": "dev test world"
 }

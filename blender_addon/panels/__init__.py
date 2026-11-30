@@ -85,6 +85,11 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         row = layout.row(align=True)
         row.operator("bobbin.make_water", icon="MOD_OCEAN")
         row.operator("bobbin.add_water_exit", icon="EMPTY_SINGLE_ARROW")
+        layout.label(text="Vehicles from your own models:")
+        layout.operator("bobbin.create_vehicle_template", icon="AUTO")
+        row = layout.row(align=True)
+        row.operator("bobbin.set_vehicle_part", text="Set As Body").part = "BODY"
+        row.operator("bobbin.set_vehicle_part", text="Set As Wheels").part = "WHEEL"
         obj = context.active_object
         if obj is None:
             return
@@ -98,8 +103,18 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         elif b.role == "VEHICLE":
             box = layout.box()
             box.label(text=f"Vehicle: {obj.name}", icon="AUTO")
-            box.prop(b, "vehicle_definition")
+            box.prop(b, "vehicle_definition", text="Dynamics from" if any(
+                c.bobbin.role == "VEHICLE_BODY" for c in obj.children_recursive) else "Definition")
+            parts = {}
+            for c in obj.children_recursive:
+                parts[c.bobbin.role] = parts.get(c.bobbin.role, 0) + 1
+            if parts.get("VEHICLE_BODY") or parts.get("VEHICLE_WHEEL"):
+                box.prop(b, "vehicle_drive")
+                box.label(text=f"Template: {parts.get('VEHICLE_BODY', 0)} body, {parts.get('VEHICLE_WHEEL', 0)} wheels, "
+                               f"{parts.get('VEHICLE_SEAT', 0)} seat, {parts.get('VEHICLE_EXIT', 0)} exits")
             box.label(text="Heading: the empty's +Y axis (green arrow)")
+        elif b.role in {"VEHICLE_BODY", "VEHICLE_WHEEL", "VEHICLE_SEAT", "VEHICLE_EXIT", "VEHICLE_COM"}:
+            layout.label(text=f"{b.role.replace('_', ' ').title()} of {obj.parent.name if obj.parent else '?'}", icon="AUTO")
         elif b.role == "WATER_EXIT":
             layout.label(text="Water exit: keep it on the bank at ground height", icon="INFO")
 

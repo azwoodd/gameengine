@@ -122,7 +122,81 @@ Game::Game(Renderer* renderer, PhysicsWorld& physics, AssetManager& assets, Worl
     if (renderer_) build_meshes(*renderer_);
 }
 
-Game::~Game() = default;
+Game::~Game() { release_vehicle_visuals(); }
+
+void Game::release_vehicle_visuals() {
+    for (auto& part : vehicle_visuals_) {
+        if (!part.mesh.empty()) assets_.release_mesh(part.mesh);
+        for (auto m : part.materials) assets_.release_material(m);
+    }
+    vehicle_visuals_.clear();
+}
+
+void Game::acquire_vehicle_visuals() {
+    release_vehicle_visuals();
+    if (!rev_ || !vehicle_) return;
+    const auto& d = vehicle_->def();
+    std::vector<std::string> ids{d.visual_body};
+    for (std::size_t i = 0; i < d.wheels.size(); ++i) ids.push_back(i < d.visual_wheels.size() ? d.visual_wheels[i] : std::string());
+    for (const auto& id : ids) {
+        VisualPart part;
+        auto it = id.empty() ? rev_->asset_index.end() : rev_->asset_index.find(id);
+        if (!id.empty() && it == rev_->asset_index.end()) log_event("vehicle visual asset " + id.substr(0, 8) + " not in the revision; placeholder used");
+        if (it != rev_->asset_index.end()) {
+            const auto& asset = rev_->assets[it->second];
+            part.mesh = asset.mesh;
+            part.materials = asset.materials;
+            assets_.acquire_mesh(part.mesh, 0.f);  // nearest priority: the vehicle is always close to the player
+            for (auto m : part.materials) assets_.acquire_material(m);
+        }
+        vehicle_visuals_.push_back(std::move(part));
+    }
+}
+
+const GpuMesh* Game::visual_ready(VisualPart& part) {
+    if (part.mesh.empty()) return nullptr;
+    MeshEntry* me = assets_.mesh(part.mesh);
+    if (!me || me->state != LoadState::Ready || !me->gpu) return nullptr;
+    part.resolved.clear();
+    for (auto m : part.materials) {
+        const GpuMaterial* g = assets_.material(m);
+        if (!g) return nullptr;
+        assets_.touch_material(m, 0.f);
+        part.resolved.push_back(g);
+    }
+    return part.resolved.empty() ? nullptr : me->gpu.get();
+}
+
+std::pair<int, int> Game::vehicle_visual_status() {
+    int referenced = 0, loaded = 0;
+    for (auto& part : vehicle_visuals_) {
+        if (part.mesh.empty()) continue;
+        ++referenced;
+        MeshEntry* me = assets_.mesh(part.mesh);
+        loaded += me && me->state == LoadState::Ready;
+    }
+    return {referenced, loaded};
+}
+
+void Game::replace_vehicle(const VehicleDef& def) {
+    // Republished vehicle definition (WorldBuilder edit): rebuild in place, keeping pose and driver.
+    DVec3 p;
+    Quat q;
+    vehicle_->transform(p, q);
+    Vec3 f = q.rotate({0, 0, -1});
+    float yaw = std::hypot(f.x, f.z) > 1e-3f ? std::atan2(-f.x, -f.z) : vehicle_yaw_;
+    vehicle_def_ = def;
+    vehicle_->create(def, p + DVec3{0, 0.1, 0}, yaw);
+    if (possession_ != Possession::Driving) vehicle_->drive(0, 0, 0, true);
+    car_body_.reset();
+    car_wheel_.reset();
+    car_materials_.clear();
+    wheel_materials_.clear();
+    car_material_list_.clear();
+    wheel_material_list_.clear();
+    acquire_vehicle_visuals();
+    log_event("vehicle '" + def.name + "' updated from the new revision");
+}
 
 void Game::log_event(const std::string& text) {
     events_.push_back({sim_time_, text});
@@ -170,7 +244,20 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
     for (const auto& v : rev->vehicles) lower(v.position.y);
     kill_y_ = (any ? low : 0.0) - 100.0;
     log_event("revision " + rev->digest.substr(0, 12) + " active");
-    if (!first) return;
+    if (!first) {
+        if (vehicle() && !rev->vehicles.empty() && rev->vehicles[0].definition_json != vehicle_json_) {
+            try {
+                VehicleDef def = parse_vehicle(rev->vehicles[0].definition_json);
+                vehicle_json_ = rev->vehicles[0].definition_json;
+                replace_vehicle(def);
+            } catch (const std::exception& e) {
+                log_event(std::string("updated vehicle definition rejected (previous kept): ") + e.what());
+            }
+        } else if (vehicle()) {
+            acquire_vehicle_visuals();  // asset digests can change with the revision
+        }
+        return;
+    }
     if (!rev->spawns.empty()) {
         spawn_point_ = rev->spawns[0].position;
         spawn_yaw_ = rev->spawns[0].yaw_deg * kPi / 180.f;
@@ -189,6 +276,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
     }
     try {
         vehicle_def_ = parse_vehicle(def_text);
+        vehicle_json_ = def_text;
         vehicle_pending_ = true;
     } catch (const std::exception& e) {
         log_event(std::string("vehicle definition rejected: ") + e.what());
@@ -245,6 +333,7 @@ void Game::fixed_tick(float dt, const InputState& in) {
         double y = any ? std::max(top + clearance, bottom_clear) : vehicle_spawn_.y + clearance;
         vehicle_->create(d, {vehicle_spawn_.x, y, vehicle_spawn_.z}, vehicle_yaw_);
         vehicle_->drive(0, 0, 0, true);  // parked
+        acquire_vehicle_visuals();
         vehicle_pending_ = false;
         log_event("vehicle '" + vehicle_def_.name + "' ready");
     }
@@ -541,7 +630,8 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
 
 void Game::render(Renderer& r, const Camera& cam, float alpha) {
     water_.render(r, cam);
-    if (spawned_ && unit_box_) {
+    bool hide_driver = possession_ == Possession::Driving && vehicle() && vehicle_->def().hide_driver;
+    if (spawned_ && unit_box_ && !hide_driver) {
         DVec3 feet = lerp(character_->previous_position(), character_->position(), double(alpha));
         float yaw = character_->previous_yaw() + wrap_angle(character_->yaw() - character_->previous_yaw()) * alpha;
         Mat4 world = Mat4::trs(Vec3(feet - cam.position), Quat::yaw(yaw), 1.f);
@@ -595,11 +685,12 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
         v->interpolated(alpha, ip, iq);
         Mat4 body_world = Mat4::trs(Vec3(ip - cam.position), iq, 1.f);
         DrawInstance di;
-        di.mesh = car_body_.get();
-        di.materials = &car_material_list_;
+        const GpuMesh* body = vehicle_visuals_.empty() ? nullptr : visual_ready(vehicle_visuals_[0]);
+        di.mesh = body ? body : car_body_.get();
+        di.materials = body ? &vehicle_visuals_[0].resolved : &car_material_list_;
         rows_from(body_world, di.rows);
-        di.center = Vec3(ip - cam.position) + iq.rotate(car_body_->bounds.center());
-        di.radius = car_body_->radius;
+        di.center = Vec3(ip - cam.position) + iq.rotate(di.mesh->bounds.center());
+        di.radius = di.mesh->radius;
         di.visible = cam.frustum.sphere_visible(di.center, di.radius);
         r.submit(di);
         for (std::size_t i = 0; i < v->wheel_count(); ++i) {
@@ -611,11 +702,12 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
             v->wheel_local_transform(i, wl, wq);
             Mat4 wm = Mat4::trs(wl, wq, 1.f) * body_world;
             DrawInstance wd;
-            wd.mesh = car_wheel_.get();
-            wd.materials = &wheel_material_list_;
+            const GpuMesh* wheel = i + 1 < vehicle_visuals_.size() ? visual_ready(vehicle_visuals_[i + 1]) : nullptr;
+            wd.mesh = wheel ? wheel : car_wheel_.get();
+            wd.materials = wheel ? &vehicle_visuals_[i + 1].resolved : &wheel_material_list_;
             rows_from(wm, wd.rows);
             wd.center = wm.transform_point({0, 0, 0});
-            wd.radius = car_wheel_->radius;
+            wd.radius = wd.mesh->radius;
             wd.visible = cam.frustum.sphere_visible(wd.center, wd.radius);
             r.submit(wd);
         }

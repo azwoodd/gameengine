@@ -117,7 +117,14 @@ class BobbinObjectSettings(bpy.types.PropertyGroup):
         ("SPAWN", "Spawn", "Player spawn (yaw from the object's +Y axis)"),
         ("WATER", "Water body", "Flat mesh sheet: its outline and height are the water surface; swimmable"),
         ("WATER_EXIT", "Water exit", "Empty on a bank where a swimmer climbs out (child of the water body)"),
-        ("VEHICLE", "Vehicle spawn", "Drivable vehicle (definition file; heading from the object's +Y axis)")])
+        ("VEHICLE", "Vehicle spawn", "Drivable vehicle (definition file; heading from the object's +Y axis)"),
+        ("VEHICLE_BODY", "Vehicle body", "Visual body mesh of the parent vehicle (its bounds give the collision box)"),
+        ("VEHICLE_WHEEL", "Vehicle wheel", "Wheel mesh of the parent vehicle: origin at the wheel centre, axle along X"),
+        ("VEHICLE_SEAT", "Vehicle driver seat", "Driver's hip point (the seated pelvis goes here)"),
+        ("VEHICLE_EXIT", "Vehicle exit", "Where the driver stands after getting out (on the ground beside a door)"),
+        ("VEHICLE_COM", "Vehicle centre of mass", "Centre of mass of the parent vehicle")])
+    vehicle_drive: EnumProperty(name="Drive", default="FWD", items=[
+        ("FWD", "Front-wheel drive", ""), ("RWD", "Rear-wheel drive", ""), ("AWD", "All-wheel drive", "")])
     water_depth: FloatProperty(name="Depth", default=1.8, min=0.05, max=1000.0, unit="LENGTH",
                                description="Depth below the surface (the swimmable volume's bottom)")
     vehicle_definition: StringProperty(name="Definition", default="hatchback",

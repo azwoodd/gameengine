@@ -285,6 +285,15 @@ def validate_index(index):
     for vehicle in features["vehicles"]:
         bounded_json(vehicle["definition"])
         require(len(json.dumps(vehicle["definition"])) <= VEHICLE_DEFINITION_LIMIT, "vehicle definition size")
+        visual = vehicle["definition"].get("visual") if isinstance(vehicle["definition"], dict) else None
+        if visual is not None:  # V1.2 ADR-015: authored body/wheel meshes are assets of this revision
+            require(isinstance(visual, dict), f"vehicle {vehicle['id']} visual must be an object")
+            refs = ([visual["body"]] if "body" in visual else []) + list(visual.get("wheels", []))
+            for ref in refs:
+                require(isinstance(ref, str) and ref in index["assets"], f"vehicle {vehicle['id']} visual references missing asset {ref}")
+            wheels = vehicle["definition"].get("wheels", [])
+            require("wheels" not in visual or len(visual["wheels"]) == len(wheels),
+                    f"vehicle {vehicle['id']} visual wheels must list one asset per wheel")
     for road in features["roads"]:
         bounded_json(road)
     return index

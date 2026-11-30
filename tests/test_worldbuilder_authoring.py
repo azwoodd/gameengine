@@ -176,5 +176,61 @@ class DevWorldLayoutTests(unittest.TestCase):
         self.assertEqual(T.terrain_z(0.0, -85.0), -T.RAVINE_DEPTH)
 
 
+class VehicleTemplateFitTests(unittest.TestCase):
+    """fit_vehicle_definition: template parts (runtime vehicle frame) -> definition."""
+
+    def setUp(self):
+        self.base = json.loads((ROOT / "data/vehicles/hatchback.json").read_text())
+        R = 0.33
+        self.wheels = [{"centre": [x, R, z], "radius": R, "width": 0.22, "asset": f"{'L' if x < 0 else 'R'}" + "0" * 35}
+                       for z in (1.3, -1.35) for x in (0.8, -0.8)]  # deliberately unordered (rear first, right first)
+        self.bounds = ([-0.9, 0.15, -2.1], [0.9, 1.5, 2.1])
+
+    def test_orders_pairs_flags_and_fits_sizes(self):
+        doc, problems = A.fit_vehicle_definition(self.base, self.bounds, self.wheels, seat=[0.35, 0.55, 0.1],
+                                                 exits=[[1.5, 0.05, 0.1]], com=[0, 0.55, 0], drive="RWD",
+                                                 body_asset="B" + "0" * 35)
+        self.assertEqual(problems, [])
+        xs_zs = [(w["position"][0], w["position"][2]) for w in doc["wheels"]]
+        self.assertEqual(xs_zs, [(-0.8, -1.35), (0.8, -1.35), (-0.8, 1.3), (0.8, 1.3)])  # front first, left first
+        self.assertEqual([w["steer"] for w in doc["wheels"]], [True, True, False, False])
+        self.assertEqual([w["drive"] for w in doc["wheels"]], [False, False, True, True])  # RWD
+        self.assertEqual([w["handbrake"] for w in doc["wheels"]], [False, False, True, True])
+        attach = A.static_suspension_length(self.base)
+        self.assertAlmostEqual(doc["wheels"][0]["position"][1], 0.33 + attach, places=4)
+        self.assertEqual(doc["tyres"]["radius"], 0.33)
+        self.assertEqual(doc["body"], {"half_extents": [0.9, 0.675, 2.1], "offset": [0.0, 0.825, 0.0]})
+        self.assertEqual(doc["center_of_mass_offset"], [0.0, -0.275, 0.0])
+        self.assertEqual(doc["visual"]["wheels"], ["L" + "0" * 35, "R" + "0" * 35, "L" + "0" * 35, "R" + "0" * 35])
+        self.assertEqual(doc["mass_kg"], self.base["mass_kg"])  # dynamics from the base
+
+    def test_rejections(self):
+        _, p = A.fit_vehicle_definition(self.base, self.bounds, self.wheels[:3])
+        self.assertTrue(any("4, 6 or 8" in x for x in p))
+        _, p = A.fit_vehicle_definition(self.base, self.bounds, self.wheels[:2])
+        self.assertTrue(any("motorcycle" in x for x in p))
+        _, p = A.fit_vehicle_definition(self.base, self.bounds, self.wheels, seat=[0, 3.0, 0])
+        self.assertTrue(any("seat is outside" in x for x in p))
+        _, p = A.fit_vehicle_definition(self.base, self.bounds, self.wheels, exits=[[0.5, 0.05, 0.0]])
+        self.assertTrue(any("exit 0" in x for x in p))
+        bad = [dict(w) for w in self.wheels]
+        bad[0]["radius"] = 0.5
+        _, p = A.fit_vehicle_definition(self.base, self.bounds, bad)
+        self.assertTrue(any("same radius" in x for x in p))
+        cm = [dict(w, radius=w["radius"] * 100, centre=[c * 100 for c in w["centre"]]) for w in self.wheels]
+        _, p = A.fit_vehicle_definition(self.base, ([-90, 15, -210], [90, 150, 210]), cm)
+        self.assertTrue(any("in metres" in x for x in p))
+
+    def test_compiler_requires_visual_assets(self):
+        import v3
+        doc, _ = A.fit_vehicle_definition(self.base, self.bounds, self.wheels, body_asset="B" + "0" * 35)
+        index = {"version": 3, "parent": "none", "world": "5f1e2d3c-4b5a-4968-8776-655443322110", "cell_m": 125,
+                 "materials": {}, "assets": {}, "placements": [],
+                 "collections": {}, "features": {k: [] for k in ("spawns", "water", "interiors", "doors", "vehicles", "roads")}}
+        index["features"]["vehicles"].append({"id": "0b8e4a1c-2f3d-4e5f-8a9b-1c2d3e4f5a6b", "definition": doc, "position_m": [0, 0, 0], "yaw_deg": 0})
+        with self.assertRaisesRegex(Exception, "visual references missing asset"):
+            v3.validate_index(index)
+
+
 if __name__ == "__main__":
     unittest.main()
