@@ -329,8 +329,8 @@ def publish_character(context, arm, folder):
 
 class BOBBIN_OT_publish_character(bpy.types.Operator):
     """Publish the active standard armature and its actions named idle / walk / run (required) and jump / fall /
-    land / swim / seated (optional) as this world's player character (<world>/characters/player/). The engine
-    loads it when it starts"""
+    land / swim / seated (optional) as this world's player character (<world>/characters/player/). A running
+    engine reloads it within a second"""
     bl_idname = "bobbin.publish_character"
     bl_label = "Publish Character"
 
@@ -350,7 +350,7 @@ class BOBBIN_OT_publish_character(bpy.types.Operator):
         mesh = (f"; skinned mesh {skin['vertices']} vertices from {', '.join(skin['objects'])}" if skin
                 else "; no skinned mesh (bone segments are drawn)")
         self.report({"INFO"}, f"Character published: {info['joints']} joints, clips {', '.join(info['clips'])}"
-                              f"{' (' + speeds + ')' if speeds else ''}{mesh}; restart the engine to load it")
+                              f"{' (' + speeds + ')' if speeds else ''}{mesh}; a running engine reloads it within a second")
         return {"FINISHED"}
 
 

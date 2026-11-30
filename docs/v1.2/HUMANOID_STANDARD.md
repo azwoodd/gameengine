@@ -60,7 +60,7 @@ gait phase, and loop seamlessly (first frame = last frame).
 list) and `clips/<state>.json` (per frame, per joint: t3 r4 s3). The runtime loads
 `<world>/characters/player`, else `<data>/characters/player`, at start-up; on any error it logs the reason
 and keeps the built-in procedural character. Size limits: 4 MiB skeleton, 64 MiB per clip, 2400 frames.
-Re-publishing requires an engine restart (hot reload of characters is not implemented yet).
+A running engine checks `character.json` once a second and reloads the package when WorldBuilder republishes it (`tests/test_character_hot_reload.py`).
 
 ## Workflow in WorldBuilder
 
@@ -68,7 +68,7 @@ Re-publishing requires an engine restart (hot reload of characters is not implem
    so publishing works immediately.
 2. For a Mixamo or Rigify rig: **Map Names** renames bones (`mixamorig:Hips` → `pelvis`, `DEF-thigh.L` →
    `thigh_l`, …) and adds a `root` if missing. **Validate** lists what is still wrong.
-3. Name your actions after the states (or set `bobbin_state`), **Publish Character**, restart the engine.
+3. Name your actions after the states (or set `bobbin_state`), **Publish Character**; a running engine reloads it within a second.
 
 ## Skinned mesh (ADR-018)
 

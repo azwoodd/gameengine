@@ -55,6 +55,9 @@ public:
     // Authored player character: the first of <dirs> holding character.json (docs/v1.2/HUMANOID_STANDARD.md).
     void load_character(const std::vector<fs::path>& dirs);
     bool skinned_character() const { return skin_mesh_ != nullptr; }
+    // Hot reload: checks the package's character.json once a second (fixed_tick) and reloads it when
+    // WorldBuilder republishes it (no engine restart).
+    void poll_character();
     std::size_t skinned_vertex_count() const { return skin_mesh_ ? skin_mesh_->base.vertices.size() : 0; }
 
     // State for streaming focus, diagnostics and route assertions.
@@ -133,6 +136,10 @@ private:
     void replace_vehicle(const VehicleDef& def);
     // Skinned player mesh (ADR-018): parsed SKM1, joint remap (mesh joint -> animator joint), GPU mesh.
     std::unique_ptr<SkinnedMesh> skin_mesh_;
+    std::vector<fs::path> character_dirs_;
+    std::int64_t character_stamp_ = 0;
+    std::uint64_t character_poll_ = 0;
+    std::int64_t character_stamp() const;
     std::vector<int> skin_remap_;
     std::shared_ptr<GpuMesh> skin_gpu_;
     std::vector<std::shared_ptr<GpuMaterial>> skin_materials_;

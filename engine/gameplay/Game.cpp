@@ -341,6 +341,7 @@ void Game::fixed_tick(float dt, const InputState& in) {
         log_event("vehicle '" + vehicle_def_.name + "' ready");
     }
     interiors_.tick(dt);
+    if (++character_poll_ % 60 == 0 && !character_dirs_.empty()) poll_character();  // once a second
     if (!spawned_) return;
     if (in.interact_pressed) interact();
     DVec3 f = focus();
@@ -548,12 +549,38 @@ bool Game::exit_vehicle(std::string& reason) {
     return true;
 }
 
+std::int64_t Game::character_stamp() const {
+    for (const auto& dir : character_dirs_) {
+        std::error_code ec;
+        auto t = fs::last_write_time(dir / "character.json", ec);
+        if (!ec) return std::int64_t(t.time_since_epoch().count()) ^ std::int64_t(std::hash<std::string>{}(dir.string()));
+    }
+    return 0;
+}
+
+void Game::poll_character() {
+    // Publish Character writes character.json last (atomic replace), so its timestamp marks a complete package.
+    std::int64_t stamp = character_stamp();
+    if (stamp == character_stamp_) return;
+    character_stamp_ = stamp;
+    if (stamp == 0) return;  // package removed: keep the current character until restart
+    log_event("character package changed; reloading");
+    load_character(character_dirs_);
+}
+
 void Game::load_character(const std::vector<fs::path>& dirs) {
+    character_dirs_ = dirs;
+    character_stamp_ = character_stamp();
     for (const auto& dir : dirs) {
         std::error_code ec;
         if (!fs::is_regular_file(dir / "character.json", ec)) continue;
         std::string error;
         if (animator_.load_package(dir.string(), error)) {
+            skin_mesh_.reset();  // a reload replaces the mesh (or drops it when the package has none)
+            skin_remap_.clear();
+            skin_gpu_.reset();
+            skin_materials_.clear();
+            skin_material_list_.clear();
             std::string missing;
             for (auto st : {MoveState::Jump, MoveState::Fall, MoveState::Land, MoveState::Swim, MoveState::Seated})
                 if (!animator_.has_clip(st)) missing += std::string(missing.empty() ? "" : ", ") + move_state_name(st);

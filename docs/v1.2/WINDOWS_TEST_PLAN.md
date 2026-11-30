@@ -36,8 +36,9 @@ Launch Engine. Then the checks in `docs/v1.2/DEV_TEST_WORLD.md`. Then Vehicle Te
 with a model of your own → Publish while the engine runs (the car rebuilds in place).
 
 ## 5. Character
-Author > Humanoid → Publish Character → restart the engine on that world: the box-segment character walks
-and runs with the starter clips facing forward. Try a Mixamo FBX (Map Names → Validate → Publish).
+Author > Humanoid → Publish Character while the engine runs on that world: within a second the character
+walks and runs with the starter clips, facing forward. Parent a mesh with Automatic Weights and publish
+again: the skinned mesh replaces the bone segments. Try a Mixamo FBX (Map Names → Validate → Publish).
 
 ## 6. Backend comparison (still open, ADR-011)
 `./scripts/backend_bakeoff.ps1 -Engine build\windows-runtime\engine\BobbinMill.exe` on the same camera path.
