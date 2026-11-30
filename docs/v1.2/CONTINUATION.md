@@ -1,81 +1,77 @@
 # Bobbin Mill V1.2 — continuation checkpoint
 
-**Read this first.** Updated continuously during the V1.2 session (2026-11-30, cloud Linux container,
-4 cores, no GPU, no Windows, no PowerShell). Authoritative brief: the V1.2 development brief from the user
-(saved in summary in `docs/v1.2/BRIEF_SUMMARY.md`).
+**Read this first.** Written during the V1.2 session (2026-11-30) in a Linux cloud container (4 cores, no GPU,
+no Windows, no PowerShell, Blender 4.5.17 LTS downloaded for background tests). The user's brief is
+summarised in `docs/v1.2/BRIEF_SUMMARY.md`; their end goal: a RAGE-like open-world runtime with a
+beginner-friendly Blender pipeline for stunning real-world-scale maps.
 
-- Branch: `claude/epic-franklin-4vhntb` (V1.2 development branch; based on V1.1 `c1b7674` of
-  `claude/v1-implementation`, which is untouched). `main` is untouched.
-- Latest commit: see `git log -1` (this file is updated in the same commit as each milestone).
+- Branch: `claude/epic-franklin-4vhntb` (V1.2). Based on V1.1 `c1b7674` (`claude/v1-implementation`,
+  untouched). `main` untouched. Latest commit: `git log -1`.
+- Status table: top of `docs/IMPLEMENTATION_STATUS.md`. Decisions: `docs/decisions/REGISTER.md` (ADR-015..018).
 
-## Completed
-1. Branch established from V1.1 `c1b7674`; dependency pins re-fetched and verified (all 11 OK).
-2. Windows corrections W01–W08 (`docs/v1.2/WINDOWS_CORRECTIONS.md`): Renderer D3D include order, ATL check,
-   x64 dev-shell helper + detection, build script stderr handling + `-LowMemory`, DirectXMath/Headers
-   platform consistency, long paths, lock.json no longer rewritten by verification.
+## What V1.2 delivered (all with tests; evidence in `docs/evidence/v1.2/`)
 
-3. Gameplay defects V01–V06, C01 fixed with reproducer tests (`docs/v1.2/GAMEPLAY_DEFECTS.md`):
-   runtime_tests 127/0, routes 7/7 (46 assertions, new `castlefield_canal_exit`), Python 149 OK.
+| # | Item | Doc | Tests |
+|---|---|---|---|
+| 1 | Windows build corrections W01–W08 (D3D include order, ATL check, x64 dev shell, stderr-safe build script with `-LowMemory`, DirectXMath/Headers platform rule, long paths, lock not rewritten) | `WINDOWS_CORRECTIONS.md` | W07 in container; rest need the PC |
+| 2 | Gameplay defects V01–V06, C01 (wheels/driver interpolation, rollover geometry + recovery, roof, water, trapped exits, backwards swimming) | `GAMEPLAY_DEFECTS.md` | runtime_tests reproducers, routes incl. `castlefield_canal_exit` |
+| 3 | Out-of-world recovery (kill plane) | — | `devworld_out_of_world` |
+| 4 | WorldBuilder Blender-first authoring: New World, Water Body/Exit, Vehicle Spawn, Create Dev Test World | `WORLDBUILDER_V1.2.md`, `DEV_TEST_WORLD.md` | `blender_devworld.py` (5 runtime routes), `test_worldbuilder_authoring.py` |
+| 5 | Vehicle templates with your own body/wheel models (fitted definition, visual assets, hot rebuild) | ADR-015 | `blender_vehicle.py` |
+| 6 | Multiple vehicles per world (all features spawn; nearest is entered) | — | `devworld_two_vehicles`; route hashes bit-identical before/after |
+| 7 | Humanoid standard skeleton, Mixamo/Rigify mapping, clip export (in place + gait speed), runtime character packages with hot reload | `HUMANOID_STANDARD.md` | `test_humanoid.py`, runtime_tests golden FK, `blender_character.py`, `test_character_hot_reload.py` |
+| 8 | Skinned character meshes (SKM1, CPU skinning) | ADR-018 | runtime_tests, `blender_character.py` (Blender deform == ours, 6e-6 m) |
+| 9 | Road tools: Road From Curve (crown, kerbs, pavements, markings; edits preserved), Conform Terrain | `WORLDBUILDER_V1.2.md` | `test_roads.py`, `blender_roads.py` (runtime drive) |
+| 10 | Motion capture / motion matching research and plan (licences checked) | `MOTION_RESEARCH.md` | — |
 
-4. Phase B WorldBuilder (`docs/v1.2/WORLDBUILDER_V1.2.md`): existing V1 suite re-verified on Blender 4.5.17
-   (16/16 incl. real runtime ack); new Author panel — New World Project, Water Body / Water Exit, Vehicle
-   Spawn, Create Dev Test World (`docs/v1.2/DEV_TEST_WORLD.md`); water/vehicle features full + delta
-   published; validation before publish; `tests/blender_devworld.py` 15/15 incl. 3 runtime routes on the
-   Blender-authored world (ramp drive, pond swim, building + stairs). Parked cars now hold the handbrake.
-   Unit tests `tests/test_worldbuilder_authoring.py` (8). WorldBuilder version 1.2.0 → `dist/WorldBuilder_V1.2.zip`.
+Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
+`road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
-5. Out-of-world recovery (kill plane) with route `devworld_out_of_world`.
-6. Phase C vehicle templates (ADR-015): Vehicle Template / Set As Body / Set As Wheels, fitted definition,
-   visual assets, compiler reference check, runtime visuals + in-place rebuild on republish;
-   `tests/blender_vehicle.py` 7/7 incl. runtime (5/5 visual parts loaded, driven, hot rebuild).
-   ADR-016 (Blender-first features), ADR-017 (vehicle stability defaults).
+## Test totals (Linux, last full run)
+runtime_tests 270/0 · CTest 3/3 · Python 169+ OK (18 skipped) · Castlefield routes 7/7 (46 checks) · dev world
+routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 8/8, roads 7/7.
 
-7. Phase D humanoid standard (`docs/v1.2/HUMANOID_STANDARD.md`): 23-bone bobbin_humanoid_v1, validation,
-   Mixamo/Rigify name mapping, exact Blender->runtime frame (P conj), clip packing (in place, root speed),
-   runtime packages with gait sync; Humanoid / Map Names / Validate / Publish Character operators;
-   tests: test_humanoid (8), runtime_tests golden FK, blender_character (7 incl. runtime walk/run).
-
-8. Skinned character meshes (ADR-018): SKM1 export from Publish Character, CPU skinning + dynamic vertex
-   buffer, Blender deformation == ours (6e-6 m), lavapipe screenshot. Armature-deformed meshes are no longer
-   world placements. Motion research written (`docs/v1.2/MOTION_RESEARCH.md`).
-
-9. Character hot reload; multiple vehicles per world (VehicleSlot; simulation hashes of every existing route
-   bit-identical before/after the refactor); dev world has a second parked car (`devworld_two_vehicles`).
-
-10. Road tools: Road From Curve (crowned carriageway, kerbs, pavements; gradient/radius checks; hand edits
-    preserved on regeneration) and Conform Terrain To Roads (cut/fill + embankments);
-    tests/test_roads.py (4), tests/blender_roads.py 7/7 incl. a runtime drive on the road.
-
-## Current task
-Review pass + next increments.
-
-## Remaining (priority order)
-1. Road junctions/markings/retaining walls; character textures; retargeting for differently proportioned
-   rigs; foot IK.
-2. Motion capture prototype (FreeMoCap output -> standard rig) once the user has recordings.
-4. Motorcycle/bicycle controller; vehicle doors/lights template parts.
-
-## Windows verification still required
-Everything in `docs/v1.2/WINDOWS_CORRECTIONS.md` "Windows re-validation needed".
+## Not done / known limitations (priority order for the next agent)
+1. **Windows**: nothing in V1.2 has run on Windows/D3D. Follow `WINDOWS_TEST_PLAN.md` first.
+2. Engine_V1.2.zip not built (reference build is MSVC on the PC; see status table). WorldBuilder_V1.2.zip is
+   built by `scripts/package_worldbuilder.py` (`dist/`, git-ignored).
+3. Roads: junctions, retaining walls, bridges/tunnels from curves, multiple splines per curve.
+4. Characters: image textures, retargeting between differently proportioned rigs, foot IK, GPU skinning
+   for crowds, reference human (MPFB2/MakeHuman CC0 assets — licence to verify per asset).
+5. Motion capture prototype (needs the user's recordings; FreeMoCap is AGPL → separate tool only).
+6. Vehicles: motorcycle/bicycle controller, doors/lights parts, traffic AI.
+7. Rendering quality (needs a GPU + reference assets): exposure/tone mapping review, AO, reflections.
+8. Poly Haven licence page verification still BLOCKED (proxy).
+9. `recover()` does not search for free space; buoyancy is a single box.
 
 ## Commands to resume (Linux container)
 ```bash
-python3 -B scripts/fetch_deps.py                 # verify pins (no lock rewrite)
-python3 -m venv /tmp/venv && /tmp/venv/bin/pip install cmake==3.31.10   # runtime build needs CMake >= 3.30
+python3 -B scripts/fetch_deps.py                                   # verify pins (lock unchanged)
+python3 -m venv /tmp/venv && /tmp/venv/bin/pip install cmake==3.31.10 numpy shapely rasterio pyproj
 sudo apt-get install -y libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev libxinerama-dev libxfixes-dev libvulkan-dev
 cmake --preset linux-runtime && cmake --build build/linux --parallel 2   # policy: at most 2 workers
 build/linux/engine/runtime_tests .
 python3 -B -m unittest discover -s tests
 ```
-`scripts/guard.py` is Windows-only (Job Objects); on Linux keep builds at 2 workers.
-Castlefield store for routes (not in git): `python3 -B scripts/fetch_materials.py`, build tools
-(`cmake -S tools/native -B build/tools -G Ninja && cmake --build build/tools --parallel 2`),
-`python3 -B geo_worker/assemble.py --world worlds/castlefield`,
-`python3 -B tools/assetc/revision.py worlds/castlefield/store none --source worlds/castlefield/source/manifest.json`,
-then `python3 -B scripts/run_routes.py --engine build/linux/engine/BobbinMill --out docs/evidence/v1.2/routes`
-(always pass `--out`; the default overwrites V1 evidence).
+`scripts/guard.py` is Windows-only; on Linux keep builds at 2 workers.
+
+Castlefield store (not in git): `python3 -B scripts/fetch_materials.py`; native tools
+(`cmake -S tools/native -B build/tools -G Ninja && cmake --build build/tools --parallel 2`);
+`python3 -B geo_worker/assemble.py --world worlds/castlefield`;
+`python3 -B tools/assetc/revision.py worlds/castlefield/store none --source worlds/castlefield/source/manifest.json`;
+`python3 -B scripts/run_routes.py --engine build/linux/engine/BobbinMill --out docs/evidence/v1.2/routes`
+(always pass `--out`; the default overwrites the V1 evidence).
+
+Blender tests: download Blender 4.5.17 LTS (sha256 from download.blender.org), build the ZIP with
+`python3 scripts/package_worldbuilder.py --blender <blender>`, then for each of `tests/blender_{worldbuilder,
+devworld,vehicle,character,roads}.py` run in an isolated profile (see each docstring), e.g.
+`BLENDER_USER_CONFIG=/tmp/i/c BLENDER_USER_SCRIPTS=/tmp/i/s BLENDER_USER_EXTENSIONS=/tmp/i/e blender --background
+--factory-startup --python-exit-code 1 --python tests/blender_roads.py -- --zip dist/WorldBuilder_V1.2.zip --runtime`.
+The `--castlefield` part of `blender_worldbuilder.py` needs the EA LiDAR cache (`data/cache/ea`): NOT RUN.
+
+Screenshots: `VK_ICD_FILENAMES=/opt/lavapipe/lvp_icd.json xvfb-run -s "-screen 0 1280x720x24"
+build/linux/engine/BobbinMill --world W --backend vulkan --virtual-fps 10 --duration 1.5 --camera X Y Z YAW PITCH
+--screenshot out.png` (runtime axes; yaw 0 = north/-Z, positive counter-clockwise).
 
 ## Uncommitted work / experiments
-None at the time of writing. Blender 4.5.17 for tests: download from download.blender.org (sha256 checked),
-run tests with isolated BLENDER_USER_* folders (see the test docstrings). The Castlefield geo-generation part
-of tests/blender_worldbuilder.py (`--castlefield`) needs the EA LiDAR cache (`data/cache/ea`, not in git): NOT RUN.
+None.
