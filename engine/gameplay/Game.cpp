@@ -1362,6 +1362,36 @@ void Game::update_traffic(float dt) {
             vmax = std::min(vmax, 6.f);
         }
         if (gap < 45.0) vmax = std::min(vmax, float(std::max(0.0, (gap - 2.5) * 0.6)));
+        // Give way (minor road into a junction): hold at the line while a priority car is approaching the junction
+        // node (within 30 m, moving) or crossing it on a connector.
+        if (L->give_way && !L->connector && L->length() - a.s < 15.0) {
+            int node = L->end_node;
+            const DVec3& centre = lanes_.nodes[std::size_t(node)];
+            bool conflict = false;
+            for (const auto& b : ai_) {
+                if (&b == &a || !b.slot || !b.slot->vehicle || !b.slot->vehicle->valid()) continue;
+                const Lane& bl = lanes_.lanes[std::size_t(b.lane)];
+                DVec3 bp;
+                Quat bq;
+                b.slot->vehicle->transform(bp, bq);
+                double bd = std::hypot(bp.x - centre.x, bp.z - centre.z);
+                bool approaching = !bl.give_way && !bl.connector && bl.end_node == node && bl.length() - b.s < 30.0 &&
+                                   std::fabs(b.slot->vehicle->forward_speed()) > 1.0f;
+                bool crossing = bl.connector && bl.start_node == node && bd < 20.0;
+                conflict = conflict || approaching || crossing;
+            }
+            if (driving_ != kNone && driving_ < slots_.size() && slots_[driving_]->vehicle) {  // the player has priority
+                DVec3 pp;
+                Quat pq;
+                slots_[driving_]->vehicle->transform(pp, pq);
+                if (std::hypot(pp.x - centre.x, pp.z - centre.z) < 25.0 && std::fabs(slots_[driving_]->vehicle->forward_speed()) > 1.0f)
+                    conflict = true;
+            }
+            if (conflict) {
+                vmax = std::min(vmax, float(std::max(0.0, (L->length() - a.s - 2.0) * 0.6)));
+                a.blocker = "give way";
+            }
+        }
         // Dead end (the only way on is a U-turn): stop before the end; despawn once out of sight.
         bool dead_end = L->next.size() == 1 && L->next[0] == L->reverse;
         if (dead_end) {

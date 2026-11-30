@@ -1016,6 +1016,19 @@ static void test_traffic(const fs::path& root) {
         if (g.lanes[i].road == 2 && !g.lanes[i].connector && g.direction_at(int(i), 1.0).z > 0.9)
             for (int n : g.lanes[i].next) t_joined = t_joined || g.lanes[std::size_t(n)].road == 0;
     CHECK(t_joined);
+    // Priority (all residential here): nobody gives way on equal roads; a residential stem onto a primary does.
+    for (const auto& l : g.lanes) CHECK(!l.give_way);
+    std::vector<RoadRecord> pri{make_road({{-100, 0, 0}, {100, 0, 0}}, "primary"), make_road({{40, 0, -3}, {40, 0, -100}})};
+    LaneGraph gp;
+    gp.build(pri, true);
+    int stem_in = 0, main_yield = 0;
+    for (const auto& l : gp.lanes) {
+        if (l.connector) continue;
+        if (l.road == 1 && l.give_way) ++stem_in;
+        if (l.road == 0 && l.give_way) ++main_yield;
+    }
+    CHECK(stem_in == 1);    // the stem's lane into the junction
+    CHECK(main_yield == 0); // the primary road never yields
     // Footpaths and bridges: a footway is ignored; a road crossing 6 m above does not join.
     std::vector<RoadRecord> more{make_road({{-50, 0, 0}, {50, 0, 0}}), make_road({{0, 6, 50}, {0, 6, -50}}),
                                  make_road({{-50, 0, 20}, {50, 0, 20}}, "footway", 3.0f)};

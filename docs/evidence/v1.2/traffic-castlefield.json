@@ -17,7 +17,7 @@
    "detail": {
     "cars": 12,
     "lanes": 236,
-    "moving": 8
+    "moving": 6
    },
    "pass": true,
    "t": 29.999999999999577
@@ -46,7 +46,7 @@
    "check": "expect traffic_on_lanes",
    "detail": {
     "cars": 12,
-    "max_lane_error": 0.8108670611175683,
+    "max_lane_error": 1.317037232002826,
     "overturned": 0
    },
    "pass": true,
@@ -55,10 +55,10 @@
  ],
  "final_traffic": {
   "cars": 12,
-  "distance_m": 1440.634356914094,
+  "distance_m": 1617.3627763300124,
   "lanes": 236,
-  "max_lane_error": 0.307684534794861,
-  "moving": 5,
+  "max_lane_error": 0.3178840851595641,
+  "moving": 6,
   "overturned": 0
  },
  "simulation_state_hash": "3f6b35cb39280a9d"

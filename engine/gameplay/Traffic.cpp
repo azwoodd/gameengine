@@ -254,6 +254,18 @@ void LaneGraph::build(const std::vector<RoadRecord>& roads, bool drive_left, dou
         }
         if (lanes[i].next.empty() && lanes[i].reverse >= 0) lanes[i].next.push_back(lanes[i].reverse);  // dead end
     }
+    // 3b. Priority: a lane entering a node from a road ranked below another road at that node gives way
+    // (rank: speed limit, then width) - the same rule WorldBuilder uses for its give-way markings.
+    {
+        auto rank = [&](int road) { return std::pair<float, float>(road_speed_limit(roads[std::size_t(road)].kind), roads[std::size_t(road)].width_m); };
+        for (auto& l : lanes) {
+            bool dead_end = l.next.size() == 1 && l.next[0] == l.reverse;
+            if (dead_end || l.next.empty()) continue;
+            for (const auto& o : lanes)
+                if (o.road != l.road && (o.end_node == l.end_node || o.start_node == l.end_node) && rank(o.road) > rank(l.road))
+                    l.give_way = true;
+        }
+    }
     // 4. Junction connectors: lanes that turn at a node would meet at a sharp corner no car can follow. Each
     // lane leading into a node with a real choice or turn is trimmed back (up to 6 m), as is each lane leaving
     // it, and joined by a curve tangent to both (quadratic; straight when in line).

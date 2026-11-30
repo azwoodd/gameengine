@@ -21,6 +21,7 @@ struct Lane {
     int start_node = -1, end_node = -1;
     std::vector<int> next;    // lanes that continue from this lane's end node
     bool connector = false;   // a curve across a junction from one lane to the next (V1.2)
+    bool give_way = false;    // enters its end node from a minor road: yields to major-road traffic (V1.2)
     double length() const { return s.empty() ? 0.0 : s.back(); }
 };
 
