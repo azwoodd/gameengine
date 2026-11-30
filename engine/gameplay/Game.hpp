@@ -191,7 +191,7 @@ private:
         VehicleSlot* slot = nullptr;
         int lane = 0, next = -1;
         double s = 0;
-        float pace = 1, stuck = 0, age = 0, waiting = 0, blocked = 0;
+        float pace = 1, stuck = 0, age = 0, waiting = 0, blocked = 0, lost = 0;
         double driven = 0, gap = 1e9;
         float vmax = 0;
         double checkpoint = -1e9;  // lane position at the last progress check (stuck = no 2 m in 15 s)

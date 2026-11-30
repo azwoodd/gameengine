@@ -133,6 +133,12 @@
             },
             "required": [],
             "additionalProperties": false
+          },
+          "emissive": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 20,
+            "description": "V1.2 (ADR-021): glow = base colour x emissive, scaled by the runtime's night factor; absent = 0"
           }
         },
         "required": [

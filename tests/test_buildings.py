@@ -136,5 +136,19 @@ class Styles(unittest.TestCase):
         self.assertLess(ind["materials"].count(B.GLASS), B.building(RECT, 10.0)["materials"].count(B.GLASS))
 
 
+
+class LitWindows(unittest.TestCase):
+    def test_fraction_deterministic_and_glass_otherwise(self):
+        dark = B.building(RECT, 12.0)
+        lit = B.building(RECT, 12.0, lit_fraction=0.35, seed=7)
+        windows = dark["materials"].count(B.GLASS)
+        n_lit = lit["materials"].count(B.LIT)
+        self.assertEqual(lit["materials"].count(B.GLASS) + n_lit, windows)        # same windows, some lit
+        self.assertTrue(0.15 * windows < n_lit < 0.55 * windows, (n_lit, windows))
+        self.assertEqual(B.building(RECT, 12.0, lit_fraction=0.35, seed=7)["materials"], lit["materials"])
+        self.assertNotEqual(B.building(RECT, 12.0, lit_fraction=0.35, seed=8)["materials"], lit["materials"])
+        self.assertEqual(lit["materials"].count(B.DOOR), 1)                       # the door never lights
+
+
 if __name__ == "__main__":
     unittest.main()

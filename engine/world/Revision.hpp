@@ -18,6 +18,7 @@ struct MaterialDef {
     std::string id, name;
     float base_color[4] = {1, 1, 1, 1};
     float metallic = 0, roughness = 1, alpha_cutoff = 0.5f;
+    float emissive = 0;  // V1.2 (ADR-021): glow = base colour x emissive, scaled by the night factor
     AlphaMode alpha = AlphaMode::Opaque;
     Surface surface = Surface::Default;
     std::string tex_base, tex_normal, tex_orm;  // object digests or empty

@@ -972,7 +972,15 @@ static void test_traffic(const fs::path& root) {
                                   make_road({{50, 0, -3}, {50, 0, -100}})};
     LaneGraph g;
     g.build(roads, true);
-    CHECK(g.lanes.size() == 12);  // EW in 3 pieces, NS in 2, T in 1; two directions each
+    std::size_t road_lanes = 0, connectors = 0;
+    for (const auto& l : g.lanes) (l.connector ? connectors : road_lanes) += 1;
+    CHECK(road_lanes == 12);  // EW in 3 pieces, NS in 2, T in 1; two directions each
+    CHECK(connectors == 4 * 3 + 3 * 2);  // crossing: 4 entries x 3 ways; T: 3 entries x 2 ways
+    for (const auto& l : g.lanes)
+        if (l.connector) {  // junction curves join the trimmed lane ends smoothly
+            CHECK(l.next.size() == 1 && l.length() > 2.0 && l.length() < 25.0);
+            CHECK(g.min_radius(int(&l - g.lanes.data()), 0.0, l.length()) > 3.0);
+        }
     CHECK(g.nodes.size() == 7);
     // Left-hand traffic: eastbound (+X) lanes keep to the north side (-Z).
     int east_in = -1;
@@ -980,7 +988,7 @@ static void test_traffic(const fs::path& root) {
         const auto& l = g.lanes[i];
         DVec3 d = g.direction_at(int(i), 1.0);
         if (l.road == 0 && d.x > 0.9 && l.pts.front().x < -50) east_in = int(i);
-        if (l.road == 0) CHECK(std::fabs(l.pts.front().z - (d.x > 0 ? -1.825 : 1.825)) < 1e-6);
+        if (l.road == 0 && !l.connector) CHECK(std::fabs(l.pts.front().z - (d.x > 0 ? -1.825 : 1.825)) < 1e-6);
     }
     CHECK(east_in >= 0);
     if (east_in >= 0) {
@@ -992,7 +1000,7 @@ static void test_traffic(const fs::path& root) {
     }
     int t_lanes = 0, dead_ends = 0;
     for (const auto& l : g.lanes) {
-        if (l.road == 2) {
+        if (l.road == 2 && !l.connector) {
             ++t_lanes;
             CHECK(!l.next.empty());
         }
@@ -1003,7 +1011,7 @@ static void test_traffic(const fs::path& root) {
     // The T joins the east-west road: its southbound lane continues onto east-west lanes.
     bool t_joined = false;
     for (std::size_t i = 0; i < g.lanes.size(); ++i)
-        if (g.lanes[i].road == 2 && g.direction_at(int(i), 1.0).z > 0.9)
+        if (g.lanes[i].road == 2 && !g.lanes[i].connector && g.direction_at(int(i), 1.0).z > 0.9)
             for (int n : g.lanes[i].next) t_joined = t_joined || g.lanes[std::size_t(n)].road == 0;
     CHECK(t_joined);
     // Footpaths and bridges: a footway is ignored; a road crossing 6 m above does not join.

@@ -34,13 +34,14 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 20 | Ambient pedestrians (ADR-020): walk lines behind the kerbs + footways, kinematic walkers with their own animator and clothing palettes, wait for player/cars; cars yield; `--pedestrians N` + WorldBuilder preference | ADR-020 | runtime_tests walk network, `blender_osm.py` |
 | 21 | Retargeting across different rest poses (T-pose animation on an A-pose rig and the reverse): per-bone rest-direction alignment | `HUMANOID_STANDARD.md` | test_humanoid `test_t_pose_animation_on_a_pose_rig`, blender_character |
 | 22 | Motorcycles: `"controller": "motorcycle"` (Jolt MotorcycleController: caster, lean, upright at rest, no reverse), `data/vehicles/motorbike.json`, placeholder bike body, two-wheeled WorldBuilder templates | `WORLDBUILDER_V1.2.md` | runtime_tests motorcycle, test_worldbuilder_authoring motorcycle template, `blender_devworld.py --routes` (ride/lean/stop/dismount) |
+| 23 | Night lighting: optional material `emissive` (ADR-021, schema additive), night factor in the renderer, `lamp_glow` lanterns + `window_lit` windows; traffic junction connector curves, lost-car re-acquire, walkers yield only to moving vehicles | ADR-021, ADR-019 | test_buildings LitWindows, runtime_tests traffic (connectors), blender_osm |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
 `road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
 ## Test totals (Linux, last full run)
-runtime_tests 349/0 · Python 196 OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
+runtime_tests 386/0 · Python 196 OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
 `docs/evidence/v1.2/routes/`) · Castlefield traffic route (`tests/routes_traffic/castlefield_traffic.json`, run by
 hand with `--traffic 12 --virtual-fps 60 --duration 121`) · Blender 4.5.17: worldbuilder, devworld (--routes), vehicle
 (--routes), character (--runtime), roads (--runtime), osm (--runtime), publish_play — all exit 0.
@@ -58,7 +59,9 @@ hand with `--traffic 12 --virtual-fps 60 --duration 121`) · Blender 4.5.17: wor
 6. Vehicles: bicycle (pedalling rider), doors/lights parts, a riding pose for bikes. Traffic: lights/priority at junctions (only
    keep-distance + mutual-wait tie-break now), lane changes, multi-lane roads, varied car models/colours,
    pedestrians.
-7. Rendering quality (needs a GPU + reference assets): exposure/tone mapping review, AO, reflections.
+7. Rendering quality (needs a GPU + reference assets): local lights (street lamps lighting the street,
+   headlights), exposure/tone mapping review, AO, reflections. D3D11/D3D12 shader compile of the V1.2
+   emissive line NOT RUN.
 8. Poly Haven licence page verification still BLOCKED (proxy).
 9. `recover()` does not search for free space; buoyancy is a single box.
 

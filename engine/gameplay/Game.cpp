@@ -782,6 +782,7 @@ Lighting Game::lighting() const {
     L.ground = lerp(Vec3{0.02f, 0.02f, 0.025f}, Vec3{0.28f, 0.26f, 0.23f}, day);
     L.ambient = 0.3f + 0.5f * day;
     L.exposure = 0.85f + (1 - day) * 1.5f;
+    L.lights_on = 1.f - day;  // street lamps and windows come on through dusk
     return L;
 }
 
@@ -1185,21 +1186,67 @@ void Game::update_traffic(float dt) {
         auto choose_next = [&](const Lane& from) {
             std::vector<int> onward;
             for (int n : from.next) {
-                const Lane& nl = lanes_.lanes[std::size_t(n)];
-                if (!(nl.next.size() == 1 && nl.next[0] == nl.reverse)) onward.push_back(n);  // not into a dead end
+                const Lane* nl = &lanes_.lanes[std::size_t(n)];
+                if (nl->connector && !nl->next.empty()) nl = &lanes_.lanes[std::size_t(nl->next[0])];  // across the junction
+                if (!(nl->next.size() == 1 && nl->next[0] == nl->reverse)) onward.push_back(n);  // not into a dead end
             }
             const auto& pool = onward.empty() ? from.next : onward;
             return pool[std::size_t(traffic_rng_.below(int(pool.size())))];
         };
         if (a.next < 0 && L->length() - a.s < 35.0 && !L->next.empty() && L->next[0] != L->reverse)
             a.next = choose_next(*L);
-        if (a.next >= 0 && a.s >= L->length() - 1.5) {
+        // Move onto the next lane at the end of this one, or as soon as the car is nearer the next lane (a car
+        // that restarts a little off its path at a junction would otherwise never reach the switch point).
+        bool nearer_next = false;
+        if (a.next >= 0 && L->length() - a.s < 12.0) {
+            DVec3 on_cur = lanes_.point_at(a.lane, a.s);
+            double sn = lanes_.project(a.next, p, 0.0, 20.0);
+            DVec3 on_next = lanes_.point_at(a.next, sn);
+            nearer_next = sn > 0.5 && std::hypot(p.x - on_next.x, p.z - on_next.z) < std::hypot(p.x - on_cur.x, p.z - on_cur.z);
+        }
+        if (a.next >= 0 && (a.s >= L->length() - 1.5 || nearer_next)) {
             a.lane = a.next;
             a.next = -1;
             a.s = lanes_.project(a.lane, p, 0.0, 15.0);
             L = &lanes_.lanes[std::size_t(a.lane)];
             if (L->length() - a.s < 35.0 && !L->next.empty() && L->next[0] != L->reverse)
                 a.next = choose_next(*L);
+        }
+        // Lost (pushed or wandered more than 8 m off its lane): re-acquire the nearest lane heading the car's way;
+        // if there is none within 10 m, stop and leave (despawned below once out of sight, or after 20 s).
+        {
+            DVec3 on = lanes_.point_at(a.lane, a.s);
+            if (std::hypot(p.x - on.x, p.z - on.z) > 8.0) {
+                Vec3 cf = q.rotate({0, 0, -1});
+                int best = -1;
+                double best_d = 10.0, best_s = 0.0;
+                for (std::size_t li = 0; li < lanes_.lanes.size(); ++li) {
+                    double sl = lanes_.project(int(li), p);
+                    DVec3 o = lanes_.point_at(int(li), sl), dl = lanes_.direction_at(int(li), sl);
+                    double d = std::hypot(p.x - o.x, p.z - o.z);
+                    if (d < best_d && dl.x * cf.x + dl.z * cf.z > 0.3) {
+                        best = int(li);
+                        best_d = d;
+                        best_s = sl;
+                    }
+                }
+                if (best >= 0) {
+                    a.lane = best;
+                    a.s = best_s;
+                    a.next = -1;
+                    L = &lanes_.lanes[std::size_t(best)];
+                    a.lost = 0.f;
+                } else {
+                    a.lost += dt;
+                }
+            } else {
+                a.lost = 0.f;
+            }
+        }
+        if (a.lost > 20.f || (a.lost > 2.f && unseen)) {
+            remove_slot(idx);
+            ai_.erase(ai_.begin() + std::ptrdiff_t(k));
+            continue;
         }
         float speed = v->forward_speed();
         double look = std::clamp(4.0 + 0.5 * double(speed), 5.0, 18.0);
@@ -1421,7 +1468,9 @@ void Game::update_pedestrians(float dt) {
         };
         if (spawned_ && possession_ == Possession::OnFoot && in_way(character_->position(), 1.2, 0.7)) blocked = true;
         for (const auto& slot : slots_) {
-            if (blocked || !slot->vehicle || !slot->vehicle->valid()) continue;
+            // Yield to moving vehicles only: a car waiting for this walker must not be waited for in turn
+            // (deadlock at junctions, where walk lines cross the carriageway).
+            if (blocked || !slot->vehicle || !slot->vehicle->valid() || std::fabs(slot->vehicle->forward_speed()) < 0.5f) continue;
             DVec3 o;
             Quat oq;
             slot->vehicle->transform(o, oq);

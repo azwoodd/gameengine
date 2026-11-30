@@ -11,7 +11,7 @@ cbuffer cbFrame
     float4x4 g_ShadowViewProj[3];
     float4   g_CascadeEnd;      // view-space depth where each cascade ends
     float4   g_SunDir;          // xyz: direction towards the sun, w: sun intensity
-    float4   g_SunColor;
+    float4   g_SunColor;        // rgb sun colour, w: night lights factor (0 day .. 1 night)
     float4   g_SkyZenith;
     float4   g_SkyHorizon;
     float4   g_Ground;
@@ -90,7 +90,7 @@ inline constexpr const char* kMeshPS = R"(
 cbuffer cbMaterial
 {
     float4 g_BaseColor;
-    float4 g_Material;   // x metallic, y roughness, z alpha cutoff, w unused
+    float4 g_Material;   // x metallic, y roughness, z alpha cutoff, w emissive (x base colour, lit at night)
 };
 Texture2D g_Base;
 Texture2D g_Normal;
@@ -197,6 +197,7 @@ float4 Shade(PSIn i, bool frontFace)
     float3 Fa = f0 + (max((1.0 - rough).xxx, f0) - f0) * pow(1.0 - NoV, 5.0);
     float3 ambient = ((1.0 - Fa) * (1.0 - metal) * albedo * irradiance + Fa * envSpec * (1.0 - rough * 0.7)) * ao * g_Params2.x;
     color += ambient;
+    color += albedo * g_Material.w * g_SunColor.w;  // emissive (street lamps, lit windows): on at night
     color += i.Extra.rgb;  // editor/debug highlight
     color = ApplyFog(color, i.WPos);
     if (g_Params2.y == 1.0)

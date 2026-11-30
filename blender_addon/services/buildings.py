@@ -9,7 +9,7 @@ starting point - model the real building over it.
 """
 import math
 
-WALL, ROOF, GLASS, DOOR = range(4)
+WALL, ROOF, GLASS, DOOR, LIT = range(5)  # LIT: a window glowing at night (emissive library material, V1.2)
 DEFAULTS = {"storey": 3.0, "bay": 3.2, "window_w": 1.3, "window_h": 1.6, "sill": 0.9, "depth": 0.15,
             "door_w": 1.1, "door_h": 2.2, "pitch_deg": 35.0, "uv_m": 2.0, "max_roof_m": 6.0}
 # Facade styles (V1.2): window layout per building use. "shop" adds a glazed ground floor (shopfront).
@@ -106,7 +106,7 @@ def roof_plan(ring, shape, height, roof_height=None, params=None):
 
 
 def building(ring, height, levels=None, roof="flat", roof_height=None, windows=True, door=True, params=None,
-             style="residential", shopfront=False):
+             style="residential", shopfront=False, lit_fraction=0.0, seed=0):
     """Building shell for a counter-clockwise footprint ring [(x, y)] at z = 0. height: total height incl. roof
     (OSM 'height'); levels: storeys (OSM building:levels) or None to derive from the storey height.
     Returns {"verts": [(x, y, z)], "faces": [(i, ...)], "materials": [slot], "uvs": [[(u, v)] per face corner],
@@ -194,7 +194,12 @@ def building(ring, height, levels=None, roof="flat", roof_height=None, windows=T
                     else:
                         oz0 = z0 + min(p["sill"], fh * 0.3)
                         oz1 = min(oz0 + p["window_h"], z1 - 0.4)
-                    cols.append((s0, s1, oz0, oz1, DOOR if is_door else GLASS))
+                    mat = DOOR if is_door else GLASS
+                    if mat == GLASS and lit_fraction > 0:  # deterministic per window: same building, same lights
+                        h = (seed * 73856093 ^ (i + 1) * 19349663 ^ (f + 1) * 83492791 ^ (k + 1) * 2654435761) & 0xFFFFFFFF
+                        if (h % 1000) / 1000.0 < lit_fraction:
+                            mat = LIT
+                    cols.append((s0, s1, oz0, oz1, mat))
                     edges_s.append(s0)
                     edges_s.append(s1)
                 edges_s.append(L)

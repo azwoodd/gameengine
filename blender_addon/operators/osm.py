@@ -76,6 +76,7 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
         bcol[scenesvc.COLLECTION_ID] = new_uuid()
         glass = scenesvc.ensure_library_material("glass", engine)
         door = scenesvc.ensure_library_material("wood", engine)
+        lit = scenesvc.ensure_library_material("window_lit", engine)
         flat_roof = scenesvc.ensure_library_material("concrete", engine)
         for b in result["buildings"]:
             base = min(ground(x, y) for x, y in b["points"])
@@ -85,7 +86,8 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             try:
                 shell = BLD.building([(x - cx, y - cy) for x, y in b["points"]], b["height"], b.get("levels"),
                                      b.get("roof", "flat"), b.get("roof_height"), windows=self.detail == "DETAILED",
-                                     style=style, shopfront=shopfront)
+                                     style=style, shopfront=shopfront, lit_fraction=0.35,
+                                     seed=int(hashlib.sha256(str(b["id"]).encode()).hexdigest()[:8], 16))
             except ValueError:
                 continue
             seed = int(hashlib.sha256(str(b["id"]).encode()).hexdigest()[:8], 16)
@@ -110,6 +112,7 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             mesh.materials.append(flat_roof if shell["roof"] == "flat" else roof)
             mesh.materials.append(glass)
             mesh.materials.append(door)
+            mesh.materials.append(lit)
             mesh.bobbin.collision = "mesh"
             mesh[ASSET] = new_uuid()
             obj = bpy.data.objects.new(b["name"] or f"osm building {b['id']}", mesh)

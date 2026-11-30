@@ -254,6 +254,79 @@ void LaneGraph::build(const std::vector<RoadRecord>& roads, bool drive_left, dou
         }
         if (lanes[i].next.empty() && lanes[i].reverse >= 0) lanes[i].next.push_back(lanes[i].reverse);  // dead end
     }
+    // 4. Junction connectors: lanes that turn at a node would meet at a sharp corner no car can follow. Each
+    // lane leading into a node with a real choice or turn is trimmed back (up to 6 m), as is each lane leaving
+    // it, and joined by a curve tangent to both (quadratic; straight when in line).
+    const std::size_t base = lanes.size();
+    std::vector<double> cut_end(base, 0.0), cut_start(base, 0.0);
+    auto turning = [&](std::size_t i, int j) {
+        return dot(direction_at(int(i), lanes[i].length()), direction_at(j, 0.0)) < std::cos(15.0 * kPi / 180.0);
+    };
+    for (std::size_t i = 0; i < base; ++i) {
+        const auto& n = lanes[i].next;
+        bool dead_end = n.size() == 1 && n[0] == lanes[i].reverse;
+        if (dead_end || n.empty()) continue;
+        bool junction = n.size() > 1 || turning(i, n[0]);
+        if (!junction) continue;
+        cut_end[i] = std::min(6.0, lanes[i].length() / 3.0);
+        for (int j : n) cut_start[std::size_t(j)] = std::max(cut_start[std::size_t(j)], std::min(6.0, lanes[std::size_t(j)].length() / 3.0));
+    }
+    // Endpoints before trimming (connectors are built from the trimmed ends).
+    std::vector<DVec3> end_pt(base), start_pt(base), end_dir(base), start_dir(base);
+    for (std::size_t i = 0; i < base; ++i) {
+        end_pt[i] = point_at(int(i), lanes[i].length() - cut_end[i]);
+        end_dir[i] = direction_at(int(i), lanes[i].length() - cut_end[i]);
+        start_pt[i] = point_at(int(i), cut_start[i]);
+        start_dir[i] = direction_at(int(i), cut_start[i]);
+    }
+    auto trim = [&](Lane& l, double from, double to) {
+        std::vector<DVec3> pts{point_at_on(l, from)};
+        for (std::size_t k = 0; k < l.pts.size(); ++k)
+            if (l.s[k] > from + 1e-6 && l.s[k] < to - 1e-6) pts.push_back(l.pts[k]);
+        pts.push_back(point_at_on(l, to));
+        l.pts = std::move(pts);
+        l.s = cumulative(l.pts);
+    };
+    for (std::size_t i = 0; i < base; ++i)
+        if (cut_start[i] > 0 || cut_end[i] > 0) trim(lanes[i], cut_start[i], lanes[i].length() - cut_end[i]);
+    for (std::size_t i = 0; i < base; ++i) {
+        if (cut_end[i] <= 0) continue;
+        std::vector<int> connectors;
+        for (int j : lanes[i].next) {
+            DVec3 a = end_pt[i], b = start_pt[std::size_t(j)];
+            DVec3 da = end_dir[i], db = start_dir[std::size_t(j)];
+            // Control point: where the two tangents meet (if in front of both), else the midpoint (straight).
+            DVec3 c = (a + b) * 0.5;
+            double den = da.x * db.z - da.z * db.x;
+            if (std::fabs(den) > 1e-6) {
+                double wx = b.x - a.x, wz = b.z - a.z;
+                double t = (wx * db.z - wz * db.x) / den, u = (wx * da.z - wz * da.x) / den;
+                if (t > 0 && u > 0 && t < 30 && u < 30) c = DVec3{a.x + da.x * t, 0.5 * (a.y + b.y), a.z + da.z * t};
+            }
+            Lane con;
+            for (int k = 0; k <= 10; ++k) {
+                double t = k / 10.0, w = 1 - t;
+                con.pts.push_back(a * (w * w) + c * (2 * w * t) + b * (t * t));
+            }
+            con.s = cumulative(con.pts);
+            con.speed = std::min(lanes[i].speed, lanes[std::size_t(j)].speed);
+            con.road = lanes[std::size_t(j)].road;
+            con.start_node = con.end_node = lanes[i].end_node;
+            con.connector = true;
+            con.next = {j};
+            connectors.push_back(int(lanes.size()));
+            lanes.push_back(std::move(con));
+        }
+        lanes[i].next = std::move(connectors);
+    }
+}
+
+DVec3 LaneGraph::point_at_on(const Lane& l, double s) {
+    if (s <= 0) return l.pts.front();
+    if (s >= l.length()) return l.pts.back();
+    std::size_t i = std::size_t(std::upper_bound(l.s.begin(), l.s.end(), s) - l.s.begin());
+    double seg = l.s[i] - l.s[i - 1];
+    return lerp(l.pts[i - 1], l.pts[i], seg > 1e-12 ? (s - l.s[i - 1]) / seg : 0.0);
 }
 
 DVec3 LaneGraph::point_at(int lane, double s) const {

@@ -159,6 +159,12 @@ rejected and the previous one stays). The World panel shows the engine's acknowl
 
 **Revisions > Roll back** returns to any earlier revision.
 
+### Night
+
+At dusk the street lamps' lanterns and about a third of the windows of imported buildings light up
+(emissive library materials `lamp_glow` and `window_lit`; use them on your own meshes too). They glow but do
+not light their surroundings yet. Example: `docs/evidence/v1.2/osm-block-night-emissive-vulkan-lavapipe.jpg`.
+
 ### Traffic
 
 Roads built with **Road From Curve** (and Real-World Block From OSM) are published as road features, and

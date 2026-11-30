@@ -804,6 +804,70 @@
       "alpha": "opaque",
       "use": "Tree crowns and hedges (V1.2 street trees); constants only, no texture.",
       "acquired": null
+    },
+    {
+      "name": "lamp_glow",
+      "provider": null,
+      "page": null,
+      "licence": "n/a (constants only)",
+      "files": {
+        "base": null,
+        "normal": null,
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": null
+      },
+      "sha256": {},
+      "tile_m": null,
+      "surface": "glass",
+      "runtime_max_size": null,
+      "constants": {
+        "base_color": [
+          1.0,
+          0.85,
+          0.6,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.4,
+        "emissive": 2.0
+      },
+      "alpha": "opaque",
+      "use": "Street lamp lanterns (V1.2): glows at night (emissive); constants only.",
+      "acquired": null
+    },
+    {
+      "name": "window_lit",
+      "provider": null,
+      "page": null,
+      "licence": "n/a (constants only)",
+      "files": {
+        "base": null,
+        "normal": null,
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": null
+      },
+      "sha256": {},
+      "tile_m": null,
+      "surface": "glass",
+      "runtime_max_size": null,
+      "constants": {
+        "base_color": [
+          0.85,
+          0.65,
+          0.38,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.08,
+        "emissive": 0.7
+      },
+      "alpha": "opaque",
+      "use": "Lit windows (V1.2): warm interior light at night (emissive); constants only.",
+      "acquired": null
     }
   ]
 }

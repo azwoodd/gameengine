@@ -20,6 +20,7 @@ struct Lane {
     int reverse = -1;         // the opposite-direction lane of the same road piece (U-turn), or -1
     int start_node = -1, end_node = -1;
     std::vector<int> next;    // lanes that continue from this lane's end node
+    bool connector = false;   // a curve across a junction from one lane to the next (V1.2)
     double length() const { return s.empty() ? 0.0 : s.back(); }
 };
 
@@ -33,6 +34,7 @@ struct LaneGraph {
     // connected unless the turn is sharper than `max_turn_deg`. A dead end connects to its U-turn lane.
     void build(const std::vector<RoadRecord>& roads, bool drive_left = true, double max_turn_deg = 150.0);
     DVec3 point_at(int lane, double s) const;      // clamped to the lane
+    static DVec3 point_at_on(const Lane& lane, double s);
     DVec3 direction_at(int lane, double s) const;  // unit plan direction (y = 0)
     // Nearest arc length on the lane to p (plan distance), searched within [hint - window, hint + window]
     // when window > 0.

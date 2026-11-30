@@ -140,6 +140,7 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             require(alpha == "opaque" || alpha == "mask" || alpha == "blend", "alpha mode");
             d.alpha = alpha == "opaque" ? AlphaMode::Opaque : alpha == "mask" ? AlphaMode::Mask : AlphaMode::Blend;
             d.alpha_cutoff = float(number(m.value("alpha_cutoff", json(0.5)), "alpha_cutoff", 0, 1));
+            d.emissive = float(number(m.value("emissive", json(0)), "emissive", 0, 20));
             d.surface = surface_from_name(text_or(m, "surface", "default"));
             const json& t = field(m, "textures");
             d.tex_base = digest_or_empty(field(t, "base"), "texture");

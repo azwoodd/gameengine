@@ -78,6 +78,8 @@ def materials(source_dir):
                      "metallic": const.get("metallic", 0.0), "roughness": const.get("roughness", 1.0),
                      "alpha": m.get("alpha", "opaque"), "alpha_cutoff": 0.5, "surface": surface,
                      "max_size": m.get("runtime_max_size") or 1024, "textures": tex}
+            if const.get("emissive"):  # V1.2 ADR-021 (optional; absent for every V1 library material)
+                entry["emissive"] = const["emissive"]
         else:
             notes.append(f"{name}: not in starter_materials.json; constant colour")
             surface = name if name in SURFACES else SURFACE_FALLBACK.get(name, "default")

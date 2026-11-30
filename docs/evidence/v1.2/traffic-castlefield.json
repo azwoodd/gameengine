@@ -6,8 +6,8 @@
    "check": "expect traffic_gt 6",
    "detail": {
     "cars": 12,
-    "lanes": 105,
-    "moving": 10
+    "lanes": 236,
+    "moving": 9
    },
    "pass": true,
    "t": 10.000000000000076
@@ -16,8 +16,8 @@
    "check": "expect traffic_moving_gt 4",
    "detail": {
     "cars": 12,
-    "lanes": 105,
-    "moving": 9
+    "lanes": 236,
+    "moving": 8
    },
    "pass": true,
    "t": 29.999999999999577
@@ -26,7 +26,7 @@
    "check": "expect traffic_on_lanes",
    "detail": {
     "cars": 12,
-    "max_lane_error": 0.568893056511554,
+    "max_lane_error": 1.4759770029778965,
     "overturned": 0
    },
    "pass": true,
@@ -36,8 +36,8 @@
    "check": "expect traffic_moving_gt 4",
    "detail": {
     "cars": 12,
-    "lanes": 105,
-    "moving": 6
+    "lanes": 236,
+    "moving": 7
    },
    "pass": true,
    "t": 119.99999999999447
@@ -46,7 +46,7 @@
    "check": "expect traffic_on_lanes",
    "detail": {
     "cars": 12,
-    "max_lane_error": 0.7984432033716159,
+    "max_lane_error": 0.8108670611175683,
     "overturned": 0
    },
    "pass": true,
@@ -55,9 +55,9 @@
  ],
  "final_traffic": {
   "cars": 12,
-  "distance_m": 912.8464509839342,
-  "lanes": 105,
-  "max_lane_error": 0.4338516897784341,
+  "distance_m": 1440.634356914094,
+  "lanes": 236,
+  "max_lane_error": 0.307684534794861,
   "moving": 5,
   "overturned": 0
  },

@@ -190,8 +190,12 @@ def _furniture_mesh(name, engine):
         mats = ["metal"]
     elif name == "street lamp head":
         bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 0.6, 5.95)) @ Matrix.Diagonal((0.08, 1.2, 0.08, 1)))
-        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 1.15, 5.85)) @ Matrix.Diagonal((0.28, 0.55, 0.14, 1)))
-        mats = ["metal"]
+        lantern = set(bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 1.15, 5.85))
+                                            @ Matrix.Diagonal((0.28, 0.55, 0.14, 1)))["verts"])
+        for f in bm.faces:  # the lantern glows at night (emissive library material, V1.2)
+            if all(v in lantern for v in f.verts):
+                f.material_index = 1
+        mats = ["metal", "lamp_glow"]
     elif name == "street tree trunk":
         bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.18, radius2=0.12, depth=3.2,
                               matrix=Matrix.Translation((0, 0, 1.6)))
@@ -205,13 +209,16 @@ def _furniture_mesh(name, engine):
         for loop in f.loops:
             co = loop.vert.co
             loop[uv].uv = ((co.x + co.y) / 2.0, co.z / 2.0)
+    # n-gon cone caps break tangent generation on GLB export: triangulate them
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
     if mesh is None:
         mesh = bpy.data.meshes.new(name)
-    bm.to_mesh(mesh)
-    bm.free()
+    # Material slots first: clearing slots after to_mesh() would reset the faces' material indices.
     mesh.materials.clear()
     for m in mats:
         mesh.materials.append(scenesvc.ensure_library_material(m, engine))
+    bm.to_mesh(mesh)
+    bm.free()
     mesh[ASSET] = new_uuid()
     return mesh
 

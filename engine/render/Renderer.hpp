@@ -83,6 +83,7 @@ struct Lighting {
     float sun_intensity = 3.2f;
     Vec3 sky_zenith{0.22f, 0.42f, 0.78f}, sky_horizon{0.66f, 0.76f, 0.88f}, ground{0.28f, 0.26f, 0.23f};
     float exposure = 1.0f, fog_density = 0.0012f, ambient = 1.0f, shadow_strength = 1.0f;
+    float lights_on = 0.0f;  // V1.2: 0 by day .. 1 at night; scales emissive materials (lamps, lit windows)
     int debug_view = 0;  // 0 lit, 1 normals, 2 albedo
 };
 

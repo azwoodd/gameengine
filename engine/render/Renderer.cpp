@@ -694,7 +694,7 @@ std::shared_ptr<GpuMaterial> Renderer::create_material(const MaterialDef& def, s
     out->impl = std::make_unique<GpuMaterialImpl>();
     out->alpha = def.alpha;
     MaterialCB cb{{def.base_color[0], def.base_color[1], def.base_color[2], def.base_color[3]},
-                  {def.metallic, def.roughness, def.alpha_cutoff, 0}};
+                  {def.metallic, def.roughness, def.alpha_cutoff, def.emissive}};
     BufferDesc bd;
     bd.Name = "cbMaterial";
     bd.Size = sizeof(MaterialCB);
@@ -1262,7 +1262,7 @@ void Renderer::end_frame() {
         cb->cascade_end[3] = 0;
         const auto& L = d.lighting;
         store4(cb->sun_dir, normalize(L.sun_dir), L.sun_intensity);
-        store4(cb->sun_color, L.sun_color, 1);
+        store4(cb->sun_color, L.sun_color, L.lights_on);  // w: night lights factor (emissive)
         store4(cb->sky_zenith, L.sky_zenith, 1);
         store4(cb->sky_horizon, L.sky_horizon, 1);
         store4(cb->ground, L.ground, 1);

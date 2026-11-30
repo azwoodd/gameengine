@@ -17,6 +17,7 @@ FALLBACK_COLOURS = {
     "pavement": [0.55, 0.54, 0.52, 1], "metal": [0.35, 0.36, 0.38, 1], "grass": [0.25, 0.4, 0.15, 1],
     "soil": [0.35, 0.27, 0.2, 1], "wood": [0.45, 0.32, 0.2, 1], "glass": [0.85, 0.9, 0.9, 0.25],
     "stone": [0.5, 0.47, 0.42, 1], "water_edge": [0.16, 0.15, 0.13, 1], "foliage": [0.07, 0.15, 0.045, 1],
+    "lamp_glow": [1.0, 0.85, 0.6, 1], "window_lit": [0.85, 0.65, 0.38, 1],
 }
 SURFACE_FALLBACK = {"sandstone": "stone", "slate": "stone", "pavement": "concrete"}
 ROLES = (("base", "base"), ("normal", "normal"), ("orm", "arm"), ("ao", "ao"), ("roughness", "roughness"),
@@ -81,10 +82,13 @@ def library_record(name, engine_dir, source_dir, notes=None, stage=True):
                     link_or_copy(src, Path(source_dir) / rel)
                 tex[role] = rel
         surface = entry.get("surface") if entry.get("surface") in SURFACES else SURFACE_FALLBACK.get(name, "default")
-        return {"id": material_id(name), "name": name, "base_color": const.get("base_color", [1, 1, 1, 1]),
-                "metallic": const.get("metallic", 0.0), "roughness": const.get("roughness", 1.0),
-                "alpha": entry.get("alpha", "opaque"), "alpha_cutoff": 0.5, "surface": surface,
-                "max_size": entry.get("runtime_max_size") or 1024, "textures": tex}
+        record = {"id": material_id(name), "name": name, "base_color": const.get("base_color", [1, 1, 1, 1]),
+                  "metallic": const.get("metallic", 0.0), "roughness": const.get("roughness", 1.0),
+                  "alpha": entry.get("alpha", "opaque"), "alpha_cutoff": 0.5, "surface": surface,
+                  "max_size": entry.get("runtime_max_size") or 1024, "textures": tex}
+        if const.get("emissive"):  # V1.2 ADR-021: glows at night (lamps, lit windows)
+            record["emissive"] = const["emissive"]
+        return record
     if name not in FALLBACK_COLOURS:
         raise KeyError(f"{name!r} is not a starter library material")
     notes.append(f"{name}: not in starter_materials.json; constant colour")

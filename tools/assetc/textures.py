@@ -80,4 +80,6 @@ def compile_material(ctx, root, material):
         out["orm"] = compile_texture(ctx, "orm", channels, settings)[0]
     record = {k: material[k] for k in ("name", "base_color", "metallic", "roughness", "alpha", "alpha_cutoff",
                                        "surface")}
+    if material.get("emissive"):  # V1.2 ADR-021: optional, only written when non-zero (older records unchanged)
+        record["emissive"] = float(material["emissive"])
     return record, out
