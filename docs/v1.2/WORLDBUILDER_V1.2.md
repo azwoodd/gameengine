@@ -62,7 +62,8 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
    IDs, so the publish is a small delta); a road mesh you edited by hand is kept and the new part is added
    beside it — your edits are never overwritten.
 
-The engine never moves your terrain or roads: what you see in Blender is what is published.
+The engine never moves your terrain or roads: what you see in Blender is what is published. Rendered result
+(software Vulkan in the cloud container): `docs/evidence/v1.2/road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
 ## 3a. Your own vehicle (template)
 

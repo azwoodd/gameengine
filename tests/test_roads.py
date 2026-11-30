@@ -46,6 +46,20 @@ class Geometry(unittest.TestCase):
         self.assertEqual(R.warnings(ok, R.DEFAULTS), [])
 
 
+class Markings(unittest.TestCase):
+    def test_dashes_and_edges_lie_on_the_crowned_surface(self):
+        pts = R.resample([(0, 0, 1.0), (60, 0, 1.0)], 2.0)
+        verts, quads = R.markings(pts)
+        centre = [v for v in verts if abs(v[1]) < 0.06]
+        self.assertTrue(centre and all(abs(v[2] - (1.0 + 0.006 - 0.025 * abs(v[1]))) < 1e-9 for v in centre))
+        edge = [v for v in verts if abs(v[1] - 3.35) < 0.06]
+        self.assertTrue(edge and all(abs(v[2] - (1.0 - 0.025 * abs(v[1]) + 0.006)) < 1e-9 for v in edge))
+        dash_x = sorted({round(v[0], 3) for v in centre})
+        self.assertEqual(dash_x[0], 0.0)
+        self.assertNotIn(6.0, dash_x)  # 4 m dash, 8 m gap: no centre-line paint at x = 6 m
+        self.assertIn(12.0, dash_x)
+
+
 class Conform(unittest.TestCase):
     def test_terrain_follows_road_with_embankments(self):
         road = R.resample([(-50, 0, 2.0), (50, 0, 2.0)], 2.0)

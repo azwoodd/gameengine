@@ -1,12 +1,12 @@
 {
   "adapter": "none",
-  "asset_revision": "df70b7169f9fa48601d31487084f42edd841470baa258d0d5ddcd52b90210bcc",
+  "asset_revision": "058ddcc5702a15990aec07d4eb523fa798dd5ad494a9ff0932c47416630f9685",
   "assets": {
     "cancelled": 0,
     "collisions_failed": 0,
     "evicted": 0,
     "meshes_failed": 0,
-    "meshes_ready": 4,
+    "meshes_ready": 5,
     "textures_failed": 0,
     "textures_ready": 0
   },
@@ -14,12 +14,12 @@
   "benchmark": "manual",
   "collision_waits": 0,
   "driver": "none",
-  "duration_s": 7.020530184000001,
+  "duration_s": 7.020475931999999,
   "engine": "Bobbin Mill 1.0",
   "events": [
     {
       "t": 0.0,
-      "text": "revision df70b7169f9f active"
+      "text": "revision 058ddcc5702a active"
     },
     {
       "t": 0.01666666753590107,
@@ -31,7 +31,7 @@
     },
     {
       "t": 0.01666666753590107,
-      "text": "revision df70b7169f9f acknowledged active"
+      "text": "revision 058ddcc5702a acknowledged active"
     },
     {
       "t": 2.0000001043081284,
@@ -67,7 +67,7 @@
     }
   },
   "focus_position_hash": "3ba1039f92091afc",
-  "frames": 3222,
+  "frames": 3250,
   "gpu_telemetry": {
     "api": "headless",
     "device_memory_source": "no renderer (headless)",
@@ -90,6 +90,13 @@
     },
     {
       "desired": 3,
+      "name": "road_marking_paint",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
       "name": "grass",
       "pending": -1,
       "refs": 1,
@@ -97,27 +104,27 @@
     }
   ],
   "metrics": {
-    "average_fps": 458.9396976517578,
-    "cpu_frame_ms": 0.05434242582247048,
+    "average_fps": 462.9315777846613,
+    "cpu_frame_ms": 0.04507834830769225,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
     "gpu_local_bytes": 0,
-    "median_ms": 2.1414110000000095,
+    "median_ms": 2.1323300000000156,
     "over_100_ms": 0,
     "over_33_3_ms": 0,
     "over_50_ms": 0,
-    "p95_ms": 2.3154480000000532,
-    "p99_ms": 2.4383649999997203,
-    "peak_private_commit_bytes": 75018240,
-    "peak_working_set_bytes": 15835136,
-    "private_commit_bytes": 75018240,
-    "resident_geometry_bytes": 965520,
+    "p95_ms": 2.265963999999343,
+    "p99_ms": 2.3737299999995187,
+    "peak_private_commit_bytes": 74883072,
+    "peak_working_set_bytes": 15704064,
+    "private_commit_bytes": 74883072,
+    "resident_geometry_bytes": 995376,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 15835136
+    "working_set_bytes": 15704064
   },
-  "placements": 4,
+  "placements": 5,
   "render": {
     "draws": 0,
     "instances": 0,
@@ -168,7 +175,7 @@
   "simulation_state_hash": "c9747dac9fd75e72",
   "state_hash": "3ba1039f92091afc",
   "streaming": {
-    "active_placements": 4,
+    "active_placements": 5,
     "culled": 0,
     "pending_meshes": 0,
     "render_cells": 4,

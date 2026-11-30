@@ -191,3 +191,46 @@ def conform(vertices, roads, params=None, embankment=0.5, margin=0.05):
         worst = max(worst, abs(target - z))
         out.append(target)
     return out, worst
+
+
+def markings(points, params=None, dash=4.0, gap=8.0, line_width=0.1, lift=0.006, edge_inset=0.3):
+    """Road markings as thin quads lying on the carriageway (lift above the surface): a dashed centre line
+    (UK-style 4 m / 8 m) and solid edge lines `edge_inset` in from each kerb. Returns (vertices, quads)."""
+    p = dict(DEFAULTS, **(params or {}))
+    fr = frames(points)
+    verts, faces = [], []
+    half = p["width"] / 2
+
+    def surface_dz(off):
+        return -p["crossfall"] * min(abs(off), half) + lift
+
+    def strip(off, ranges):
+        for s0, s1 in ranges:
+            # sample the run between arc lengths s0..s1 at the centreline frames inside it
+            pts_in = []
+            along = 0.0
+            for i, (q, t, n) in enumerate(fr):
+                if i:
+                    along += math.dist(fr[i - 1][0][:2], q[:2])
+                if s0 - 1e-9 <= along <= s1 + 1e-9:
+                    pts_in.append((q, n))
+            if len(pts_in) < 2:
+                continue
+            base = len(verts)
+            for q, n in pts_in:
+                for side in (-0.5, 0.5):
+                    o = off + side * line_width
+                    verts.append((q[0] + n[0] * o, q[1] + n[1] * o, q[2] + surface_dz(o)))
+            for k in range(len(pts_in) - 1):
+                a = base + 2 * k
+                faces.append((a, a + 2, a + 3, a + 1))
+
+    length = sum(math.dist(a[:2], b[:2]) for a, b in zip(points, points[1:]))
+    dashes, s = [], 0.0
+    while s < length:
+        dashes.append((s, min(length, s + dash)))
+        s += dash + gap
+    strip(0.0, dashes)
+    strip(half - edge_inset, [(0.0, length)])
+    strip(-(half - edge_inset), [(0.0, length)])
+    return verts, faces

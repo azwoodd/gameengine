@@ -1,8 +1,8 @@
 STATUS Installed "bobbin_mill_worldbuilder"
-Info: Created world 8cb7b74a in <tmp>/road world; add content, then Publish All
+Info: Created world 15f04f43 in <tmp>/road world; add content, then Publish All
 Info: Identified 1 mesh placements
 Info: high street: road 64 sections, max gradient 3.0 %, tightest bend 35 m. Conform Terrain To Roads next
-[    0.3s] PASS Road From Curve: carriageway + 2 pavements (256 vertices on the first)
+[    0.3s] PASS Road From Curve: carriageway, 2 kerbed pavements, markings (140 quads, no collision)
 Info: terrain: graded to 1 road(s); largest change 4.40 m
 [    0.5s] PASS Conform Terrain: ground stays below the road everywhere (max -0.050 m), far ground untouched
 Info: high street: road 64 sections, max gradient 3.0 %, tightest bend 35 m. Conform Terrain To Roads next
@@ -12,30 +12,35 @@ Info: high street: road 64 sections, max gradient 3.0 %, tightest bend 35 m. Con
 Error: ramp: gradient 30.0 % exceeds 20 % (cars cannot climb it)
 [    0.5s] PASS refused: 30 % gradient road
 INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-05:15:02 | INFO: Starting glTF 2.0 export
-05:15:02 | INFO: Extracting primitive: high street pavement_left
-05:15:02 | INFO: Primitives created: 1
-05:15:02 | INFO: Finished glTF 2.0 export in 0.0036716461181640625 s
+05:16:32 | INFO: Starting glTF 2.0 export
+05:16:32 | INFO: Extracting primitive: high street markings
+05:16:32 | INFO: Primitives created: 1
+05:16:32 | INFO: Finished glTF 2.0 export in 0.0042266845703125 s
 
-05:15:02 | INFO: Starting glTF 2.0 export
-05:15:02 | INFO: Extracting primitive: high street pavement_right
-05:15:02 | INFO: Primitives created: 1
-05:15:02 | INFO: Finished glTF 2.0 export in 0.0029244422912597656 s
+05:16:32 | INFO: Starting glTF 2.0 export
+05:16:32 | INFO: Extracting primitive: high street pavement_left
+05:16:32 | INFO: Primitives created: 1
+05:16:32 | INFO: Finished glTF 2.0 export in 0.0029659271240234375 s
 
-05:15:02 | INFO: Starting glTF 2.0 export
-05:15:02 | INFO: Extracting primitive: high street road
-05:15:02 | INFO: Primitives created: 1
-05:15:02 | INFO: Finished glTF 2.0 export in 0.003735780715942383 s
+05:16:32 | INFO: Starting glTF 2.0 export
+05:16:32 | INFO: Extracting primitive: high street pavement_right
+05:16:32 | INFO: Primitives created: 1
+05:16:32 | INFO: Finished glTF 2.0 export in 0.003369569778442383 s
 
-05:15:02 | INFO: Starting glTF 2.0 export
-05:15:02 | INFO: Extracting primitive: terrain
-05:15:02 | INFO: Primitives created: 1
-05:15:02 | INFO: Finished glTF 2.0 export in 0.011856317520141602 s
+05:16:32 | INFO: Starting glTF 2.0 export
+05:16:32 | INFO: Extracting primitive: high street road
+05:16:32 | INFO: Primitives created: 1
+05:16:32 | INFO: Finished glTF 2.0 export in 0.0032279491424560547 s
 
-Info: Publishing (full, 4 mesh export(s)) in the background
-[   31.0s] PASS published the road, graded terrain, spawn and car
+05:16:32 | INFO: Starting glTF 2.0 export
+05:16:32 | INFO: Extracting primitive: terrain
+05:16:32 | INFO: Primitives created: 1
+05:16:32 | INFO: Finished glTF 2.0 export in 0.012871265411376953 s
+
+Info: Publishing (full, 5 mesh export(s)) in the background
+[   31.1s] PASS published the road, graded terrain, spawn and car
 [   38.2s] PASS runtime: drove 17.2 m along the road, upright
-[   38.2s] PASS road tools test complete on Blender 4.5.17 LTS
+[   38.3s] PASS road tools test complete on Blender 4.5.17 LTS
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 
 Blender quit

@@ -21,6 +21,18 @@ FP = "bobbin_road_fp"           # mesh fingerprint when generated (edit detectio
 MATERIAL = {"road": "asphalt", "pavement_left": "pavement", "pavement_right": "pavement"}
 
 
+def _paint_material():
+    mat = bpy.data.materials.get("road marking paint")
+    if mat is None:
+        mat = bpy.data.materials.new("road marking paint")
+        mat.use_nodes = True
+        bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        bsdf.inputs["Base Color"].default_value = (0.85, 0.85, 0.82, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.55
+        mat.diffuse_color = (0.85, 0.85, 0.82, 1.0)
+    return mat
+
+
 def centreline(obj):
     """World-space centreline points of the curve's first spline (Bezier or poly)."""
     from mathutils.geometry import interpolate_bezier
@@ -58,6 +70,8 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
     kerb: FloatProperty(name="Kerb height", default=R.DEFAULTS["kerb"], min=0.0, max=0.4, unit="LENGTH")
     pavement: FloatProperty(name="Pavement width", default=R.DEFAULTS["pavement"], min=0.0, max=10.0, unit="LENGTH")
     step: FloatProperty(name="Segment length", default=R.DEFAULTS["step"], min=0.25, max=20.0, unit="LENGTH")
+    markings: bpy.props.BoolProperty(name="Road markings", default=True,
+                                     description="Dashed centre line and edge lines (no collision)")
 
     def execute(self, context):
         curve = context.active_object
@@ -78,6 +92,12 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
         existing = {o.get(PART): o for o in _road_objects(curve.name)}
         kept = []
         collection = curve.users_collection[0] if curve.users_collection else context.collection
+        if self.markings:
+            mv, mf = R.markings(pts, params)
+            parts = dict(parts)
+            parts["markings"] = (mv, mf, [tuple((0.0, 0.0) for _ in f) for f in mf])
+        elif "markings" in existing and existing["markings"].get(FP) == scenesvc.fingerprint(existing["markings"].data):
+            bpy.data.objects.remove(existing.pop("markings"))
         for name, (verts, faces, uvs) in parts.items():
             if name != "road" and self.pavement <= 0:
                 continue
@@ -109,11 +129,12 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
                 obj[SOURCE] = curve.name
                 obj[PART] = name
                 collection.objects.link(obj)
-                mesh.materials.append(scenesvc.ensure_library_material(MATERIAL[name], engine))
+                mesh.materials.append(_paint_material() if name == "markings" else scenesvc.ensure_library_material(MATERIAL[name], engine))
             mesh = obj.data
             bm.to_mesh(mesh)
             bm.free()
-            mesh.bobbin.collision = "mesh"
+            mesh.bobbin.collision = "none" if name == "markings" else "mesh"
+            mesh.bobbin.cast_shadow = name != "markings"
             obj.location = centre
             obj.rotation_euler = (0, 0, 0)
             obj.scale = (1, 1, 1)

@@ -91,9 +91,11 @@ def main():
         select(curve)
         op("bobbin.road_from_curve")
         roads = [o for o in bpy.data.objects if o.get("bobbin_road_source") == "high street"]
-        assert sorted(o["bobbin_road_part"] for o in roads) == ["pavement_left", "pavement_right", "road"], roads
+        assert sorted(o["bobbin_road_part"] for o in roads) == ["markings", "pavement_left", "pavement_right", "road"], roads
+        marks = next(o for o in roads if o["bobbin_road_part"] == "markings")
+        assert marks.data.bobbin.collision == "none" and len(marks.data.polygons) > 50
         ids = {o["bobbin_road_part"]: o[addon.services.identity.PLACEMENT] for o in roads}
-        ok(f"Road From Curve: carriageway + 2 pavements ({len(roads[0].data.vertices)} vertices on the first)")
+        ok(f"Road From Curve: carriageway, 2 kerbed pavements, markings ({len(marks.data.polygons)} quads, no collision)")
 
         pts = R.resample(addon.operators.roads.centreline(curve), 2.0)
         before = [ (terrain.matrix_world @ v.co).z for v in terrain.data.vertices]
@@ -115,14 +117,14 @@ def main():
         select(curve)
         op("bobbin.road_from_curve")  # unchanged meshes update in place, same placement IDs
         roads2 = [o for o in bpy.data.objects if o.get("bobbin_road_source") == "high street"]
-        assert len(roads2) == 3 and {o["bobbin_road_part"]: o[addon.services.identity.PLACEMENT] for o in roads2} == ids
+        assert len(roads2) == 4 and {o["bobbin_road_part"]: o[addon.services.identity.PLACEMENT] for o in roads2} == ids
         edited = next(o for o in roads2 if o["bobbin_road_part"] == "road")
         edited.data.vertices[0].co.z += 0.3  # a hand edit
         z_edit = edited.data.vertices[0].co.z
         select(curve)
         op("bobbin.road_from_curve")
         roads3 = [o for o in bpy.data.objects if o.get("bobbin_road_source") == "high street"]
-        assert len(roads3) == 4 and edited.name in [o.name for o in roads3], [o.name for o in roads3]
+        assert len(roads3) == 5 and edited.name in [o.name for o in roads3], [o.name for o in roads3]
         assert abs(edited.data.vertices[0].co.z - z_edit) < 1e-6  # the hand edit survived
         bpy.data.objects.remove(next(o for o in roads3 if o is not edited and o["bobbin_road_part"] == "road"))
         ok("regenerate: unedited parts keep their IDs; a hand-edited mesh is kept, never overwritten")
@@ -175,6 +177,11 @@ def main():
             failed = [r for r in rep["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (failed, run.stdout[-1500:])
             ok(f"runtime: drove {[r for r in rep['script_results'] if 'distance' in r.get('detail', {})][0]['detail']['distance']:.1f} m along the road, upright")
+        if "--keep" in ARGS:
+            import shutil
+            keep = Path(ARGS[ARGS.index("--keep") + 1])
+            shutil.rmtree(keep, ignore_errors=True)
+            shutil.copytree(world, keep)
         addon.services.tasks.shutdown()
     ok(f"road tools test complete on Blender {bpy.app.version_string}")
 
