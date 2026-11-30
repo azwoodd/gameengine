@@ -3,6 +3,7 @@
 extruded to the tagged height, on the selected terrain if any) and road centreline curves (width from the
 OSM tags) in the world's authoring frame - the starting point for modelling a real block by hand.
 OSM data: (c) OpenStreetMap contributors, ODbL 1.0 - provenance is recorded in source/osm_provenance.json."""
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -66,7 +67,6 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             return loc.z if hit else 0.0
 
         engine = properties.engine_dir()
-        walls = scenesvc.ensure_library_material("brick", engine)
         roof = scenesvc.ensure_library_material("slate", engine)
         stem = path.stem
         bcol = bpy.data.collections.new(f"OSM buildings {stem}")
@@ -81,11 +81,15 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             base = min(ground(x, y) for x, y in b["points"])
             cx = sum(p[0] for p in b["points"]) / len(b["points"])
             cy = sum(p[1] for p in b["points"]) / len(b["points"])
+            style, shopfront = BLD.style_for(b.get("kind"), b.get("shop", False), b.get("levels"))
             try:
                 shell = BLD.building([(x - cx, y - cy) for x, y in b["points"]], b["height"], b.get("levels"),
-                                     b.get("roof", "flat"), b.get("roof_height"), windows=self.detail == "DETAILED")
+                                     b.get("roof", "flat"), b.get("roof_height"), windows=self.detail == "DETAILED",
+                                     style=style, shopfront=shopfront)
             except ValueError:
                 continue
+            seed = int(hashlib.sha256(str(b["id"]).encode()).hexdigest()[:8], 16)
+            wall = scenesvc.ensure_library_material(BLD.wall_material(b.get("kind"), b.get("material"), seed), engine)
             bm = bmesh.new()
             vs = [bm.verts.new(v) for v in shell["verts"]]
             uvl = bm.loops.layers.uv.verify()
@@ -102,7 +106,7 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             mesh = bpy.data.meshes.new(f"osm building {b['id']}")
             bm.to_mesh(mesh)
             bm.free()
-            mesh.materials.append(walls)
+            mesh.materials.append(wall)
             mesh.materials.append(flat_roof if shell["roof"] == "flat" else roof)
             mesh.materials.append(glass)
             mesh.materials.append(door)
@@ -113,6 +117,7 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             obj[PLACEMENT] = new_uuid()
             obj["osm_id"] = f"way/{b['id']}"
             obj["osm_roof"] = shell["roof"]
+            obj["osm_style"] = style + (" + shopfront" if shopfront else "")
             bcol.objects.link(obj)
         for r in result["roads"]:
             cd = bpy.data.curves.new(f"osm road {r['id']}", "CURVE")

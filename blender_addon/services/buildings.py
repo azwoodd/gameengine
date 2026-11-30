@@ -12,6 +12,43 @@ import math
 WALL, ROOF, GLASS, DOOR = range(4)
 DEFAULTS = {"storey": 3.0, "bay": 3.2, "window_w": 1.3, "window_h": 1.6, "sill": 0.9, "depth": 0.15,
             "door_w": 1.1, "door_h": 2.2, "pitch_deg": 35.0, "uv_m": 2.0, "max_roof_m": 6.0}
+# Facade styles (V1.2): window layout per building use. "shop" adds a glazed ground floor (shopfront).
+STYLES = {
+    "residential": {},
+    "office": {"bay": 3.0, "window_w": 2.3, "window_h": 2.0, "sill": 0.6, "storey": 3.5},
+    "industrial": {"bay": 6.0, "window_w": 3.0, "window_h": 1.2, "sill": 2.4, "storey": 5.0},
+    "civic": {"bay": 4.0, "window_w": 1.5, "window_h": 2.6, "sill": 1.0, "storey": 4.0},
+}
+SHOPFRONT = {"window_w": 2.7, "window_h": 2.6, "sill": 0.35}
+
+
+def style_for(tags_kind, shop=False, levels=None):
+    """Facade style for an OSM building: (style name, shopfront?)."""
+    k = (tags_kind or "").lower()
+    if k in ("office", "commercial") and (levels or 0) >= 4:
+        style = "office"
+    elif k in ("industrial", "warehouse", "factory", "manufacture", "hangar", "storage_tank", "barn"):
+        style = "industrial"
+    elif k in ("church", "cathedral", "chapel", "civic", "public", "government", "school", "university", "hospital",
+               "train_station", "museum", "college"):
+        style = "civic"
+    else:
+        style = "residential"
+    front = shop or k in ("retail", "shop", "supermarket", "kiosk") or (k == "commercial" and (levels or 0) < 4)
+    return style, front and style != "industrial"
+
+
+def wall_material(tags_kind, material_tag=None, seed=0):
+    """Starter-library wall material: building:material when given, else by use with variation."""
+    m = (material_tag or "").lower()
+    direct = {"brick": "brick", "stone": "stone", "sandstone": "sandstone", "concrete": "concrete", "plaster": "concrete",
+              "cement_block": "concrete", "wood": "wood", "timber_framing": "wood", "metal": "metal", "glass": "glass"}
+    if m in direct:
+        return direct[m]
+    style, _ = style_for(tags_kind)
+    choices = {"residential": ["brick", "brick", "brick", "sandstone", "concrete"], "office": ["concrete", "sandstone", "concrete"],
+               "industrial": ["brick", "metal", "concrete"], "civic": ["stone", "sandstone", "brick"]}[style]
+    return choices[seed % len(choices)]
 ROOF_SHAPES = ("flat", "gabled", "hipped", "pyramidal")
 
 
@@ -68,12 +105,13 @@ def roof_plan(ring, shape, height, roof_height=None, params=None):
     return shape, rh, height - rh
 
 
-def building(ring, height, levels=None, roof="flat", roof_height=None, windows=True, door=True, params=None):
+def building(ring, height, levels=None, roof="flat", roof_height=None, windows=True, door=True, params=None,
+             style="residential", shopfront=False):
     """Building shell for a counter-clockwise footprint ring [(x, y)] at z = 0. height: total height incl. roof
     (OSM 'height'); levels: storeys (OSM building:levels) or None to derive from the storey height.
     Returns {"verts": [(x, y, z)], "faces": [(i, ...)], "materials": [slot], "uvs": [[(u, v)] per face corner],
     "roof": shape built, "eaves": eaves height, "storeys": n}."""
-    p = dict(DEFAULTS, **(params or {}))
+    p = dict(DEFAULTS, **STYLES.get(style, {}), **(params or {}))
     ring = [tuple(q[:2]) for q in ring]
     if len(ring) < 3:
         raise ValueError("a footprint needs at least 3 corners")
@@ -143,12 +181,16 @@ def building(ring, height, levels=None, roof="flat", roof_height=None, windows=T
                 z1 = z0 + fh
                 edges_s = [0.0]
                 cols = []
+                shop = shopfront and f == 0
                 for k, c in enumerate(centres):
                     is_door = f == 0 and k == door_bay
-                    w = p["door_w"] if is_door else win_w
+                    w = p["door_w"] if is_door else (min(SHOPFRONT["window_w"], p["bay"] - 0.4) if shop else win_w)
                     s0, s1 = c - w / 2, c + w / 2
                     if is_door:
                         oz0, oz1 = z0, z0 + min(p["door_h"], fh - 0.3)
+                    elif shop:
+                        oz0 = z0 + SHOPFRONT["sill"]
+                        oz1 = min(oz0 + SHOPFRONT["window_h"], z1 - 0.3)
                     else:
                         oz0 = z0 + min(p["sill"], fh * 0.3)
                         oz1 = min(oz0 + p["window_h"], z1 - 0.4)

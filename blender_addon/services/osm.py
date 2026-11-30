@@ -152,7 +152,10 @@ def parse(data, origin_e, origin_n, include_footways=False):
                                   "name": tags.get("name") or tags.get("addr:housename") or "",
                                   "levels": int(levels) if levels is not None and 1 <= levels <= 200 else None,
                                   "roof": (tags.get("roof:shape") or "flat").strip().lower(),
-                                  "roof_height": roof_h if roof_h is not None and 0 < roof_h < 60 else None})
+                                  "roof_height": roof_h if roof_h is not None and 0 < roof_h < 60 else None,
+                                  "kind": (tags.get("building") or "yes").strip().lower(),
+                                  "material": (tags.get("building:material") or "").strip().lower(),
+                                  "shop": bool(tags.get("shop") or tags.get("amenity") in ("cafe", "restaurant", "pub", "bank", "pharmacy", "fast_food", "bar"))})
         elif "highway" in tags:
             hw = tags["highway"]
             if hw in ("footway", "path", "cycleway", "steps", "bridleway", "track") and not include_footways:

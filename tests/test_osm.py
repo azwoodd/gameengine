@@ -73,6 +73,23 @@ class Parse(unittest.TestCase):
             O.parse(b"not xml", 0, 0)
 
 
+class BuildingTags(unittest.TestCase):
+    def test_kind_material_shop_and_oneway(self):
+        nodes = "".join(f'<node id="{i}" lat="{53.474 + dy}" lon="{-2.258 + dx}"/>'
+                        for i, (dx, dy) in enumerate([(0, 0), (0.0003, 0), (0.0003, 0.0002), (0, 0.0002), (0, -0.001), (0.001, -0.001)], 1))
+        data = (f'<osm version="0.6">{nodes}'
+                '<way id="1"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/>'
+                '<tag k="building" v="Retail"/><tag k="building:material" v="Sandstone"/><tag k="shop" v="bakery"/></way>'
+                '<way id="2"><nd ref="5"/><nd ref="6"/><tag k="highway" v="residential"/><tag k="oneway" v="-1"/></way>'
+                '</osm>').encode()
+        r = O.parse(data, 383000, 397500)
+        b = r["buildings"][0]
+        self.assertEqual((b["kind"], b["material"], b["shop"]), ("retail", "sandstone", True))
+        road = r["roads"][0]
+        self.assertTrue(road["oneway"])
+        self.assertGreater(road["points"][0][0], road["points"][1][0])  # oneway=-1: reversed (runs west)
+
+
 class Centre(unittest.TestCase):
     def test_centre_snapped_and_great_britain_only(self):
         data = (ROOT / "fixtures/osm/synthetic_block.osm").read_bytes()

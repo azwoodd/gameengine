@@ -58,7 +58,10 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
    spawn on a pavement near the centre and parks a car by the kerb.
    Buildings get storeys (from `building:levels` or 3 m each), window bays with recessed glass, a door on
    the longest wall and a roof from `roof:shape` (gabled / hipped on rectangles, pyramidal on convex
-   footprints, otherwise flat). Choose *Plain blocks* (F9) for fewer faces. Example:
+   footprints, otherwise flat). The facade follows the tags: shops/cafés/pubs get a glazed shopfront, offices
+   (4+ levels) more glass, warehouses/industrial wide high windows, churches/schools tall windows; walls
+   use `building:material` when tagged, otherwise brick/sandstone/render varied per building.
+   Choose *Plain blocks* (F9) for fewer faces. Example:
    `docs/evidence/v1.2/osm-block-procedural-buildings-vulkan-lavapipe.jpg`.
 4. **Publish & Play**. Then improve it: model the real buildings over the blocks, add props, water, vehicles.
 

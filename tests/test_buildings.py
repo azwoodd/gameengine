@@ -98,5 +98,43 @@ class Shell(unittest.TestCase):
         self.assertEqual(B.building(RECT, 12.0, levels=2)["storeys"], 2)
 
 
+
+class Styles(unittest.TestCase):
+    def openings(self, r, mat, floor_top=3.0):
+        out = []
+        for f, m in zip(r["faces"], r["materials"]):
+            if m == mat:
+                vs = [r["verts"][i] for i in f]
+                zs = [v[2] for v in vs]
+                if max(zs) <= floor_top + 1e-6:
+                    out.append((max(zs) - min(zs), max(math.dist(vs[0][:2], v[:2]) for v in vs)))
+        return out
+
+    def test_shopfront_ground_floor(self):
+        plain = B.building(RECT, 12.0)
+        shop = B.building(RECT, 12.0, shopfront=True)
+        g_plain = self.openings(plain, B.GLASS)
+        g_shop = self.openings(shop, B.GLASS)
+        self.assertTrue(g_plain and g_shop)
+        self.assertGreater(min(h for h, w in g_shop), max(h for h, w in g_plain))   # taller glazing
+        self.assertGreater(min(w for h, w in g_shop), max(w for h, w in g_plain))   # wider glazing
+        upper = [m for f, m in zip(shop["faces"], shop["materials"]) if m == B.GLASS]
+        self.assertEqual(len(upper), len([m for m in plain["materials"] if m == B.GLASS]))  # same bay count
+
+    def test_style_mapping_and_materials(self):
+        self.assertEqual(B.style_for("office", levels=6), ("office", False))
+        self.assertEqual(B.style_for("commercial", levels=2), ("residential", True))
+        self.assertEqual(B.style_for("warehouse", shop=True), ("industrial", False))
+        self.assertEqual(B.style_for("church"), ("civic", False))
+        self.assertEqual(B.style_for("yes", shop=True), ("residential", True))
+        self.assertEqual(B.wall_material("yes", "plaster"), "concrete")
+        self.assertEqual(B.wall_material("house", None, 0), B.wall_material("house", None, 0))  # deterministic
+        self.assertEqual({B.wall_material("house", None, k) for k in range(5)}, {"brick", "sandstone", "concrete"})
+        office = B.building(RECT, 24.0, style="office")
+        self.assertEqual(office["storeys"], 7)                                          # 3.5 m storeys
+        ind = B.building(RECT, 10.0, style="industrial")
+        self.assertLess(ind["materials"].count(B.GLASS), B.building(RECT, 10.0)["materials"].count(B.GLASS))
+
+
 if __name__ == "__main__":
     unittest.main()
