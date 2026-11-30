@@ -21,9 +21,17 @@ endif()
 
 set(BOBBIN_TP "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/checkouts" CACHE PATH "Pinned third-party checkouts")
 get_filename_component(BOBBIN_TP "${BOBBIN_TP}" ABSOLUTE)
-foreach(dep meshoptimizer DirectXTex DirectXMath DirectX-Headers stb)
+# DirectXMath and DirectX-Headers are only needed where DirectXTex requires them as CMake packages
+# (MinGW and non-Windows hosts; DirectXTex CMakeLists: find_package(... REQUIRED) under MINGW OR NOT WIN32).
+# MSVC builds use the copies in the Windows SDK, matching dependencies/pins.json "platforms": ["linux"]
+# (V1.2 Windows correction W05: the unconditional check broke native MSVC configuration).
+set(bobbin_tool_deps meshoptimizer DirectXTex stb)
+if(MINGW OR NOT WIN32)
+  list(APPEND bobbin_tool_deps DirectXMath DirectX-Headers)
+endif()
+foreach(dep ${bobbin_tool_deps})
   if(NOT EXISTS "${BOBBIN_TP}/${dep}")
-    message(FATAL_ERROR "Missing pinned checkout ${BOBBIN_TP}/${dep}")
+    message(FATAL_ERROR "Missing pinned checkout ${BOBBIN_TP}/${dep} (run: python -B scripts/fetch_deps.py)")
   endif()
 endforeach()
 

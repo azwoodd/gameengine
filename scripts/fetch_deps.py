@@ -17,8 +17,13 @@ PINS = ROOT/"dependencies/pins.json"
 LOCK = ROOT/"dependencies/lock.json"
 CHECKOUTS = ROOT/"third_party/checkouts"
 
+# Windows: some pinned trees (SPIRV-Cross under DiligentCore) contain paths longer than MAX_PATH. Enable
+# core.longpaths for these git invocations only (inherited by submodule clones via GIT_CONFIG_PARAMETERS);
+# the user's global git configuration is never changed (V1.2 Windows correction W06).
+GIT_PREFIX = ["git", "-c", "core.longpaths=true"] if sys.platform == "win32" else ["git"]
+
 def git(*args, cwd=None):
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True,
+    return subprocess.run([*GIT_PREFIX, *args], cwd=cwd, check=True, capture_output=True, text=True,
                           timeout=1800).stdout
 
 def tree_digest(path):
@@ -50,7 +55,12 @@ def fetch(entry, record):
     if head != entry["commit"]:
         raise SystemExit(f"{entry['name']}: HEAD {head} differs from pinned {entry['commit']}")
     if git("status", "--porcelain", cwd=target).strip():
-        raise SystemExit(f"{entry['name']}: checkout has local modifications")
+        hint = ""
+        if sys.platform == "win32":
+            hint = (" (files missing after a clone on Windows usually mean paths over 260 characters were not"
+                    " restored: delete the checkout and rerun this script, which enables core.longpaths for its"
+                    " own git calls, or use a shorter source path; see release_kit/BUILD_WINDOWS.md)")
+        raise SystemExit(f"{entry['name']}: checkout has local modifications or missing files{hint}")
     subs = []
     if entry["submodules"]:
         for line in git("submodule", "status", "--recursive", cwd=target).splitlines():
@@ -80,7 +90,14 @@ def main():
         result = fetch(entry, args.record)
         previous = locked.get(entry["name"])
         if previous:
-            result["options"] = previous["options"]
+            if previous.get("source_sha256") != result["source_sha256"] and not args.record:
+                raise SystemExit(f"{entry['name']}: tree digest {result['source_sha256']} differs from "
+                                 f"locked {previous.get('source_sha256')}; review and rerun with --record")
+            # Keep the reviewed, hand-recorded fields (build options, toolchain and evidence notes);
+            # a verification run must not rewrite them (V1.2 Windows correction W07).
+            for key in ("options", "toolchain", "crt", "clean_build_evidence", "fixture_evidence"):
+                if key in previous:
+                    result[key] = previous[key]
         locked[entry["name"]] = result
         print(f"ok {entry['name']} {result['resolved']} submodules={len(result['submodules'])}")
     if args.record:

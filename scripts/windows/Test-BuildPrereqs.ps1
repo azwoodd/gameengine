@@ -33,12 +33,36 @@ if (Test-Path -LiteralPath $vswhere) {
     $vsInfo = (& $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
                -property displayName 2>$null | Out-String).Trim()
 }
+# Target architecture of the developer shell. VSCMD_ARG_TGT_ARCH is set by VsDevCmd/Launch-VsDevShell;
+# an x86 shell (the default of some shortcuts) builds the wrong target (V1.2 Windows correction W03).
+$tgtArch = $env:VSCMD_ARG_TGT_ARCH
+$hostArch = $env:VSCMD_ARG_HOST_ARCH
+$archFound = if ($tgtArch) { "target=$tgtArch host=$hostArch" } else { 'not a Visual Studio developer shell (VSCMD_ARG_TGT_ARCH unset)' }
+Add-Row 'Developer shell targets x64' ($tgtArch -eq 'x64') $archFound 'run scripts\windows\Enter-DevShell.ps1 (uses vswhere; -Arch amd64 -HostArch amd64)'
 if ($cl) {
-    $clVer = ((& $cl.Source 2>&1 | Out-String) -split "`n" | Select-Object -First 1).Trim()
-    Add-Row 'MSVC cl.exe (x64)' ($clVer -match 'x64') "$clVer" 'Visual Studio 2022+ "Desktop development with C++", x64 developer shell'
+    # cl.exe with no arguments writes its banner to stderr and its usage line to stdout; with 2>&1 the order is
+    # not guaranteed, so search the whole output for the banner instead of taking the first line.
+    $clText = (& $cl.Source 2>&1 | ForEach-Object { "$_" } | Out-String)
+    $clArch = ''
+    $clVer = ''
+    if ($clText -match 'Version\s+(\d+\.\d+[\d.]*)\s+for\s+(\S+)') { $clVer = $Matches[1]; $clArch = $Matches[2] }
+    # Localised banners: fall back to the toolset directory layout ...\bin\Host<arch>\<target>\cl.exe.
+    if (-not $clArch -and $cl.Source -match '\\Host[^\\]+\\([^\\]+)\\cl\.exe$') { $clArch = $Matches[1]; $clVer = '?' }
+    $clFound = if ($clVer) { "cl $clVer for $clArch ($($cl.Source))" } else { "banner not recognised: $(($clText -split "`n" | Select-Object -First 2) -join ' | ')" }
+    Add-Row 'MSVC cl.exe (x64)' ($clArch -eq 'x64') $clFound 'Visual Studio 2022+ "Desktop development with C++", x64 developer shell'
 } else {
-    Add-Row 'MSVC cl.exe (x64)' $false $(if ($vsInfo) { "not on PATH; installed: $vsInfo (open the x64 Developer PowerShell)" } else { 'not found' }) 'Visual Studio 2022+ "Desktop development with C++", x64 developer shell'
+    Add-Row 'MSVC cl.exe (x64)' $false $(if ($vsInfo) { "not on PATH; installed: $vsInfo (run scripts\windows\Enter-DevShell.ps1)" } else { 'not found' }) 'Visual Studio 2022+ "Desktop development with C++", x64 developer shell'
 }
+# ATL: DiligentCore's D3D11/D3D12 backends include <atlbase.h> (V1.2 Windows correction W02).
+$atl = $null
+$vcDirs = @()
+if ($env:VCToolsInstallDir) { $vcDirs += $env:VCToolsInstallDir }
+if ($cl) { $vcDirs += (Split-Path (Split-Path (Split-Path (Split-Path $cl.Source)))) }
+foreach ($d in $vcDirs) {
+    $h = Join-Path $d 'atlmfc\include\atlbase.h'
+    if (Test-Path -LiteralPath $h) { $atl = $h; break }
+}
+Add-Row 'ATL headers (atlbase.h)' ([bool]$atl) $(if ($atl) { $atl } else { 'not found under VCToolsInstallDir\atlmfc\include' }) 'Visual Studio Installer > Individual components > "C++ ATL for latest vXXX build tools (x86 & x64)"'
 $sdk = $env:WindowsSdkDir
 $sdkVer = $env:WindowsSDKVersion
 if (-not $sdk) {
@@ -66,7 +90,8 @@ Add-Row "Free disk on $BuildDrive >= 20 GB" ($freeDisk -ge 20) "$freeDisk GB fre
 $src = if (Test-Path -LiteralPath (Join-Path $Root 'source\CMakePresets.json')) { Join-Path $Root 'source' } else { $Root }
 Add-Row 'Source tree with CMakePresets.json' (Test-Path -LiteralPath (Join-Path $src 'CMakePresets.json')) $src 'Engine_V1.x\source or a git checkout'
 $longPaths = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -ErrorAction SilentlyContinue).LongPathsEnabled
-$rows.Add([ordered]@{ item = 'Long paths (information only)'; ok = $true; found = "LongPathsEnabled=$longPaths, source path length $($src.Length)"; need = 'keep the source path short (e.g. D:\bm\source) if the build reports path-too-long' })
+$gitLong = if ($git) { (& $git.Path config --get core.longpaths 2>$null | Out-String).Trim() } else { '' }
+$rows.Add([ordered]@{ item = 'Long paths (information only)'; ok = $true; found = "LongPathsEnabled=$longPaths, git core.longpaths=$(if ($gitLong) { $gitLong } else { 'unset' }), source path length $($src.Length)"; need = 'scripts\fetch_deps.py enables core.longpaths for its own git calls; if files are still missing in third_party\checkouts, delete that checkout and rerun, or keep the source path short (e.g. D:\bm\source). This script changes nothing.' })
 
 $required = @($rows | Where-Object { -not $_.ok })
 $lines = @($rows | ForEach-Object { '{0,-4} {1,-34} {2}   [{3}]' -f $(if ($_.ok) { 'OK' } else { 'NO' }), $_.item, $_.found, $_.need })

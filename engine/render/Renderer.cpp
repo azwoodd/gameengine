@@ -15,11 +15,15 @@
 #include "SwapChain.h"
 #include "MapHelper.hpp"
 #include "DurationQueryHelper.hpp"
+// The native D3D headers must precede Diligent's D3D interface headers: RenderDeviceD3D11.h/D3D12.h use
+// ID3D11Device/ID3D12Device etc. without including them (MSVC build failure found on the development PC).
 #if D3D11_SUPPORTED
+#    include <d3d11.h>
 #    include "EngineFactoryD3D11.h"
 #    include "RenderDeviceD3D11.h"
 #endif
 #if D3D12_SUPPORTED
+#    include <d3d12.h>
 #    include "EngineFactoryD3D12.h"
 #    include "RenderDeviceD3D12.h"
 #endif
