@@ -8,17 +8,22 @@ TerrainFlow / AssetForge / LAG packages (ideas only, nothing copied): `docs/v1.3
   It was fast-forwarded from `main` (`d8d8ab7`) to V1.2 (`claude/epic-franklin-4vhntb` @ `2af685b`, untouched).
   V1.1 `claude/v1-implementation` untouched. `main` untouched. Latest commit: `git log -1`.
 
-## Done so far (with tests)
+## Done so far (with tests) — see DEFECTS.md for root causes
 | Item | Result |
 |---|---|
-| E01 foot IK Windows failure | root cause found and fixed (DEFECTS.md) — Linux PASS |
-| E02 traffic/pedestrian crash after entering a vehicle | reproduced (SIGSEGV), root cause found and fixed, crash handler added — Linux PASS |
-| H01 persistent flooded HUD message | fixed, route assertions — Linux PASS |
-| A01–A06 external asset material/UV/tangent pipeline | material graph analyser, packed/other-format image extraction, UV bake on export, tangent repair, channel selection in texc v2 — unit tests PASS, Blender 5.3 run pending |
+| E01 foot IK Windows failure | root cause (straight-leg reach clamp, 9.998e-5 vs 1e-4) fixed — Linux PASS |
+| E02 traffic/pedestrian crash after entering a vehicle | reproduced (SIGSEGV), slot cursor past end, fixed; crash handler (minidump/backtrace) — Linux PASS |
+| E03 swimming camera | measured (`--camera-trace`, `scripts/camera_smoothness.py`); camera sank 1.26 m under water when looking up → slides along the surface — Linux PASS, Windows feel to re-check |
+| H01 persistent flooded HUD message | typed notices owned by state — Linux PASS |
+| A01–A07 external assets | glTF material graph (factors, channels, UV maps, transforms, normal strength), packed/other image extraction, UV bake on export, tangent repair, Prepare Imported Asset + hierarchy collision — Blender 5.3 PASS |
+| §10.1 textured library previews | Principled BSDF with the engine's maps; "Show Library Textures" upgrades V1.2 materials — Blender 5.3 PASS |
+| P01 publish diagnostics | preflight before textures, error subjects → objects, full errors, Select Affected / Copy Report / Log, publish-log.jsonl — Blender 5.3 PASS |
+| R01–R06 roads + terrain | network planning (joints, capped radii, close junctions, spans), transactional rebuild, Repair/Restore Alignment, profile fit, conform over tiles validated against road triangles — Blender 5.3 PASS |
 
 ## Test totals (Linux, last run)
-runtime_tests 425/0 · Python 215 OK (6 skipped) · Castlefield routes 7/7 (49 assertions; sim/state hashes identical to
-`docs/evidence/v1.2/routes/`) · traffic+pedestrian drive route (new) PASS in 3 configurations · V1.2 traffic route PASS.
+runtime_tests 425/0 · Python 244 (6 skipped) OK · Castlefield routes 8/8 (V1.2 sim/state hashes identical) ·
+traffic+pedestrian drive route PASS (3 configurations) · Blender 5.3.0: worldbuilder, devworld --routes, vehicle --routes,
+character --runtime, roads --runtime, osm --runtime, publish_play, assets (new), road_network (new) — all exit 0.
 
 ## Environment set-up used (Linux container)
 ```bash
@@ -40,10 +45,12 @@ Blender 5.3.0 (the user's version): `https://download.blender.org/release/Blende
 sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` (verified), unpacked at `/opt/blender`.
 
 ## Next (priority order)
-1. Blender 5.3 end-to-end test of the asset pipeline (packed GLB, multi-UV, factors, tangents) + Prepare Imported Asset.
-2. E03 swimming camera stutter: measure camera motion per frame (not average FPS).
-3. Textured Blender previews for library materials; publish diagnostics (full errors, object mapping, persistent log).
-4. Roads (Phase C), geographic workflow (Phase D), terrain materials (Phase E).
+1. UK road presets and markings (§7): residential/narrow/rural/main/dual/one-way/service/alley/cycle/pedestrian,
+   yellow lines, stop/give-way, per-side configuration (TSM Chapter 5 dimensions).
+2. Real-world UV tools (§10.3) using `tile_m` of the starter library; material browser (§10.2).
+3. Layered terrain materials (§11): WorldBuilder weights + renderer layer blend.
+4. Native LiDAR/OSM geographic project workflow (§8, §9) reusing geo_worker; building blockout modes.
+5. Docs: WORLDBUILDER_V1.3.md user guide, WINDOWS_TEST_PLAN.md, MIGRATION.md; packages.
 
 ## Windows verification needed (user's PC)
 See `docs/v1.3/WINDOWS_TEST_PLAN.md` (to be written). Minimum: rebuild engine + native tools (texc is now version 2,
