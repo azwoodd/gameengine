@@ -1095,6 +1095,59 @@ static void test_walk_network() {
     CHECK(std::fabs(length(d) - 1.0) < 1e-9 && d.y == 0.0);
 }
 
+static void test_motorcycle(const fs::path& root) {
+    PhysicsWorld phys;
+    phys.init(1024, 1);
+    phys.add_static(PhysicsWorld::box_shape({300, 0.5f, 300}), {0, -0.5, 0}, {}, 1.0f, 0);
+    phys.optimize_broadphase();
+    auto def = parse_vehicle(read_text(root / "data/vehicles/motorbike.json", 1 << 20));
+    CHECK(def.controller == "motorcycle" && def.wheels.size() == 2);
+    Vehicle v(phys);
+    v.create(def, {0, 0.75, 0}, 0);
+    for (int i = 0; i < 120; ++i) {  // 2 s at rest
+        v.drive(0, 0, 0, true);
+        phys.step(1.f / 60);
+    }
+    float rest_up = v.uprightness();
+    for (int i = 0; i < 300; ++i) {  // 5 s accelerating straight ahead
+        v.drive(0.6f, 0, 0, false);
+        phys.step(1.f / 60);
+    }
+    float speed = v.forward_speed(), straight_up = v.uprightness();
+    DVec3 p0;
+    Quat q0;
+    v.transform(p0, q0);
+    float min_up = 1.f, turned = 0.f, right_lean = 0.f;
+    Vec3 prev = q0.rotate({0, 0, -1});
+    for (int i = 0; i < 240; ++i) {  // 4 s right turn (steer + = right); heading change accumulated per step
+        v.drive(0.35f, 0, 0.25f, false);
+        phys.step(1.f / 60);
+        min_up = std::min(min_up, v.uprightness());
+        DVec3 p1;
+        Quat q1;
+        v.transform(p1, q1);
+        Vec3 f1 = q1.rotate({0, 0, -1});
+        turned += std::atan2(prev.x * f1.z - prev.z * f1.x, prev.x * f1.x + prev.z * f1.z) * 180.f / kPi;  // + = right
+        prev = f1;
+        right_lean = q1.rotate({1, 0, 0}).y;  // < 0: the right side is down (leaning into a right turn)
+    }
+    std::printf("  motorbike: upright at rest %.3f, %.1f km/h after 5 s (upright %.3f), turned %.0f deg, min uprightness %.2f\n",
+                rest_up, speed * 3.6f, straight_up, turned, min_up);
+    CHECK(rest_up > 0.95f);          // held upright when stopped
+    CHECK(speed > 8.f && straight_up > 0.95f);
+    CHECK(turned > 30.f);            // it turns right...
+    CHECK(right_lean < -0.1f);        // ...leaning to the right (into the turn)
+    CHECK(min_up > 0.5f);            // ...leaning, without falling over
+    CHECK(min_up < 0.995f);          // and it really leans into the turn
+    bool rejected = false;
+    try {
+        parse_vehicle(R"({"version": 1, "mass_kg": 200, "controller": "motorcycle", "wheels": [{"position": [0, 0.6, 0.7], "drive": true}, {"position": [0, 0.6, -0.7], "steer": true}]})");
+    } catch (const std::exception&) {
+        rejected = true;
+    }
+    CHECK(rejected);  // wheels listed rear first
+}
+
 int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
@@ -1116,6 +1169,7 @@ int main(int argc, char** argv) {
                  {"skinned mesh (ADR-018)", [&] { test_skinned_mesh(root); }},
                  {"foot IK (V1.2)", [&] { test_foot_ik(root); }},
                  {"traffic lanes + driver (V1.2)", [&] { test_traffic(root); }},
+                 {"motorcycle (V1.2)", [&] { test_motorcycle(root); }},
                  {"pedestrian walk network (V1.2)", test_walk_network},
                  {"portals", test_portals},
                  {"settings", [&] { test_settings(fs::temp_directory_path() / "bobbin_settings_tests"); }}};

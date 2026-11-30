@@ -699,7 +699,10 @@ def vehicle_template_feature(context, root, parts, engine_dir, source_dir, state
     parts (authoring.fit_vehicle_definition), write it to source/vehicles/<feature id>.json and add the vehicle
     feature. Returns the number of meshes exported."""
     from . import authoring
-    _, base = authoring.stage_vehicle_definition(root.bobbin.vehicle_definition, source_dir, engine_dir)
+    definition = root.bobbin.vehicle_definition
+    if len(parts["VEHICLE_WHEEL"]) == 2 and definition in ("", "hatchback"):
+        definition = "motorbike"  # two wheels with the default car dynamics: use the motorbike's (V1.2)
+    _, base = authoring.stage_vehicle_definition(definition, source_dir, engine_dir)
     if len(parts["VEHICLE_BODY"]) != 1:
         raise ValueError(f"a vehicle template needs exactly one body mesh (found {len(parts['VEHICLE_BODY'])})")
     names = set(matlib.library_names(engine_dir))

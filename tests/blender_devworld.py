@@ -16,6 +16,7 @@ In a fresh isolated profile it installs the ZIP, then:
   * --keep DIR: copies the published world project to DIR (for packaging / manual play).
 """
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -183,11 +184,6 @@ def main():
         publish(addon)
         ok("delta publishes: vehicle move -> 1 vehicle op; pond depth -> 1 water op")
 
-        if KEEP:
-            if KEEP.exists():
-                shutil.rmtree(KEEP)
-            shutil.copytree(world, KEEP, ignore=shutil.ignore_patterns("cancel-*", "*.log"))
-            ok(f"kept the world project at {KEEP}")
         if "--routes" in ARGS:
             engine = ROOT / "build" / "linux" / "engine" / "BobbinMill"
             assert engine.is_file(), "build the Linux runtime first"
@@ -199,6 +195,50 @@ def main():
             print(run.stdout[-4000:])
             assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
             ok("runtime routes on the Blender-authored world passed")
+
+            # V1.2 motorcycle: a motorbike vehicle spawn (Vehicle operator, definition "motorbike") on the
+            # handling pad, published as a delta; the player rides it east, turns while leaning, stops, gets off.
+            bpy.context.scene.cursor.location = (60.0, -55.0, 0.02)
+            op("bobbin.add_vehicle", definition="motorbike")
+            bike = next(o for o in bpy.data.objects if o.bobbin.role == "VEHICLE"
+                        and o.bobbin.vehicle_definition == "motorbike")
+            bike.rotation_euler.z = -math.pi / 2  # +Y arrow to the east
+            bpy.context.view_layer.update()
+            publish(addon)
+            assert ("feature", "vehicles") in feature_ops(world), feature_ops(world)
+            bike_dir = Path(tmp) / "routes_bike"
+            bike_dir.mkdir()
+            (bike_dir / "devworld_motorbike.json").write_text(json.dumps({
+                "description": "ride the motorbike along the handling pad, lean through a turn, stop and get off",
+                "steps": [
+                    {"t0": 1.5, "action": "teleport 60.0 0.3 52.5"},
+                    {"t0": 2.0, "action": "to_vehicle"},
+                    {"t0": 2.5, "interact": True},
+                    {"t0": 2.7, "action": "expect possession driving"},
+                    {"t0": 2.8, "action": "mark ride"},
+                    {"t0": 2.8, "t1": 6.8, "throttle": 0.7},
+                    {"t0": 6.7, "action": "expect speed_gt 4.0"},
+                    {"t0": 6.7, "action": "expect vehicle_upright_gt 0.95"},
+                    {"t0": 6.8, "action": "expect moved_from_mark_gt 10.0"},
+                    {"t0": 6.8, "t1": 8.3, "throttle": 0.3, "steer": -0.3},
+                    {"t0": 8.2, "action": "expect vehicle_upright_gt 0.6"},
+                    {"t0": 8.3, "t1": 12.0, "brake": 1.0, "handbrake": True},  # (brake alone reverses once stopped)
+                    {"t0": 11.6, "action": "expect vehicle_speed_lt 0.5"},
+                    {"t0": 12.2, "interact": True},
+                    {"t0": 12.5, "action": "expect possession on_foot"},
+                    {"t0": 14.0, "action": "expect grounded"}]}))
+            cmd = [sys.executable, "-I", str(ROOT / "scripts" / "run_routes.py"), "--engine", str(engine), "--world", str(world),
+                   "--routes-dir", str(bike_dir), "--pattern", "devworld_*", "--allow-partial",
+                   "--out", str(out_dir / "bike"), "--timeout", "300"]
+            run = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            print(run.stdout[-3000:])
+            assert run.returncode == 0, run.stdout[-2000:] + run.stderr[-2000:]
+            ok("motorbike: ridden, leaned through a turn, stopped and dismounted in the runtime")
+        if KEEP:  # (after the optional motorbike step, so a kept world includes it)
+            if KEEP.exists():
+                shutil.rmtree(KEEP)
+            shutil.copytree(world, KEEP, ignore=shutil.ignore_patterns("cancel-*", "*.log"))
+            ok(f"kept the world project at {KEEP}")
         addon.services.tasks.shutdown()
     bpy.ops.preferences.addon_disable(module=MODULE)
     ok(f"dev world test complete on Blender {bpy.app.version_string}")

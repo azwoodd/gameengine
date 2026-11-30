@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "name": "motorbike",
+  "comment": "Original placeholder road motorbike (V1.2). Vehicle frame: +Y up, -Z forward; origin on the ground under the frame centre. Two in-line wheels, front steers with 30 deg caster, rear drives; Jolt MotorcycleController leans into turns. Proportions loosely after a 900 cc touring bike (Jolt sample): wheelbase 1.5 m, 240 kg.",
+  "controller": "motorcycle",
+  "motorcycle": {"caster_deg": 30, "max_lean_deg": 45},
+  "mass_kg": 240,
+  "body": {"half_extents": [0.2, 0.3, 0.6], "offset": [0, 0.75, 0]},
+  "center_of_mass_offset": [0, -0.25, 0],
+  "engine": {"max_torque_nm": 150, "min_rpm": 1000, "max_rpm": 10000},
+  "transmission": {"gear_ratios": [2.27, 1.63, 1.3, 1.09, 0.96, 0.88], "reverse_ratio": 4.0, "differential_ratio": 4.8},
+  "brakes": {"max_brake_torque_nm": 500, "handbrake_torque_nm": 250},
+  "steering": {"max_angle_deg": 30},
+  "suspension": {"min_length": 0.3, "max_length": 0.5, "frequency_hz": 1.8, "damping": 0.5, "anti_roll_stiffness": 0},
+  "tyres": {"radius": 0.31, "width": 0.12, "longitudinal_friction": 1.2, "lateral_friction": 1.1},
+  "wheels": [
+    {"position": [0.0, 0.68, -0.75], "steer": true},
+    {"position": [0.0, 0.68, 0.75], "drive": true, "handbrake": true}
+  ],
+  "seat": [0.0, 0.85, 0.15],
+  "exits": [[0.9, 0.05, 0.0], [-0.9, 0.05, 0.0], [0.0, 0.05, 1.8]],
+  "water": {"wading_depth": 0.45, "buoyancy_fraction": 0.3},
+  "paint": [0.05, 0.05, 0.06]
+}

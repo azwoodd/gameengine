@@ -25,6 +25,11 @@ struct VehicleDef {
     float reverse_ratio = -3.2f, differential_ratio = 3.6f;
     float brake_torque_nm = 1800, handbrake_torque_nm = 3500;
     float max_steer_deg = 32;
+    // Controller (V1.2): "car" (Jolt WheeledVehicleController; wheels in left/right pairs) or "motorcycle"
+    // (Jolt MotorcycleController: exactly two in-line wheels, front steers with caster, the rear drives; the
+    // controller leans the bike into turns and keeps it upright; no reverse gear: brake input only brakes).
+    std::string controller = "car";
+    float caster_deg = 30, max_lean_deg = 45;
     // Jolt's pitch/roll limit constraint. V1.1 used 60 deg: a tipped car was then held at exactly 60 deg
     // (on its side, or hanging over a canal edge) instead of falling or settling. 180 = off (default);
     // an overturned car is put back with recover().

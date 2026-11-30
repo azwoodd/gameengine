@@ -45,6 +45,7 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
 | Places a swimmer climbs out | Select the water body, put the 3D cursor on the bank, **Water Exit** |
 | Player start | **Spawn** at the 3D cursor; its green +Y arrow is the facing direction |
 | A drivable car | **Vehicle** at the 3D cursor; +Y arrow = the car's heading. *Definition* = `hatchback` (from the engine's `data/vehicles/`) or any vehicle JSON file (copied into `source/vehicles/` on publish) |
+| A motorbike | **Vehicle** with *Definition* = `motorbike`: two wheels, leans into turns, held upright when stopped, no reverse gear |
 | LODs, shadows, always-resident | Assets panel per mesh |
 | Interiors with portals and doors | Interiors panel (unchanged from V1, see `docs/WORLDBUILDER_V1.md`) |
 
@@ -134,7 +135,7 @@ The engine never moves your terrain or roads: what you see in Blender is what is
    centre of mass. Mass, engine, gearbox, brakes and suspension tuning come from *Dynamics from* (default
    `hatchback`; point it at your own JSON to tune). Problems are listed and nothing is published: e.g. a seat
    outside the body, an exit under the car, wheels that do not pair left/right, a two-wheeler (bike controller
-   not implemented yet), wheels in centimetres.
+   wheels in centimetres.
 6. With the engine running, every republish rebuilds the car in place (you keep driving).
 
 ## 4. Publish and play
@@ -188,7 +189,8 @@ get out and swim.
   Retaining walls, bridges and tunnels from curves are not generated (model them; the dev test world shows a
   bridge built by hand).
 * Vehicle parts are rigid (body + spinning/steering wheels). Doors, lights and steering-wheel parts, and
-  motorcycles/bicycles (need their own controller), are not implemented yet.
+  bicycles (pedalling rider), are not implemented yet. Motorbikes use Jolt's motorcycle controller; the rider
+  uses the seated pose.
 * Delete a vehicle with **Assets > Delete From World** (it also removes its template parts); deleting the
   object with X leaves the published vehicle in the world.
 * Windows Blender has not been tested with V1.2.

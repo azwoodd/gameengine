@@ -11,6 +11,7 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/Physics/Vehicle/VehicleCollisionTester.h>
 #include <Jolt/Physics/Vehicle/VehicleConstraint.h>
+#include <Jolt/Physics/Vehicle/MotorcycleController.h>
 #include <Jolt/Physics/Vehicle/WheeledVehicleController.h>
 #include <nlohmann/json.hpp>
 
@@ -104,14 +105,31 @@ VehicleDef parse_vehicle(const std::string& text) {
         wd.handbrake = w.value("handbrake", false);
         d.wheels.push_back(wd);
     }
-    require(d.wheels.size() >= 2 && d.wheels.size() <= 8 && d.wheels.size() % 2 == 0, "vehicle: wheel count must be 2, 4, 6 or 8");
+    d.controller = j.value("controller", std::string("car"));
+    require(d.controller == "car" || d.controller == "motorcycle", "vehicle: controller must be \"car\" or \"motorcycle\"");
     bool any_drive = false;
     for (const auto& w : d.wheels) any_drive |= w.drive;
     require(any_drive, "vehicle: at least one driven wheel");
-    // Wheels are paired left/right in order: (0,1), (2,3)... The differential references these indices.
-    for (size_t i = 0; i < d.wheels.size(); i += 2) {
-        require(d.wheels[i].drive == d.wheels[i + 1].drive, "vehicle: driven wheels must be paired left/right");
-        require(d.wheels[i].position.x < d.wheels[i + 1].position.x, "vehicle: wheel pairs must be listed left then right");
+    if (d.controller == "motorcycle") {
+        // Two in-line wheels: [0] front (steers), [1] rear (drives).
+        require(d.wheels.size() == 2, "vehicle: a motorcycle has exactly 2 wheels (front, rear)");
+        require(d.wheels[0].position.z < d.wheels[1].position.z, "vehicle: motorcycle wheels must be listed front (-Z) then rear");
+        require(d.wheels[0].steer && !d.wheels[1].steer, "vehicle: a motorcycle steers with the front wheel only");
+        require(d.wheels[1].drive && !d.wheels[0].drive, "vehicle: a motorcycle drives the rear wheel only");
+        require(std::fabs(d.wheels[0].position.x) < 0.05f && std::fabs(d.wheels[1].position.x) < 0.05f,
+                "vehicle: motorcycle wheels must be on the centre line (x = 0)");
+        if (j.contains("motorcycle")) {
+            d.caster_deg = num(j["motorcycle"], "caster_deg", d.caster_deg, 0, 45);
+            d.max_lean_deg = num(j["motorcycle"], "max_lean_deg", d.max_lean_deg, 5, 60);
+        }
+        d.anti_roll_stiffness = 0;  // no axle pairs
+    } else {
+        require(d.wheels.size() >= 2 && d.wheels.size() <= 8 && d.wheels.size() % 2 == 0, "vehicle: wheel count must be 2, 4, 6 or 8");
+        // Wheels are paired left/right in order: (0,1), (2,3)... The differential references these indices.
+        for (size_t i = 0; i < d.wheels.size(); i += 2) {
+            require(d.wheels[i].drive == d.wheels[i + 1].drive, "vehicle: driven wheels must be paired left/right");
+            require(d.wheels[i].position.x < d.wheels[i + 1].position.x, "vehicle: wheel pairs must be listed left then right");
+        }
     }
     if (j.contains("seat")) d.seat = vec(j["seat"], "seat");
     if (j.contains("exits")) {
@@ -150,6 +168,22 @@ float static_wheel_center_y(const VehicleDef& d, const WheelDef& w) {
 std::vector<BodyBox> placeholder_body_boxes(const VehicleDef& d) {
     std::vector<BodyBox> out;
     const Vec3 h = d.body_half_extents, o = d.body_offset;
+    if (d.controller == "motorcycle" && d.wheels.size() == 2) {
+        // Placeholder bike (V1.2): frame/engine between the wheels, tank, seat, fork and handlebar.
+        const auto& fw = d.wheels[0];
+        const auto& rw = d.wheels[1];
+        float fy = static_wheel_center_y(d, fw), ry = static_wheel_center_y(d, rw), r = d.wheel_radius;
+        auto box = [&](Vec3 c, Vec3 half, std::uint32_t slot) { out.push_back({c, half, slot}); };
+        float z0 = fw.position.z + r + 0.04f, z1 = rw.position.z - r - 0.04f;
+        float cy = 0.5f * (fy + ry);
+        if (z1 > z0) box({0, cy, 0.5f * (z0 + z1)}, {0.14f, 0.2f, 0.5f * (z1 - z0)}, 2);       // engine + frame
+        box({0, cy + 0.36f, fw.position.z + r + 0.22f}, {0.17f, 0.12f, 0.24f}, 0);             // tank
+        box({0, cy + 0.33f, 0.5f * (fw.position.z + rw.position.z) + 0.35f}, {0.14f, 0.06f, 0.32f}, 2);  // seat
+        box({0, ry + 0.12f, rw.position.z - 0.1f}, {0.12f, 0.08f, 0.32f}, 0);                  // tail over the rear wheel
+        box({0, fy + 0.35f, fw.position.z + 0.12f}, {0.05f, 0.4f, 0.05f}, 2);                  // fork
+        box({0, fy + 0.78f, fw.position.z + 0.18f}, {0.36f, 0.025f, 0.025f}, 2);               // handlebar
+        return out;
+    }
     const float bottom = o.y - h.y, top = o.y + h.y, height = 2 * h.y;
     const float belt = bottom + 0.55f * height;
     // Axles (unique wheel z) and the arch above each: wheel top at static height plus clearance.
@@ -233,6 +267,11 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
         ws->mRadius = def.wheel_radius;
         ws->mWidth = def.wheel_width;
         ws->mMaxSteerAngle = w.steer ? JPH::DegreesToRadians(def.max_steer_deg) : 0.f;
+        if (def.controller == "motorcycle" && w.steer) {
+            // Caster: the fork leans back, so the suspension runs down and forward (-Z is forward).
+            ws->mSuspensionDirection = JPH::Vec3(0, -1, -std::tan(JPH::DegreesToRadians(def.caster_deg))).Normalized();
+            ws->mSteeringAxis = -ws->mSuspensionDirection;
+        }
         ws->mMaxBrakeTorque = def.brake_torque_nm;
         ws->mMaxHandBrakeTorque = w.handbrake ? def.handbrake_torque_nm : 0.f;
         ws->mLongitudinalFriction.Clear();
@@ -247,7 +286,15 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
         ws->mLateralFriction.AddPoint(20.0f, 1.0f * def.lateral_friction);
         vs.mWheels.push_back(ws);
     }
-    auto* cs = new JPH::WheeledVehicleControllerSettings;
+    const bool bike = def.controller == "motorcycle";
+    JPH::WheeledVehicleControllerSettings* cs = nullptr;
+    if (bike) {
+        auto* ms = new JPH::MotorcycleControllerSettings;
+        ms->mMaxLeanAngle = JPH::DegreesToRadians(def.max_lean_deg);
+        cs = ms;
+    } else {
+        cs = new JPH::WheeledVehicleControllerSettings;
+    }
     cs->mEngine.mMaxTorque = def.max_torque_nm;
     cs->mEngine.mMinRPM = def.min_rpm;
     cs->mEngine.mMaxRPM = def.max_rpm;
@@ -258,7 +305,15 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
     cs->mDifferentials.clear();
     int driven_pairs = 0;
     for (size_t i = 0; i < def.wheels.size(); i += 2) driven_pairs += def.wheels[i].drive;
-    for (size_t i = 0; i < def.wheels.size(); i += 2) {
+    if (bike) {  // one driven wheel: a differential with no left wheel (Jolt motorcycle sample)
+        JPH::VehicleDifferentialSettings diff;
+        diff.mLeftWheel = -1;
+        diff.mRightWheel = 1;
+        diff.mDifferentialRatio = def.differential_ratio;
+        diff.mEngineTorqueRatio = 1.f;
+        cs->mDifferentials.push_back(diff);
+    }
+    for (size_t i = 0; !bike && i < def.wheels.size(); i += 2) {
         if (!def.wheels[i].drive) continue;
         JPH::VehicleDifferentialSettings diff;
         diff.mLeftWheel = int(i);
@@ -267,7 +322,7 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
         diff.mEngineTorqueRatio = 1.f / float(driven_pairs);
         cs->mDifferentials.push_back(diff);
     }
-    for (size_t i = 0; i + 1 < def.wheels.size(); i += 2) {
+    for (size_t i = 0; !bike && i + 1 < def.wheels.size(); i += 2) {
         if (def.anti_roll_stiffness <= 0) break;
         JPH::VehicleAntiRollBar bar;
         bar.mLeftWheel = int(i);
@@ -277,7 +332,8 @@ void Vehicle::create(const VehicleDef& def, const DVec3& pos, float yaw) {
     }
     vs.mController = cs;
     d_->constraint = new JPH::VehicleConstraint(*body, vs);
-    d_->constraint->SetVehicleCollisionTester(new JPH::VehicleCollisionTesterCastCylinder(layers::kMoving, 0.05f));
+    // Motorcycle tyres are rounded (convex radius = half the width) so the bike can lean on them.
+    d_->constraint->SetVehicleCollisionTester(new JPH::VehicleCollisionTesterCastCylinder(layers::kMoving, bike ? 1.0f : 0.05f));
     sys.AddConstraint(d_->constraint);
     sys.AddStepListener(d_->constraint);
     d_->controller = static_cast<JPH::WheeledVehicleController*>(d_->constraint->GetController());
@@ -302,6 +358,10 @@ void Vehicle::drive(float throttle, float brake, float steer, bool handbrake) {
     if (!valid()) return;
     float forward = throttle > 0.01f ? throttle : (brake > 0.01f ? -brake : 0.f);
     float brake_out = 0.f;
+    if (def_.controller == "motorcycle" && forward < 0.f) {  // motorbikes have no reverse gear: brake only
+        brake_out = -forward;
+        forward = 0.f;
+    }
     // Pressing the opposite direction while moving brakes first, then reverses (Jolt sample logic).
     if (previous_forward_ * forward < 0.f) {
         float v = forward_speed();

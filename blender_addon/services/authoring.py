@@ -152,7 +152,20 @@ def check_vehicle_definition(doc):
     if not isinstance(m, (int, float)) or not 50 <= m <= 40000:
         p.append("vehicle definition: mass_kg must be 50 .. 40000")
     wheels = doc.get("wheels")
-    if not isinstance(wheels, list) or len(wheels) not in (2, 4, 6, 8):
+    controller = doc.get("controller", "car")
+    if controller not in ("car", "motorcycle"):
+        p.append('vehicle definition: controller must be "car" or "motorcycle"')
+    if controller == "motorcycle":
+        try:
+            ok = (isinstance(wheels, list) and len(wheels) == 2 and wheels[0]["position"][2] < wheels[1]["position"][2]
+                  and all(abs(w["position"][0]) < 0.05 for w in wheels) and wheels[0].get("steer") and not wheels[1].get("steer")
+                  and wheels[1].get("drive") and not wheels[0].get("drive"))
+        except (KeyError, TypeError, IndexError):
+            ok = False
+        if not ok:
+            p.append("vehicle definition: a motorcycle has 2 wheels on the centre line (x = 0), listed front (-Z, steers) "
+                     "then rear (drives)")
+    elif not isinstance(wheels, list) or len(wheels) not in (2, 4, 6, 8):
         p.append("vehicle definition: wheels must list 2, 4, 6 or 8 wheels")
     else:
         if not any(isinstance(w, dict) and w.get("drive") for w in wheels):
@@ -224,6 +237,55 @@ def static_suspension_length(doc):
     return min(hi, max(lo, hi - compression))
 
 
+def _fit_motorcycle(doc, problems, lo, hi, centre, wheels, seat, exits, com, body_asset):
+    """Two-wheeler template (V1.2, Jolt MotorcycleController): wheels in line on the centre line, the front one
+    steers, the rear one drives. Dynamics come from the base (default: the motorbike definition)."""
+    if doc.get("controller") != "motorcycle":
+        problems.append("a two-wheeled vehicle needs motorcycle dynamics: set Dynamics from to 'motorbike' or "
+                        "another definition with \"controller\": \"motorcycle\"")
+    front, rear = sorted(wheels, key=lambda w: w["centre"][2])
+    for w, label in ((front, "front"), (rear, "rear")):
+        if abs(w["centre"][0]) > 0.15:
+            problems.append(f"{label} wheel must be on the bike's centre line (x = 0, found {w['centre'][0]:.2f} m)")
+    if rear["centre"][2] - front["centre"][2] < 0.6:
+        problems.append("the wheels must be one behind the other (at least 0.6 m apart along the bike)")
+    radius = max(w["radius"] for w in wheels)
+    if not 0.1 <= radius <= 1.5:
+        problems.append(f"wheel radius {radius:.3f} m out of range (0.1 .. 1.5 m); is the wheel mesh in metres?")
+    attach = static_suspension_length(doc)
+    doc["controller"] = "motorcycle"
+    doc["wheels"] = [{"position": [0.0, round(front["centre"][1] + attach, 4), round(front["centre"][2], 4) + 0.0], "steer": True},
+                     {"position": [0.0, round(rear["centre"][1] + attach, 4), round(rear["centre"][2], 4) + 0.0],
+                      "drive": True, "handbrake": True}]
+    doc.setdefault("tyres", {})
+    doc["tyres"]["radius"] = round(radius, 4)
+    doc["tyres"]["width"] = round(max(w["width"] for w in wheels), 4)
+    doc.setdefault("suspension", {})["anti_roll_stiffness"] = 0
+    if seat is not None:
+        if not all(lo[k] - 0.3 <= seat[k] <= hi[k] + 0.3 for k in range(3)):
+            problems.append("rider seat is outside the bike")
+        doc["seat"] = [round(v, 4) + 0.0 for v in seat]
+    if exits:
+        for k, e in enumerate(exits):
+            if lo[0] - 0.3 < e[0] < hi[0] + 0.3 and lo[2] - 0.3 < e[2] < hi[2] + 0.3:
+                problems.append(f"exit {k} is under or too close to the bike (needs 0.3 m clearance for the player)")
+        doc["exits"] = [[round(v, 4) + 0.0 for v in e] for e in exits]
+    if com is not None:
+        doc["center_of_mass_offset"] = [round(com[k] - centre[k], 4) + 0.0 for k in range(3)]
+    visual = {}
+    if body_asset:
+        visual["body"] = body_asset
+    assets = [front.get("asset"), rear.get("asset")]
+    if all(assets):
+        visual["wheels"] = assets
+    elif any(assets):
+        problems.append("either every wheel or no wheel must have a mesh")
+    if visual:
+        doc["visual"] = visual
+    problems += check_vehicle_definition(doc)
+    return doc, problems
+
+
 def fit_vehicle_definition(base, body_bounds, wheels, seat=None, exits=(), com=None, drive="FWD", body_asset=None,
                            name=None):
     """Vehicle definition from template parts, everything in the runtime vehicle frame (+X right, +Y up,
@@ -244,7 +306,7 @@ def fit_vehicle_definition(base, body_bounds, wheels, seat=None, exits=(), com=N
         problems.append(f"vehicle body is too thin for a collision box ({[2 * h for h in half]} m)")
     doc["body"] = {"half_extents": half, "offset": centre}
     if len(wheels) == 2:
-        problems.append("two-wheeled vehicles need the motorcycle/bicycle controller, which is not implemented yet")
+        return _fit_motorcycle(doc, problems, lo, hi, centre, wheels, seat, exits, com, body_asset)
     if len(wheels) not in (4, 6, 8):
         problems.append(f"a car template needs 4, 6 or 8 wheels (found {len(wheels)})")
         return doc, problems

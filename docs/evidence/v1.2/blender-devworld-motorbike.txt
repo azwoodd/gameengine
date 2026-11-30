@@ -1,0 +1,22 @@
+[    0.3s] PASS installed WorldBuilder_V1.2.zip
+[    0.3s] PASS New World Project: created; refused for a non-empty folder and an existing world
+[    0.3s] PASS Create Dev Test World: 81 placements, water, vehicle, spawn
+[    1.4s] PASS publish refused: tilted water ('not flat'), mis-ordered wheels; nothing written
+[    3.6s] PASS full publish f53b119ca2e1: 81 placements, water (2 exits), vehicle, spawn in 2.2 s
+[    3.9s] PASS native bobbin_probe verified the revision: }
+[    4.3s] PASS unchanged scene: nothing published
+[    9.4s] PASS delta publishes: vehicle move -> 1 vehicle op; pond depth -> 1 water op
+PASS  devworld_building_stairs: exit 0, 4/4 assertions passed, state hash fca9afee2e5cc4b6, 0.43 s
+PASS  devworld_out_of_world: exit 0, 7/7 assertions passed, state hash af8286d2f258f73b, 0.54 s
+PASS  devworld_pond_swim: exit 0, 4/4 assertions passed, state hash 1f02e3aece84da20, 0.48 s
+PASS  devworld_ramp_drive: exit 0, 9/9 assertions passed, state hash 712409730aea7ed8, 0.62 s
+PASS  devworld_two_vehicles: exit 0, 6/6 assertions passed, state hash 7e025f107759c8d3, 0.47 s
+assertions 30, failed assertions 0
+RESULT: PASS (exit 0)
+[   12.0s] PASS runtime routes on the Blender-authored world passed
+PASS  devworld_motorbike: exit 0, 8/8 assertions passed, state hash 4f9f9e257d968a4e, 0.44 s
+assertions 8, failed assertions 0
+RESULT: PASS (exit 0)
+[   14.2s] PASS motorbike: ridden, leaned through a turn, stopped and dismounted in the runtime
+[   14.3s] PASS kept the world project at /tmp/claude-0/-home-user-gameengine/4ceac92f-5d87-52ad-a897-f06d7beb42be/scratchpad/devbike
+[   14.3s] PASS dev world test complete on Blender 4.5.17 LTS

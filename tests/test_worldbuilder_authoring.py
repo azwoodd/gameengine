@@ -204,6 +204,30 @@ class VehicleTemplateFitTests(unittest.TestCase):
         self.assertEqual(doc["visual"]["wheels"], ["L" + "0" * 35, "R" + "0" * 35, "L" + "0" * 35, "R" + "0" * 35])
         self.assertEqual(doc["mass_kg"], self.base["mass_kg"])  # dynamics from the base
 
+    def test_motorcycle_template(self):
+        import json as _json
+        bike = _json.loads((ROOT / "data" / "vehicles" / "motorbike.json").read_text())
+        bounds = ([-0.25, 0.3, -1.0], [0.25, 1.2, 1.0])
+        wheels = [{"centre": [0.02, 0.31, 0.76], "radius": 0.31, "width": 0.12, "asset": "W" + "0" * 35},
+                  {"centre": [-0.01, 0.31, -0.74], "radius": 0.31, "width": 0.12, "asset": "W" + "0" * 35}]
+        doc, problems = A.fit_vehicle_definition(bike, bounds, wheels, seat=[0, 0.85, 0.1], exits=[[0.9, 0.05, 0.0]])
+        self.assertEqual(problems, [])
+        self.assertEqual(doc["controller"], "motorcycle")
+        self.assertEqual([w["position"][2] for w in doc["wheels"]], [-0.74, 0.76])          # front first
+        self.assertEqual([w["position"][0] for w in doc["wheels"]], [0.0, 0.0])             # on the centre line
+        self.assertEqual([w.get("steer", False) for w in doc["wheels"]], [True, False])
+        self.assertEqual([w.get("drive", False) for w in doc["wheels"]], [False, True])
+        self.assertEqual(A.check_vehicle_definition(bike), [])
+        # off-centre or side-by-side wheels are not a bike
+        wide = [dict(wheels[0], centre=[0.5, 0.31, 0.76]), wheels[1]]
+        _, p = A.fit_vehicle_definition(bike, bounds, wide)
+        self.assertTrue(any("centre line" in x for x in p))
+        side = [dict(wheels[0], centre=[0.0, 0.31, 0.1]), dict(wheels[1], centre=[0.0, 0.31, -0.1])]
+        _, p = A.fit_vehicle_definition(bike, bounds, side)
+        self.assertTrue(any("one behind the other" in x for x in p))
+        broken = dict(bike, wheels=list(reversed(bike["wheels"])))
+        self.assertTrue(A.check_vehicle_definition(broken))
+
     def test_rejections(self):
         _, p = A.fit_vehicle_definition(self.base, self.bounds, self.wheels[:3])
         self.assertTrue(any("4, 6 or 8" in x for x in p))
