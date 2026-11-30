@@ -9,10 +9,11 @@ from pathlib import Path
 
 import bmesh
 import bpy
-from bpy.props import BoolProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, StringProperty
 from mathutils import Vector
 
 from .. import properties
+from ..services import buildings as BLD
 from ..services import osm as O
 from ..services import roads as R
 from ..services import scene as scenesvc
@@ -21,16 +22,6 @@ from ..services.common import new_uuid, read_json, write_json
 from ..services.identity import ASSET, PLACEMENT
 
 ROAD_WIDTH = "bobbin_road_width"
-
-
-def _uv_box(bm, scale=2.0):
-    uv = bm.loops.layers.uv.verify()
-    for face in bm.faces:
-        n = face.normal
-        axis = max(range(3), key=lambda k: abs(n[k]))
-        a, b = [(1, 2), (0, 2), (0, 1)][axis]
-        for loop in face.loops:
-            loop[uv].uv = (loop.vert.co[a] / scale, loop.vert.co[b] / scale)
 
 
 class BOBBIN_OT_import_osm(bpy.types.Operator):
@@ -42,6 +33,9 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.osm", options={"HIDDEN"})
     footways: BoolProperty(name="Include footpaths", default=False)
+    detail: EnumProperty(name="Buildings", default="DETAILED", items=[
+        ("DETAILED", "Storeys and windows", "Window bays with recessed glass per storey, a door, roofs from the tags"),
+        ("BLOCKS", "Plain blocks", "Plain walls and roofs (fewer faces; model the details yourself)")])
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)
@@ -80,38 +74,45 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
         context.scene.collection.children.link(bcol)
         context.scene.collection.children.link(rcol)
         bcol[scenesvc.COLLECTION_ID] = new_uuid()
+        glass = scenesvc.ensure_library_material("glass", engine)
+        door = scenesvc.ensure_library_material("wood", engine)
+        flat_roof = scenesvc.ensure_library_material("concrete", engine)
         for b in result["buildings"]:
             base = min(ground(x, y) for x, y in b["points"])
             cx = sum(p[0] for p in b["points"]) / len(b["points"])
             cy = sum(p[1] for p in b["points"]) / len(b["points"])
-            bm = bmesh.new()
-            vs = [bm.verts.new((x - cx, y - cy, 0.0)) for x, y in b["points"]]
             try:
-                face = bm.faces.new(vs)
+                shell = BLD.building([(x - cx, y - cy) for x, y in b["points"]], b["height"], b.get("levels"),
+                                     b.get("roof", "flat"), b.get("roof_height"), windows=self.detail == "DETAILED")
             except ValueError:
-                bm.free()
                 continue
-            face.normal_update()
-            if face.normal.z > 0:
-                face.normal_flip()  # bottom faces down
-            ext = bmesh.ops.extrude_face_region(bm, geom=[face])
-            top = [e for e in ext["geom"] if isinstance(e, bmesh.types.BMVert)]
-            bmesh.ops.translate(bm, vec=(0, 0, b["height"]), verts=top)
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-            for f in bm.faces:
-                f.material_index = 1 if abs(f.normal.z) > 0.9 else 0
-            _uv_box(bm)
+            bm = bmesh.new()
+            vs = [bm.verts.new(v) for v in shell["verts"]]
+            uvl = bm.loops.layers.uv.verify()
+            for f, m, uv in zip(shell["faces"], shell["materials"], shell["uvs"]):
+                try:
+                    face = bm.faces.new([vs[i] for i in f])
+                except ValueError:
+                    continue
+                face.material_index = m
+                for loop, c in zip(face.loops, uv):
+                    loop[uvl].uv = c
+            bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])  # concave roofs, tangents
             mesh = bpy.data.meshes.new(f"osm building {b['id']}")
             bm.to_mesh(mesh)
             bm.free()
             mesh.materials.append(walls)
-            mesh.materials.append(roof)
+            mesh.materials.append(flat_roof if shell["roof"] == "flat" else roof)
+            mesh.materials.append(glass)
+            mesh.materials.append(door)
             mesh.bobbin.collision = "mesh"
             mesh[ASSET] = new_uuid()
             obj = bpy.data.objects.new(b["name"] or f"osm building {b['id']}", mesh)
             obj.location = (cx, cy, base)
             obj[PLACEMENT] = new_uuid()
             obj["osm_id"] = f"way/{b['id']}"
+            obj["osm_roof"] = shell["roof"]
             bcol.objects.link(obj)
         for r in result["roads"]:
             cd = bpy.data.curves.new(f"osm road {r['id']}", "CURVE")
@@ -202,6 +203,17 @@ def _make_terrain(context, bounds, engine, margin=40.0, spacing=4.0, max_cells=3
     return obj
 
 
+def _new_feature(context, name, role, location, yaw):
+    obj = bpy.data.objects.new(name, None)
+    obj.empty_display_type = "SINGLE_ARROW"
+    obj.bobbin.role = role
+    obj[scenesvc.FEATURE_ID] = new_uuid()
+    obj.location = location
+    obj.rotation_euler = (0.0, 0.0, yaw)  # +Y arrow = heading
+    context.scene.collection.objects.link(obj)
+    return obj
+
+
 def _select_only(context, objects):
     for o in context.selected_objects:
         o.select_set(False)
@@ -220,6 +232,9 @@ class BOBBIN_OT_osm_block(bpy.types.Operator):
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.osm", options={"HIDDEN"})
     footways: BoolProperty(name="Include footpaths", default=False)
+    detail: EnumProperty(name="Buildings", default="DETAILED", items=[
+        ("DETAILED", "Storeys and windows", "Window bays with recessed glass per storey, a door, roofs from the tags"),
+        ("BLOCKS", "Plain blocks", "Plain walls and roofs")])
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)
@@ -263,7 +278,7 @@ class BOBBIN_OT_osm_block(bpy.types.Operator):
             terrain = _make_terrain(context, result["bounds"], engine)
         before = {o.name for o in bpy.data.objects}
         _select_only(context, [terrain])
-        if bpy.ops.bobbin.import_osm(filepath=str(path), footways=self.footways) != {"FINISHED"}:
+        if bpy.ops.bobbin.import_osm(filepath=str(path), footways=self.footways, detail=self.detail) != {"FINISHED"}:
             return {"CANCELLED"}
         curves = [o for o in bpy.data.objects if o.name not in before and o.type == "CURVE" and o.get("osm_id")]
         built = 0
@@ -279,31 +294,39 @@ class BOBBIN_OT_osm_block(bpy.types.Operator):
                 bpy.ops.bobbin.conform_terrain()
             except RuntimeError as error:
                 self.report({"WARNING"}, str(error).splitlines()[0][:200])
+        # spawn on the pavement nearest the centre, facing along the road; a car parked by the kerb ahead
+        net = road_ops.road_network(context)
+        best = None
+        for name, (pts, prm) in net.items():
+            d, _, _ = R.nearest_on_polyline(pts, 0.0, 0.0)
+            if best is None or d < best[0]:
+                best = (d, name, pts, dict(R.DEFAULTS, **prm))
         spawn = next((o for o in context.scene.objects if o.bobbin.role == "SPAWN"), None)
-        if spawn is None:
-            net = road_ops.road_network(context)
-            best = None
-            for name, (pts, prm) in net.items():
-                d, z, _ = R.nearest_on_polyline(pts, 0.0, 0.0)
-                if best is None or d < best[0]:
-                    best = (d, name, pts, dict(R.DEFAULTS, **prm))
-            spawn = bpy.data.objects.new("spawn", None)
-            spawn.empty_display_type = "SINGLE_ARROW"
-            spawn.bobbin.role = "SPAWN"
-            spawn[scenesvc.FEATURE_ID] = new_uuid()
-            if best is not None:
-                _, _, pts, prm = best
-                k = min(range(len(pts)), key=lambda i: math.hypot(pts[i][0], pts[i][1]))
-                (px, py, pz), (tx, ty), (nx, ny) = R.frames(pts)[k]
+        has_car = any(o.bobbin.role == "VEHICLE" for o in context.scene.objects)
+        if best is not None:
+            _, _, pts, prm = best
+            fr = R.frames(pts)
+            k = min(range(len(pts)), key=lambda i: math.hypot(pts[i][0], pts[i][1]))
+            (px, py, pz), (tx, ty), (nx, ny) = fr[k]
+            yaw = math.atan2(-tx, ty)
+            if spawn is None:
                 off = prm["width"] / 2 + prm["pavement"] / 2 if prm["pavement"] > 0 else 0.0
-                lift = (prm["kerb"] - prm["crossfall"] * prm["width"] / 2 + prm["pavement_fall"] * prm["pavement"] / 2) if off else 0.0
-                spawn.location = (px + nx * off, py + ny * off, pz + lift + 0.1)
-                spawn.rotation_euler = (0.0, 0.0, math.atan2(-tx, ty))
-            else:
-                spawn.location = (0.0, 0.0, 1.0)
-            context.scene.collection.objects.link(spawn)
+                lift = (prm["kerb"] - prm["crossfall"] * prm["width"] / 2
+                        + prm["pavement_fall"] * prm["pavement"] / 2) if off else 0.0
+                spawn = _new_feature(context, "spawn", "SPAWN", (px + nx * off, py + ny * off, pz + lift + 0.1), yaw)
+            if not has_car and prm["width"] >= 5.0:
+                ahead = min(len(pts) - 1, k + max(1, int(round(8.0 / prm["step"]))))  # ~8 m along the road
+                (qx, qy, qz), (ux, uy), (mx, my) = fr[ahead]
+                lane = prm["width"] / 2 - 1.1   # parked by the kerb on the left (UK)
+                car = _new_feature(context, "vehicle hatchback", "VEHICLE",
+                                   (qx + mx * lane, qy + my * lane, qz - prm["crossfall"] * lane + 0.05), math.atan2(-ux, uy))
+                car.empty_display_type = "ARROWS"
+                car.empty_display_size = 2.0
+                car.bobbin.vehicle_definition = "hatchback"
+        if spawn is None:
+            _new_feature(context, "spawn", "SPAWN", (0.0, 0.0, 1.0), 0.0)
         _select_only(context, [terrain])
-        self.report({"INFO"}, f"Real-world block ready: {built} road(s) built, terrain conformed, spawn placed. "
+        self.report({"INFO"}, f"Real-world block ready: {built} road(s) built, terrain conformed, spawn and a parked car placed. "
                               "Model over the building blocks as you like, then Publish & Play")
         return {"FINISHED"}
 

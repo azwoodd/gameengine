@@ -54,8 +54,12 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
 2. **Author > New World Project** (an empty folder; leave the origin at 0).
 3. **Author > Real-World Block From OSM** → pick the file. WorldBuilder sets the world origin to the block's
    National Grid centre, makes a flat grass terrain covering it (or uses the terrain mesh you selected),
-   imports the buildings and roads, builds every road with its junctions, conforms the terrain and puts a
-   spawn on a pavement near the centre.
+   imports the buildings and roads, builds every road with its junctions, conforms the terrain, puts a
+   spawn on a pavement near the centre and parks a car by the kerb.
+   Buildings get storeys (from `building:levels` or 3 m each), window bays with recessed glass, a door on
+   the longest wall and a roof from `roof:shape` (gabled / hipped on rectangles, pyramidal on convex
+   footprints, otherwise flat). Choose *Plain blocks* (F9) for fewer faces. Example:
+   `docs/evidence/v1.2/osm-block-procedural-buildings-vulkan-lavapipe.jpg`.
 4. **Publish & Play**. Then improve it: model the real buildings over the blocks, add props, water, vehicles.
 
 Only Great Britain is supported (the world frame is the British National Grid); other areas are refused.
@@ -68,8 +72,9 @@ OSM has no ground heights: the terrain is flat until you sculpt it or use a heig
 2. Create the world with **New World Project** and give it the British National Grid origin of your block
    (easting/northing, e.g. from the OS grid reference) so coordinates stay small.
 3. Select your terrain mesh (optional - buildings and roads are then placed on it), **Import OSM**. You get
-   one editable block per building (footprint extruded to `height`, or `building:levels` x 3 m, or 9 m;
-   brick walls, slate roof) and one curve per road (width from the tags or the road class).
+   one editable building per footprint (`height`, or `building:levels` x 3 m, or 9 m; storeys, windows,
+   door and roof as above; brick, glass, wood, slate/concrete) and one curve per road (width from the tags or
+   the road class).
 4. Select the road curves → **Roads From Curves** (sharp OSM corners are rounded to the road's radius) →
    select the terrain → **Conform Terrain**. Then model the real buildings over the blocks.
 

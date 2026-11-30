@@ -146,8 +146,13 @@ def parse(data, origin_e, origin_n, include_footways=False):
             if area < 0:
                 ring = ring[::-1]
             if len(buildings) < MAX_BUILDINGS:
+                levels = _num(tags.get("building:levels"))
+                roof_h = _num(tags.get("roof:height"))
                 buildings.append({"id": way.get("id"), "points": ring, "height": round(building_height(tags), 2),
-                                  "name": tags.get("name") or tags.get("addr:housename") or ""})
+                                  "name": tags.get("name") or tags.get("addr:housename") or "",
+                                  "levels": int(levels) if levels is not None and 1 <= levels <= 200 else None,
+                                  "roof": (tags.get("roof:shape") or "flat").strip().lower(),
+                                  "roof_height": roof_h if roof_h is not None and 0 < roof_h < 60 else None})
         elif "highway" in tags:
             hw = tags["highway"]
             if hw in ("footway", "path", "cycleway", "steps", "bridleway", "track") and not include_footways:

@@ -6,6 +6,7 @@ Selected Curves -> Conform Terrain -> publish -> runtime.
         --zip dist/WorldBuilder_V1.2.zip [--runtime] [--keep DIR]
 """
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -202,6 +203,10 @@ def main():
         dg = bpy.context.evaluated_depsgraph_get()
         hit, loc, _, _, under, _ = bpy.context.scene.ray_cast(dg, spawn.location + Vector((0, 0, 0.5)), Vector((0, 0, -1)))
         assert hit and "pavement" in under.name and 0.0 < spawn.location.z - loc.z < 0.3, (under.name if hit else None, spawn.location)
+        car = next(o for o in bpy.data.objects if o.bobbin.role == "VEHICLE")
+        hit, cloc, _, _, below, _ = bpy.context.scene.ray_cast(dg, car.location + Vector((0, 0, 0.5)), Vector((0, 0, -1)))
+        assert hit and below.name.endswith(" road") and abs(car.location.z - cloc.z) < 0.2, (below.name if hit else None)
+        assert abs(math.cos(car.rotation_euler.z - spawn.rotation_euler.z)) > 0.9  # parked along the same road
         assert refused_block(fixture) == "cancelled"  # a published fictional world is not re-anchored (checked below)
         ok(f"Real-World Block From OSM: origin {e:.0f} E {n:.0f} N from the data, terrain, 3 buildings, 2 roads, "
            f"1 junction, spawn on the pavement ({under.name})")
@@ -217,6 +222,11 @@ def main():
             assert proc.wait(timeout=120) == 0
             ack = json.loads((block / "store" / "runtime_ack.json").read_text())
             assert ack["state"] == "active" and ack["revision"] == (block / "store" / "active").read_text().strip(), ack
+            if "--keep" in ARGS:
+                kb = Path(ARGS[ARGS.index("--keep") + 1] + "_block")
+                shutil.rmtree(kb, ignore_errors=True)
+                shutil.copytree(block, kb)
+                bpy.ops.wm.save_as_mainfile(filepath=str(kb / "block.blend"), copy=True)
             route = Path(tmp) / "walk_route.json"  # (the first walk's report overwrote walk.json)
             route.write_text(json.dumps({"description": "walk from the generated spawn", "steps": [
                 {"t0": 1.5, "action": "expect grounded"}, {"t0": 1.6, "action": "mark a"},
@@ -227,8 +237,9 @@ def main():
             rep = json.loads((Path(tmp) / "walk_block.json").read_text())
             failed = [r for r in rep["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (failed, run.stdout[-1000:])
+            assert "vehicle 'hatchback' ready" in run.stdout, run.stdout[-800:]
             ok("Publish & Play on the block: engine started headless and acknowledged the revision; the player spawns "
-               "grounded on the pavement and walks")
+               "grounded on the pavement and walks; the parked car is ready")
         addon.services.tasks.shutdown()
     ok(f"OSM import test complete on Blender {bpy.app.version_string}")
 

@@ -28,13 +28,14 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 14 | Publish & Play (publish, then start the engine; hot reload if it is already running; nothing starts on problems) | `WORLDBUILDER_V1.2.md` §4 | `blender_publish_play.py` (real runtime, headless) |
 | 15 | Junctions: kerb returns, corner pavements, give-way lines; angle-aware junction radius; Conform Terrain uses each road's width, junction surfaces, a slab-depth margin and refines coarse terrain (fixes ground showing through roads) | `WORLDBUILDER_V1.2.md` | `test_roads.py` JunctionLayout/ConformWide…, `blender_osm.py` (ray-cast: no poke-through) |
 | 16 | Real-World Block From OSM (one step: origin from the data, terrain, import, roads + junctions, conform, spawn; GB only) | `WORLDBUILDER_V1.2.md` | `blender_osm.py` (Publish & Play + runtime walk from the generated spawn) |
+| 17 | Procedural OSM buildings: storeys, recessed windows, door, gabled/hipped/pyramidal/flat roofs from tags (`services/buildings.py`); the OSM block also parks a car by the kerb (the engine's default car sits at a fixed offset that can block the pavement — kept for Castlefield route compatibility) | `WORLDBUILDER_V1.2.md` | `test_buildings.py`, `blender_osm.py` |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
 `road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
 ## Test totals (Linux, last full run)
-runtime_tests 291/0 · CTest 3/3 · Python 169+ OK (18 skipped) · Castlefield routes 7/7 (46 checks) · dev world
+runtime_tests 291/0 · CTest 3/3 · Python 194 OK (19 skipped) · Castlefield routes 7/7 (46 checks) · dev world
 routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 10/10, roads 7/7, osm 5/5, publish_play 4/4.
 
 ## Not done / known limitations (priority order for the next agent)
