@@ -16,6 +16,7 @@ import time
 
 import bmesh
 import bpy
+from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -108,9 +109,39 @@ def main():
             if str(o.get("bobbin_road_part", "")).startswith("pavement"):
                 near = min((o.matrix_world @ v.co - patches[0].location).xy.length for v in o.data.vertices)
                 assert near > 3.0, (o.name, near)  # no pavement runs across the junction
+        extras = {json.loads(o["bobbin_junction_part"])[1]: o for o in bpy.data.objects if o.get("bobbin_junction_part")}
+        assert set(extras) == {"corners", "give_way"}, list(extras)
+        assert extras["corners"].data.bobbin.collision == "mesh" and extras["give_way"].data.bobbin.collision == "none"
+        corner_world = [extras["corners"].matrix_world @ v.co for v in extras["corners"].data.vertices]
+        assert max((c - patches[0].location).xy.length for c in corner_world) < 25.0
+        minor = next(o for o in roads if o.get("osm_highway") != "primary")
+        mpts = [minor.matrix_world @ p.co.xyz for p in minor.data.splines[0].points]
+        for v in extras["give_way"].data.vertices:  # give-way lines lie across the minor road only
+            w = extras["give_way"].matrix_world @ v.co
+            dmin = min((w.xy - (a.xy + (b.xy - a.xy) * max(0.0, min(1.0, (w.xy - a.xy).dot(b.xy - a.xy) / max(1e-9, (b.xy - a.xy).length_squared))))).length
+                       for a, b in zip(mpts, mpts[1:]))
+            assert dmin < 4.0, dmin
         select(terrain)
+        faces_before = len(terrain.data.polygons)
         op("bobbin.conform_terrain")
-        ok(f"Roads From Selected Curves (OSM widths, rounded corners, 1 junction patch, pavements cut) + Conform Terrain")
+        assert len(terrain.data.polygons) > faces_before, "terrain near the roads was not refined"
+        assert max(len(p.vertices) for p in terrain.data.polygons) <= 4  # tangents need tris/quads
+        # No ground pokes through the road, pavements or junction: ray-cast a 0.25 m grid around the junction.
+        dg = bpy.context.evaluated_depsgraph_get()
+        sc = bpy.context.scene
+        poke, paved = [], 0
+        for i in range(-80, 81):
+            for k in range(-80, 81):
+                x, y = jx + i * 0.25, jy + k * 0.25
+                hit, loc, _, _, obj, _ = sc.ray_cast(dg, Vector((x, y, 50)), Vector((0, 0, -1)))
+                if hit and obj.name != "terrain":
+                    paved += 1
+                elif hit:
+                    under, loc2, _, _, obj2, _ = sc.ray_cast(dg, loc + Vector((0, 0, -0.001)), Vector((0, 0, -1)), distance=1.0)
+                    if under and obj2.name != "terrain":
+                        poke.append((round(x - jx, 2), round(y - jy, 2), obj2.name, round(loc.z - loc2.z, 3)))
+        assert paved > 5000 and not poke, (paved, len(poke), poke[:10])
+        ok(f"Roads From Selected Curves (OSM widths, rounded corners, junction patch + kerb returns + give-way on the minor road) + Conform Terrain")
         bpy.context.scene.cursor.location = (-20, -15, 3)
         op("bobbin.create_spawn")
         op("bobbin.publish", scope="ALL")
@@ -134,6 +165,7 @@ def main():
             keep = Path(ARGS[ARGS.index("--keep") + 1])
             shutil.rmtree(keep, ignore_errors=True)
             shutil.copytree(world, keep)
+            bpy.ops.wm.save_as_mainfile(filepath=str(keep / "osm_block.blend"), copy=True)
         addon.services.tasks.shutdown()
     ok(f"OSM import test complete on Blender {bpy.app.version_string}")
 

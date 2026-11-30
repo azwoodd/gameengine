@@ -95,6 +95,81 @@ class Junctions(unittest.TestCase):
         self.assertEqual(len(pv), 16) and self.assertEqual(len(pf), 2 + 8)
 
 
+def _edges_manifold(faces):
+    count = {}
+    for f in faces:
+        for a, b in zip(f, f[1:] + f[:1]):
+            key = (min(a, b), max(a, b))
+            count[key] = count.get(key, 0) + 1
+    return all(c == 2 for c in count.values())
+
+
+class JunctionLayout(unittest.TestCase):
+    def setUp(self):
+        self.net = {"ew": (R.road_points([(-60, 0, 1.0), (60, 0, 1.0)]), {}),
+                    "ns": (R.road_points([(0, -60, 1.0), (0, 60, 1.0)]), {}),
+                    "t": (R.road_points([(40, 3.0, 1.0), (40, 60, 1.0)]), {})}
+        self.js = R.junctions(self.net)
+        self.cross = min(self.js, key=lambda j: math.hypot(j["x"], j["y"]))
+        self.tee = max(self.js, key=lambda j: math.hypot(j["x"], j["y"]))
+
+    def test_radius_leaves_room_for_a_kerb_return(self):
+        self.assertAlmostEqual(self.cross["radius"], 3.65 + 6.0, places=6)     # 90 degrees: w + corner radius
+        acute = R.junction_radius({}, {}, (1, 0), (math.cos(math.radians(30)), math.sin(math.radians(30))))
+        self.assertGreater(acute, 5.65 / math.tan(math.radians(15)) - 1e-9)    # pavements clear at 30 degrees
+
+    def test_arms_sorted_counter_clockwise_and_outward(self):
+        arms = R.junction_arms(self.cross, self.net, self.js)
+        self.assertEqual(len(arms), 4)
+        angles = [math.atan2(a["d"][1], a["d"][0]) for a in arms]
+        self.assertEqual(angles, sorted(angles))
+        for a in arms:  # direction points away from the centre
+            self.assertGreater(a["p"][0] * a["d"][0] + a["p"][1] * a["d"][1], 0)
+        self.assertEqual(len(R.junction_arms(self.tee, self.net, self.js)), 3)
+
+    def test_crossroads_patch_corners_and_give_way(self):
+        arms = R.junction_arms(self.cross, self.net, self.js)
+        lay = R.junction_layout(self.cross, arms)
+        pv, pf = lay["patch"]
+        self.assertTrue(_edges_manifold(pf))
+        top = [v for v in pv if v[2] > 0.8]
+        # the kerb return between the east arm (left kerb y = 3.65) and the north arm (right kerb x = 3.65)
+        # bulges into the corner: its midpoint is the quadratic's midpoint 0.25 a + 0.5 c + 0.25 b
+        east = next(a for a in arms if a["d"][0] > 0.5)
+        ex = east["p"][0]
+        mid = (0.25 * ex + 0.5 * 3.65 + 0.25 * 3.65, 0.25 * 3.65 + 0.5 * 3.65 + 0.25 * ex)
+        self.assertTrue(any(math.hypot(v[0] - mid[0], v[1] - mid[1]) < 1e-6 for v in top))
+        self.assertTrue(all(abs(v[2] - (1.0 - 0.025 * 3.65)) < 1e-9 for v in top if math.hypot(v[0], v[1]) > 1))
+        cv, cf, cu = lay["corners"]
+        self.assertTrue(_edges_manifold(cf))
+        self.assertEqual(len(cu), len(cf))
+        for v in cv:  # corner pavements stay off both carriageways
+            self.assertGreaterEqual(max(abs(v[0]), abs(v[1])), 3.65 - 1e-6)
+        kerb_top = 1.0 - 0.025 * 3.65 + 0.125
+        self.assertTrue(any(abs(v[2] - kerb_top) < 1e-9 for v in cv))
+        self.assertEqual(lay["major"], "ns")
+        gv, gq = lay["give_way"]
+        self.assertTrue(gq)
+        for v in gv:  # only across the east-west arms, on the approach (left-hand traffic) lane
+            self.assertLess(abs(v[1]), 3.65)
+            self.assertGreater(abs(v[0]), 9.0)
+            self.assertLess(v[1] * (1 if v[0] > 0 else -1), 0.0)  # east arm: approach heads west, lane south
+            self.assertAlmostEqual(v[2], 1.0 - 0.025 * abs(v[1]) + 0.006, places=9)
+
+    def test_t_junction_straight_kerb_opposite_and_give_way_on_the_stem(self):
+        arms = R.junction_arms(self.tee, self.net, self.js)
+        lay = R.junction_layout(self.tee, arms)
+        self.assertEqual(lay["major"], "ew")
+        pv, pf = lay["patch"]
+        self.assertTrue(_edges_manifold(pf))
+        south = [v for v in pv if v[1] < -1 and v[2] > 0.8]
+        self.assertTrue(south and all(abs(v[1] + 3.65) < 1e-9 for v in south))  # straight kerb opposite the T
+        gv, _ = lay["give_way"]
+        self.assertTrue(gv and all(40.0 < v[0] < 40.0 + 3.65 and v[1] > 9.0 for v in gv))  # stem, east lane
+        right = R.junction_layout(self.tee, arms, drive_side="right")["give_way"][0]
+        self.assertTrue(all(40.0 - 3.65 < v[0] < 40.0 for v in right))
+
+
 class Conform(unittest.TestCase):
     def test_terrain_follows_road_with_embankments(self):
         road = R.resample([(-50, 0, 2.0), (50, 0, 2.0)], 2.0)
@@ -104,14 +179,47 @@ class Conform(unittest.TestCase):
             surface = 2.0 - 0.025 * min(abs(y), 3.65) + (0.125 if abs(y) > 3.65 else 0.0)
             if abs(y) <= 5.65:
                 self.assertLess(z, surface)                   # never above the road / pavement surface
-                self.assertGreater(z, surface - 0.1)          # and not left in a trench under it
+                self.assertGreater(z, surface - 0.25 - 0.025 * 2)  # inside the 0.3 m slab, not in a trench
             else:
-                edge = 2.0 - 0.025 * 3.65 + 0.125 - 0.05
+                edge = 2.0 - 0.025 * 3.65 + 0.125 + 0.025 * 2.0 - 0.05  # back of the pavement
                 d = abs(y) - 5.65
                 self.assertLessEqual(abs(z - edge), 0.5 * d + 1e-9 if abs(z0 - edge) > 0.5 * d else abs(z0 - edge) + 1e-9)
         self.assertGreater(worst, 1.0)
         far = R.conform([(0, 40, 9.0)], [road])[0][0]
         self.assertEqual(far, 9.0)  # beyond the embankment the original ground is untouched
+
+
+
+class ConformWideRoadsAndJunctions(unittest.TestCase):
+    def test_road_params_used_for_a_wide_road(self):
+        road = R.resample([(-50, 0, 2.0), (50, 0, 2.0)], 2.0)
+        prm = {"width": 9.0}
+        grid = [(0.0, y / 4, 3.0) for y in range(-30, 31)]  # ground 1 m above the road: cut
+        new, _ = R.conform(grid, [(road, prm)])
+        for (x, y, _), z in zip(grid, new):
+            if abs(y) <= 4.5:   # the whole 9 m carriageway, not just the default 7.3 m
+                self.assertLess(z, 2.0 - 0.025 * abs(y))
+            elif abs(y) <= 6.5:
+                self.assertLess(z, 2.0 - 0.025 * 4.5 + 0.125 + 0.025 * (abs(y) - 4.5) + 1e-9)
+
+    def test_ground_stays_below_the_junction_patch_and_kerb_returns(self):
+        net = {"ew": (R.road_points([(-60, 0, 1.0), (60, 0, 1.0)]), {}),
+               "ns": (R.road_points([(0, -60, 1.0), (0, 60, 1.0)]), {})}
+        js = R.junctions(net)
+        lay = R.junction_layout(js[0], R.junction_arms(js[0], net, js))
+        grid = [(x / 2, y / 2, 1.5) for x in range(-30, 31) for y in range(-30, 31)]
+        new, _ = R.conform(grid, [net["ew"], net["ns"]], surfaces=lay["surface"])
+        hits = 0
+        for (x, y, _), z in zip(grid, new):
+            for t in lay["surface"]:
+                tz = R._tri_z(t, x, y)
+                if tz is not None:
+                    hits += 1
+                    self.assertLessEqual(z, tz - 0.2 + 1e-9)
+        self.assertGreater(hits, 1000)
+        # a point inside the kerb return (asphalt now) but within a pavement width of both centrelines
+        z = new[grid.index((5.0, 5.0, 1.5))]
+        self.assertLess(z, 1.0 - 0.025 * 3.65)
 
 
 if __name__ == "__main__":

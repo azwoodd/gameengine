@@ -26,6 +26,7 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 13 | Shared animation library: retargeting between differently proportioned standard rigs (Animation source) | `HUMANOID_STANDARD.md` | test_humanoid Retarget, blender_character |
 | 12 | Foot IK (two-bone legs onto ray-cast ground, pelvis lowering, smoothing; procedural and authored skeletons) | `HUMANOID_STANDARD.md` | runtime_tests foot IK |
 | 14 | Publish & Play (publish, then start the engine; hot reload if it is already running; nothing starts on problems) | `WORLDBUILDER_V1.2.md` §4 | `blender_publish_play.py` (real runtime, headless) |
+| 15 | Junctions: kerb returns, corner pavements, give-way lines; angle-aware junction radius; Conform Terrain uses each road's width, junction surfaces, a slab-depth margin and refines coarse terrain (fixes ground showing through roads) | `WORLDBUILDER_V1.2.md` | `test_roads.py` JunctionLayout/ConformWide…, `blender_osm.py` (ray-cast: no poke-through) |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
@@ -39,8 +40,9 @@ routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, c
 1. **Windows**: nothing in V1.2 has run on Windows/D3D. Follow `WINDOWS_TEST_PLAN.md` first.
 2. Engine_V1.2.zip not built (reference build is MSVC on the PC; see status table). WorldBuilder_V1.2.zip is
    built by `scripts/package_worldbuilder.py` (`dist/`, git-ignored).
-3. Roads: junction kerb returns and junction markings (junction patches exist: roads stop at a junction
-   circle, one asphalt patch joins them), retaining walls, bridges/tunnels from curves, multiple splines per curve.
+3. Roads: pedestrian crossings, dropped kerbs, roundabouts, retaining walls, bridges/tunnels from curves,
+   multiple splines per curve. Junction patch is a fan from the centre: very uneven arm heights give a
+   faceted surface (fine for normal gradients).
 4. Characters: retargeting across different rest poses (T vs A), foot rotation to slopes, GPU skinning
    for crowds, reference human (MPFB2/MakeHuman CC0 assets — licence to verify per asset).
 5. Motion capture prototype (needs the user's recordings; FreeMoCap is AGPL → separate tool only).

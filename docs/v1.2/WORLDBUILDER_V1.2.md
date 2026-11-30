@@ -74,8 +74,12 @@ credit OpenStreetMap contributors. Example: `docs/evidence/v1.2/osm-import-block
    crossfall), kerbs (0.125 m) and pavements (2 m), with UVs, asphalt/pavement library materials and mesh
    collision. Adjust the cross-section in the operator panel (F9). It refuses gradients over 20 % and bends
    tighter than the road's half width, and warns above 10 % or under 15 m radius.
-3. Select the terrain mesh, **Conform Terrain**: the ground under the road and pavements is set just below the
-   finished surface, and cut/fill embankments (1:2 by default) blend back to the original ground. Ctrl+Z undoes.
+3. Select the terrain mesh, **Conform Terrain**: coarse terrain beside the roads is first subdivided to about
+   1 m (*Refine near roads*, F9), then the ground under every road, pavement and junction is set inside the
+   0.3 m road slab (each road with its own width), and cut/fill embankments (1:2 by default) blend back to
+   the original ground from the back of the pavement. Ctrl+Z undoes. Example (software Vulkan):
+   `docs/evidence/v1.2/osm-junction-kerb-returns-vulkan-lavapipe.jpg`; before the V1.2 fix the ground showed
+   through wide roads and kerb returns (`osm-junction-before-conform-fix-vulkan-lavapipe.jpg`).
 4. Move the curve and run **Road From Curve** again: road meshes you have not edited update in place (same
    IDs, so the publish is a small delta); a road mesh you edited by hand is kept and the new part is added
    beside it — your edits are never overwritten.
@@ -136,10 +140,13 @@ get out and swim.
 ## Known limitations (V1.2)
 
 * Vehicles are entered by walking to the driver's door of the nearest one (E). There is no traffic AI yet.
-* Junctions: where roads cross or meet (T), each road stops at a junction circle and one asphalt patch
-  joins them (rebuilt automatically; hand-edited patches are kept). Pavement corners end squarely (no kerb
-  returns), and junction markings (give-way lines, crossings) are not generated. Retaining walls, bridges
-  and tunnels from curves are not generated (model them; the dev test world shows a bridge built by hand).
+* Junctions: where roads cross or meet (T), each road stops at a junction circle (sized from the crossing
+  angle, so acute crossings get room too) and the junction is rebuilt automatically: an asphalt patch out to
+  curved kerb returns (6 m corner radius by default), kerbed corner pavements, and UK-style give-way lines
+  across the minor road(s) (the widest road passing through has priority). Hand-edited junction pieces are
+  kept. Not generated yet: pedestrian crossings, dropped kerbs, traffic islands, roundabouts, lane arrows.
+  Retaining walls, bridges and tunnels from curves are not generated (model them; the dev test world shows a
+  bridge built by hand).
 * Vehicle parts are rigid (body + spinning/steering wheels). Doors, lights and steering-wheel parts, and
   motorcycles/bicycles (need their own controller), are not implemented yet.
 * Delete a vehicle with **Assets > Delete From World** (it also removes its template parts); deleting the

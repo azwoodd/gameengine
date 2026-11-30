@@ -12,7 +12,7 @@ Cross-section (UK-style defaults, DMRB/Manual for Streets order of magnitude):
 import math
 
 DEFAULTS = {"width": 7.3, "crossfall": 0.025, "kerb": 0.125, "pavement": 2.0, "pavement_fall": 0.025,
-            "step": 2.0, "thickness": 0.3}
+            "step": 2.0, "thickness": 0.3, "corner_radius": 6.0}
 LIMITS = {"gradient_warn": 0.10, "gradient_max": 0.20, "radius_warn": 15.0}
 
 
@@ -229,6 +229,36 @@ def _seg_intersect(a, b, c, d):
     return None
 
 
+def _direction_at(points, x, y):
+    """Unit plan direction of the polyline segment nearest to (x, y)."""
+    best, out = math.inf, (1.0, 0.0)
+    for a, b in zip(points, points[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        l2 = dx * dx + dy * dy
+        if l2 < 1e-12:
+            continue
+        t = max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / l2))
+        d = math.hypot(x - a[0] - dx * t, y - a[1] - dy * t)
+        if d < best:
+            ln = math.sqrt(l2)
+            best, out = d, (dx / ln, dy / ln)
+    return out
+
+
+def junction_radius(pa, pb, da, db):
+    """Radius of the junction circle where roads with params pa, pb meet with plan directions da, db. The
+    kerb lines of neighbouring arms meet w / tan(phi / 2) from the centre (phi = the acute crossing angle, at
+    least 20 degrees); the circle leaves `corner_radius` beyond that for the kerb return, and at least
+    clears the pavements (h / tan(phi / 2))."""
+    pa, pb = dict(DEFAULTS, **pa), dict(DEFAULTS, **pb)
+    w = max(pa["width"], pb["width"]) / 2
+    h = max(pa["width"] / 2 + pa["pavement"], pb["width"] / 2 + pb["pavement"])
+    cos = abs(da[0] * db[0] + da[1] * db[1])
+    phi = max(math.radians(20.0), math.acos(min(1.0, cos)))
+    tan = math.tan(phi / 2)
+    return max(h / tan, w / tan + max(pa["corner_radius"], pb["corner_radius"]))
+
+
 def junctions(roads, merge=3.0):
     """roads: {name: (resampled points, params)}. Crossings and T-junctions between different roads (an end
     within the other road's half width also counts). Returns [{"x", "y", "z", "roads": set, "radius"}]."""
@@ -237,8 +267,7 @@ def junctions(roads, merge=3.0):
 
     def add(x, y, z, a, b):
         pa, pb = roads[a][1], roads[b][1]
-        radius = max(dict(DEFAULTS, **pa)["width"] / 2 + dict(DEFAULTS, **pa)["pavement"],
-                     dict(DEFAULTS, **pb)["width"] / 2 + dict(DEFAULTS, **pb)["pavement"]) + 1.5
+        radius = junction_radius(pa, pb, _direction_at(roads[a][0], x, y), _direction_at(roads[b][0], x, y))
         for j in found:
             if math.hypot(j["x"] - x, j["y"] - y) < merge:
                 j["roads"] |= {a, b}
@@ -320,36 +349,103 @@ def nearest_on_polyline(points, x, y):
     return best
 
 
-def conform(vertices, roads, params=None, embankment=0.5, margin=0.05):
-    """Terrain vertices (x, y, z) graded to the roads: under the road and pavements the ground sits `margin`
-    below the finished surface; beyond, it blends back to the original ground along an embankment of slope
-    `embankment` (rise/run) - cut or fill as needed. roads: list of resampled centrelines. Returns new z list
-    and the largest change."""
-    p = dict(DEFAULTS, **(params or {}))
-    half = p["width"] / 2 + p["pavement"]
+def _tri_z(tri, x, y):
+    """z of the plan point (x, y) on triangle tri, or None when outside it."""
+    (x0, y0, z0), (x1, y1, z1), (x2, y2, z2) = tri
+    den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+    if abs(den) < 1e-12:
+        return None
+    l0 = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / den
+    l1 = ((y2 - y0) * (x - x2) + (x0 - x2) * (y - y2)) / den
+    l2 = 1 - l0 - l1
+    if min(l0, l1, l2) < -1e-9:
+        return None
+    return l0 * z0 + l1 * z1 + l2 * z2
+
+
+def conform(vertices, roads, params=None, embankment=0.5, margin=0.05, surfaces=(), depth=0.2):
+    """Terrain vertices (x, y, z) graded to the roads: under the road and pavements the ground sits `depth`
+    below the finished surface (inside the 0.3 m slab, so terrain triangles that span a kerb or a crown cannot
+    poke through); from the back of the pavement (`margin` below it) it blends back to the original ground
+    along an embankment of slope `embankment` (rise/run) - cut or fill as needed. roads: resampled centrelines, or (centreline, params)
+    pairs for roads with their own cross-section. surfaces: extra finished-surface triangles (junction patches
+    and corner pavements, from junction_layout) that take priority. Returns new z list and the largest change."""
+    base = dict(DEFAULTS, **(params or {}))
+    items = []
+    for r in roads:
+        if isinstance(r, tuple) and len(r) == 2 and isinstance(r[1], dict):
+            pts, prm = r[0], dict(base, **r[1])
+        else:
+            pts, prm = r, base
+        box = (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts),
+               min(p[2] for p in pts) - 1.0, max(p[2] for p in pts) + 1.0)
+        items.append((pts, prm, box))
+    tris = []
+    for t in surfaces:
+        tris.append((t, (min(v[0] for v in t), min(v[1] for v in t), max(v[0] for v in t), max(v[1] for v in t))))
     out = []
     worst = 0.0
     for x, y, z in vertices:
-        target = z
-        for pts in roads:
-            d, rz, side = nearest_on_polyline(pts, x, y)
-            if d <= half:
-                lateral = abs(side)
-                surface = rz - p["crossfall"] * min(lateral, p["width"] / 2)
-                if lateral > p["width"] / 2:
-                    surface += p["kerb"]
-                target = surface - margin
-                break
-            extra = d - half
-            edge = rz - p["crossfall"] * p["width"] / 2 + p["kerb"] - margin
-            # embankment band: |z - edge| may grow by `embankment` per metre away from the formation
-            reach = abs(z - edge) / embankment if embankment > 0 else 0.0
-            if extra < reach:
-                bound = embankment * extra
-                target = min(max(z, edge - bound), edge + bound)
+        target = None
+        for t, (x0, y0, x1, y1) in tris:
+            if x0 - 1e-9 <= x <= x1 + 1e-9 and y0 - 1e-9 <= y <= y1 + 1e-9:
+                tz = _tri_z(t, x, y)
+                if tz is not None:
+                    target = tz - depth if target is None else min(target, tz - depth)
+        if target is None:
+            target = z
+            best = None
+            for pts, p, box in items:
+                half = p["width"] / 2 + p["pavement"]
+                reach_max = half + (max(abs(z - box[4]), abs(z - box[5])) / embankment if embankment > 0 else 0.0)
+                if x < box[0] - reach_max or x > box[2] + reach_max or y < box[1] - reach_max or y > box[3] + reach_max:
+                    continue
+                d, rz, side = nearest_on_polyline(pts, x, y)
+                if d <= half:
+                    lateral = abs(side)
+                    surface = rz - p["crossfall"] * min(lateral, p["width"] / 2)
+                    if lateral > p["width"] / 2:
+                        surface += p["kerb"] + p["pavement_fall"] * (lateral - p["width"] / 2)
+                    best = surface - min(depth, p["thickness"] - 0.05)
+                    break
+                extra = d - half
+                edge = rz - p["crossfall"] * p["width"] / 2 + p["kerb"] + p["pavement_fall"] * p["pavement"] - margin
+                # embankment band: |z - edge| may grow by `embankment` per metre away from the formation
+                reach = abs(z - edge) / embankment if embankment > 0 else 0.0
+                if extra < reach:
+                    bound = embankment * extra
+                    cand = min(max(z, edge - bound), edge + bound)
+                    if best is None or abs(cand - z) > abs(best - z):
+                        best = cand
+            if best is not None:
+                target = best
         worst = max(worst, abs(target - z))
         out.append(target)
     return out, worst
+
+
+def faces_near_roads(faces, roads, junction_list=(), pad=2.0):
+    """faces: [(cx, cy, size)] plan centre and largest edge length. True for faces that lie on or next to a
+    road (its carriageway + pavements + pad) or a junction circle - the faces to refine before conform().
+    roads: resampled centrelines or (centreline, params) pairs."""
+    items = []
+    for r in roads:
+        pts, prm = (r[0], dict(DEFAULTS, **r[1])) if isinstance(r, tuple) and len(r) == 2 and isinstance(r[1], dict) else (r, DEFAULTS)
+        reach = prm["width"] / 2 + prm["pavement"] + pad
+        box = (min(p[0] for p in pts) - reach, min(p[1] for p in pts) - reach,
+               max(p[0] for p in pts) + reach, max(p[1] for p in pts) + reach)
+        items.append((pts, reach, box))
+    out = []
+    for cx, cy, size in faces:
+        hit = any(math.hypot(cx - j["x"], cy - j["y"]) < j["radius"] + pad + size for j in junction_list)
+        if not hit:
+            for pts, reach, box in items:
+                if box[0] - size <= cx <= box[2] + size and box[1] - size <= cy <= box[3] + size:
+                    if nearest_on_polyline(pts, cx, cy)[0] < reach + size:
+                        hit = True
+                        break
+        out.append(hit)
+    return out
 
 
 def markings(points, params=None, dash=4.0, gap=8.0, line_width=0.1, lift=0.006, edge_inset=0.3, exclusions=()):
@@ -402,3 +498,203 @@ def markings(points, params=None, dash=4.0, gap=8.0, line_width=0.1, lift=0.006,
     strip(half - edge_inset, [(0.0, length)])
     strip(-(half - edge_inset), [(0.0, length)])
     return verts, faces
+
+
+# ---- junction layout: kerb returns, corner pavements, give-way markings (V1.2) ------------------------------
+def _line_cross(p, d, q, e):
+    """Intersection of lines p + s d and q + u e (plan): (s, u) or None when (nearly) parallel."""
+    den = d[0] * e[1] - d[1] * e[0]
+    if abs(den) < 1e-6:
+        return None
+    wx, wy = q[0] - p[0], q[1] - p[1]
+    return (wx * e[1] - wy * e[0]) / den, (wx * d[1] - wy * d[0]) / den
+
+
+def _bezier(a, c, b, t):
+    if c is None:
+        return tuple(a[i] + (b[i] - a[i]) * t for i in range(len(a)))
+    u = 1 - t
+    return tuple(u * u * a[i] + 2 * u * t * c[i] + t * t * b[i] for i in range(len(a)))
+
+
+def junction_arms(junction, roads, js=None):
+    """The road ends ("arms") leaving a junction. roads: {name: (resampled points, params)}; js: all junctions
+    (to cut each road at every junction it has). Returns [{"road", "p" (x, y, z) centreline at the cut,
+    "d" outward plan direction, "params"}] sorted counter-clockwise by direction."""
+    js = js if js is not None else [junction]
+    arms = []
+    for name in sorted(junction["roads"]):
+        pts, params = roads[name]
+        p = dict(DEFAULTS, **params)
+        excl = [(x["x"], x["y"], x["radius"]) for x in js if name in x["roads"]]
+        keep = segment_keep(pts, excl)
+        fr = frames(pts)
+        for i in range(len(pts)):
+            before = i > 0 and keep[i - 1]
+            after = i < len(pts) - 1 and keep[i]
+            if before == after:
+                continue
+            q, t, _ = fr[i]
+            if math.hypot(q[0] - junction["x"], q[1] - junction["y"]) >= junction["radius"] + 2 * p["step"]:
+                continue
+            d = t if after else (-t[0], -t[1])
+            arms.append({"road": name, "p": q, "d": d, "params": p})
+    arms.sort(key=lambda a: math.atan2(a["d"][1], a["d"][0]))
+    return arms
+
+
+def _major_road(arms):
+    """The priority road: the widest road passing through (two arms), else the widest; ties by name."""
+    count = {}
+    for a in arms:
+        count[a["road"]] = count.get(a["road"], 0) + 1
+    return max(count, key=lambda r: (count[r] >= 2, next(a["params"]["width"] for a in arms if a["road"] == r), r))
+
+
+def junction_layout(junction, arms, samples=8, drive_side="left", thickness=0.3, lift=0.006):
+    """Geometry closing a junction between its arms (from junction_arms):
+      * "patch": (verts, faces) asphalt slab from the arm mouths around the kerb returns (closed, fan from the
+        junction centre so the crown blends);
+      * "corners": (verts, faces, uvs) kerbed pavement returns between neighbouring arms - each a quadratic
+        curve tangent to both kerb lines (a straight kerb where the kerbs are in line, e.g. opposite a T);
+      * "give_way": (verts, quads) UK-style double broken give-way lines (0.6 m marks, 0.3 m gaps, 0.2 m wide,
+        0.3 m apart) across the approach lane of every arm except the major road's (drive_side left = UK);
+      * "major": the priority road's name;
+      * "surface": the finished top surface as triangles ((x, y, z) x 3), for conform(surfaces=...).
+    Returns None for fewer than 2 arms."""
+    if len(arms) < 2:
+        return None
+    n_arms = len(arms)
+    info = []
+    for a in arms:
+        p, d, prm = a["p"], a["d"], a["params"]
+        n = (-d[1], d[0])
+        half = prm["width"] / 2
+        edge_z = p[2] - prm["crossfall"] * half
+        kerb_z = edge_z + prm["kerb"]
+        back_z = kerb_z + prm["pavement_fall"] * prm["pavement"]
+        info.append({"p": p, "d": d, "n": n, "half": half, "pw": prm["pavement"], "edge_z": edge_z,
+                     "kerb_z": kerb_z, "back_z": back_z, "road": a["road"], "prm": prm})
+
+    def side(k, sign, extra=0.0):
+        i = info[k]
+        off = sign * (i["half"] + extra)
+        return (i["p"][0] + i["n"][0] * off, i["p"][1] + i["n"][1] * off)
+
+    def control(pa, da, pb, db, centre_r):
+        hit = _line_cross(pa, da, pb, db)
+        if hit is None:
+            return None
+        s, u = hit
+        c = (pa[0] + da[0] * s, pa[1] + da[1] * s)
+        if s > 0.5 or u > 0.5 or math.hypot(c[0] - junction["x"], c[1] - junction["y"]) > 3 * centre_r:
+            return None
+        return c
+
+    ring = []  # carriageway outline, counter-clockwise: (x, y, z)
+    corners_v, corners_f, corners_uv = [], [], []
+    surface = []  # finished-surface triangles (for terrain conforming)
+    for k in range(n_arms):
+        a, b = info[k], info[(k + 1) % n_arms]
+        ra, la = side(k, -1), side(k, +1)
+        ring.append((ra[0], ra[1], a["edge_z"]))
+        ring.append((la[0], la[1], a["edge_z"]))
+        rb = side((k + 1) % n_arms, -1)
+        lb_back = side(k, +1, a["pw"])
+        rb_back = side((k + 1) % n_arms, -1, b["pw"])
+        c_kerb = control(la, a["d"], rb, b["d"], junction["radius"])
+        c_back = control(lb_back, a["d"], rb_back, b["d"], junction["radius"] + max(a["pw"], b["pw"]))
+        if c_kerb is None or c_back is None:  # in line (e.g. opposite a T) or degenerate: straight kerb
+            c_kerb = c_back = None
+        kerb_pts = [_bezier(la, c_kerb, rb, t / samples) for t in range(samples + 1)]
+        for t in range(1, samples):
+            z = a["edge_z"] + (b["edge_z"] - a["edge_z"]) * t / samples
+            ring.append((kerb_pts[t][0], kerb_pts[t][1], z))
+        if min(a["pw"], b["pw"]) <= 0:
+            continue
+        back_pts = [_bezier(lb_back, c_back, rb_back, t / samples) for t in range(samples + 1)]
+        rows = []
+        for t in range(samples + 1):
+            f = t / samples
+            kz = a["kerb_z"] + (b["kerb_z"] - a["kerb_z"]) * f
+            bz = a["back_z"] + (b["back_z"] - a["back_z"]) * f
+            rows.append([(back_pts[t][0], back_pts[t][1], bz), (kerb_pts[t][0], kerb_pts[t][1], kz)])
+        for r0, r1 in zip(rows, rows[1:]):
+            surface.append((r0[0], r0[1], r1[1]))
+            surface.append((r0[0], r1[1], r1[0]))
+        v, fcs, uv = loft(rows, thickness)
+        base = len(corners_v)
+        corners_v += v
+        corners_f += [tuple(i + base for i in f) for f in fcs]
+        corners_uv += uv
+
+    # patch: fan from the junction centre (the crown), closed slab
+    m = len(ring)
+    cz = sum(i["p"][2] for i in info) / n_arms
+    verts = [(junction["x"], junction["y"], cz)] + ring + [(junction["x"], junction["y"], cz - thickness)] + \
+            [(x, y, z - thickness) for x, y, z in ring]
+    faces = []
+    for k in range(m):
+        a, b = 1 + k, 1 + (k + 1) % m
+        surface.append((verts[0], verts[a], verts[b]))
+        faces.append((0, a, b))
+        faces.append((m + 1, m + 1 + b, m + 1 + a))
+        faces.append((a, m + 1 + a, m + 1 + b, b))
+
+    # give-way markings on the minor arms
+    major = _major_road(arms)
+    gv, gq = [], []
+    approach = -1.0 if drive_side == "left" else 1.0
+    for i in info:
+        if i["road"] == major:
+            continue
+        half, d, n, p = i["half"], i["d"], i["n"], i["p"]
+        fall = i["prm"]["crossfall"]
+        for along in (0.15, 0.15 + 0.2 + 0.3):  # two lines, 0.3 m apart (inner edges)
+            o = 0.15
+            while o + 0.6 <= half - 0.15 + 1e-9:
+                base = len(gv)
+                for off in (o, o + 0.6):
+                    for da in (along, along + 0.2):
+                        x = p[0] + n[0] * off * approach + d[0] * da
+                        y = p[1] + n[1] * off * approach + d[1] * da
+                        gv.append((x, y, p[2] - fall * off + lift))
+                gq.append((base, base + 2, base + 3, base + 1) if approach < 0 else (base, base + 1, base + 3, base + 2))
+                o += 0.9
+    return {"patch": (verts, faces), "corners": (corners_v, corners_f, corners_uv), "give_way": (gv, gq), "major": major,
+            "surface": surface}
+
+
+def loft(rows, thickness, uv_scale=4.0):
+    """Closed slab through rows of top points (each row left -> right across, rows along the run): top, both
+    sides, bottom (thickness below) and end caps. Returns (vertices, faces, uvs per face corner)."""
+    verts, faces, uvs = [], [], []
+    m = len(rows[0])
+    ring = 2 * m
+    idx = []
+    along, prev = 0.0, None
+    for row in rows:
+        mid = tuple(sum(p[i] for p in row) / m for i in range(3))
+        if prev is not None:
+            along += math.dist(prev[:2], mid[:2])
+        prev = mid
+        r = []
+        for p in row:
+            r.append(len(verts))
+            verts.append(tuple(p))
+        for p in reversed(row):
+            r.append(len(verts))
+            verts.append((p[0], p[1], p[2] - thickness))
+        idx.append((r, along))
+    for (ra, va), (rb, vb) in zip(idx, idx[1:]):
+        for k in range(ring):
+            a, b = ra[k], ra[(k + 1) % ring]
+            c, d = rb[(k + 1) % ring], rb[k]
+            faces.append((a, d, c, b))
+            ua, ub = k / max(1, m - 1), (k + 1) / max(1, m - 1)
+            uvs.append(((ua, va / uv_scale), (ua, vb / uv_scale), (ub, vb / uv_scale), (ub, va / uv_scale)))
+    faces.append(tuple(reversed(idx[0][0])))
+    uvs.append(tuple((0.0, 0.0) for _ in idx[0][0]))
+    faces.append(tuple(idx[-1][0]))
+    uvs.append(tuple((0.0, 0.0) for _ in idx[-1][0]))
+    return verts, faces, uvs

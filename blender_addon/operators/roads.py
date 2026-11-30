@@ -21,6 +21,7 @@ PART = "bobbin_road_part"       # road / pavement_left / pavement_right
 FP = "bobbin_road_fp"           # mesh fingerprint when generated (edit detection)
 PARAMS = "bobbin_road_params"   # on the curve: the cross-section it was built with (for junctions)
 JUNCTION = "bobbin_junction"    # generated junction patch -> key
+JUNCTION_PART = "bobbin_junction_part"  # other generated junction pieces -> [key, "corners" | "give_way"]
 MATERIAL = {"road": "asphalt", "pavement_left": "pavement", "pavement_right": "pavement"}
 
 
@@ -80,68 +81,93 @@ def junction_exclusions(net, name):
     return [(j["x"], j["y"], j["radius"]) for j in R.junctions(net) if name in j["roads"]]
 
 
+def _junction_object(existing, key, part, name, verts, faces, uvs, centre, collection, material, collision):
+    """Create or update one generated junction mesh (part: patch / corners / give_way). A mesh edited by hand
+    is kept. Returns the object or None when kept / empty."""
+    obj = existing.get((key, part))
+    if obj is not None and obj.get(FP) != scenesvc.fingerprint(obj.data):
+        return None
+    if not verts:
+        if obj is not None:
+            bpy.data.objects.remove(obj)
+        return None
+    bm = bmesh.new()
+    vs = [bm.verts.new(Vector(v) - centre) for v in verts]
+    uvl = bm.loops.layers.uv.verify()
+    for k, f in enumerate(faces):
+        try:
+            face = bm.faces.new([vs[i] for i in f])
+        except ValueError:
+            continue
+        for n, loop in enumerate(face.loops):
+            loop[uvl].uv = uvs[k][n] if uvs is not None else ((loop.vert.co.x + centre.x) / 4, (loop.vert.co.y + centre.y) / 4)
+    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if part == "give_way":
+        for f in bm.faces:  # flat paint: face up
+            if f.normal.z < 0:
+                f.normal_flip()
+    if obj is None:
+        mesh = bpy.data.meshes.new(name)
+        mesh[ASSET] = new_uuid()
+        obj = bpy.data.objects.new(name, mesh)
+        obj[PLACEMENT] = new_uuid()
+        if part == "patch":
+            obj[JUNCTION] = key
+        else:
+            obj[JUNCTION_PART] = json.dumps([key, part])
+        collection.objects.link(obj)
+        mesh.materials.append(material)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.bobbin.collision = collision
+    obj.data.bobbin.cast_shadow = part != "give_way"
+    obj.location = centre
+    obj.rotation_euler = (0, 0, 0)
+    obj.scale = (1, 1, 1)
+    obj[FP] = scenesvc.fingerprint(obj.data)
+    return obj
+
+
 def build_junction_patches(context, engine):
-    """(Re)build one asphalt patch per junction of the road network. Hand-edited patches are kept."""
+    """(Re)build every junction of the road network: an asphalt patch out to curved kerb returns, kerbed
+    corner pavements and give-way lines on the minor roads. Hand-edited pieces are kept."""
     net = road_network(context)
     js = R.junctions(net)
-    existing = {o[JUNCTION]: o for o in bpy.data.objects if o.get(JUNCTION) and o.type == "MESH"}
+    existing = {}
+    for o in bpy.data.objects:
+        if o.type != "MESH":
+            continue
+        if o.get(JUNCTION):
+            existing[(o[JUNCTION], "patch")] = o
+        elif o.get(JUNCTION_PART):
+            try:
+                key, part = json.loads(o[JUNCTION_PART])
+            except (ValueError, TypeError):
+                continue
+            existing[(key, part)] = o
     made = 0
     seen = set()
     for j in js:
         key = "+".join(sorted(j["roads"])) + f"@{round(j['x'])},{round(j['y'])}"
-        seen.add(key)
-        edges = []
-        for name in j["roads"]:
-            pts, params = net[name]
-            p = dict(R.DEFAULTS, **params)
-            half = p["width"] / 2
-            excl = [(x["x"], x["y"], x["radius"]) for x in js if name in x["roads"]]
-            keep = R.segment_keep(pts, excl)
-            fr = R.frames(pts)
-            for i in range(len(pts)):
-                before = i > 0 and keep[i - 1]
-                after = i < len(pts) - 1 and keep[i]
-                boundary = before != after or (i in (0, len(pts) - 1) and not (before or after))
-                q, _, nrm = fr[i]
-                if boundary and math.hypot(q[0] - j["x"], q[1] - j["y"]) < j["radius"] + 2 * p["step"]:
-                    for off in (half, -half):
-                        edges.append((q[0] + nrm[0] * off, q[1] + nrm[1] * off, q[2] - p["crossfall"] * half))
-        verts, faces = R.junction_patch(j, edges)
-        if not verts:
+        layout = R.junction_layout(j, R.junction_arms(j, net, js))
+        if layout is None:
             continue
-        obj = existing.get(key)
-        if obj is not None and obj.get(FP) != scenesvc.fingerprint(obj.data):
-            continue  # edited by hand: keep
+        seen.add(key)
+        first = bpy.data.objects.get(sorted(j["roads"])[0])
+        collection = first.users_collection[0] if first and first.users_collection else context.collection
         centre = Vector((j["x"], j["y"], j["z"]))
-        bm = bmesh.new()
-        vs = [bm.verts.new(Vector(v) - centre) for v in verts]
-        for f in faces:
-            try:
-                bm.faces.new([vs[i] for i in f])
-            except ValueError:
-                pass
-        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        uvl = bm.loops.layers.uv.verify()
-        for f in bm.faces:
-            for loop in f.loops:
-                loop[uvl].uv = ((loop.vert.co.x + centre.x) / 4, (loop.vert.co.y + centre.y) / 4)
-        if obj is None:
-            mesh = bpy.data.meshes.new(f"junction {key}")
-            mesh[ASSET] = new_uuid()
-            obj = bpy.data.objects.new(f"junction {key}", mesh)
-            obj[PLACEMENT] = new_uuid()
-            obj[JUNCTION] = key
-            first = bpy.data.objects.get(sorted(j["roads"])[0])
-            (first.users_collection[0] if first and first.users_collection else context.collection).objects.link(obj)
-            mesh.materials.append(scenesvc.ensure_library_material("asphalt", engine))
-        bm.to_mesh(obj.data)
-        bm.free()
-        obj.data.bobbin.collision = "mesh"
-        obj.location = centre
-        obj[FP] = scenesvc.fingerprint(obj.data)
-        made += 1
-    for key, obj in existing.items():  # junctions that no longer exist (unedited patches only)
+        pv, pf = layout["patch"]
+        cv, cf, cu = layout["corners"]
+        gv, gq = layout["give_way"]
+        if _junction_object(existing, key, "patch", f"junction {key}", pv, pf, None, centre, collection,
+                            scenesvc.ensure_library_material("asphalt", engine), "mesh") is not None:
+            made += 1
+        _junction_object(existing, key, "corners", f"junction {key} pavements", cv, cf, cu, centre, collection,
+                         scenesvc.ensure_library_material("pavement", engine), "mesh")
+        _junction_object(existing, key, "give_way", f"junction {key} give way", gv, gq,
+                         [tuple((0.0, 0.0) for _ in q) for q in gq], centre, collection, _paint_material(), "none")
+    for (key, part), obj in existing.items():  # junctions that no longer exist (unedited pieces only)
         if key not in seen and obj.get(FP) == scenesvc.fingerprint(obj.data):
             bpy.data.objects.remove(obj)
     return made
@@ -272,29 +298,75 @@ class BOBBIN_OT_conform_terrain(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
     embankment: FloatProperty(name="Embankment slope", default=0.5, min=0.1, max=2.0,
                               description="Rise per metre of the cut/fill slopes beside the road (0.5 = 1:2)")
+    refine: bpy.props.BoolProperty(name="Refine near roads", default=True,
+                                   description="Subdivide coarse terrain faces on and beside the roads first, so the "
+                                               "ground follows the kerbs and crown without poking through")
+    spacing: FloatProperty(name="Refined spacing", default=1.0, min=0.25, max=10.0, unit="LENGTH",
+                           description="Target terrain edge length near the roads")
+    MAX_FACES = 2_000_000
+
+    def _refine(self, terrain, roads, js):
+        """Subdivide terrain faces near the roads to about `spacing`. Returns the number of faces refined."""
+        mw = terrain.matrix_world
+        bm = bmesh.new()
+        bm.from_mesh(terrain.data)
+        bm.faces.ensure_lookup_table()
+        info = []
+        for f in bm.faces:
+            c = mw @ f.calc_center_median()
+            size = max(((mw @ e.verts[0].co) - (mw @ e.verts[1].co)).length for e in f.edges)
+            info.append((c.x, c.y, size))
+        near = R.faces_near_roads(info, roads, js)
+        chosen = [f for f, n, (_, _, size) in zip(bm.faces, near, info) if n and size > self.spacing * 1.5]
+        if not chosen:
+            bm.free()
+            return 0
+        lengths = sorted(((mw @ e.verts[0].co) - (mw @ e.verts[1].co)).length for f in chosen for e in f.edges)
+        cuts = min(15, max(1, math.ceil(lengths[len(lengths) // 2] / self.spacing) - 1))
+        if len(bm.faces) + len(chosen) * ((cuts + 1) ** 2 - 1) > self.MAX_FACES:
+            bm.free()
+            raise ValueError(f"refining would exceed {self.MAX_FACES:,} terrain faces; raise the refined spacing "
+                             "or split the terrain")
+        edges = list({e for f in chosen for e in f.edges})
+        bmesh.ops.subdivide_edges(bm, edges=edges, cuts=cuts, use_grid_fill=True)
+        # faces beside the refined area gain extra edge vertices: triangulate those n-gons (tangent export)
+        bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+        bm.to_mesh(terrain.data)
+        bm.free()
+        return len(chosen)
 
     def execute(self, context):
         terrain = context.active_object
         if terrain is None or terrain.type != "MESH" or terrain.get(SOURCE):
             self.report({"ERROR"}, "Select the terrain mesh (not a road)")
             return {"CANCELLED"}
-        curves = sorted({o[SOURCE] for o in bpy.data.objects if o.get(SOURCE)})
-        roads = []
-        for name in curves:
-            c = bpy.data.objects.get(name)
-            if c is not None and c.type == "CURVE":
-                roads.append(R.resample(centreline(c), R.DEFAULTS["step"]))
+        net = road_network(context)  # each road with its own cross-section and rounded corners
+        roads = [net[name] for name in sorted(net)]
+        js = R.junctions(net)
+        surfaces = []
+        for j in js:
+            layout = R.junction_layout(j, R.junction_arms(j, net, js))
+            if layout is not None:
+                surfaces += layout["surface"]
         if not roads:
             self.report({"ERROR"}, "No roads: build one with Road From Curve first")
             return {"CANCELLED"}
+        refined = 0
+        if self.refine:
+            try:
+                refined = self._refine(terrain, roads, js)
+            except ValueError as error:
+                self.report({"ERROR"}, str(error))
+                return {"CANCELLED"}
         mw = terrain.matrix_world
         inv = mw.inverted()
         world = [tuple(mw @ v.co) for v in terrain.data.vertices]
-        new_z, worst = R.conform(world, roads, embankment=self.embankment)
+        new_z, worst = R.conform(world, roads, embankment=self.embankment, surfaces=surfaces)
         for v, (x, y, _), z in zip(terrain.data.vertices, world, new_z):
             v.co = inv @ Vector((x, y, z))
         terrain.data.update()
-        self.report({"INFO"}, f"{terrain.name}: graded to {len(roads)} road(s); largest change {worst:.2f} m")
+        self.report({"INFO"}, f"{terrain.name}: graded to {len(roads)} road(s) and {len(js)} junction(s); largest change "
+                              f"{worst:.2f} m" + (f"; {refined} face(s) refined near the roads" if refined else ""))
         return {"FINISHED"}
 
 
