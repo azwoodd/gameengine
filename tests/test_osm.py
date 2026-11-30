@@ -73,5 +73,21 @@ class Parse(unittest.TestCase):
             O.parse(b"not xml", 0, 0)
 
 
+class Centre(unittest.TestCase):
+    def test_centre_snapped_and_great_britain_only(self):
+        data = (ROOT / "fixtures/osm/synthetic_block.osm").read_bytes()
+        e, n = O.centre_bng(data)
+        self.assertEqual((e % 10, n % 10), (0, 0))
+        r = O.parse(data, e, n)
+        x0, y0, x1, y1 = r["bounds"]
+        self.assertLess(abs((x0 + x1) / 2), 10.0)   # the block is centred on the new origin
+        self.assertLess(abs((y0 + y1) / 2), 10.0)
+        paris = b'<osm version="0.6"><node id="1" lat="48.8566" lon="2.3522"/></osm>'
+        with self.assertRaises(ValueError):
+            O.centre_bng(paris)
+        with self.assertRaises(ValueError):
+            O.centre_bng(b'<osm version="0.6"></osm>')
+
+
 if __name__ == "__main__":
     unittest.main()
