@@ -163,16 +163,37 @@ def revision_progress(job, stream, line):
         return
     event = json.loads(line)
     total = getattr(job, "expected_assets", 0) or 0
-    if event.get("event") == "asset":
+    textures_expected = 3 * (getattr(job, "expected_materials", 0) or 0)  # base/normal/orm at most
+    kind = event.get("event")
+    # V1.3: stage marks (first/last time each event kind was seen) for per-stage timing in the publish log.
+    now = time.monotonic()
+    marks = job.__dict__.setdefault("marks", {})
+    key = event.get("stage") if kind == "stage" else kind
+    first = marks.get(key, (now, now))[0]
+    marks[key] = (first, now)
+
+    def overall():
+        units = textures_expected + total
+        if not units:
+            return None
+        done = min(getattr(job, "textures_done", 0), textures_expected) + getattr(job, "assets_done", 0)
+        return min(done / units, 0.99)
+    if kind == "asset":
         job.assets_done = getattr(job, "assets_done", 0) + 1
-        job.progress = min(job.assets_done / total, 0.99) if total else None
-        job.message = f"compiled asset {job.assets_done}/{total or '?'}"
-    elif event.get("event") == "texture":
-        job.message = "compiled texture " + str(event.get("role", ""))
-    elif event.get("event") == "stage":
+        job.progress = overall()
+        job.message = f"compiled mesh {job.assets_done}/{total or '?'}"
+    elif kind == "texture":
+        job.textures_done = getattr(job, "textures_done", 0) + 1
+        job.progress = overall()
+        job.message = (f"texture {job.textures_done}{'/' + str(textures_expected) if textures_expected else ''} "
+                       f"({event.get('role', '')}, {'cached' if event.get('cache') == 'hit' else 'compiling'})")
+    elif kind == "stage":
         job.message = f"stage: {event.get('stage')}"
-    elif event.get("event") == "selected":
+    elif kind == "note":
+        job.__dict__.setdefault("notes", []).append(str(event.get("message", "")))
+    elif kind == "selected":
         job.progress = 1.0
+        job.selected = event
         job.message = "selected " + str(event.get("revision", ""))[:12]
 
 

@@ -171,6 +171,52 @@ def install():
     return sys.modules[MODULE]
 
 
+def diagnostics(addon, world, tmp):
+    """§14: a compile failure names the material, maps it to the Blender object, keeps the previous revision and
+    is written to the persistent publish log with the full compiler output."""
+    before = (world / "store" / "active").read_text().strip()
+    bpy.ops.mesh.primitive_plane_add(size=2, location=(5, 5, 0))
+    plane = bpy.context.active_object
+    plane.name = "broken texture plane"
+    bad = tmp / "broken.png"
+    bad.write_bytes(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64)   # PNG magic, unreadable content
+    img = bpy.data.images.load(str(bad))
+    mat = bpy.data.materials.new("BrokenMat")
+    if hasattr(mat, "use_nodes"):
+        mat.use_nodes = True
+    bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+    tex = mat.node_tree.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    mat.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    plane.data.materials.append(mat)
+    for o in bpy.context.view_layer.objects:
+        o.select_set(o == plane)
+    op("bobbin.identify")
+    tasks = addon.services.tasks
+    op("bobbin.publish", scope="ALL", mode="DELTA")
+    task = tasks.current()
+    tasks.run_until_idle(900)
+    last = addon.services.publish.last
+    assert last["status"] == "failed", last
+    assert (world / "store" / "active").read_text().strip() == before, "the previous revision must stay active"
+    assert "BrokenMat" in last["message"] and "material" in last["message"], last["message"]
+    assert last["objects"] == [plane.name] and last["materials"] == ["BrokenMat"], (last["objects"], last["materials"])
+    entry = last["entry"]
+    assert entry["subject"]["kind"] == "material" and entry["status"] == "failed" and entry["exit"] == 6, entry
+    assert Path(entry["output_file"]).is_file()
+    logged = addon.services.publish_log.read(world)
+    assert logged[-1]["status"] == "failed" and logged[-1]["objects"] == [plane.name], logged[-1]
+    assert logged[-2]["status"] == "published", [e["status"] for e in logged]
+    op("bobbin.select_affected")
+    assert [o.name for o in bpy.context.selected_objects] == [plane.name]
+    op("bobbin.copy_publish_report")
+    report = bpy.context.window_manager.clipboard or addon.services.publish_log.report_text(entry)  # no clipboard headless
+    assert "BrokenMat" in report and plane.name in report and "stages" in report, report
+    ok(f"diagnostics: failure names the material and selects '{plane.name}'; previous revision kept; log has "
+       f"{len(logged)} entries; report copied ({len(report.splitlines())} lines)")
+    bpy.data.objects.remove(plane)
+
+
 def library_previews(addon):
     """§10.1: library materials show their real textures; V1.2 flat-colour materials upgrade in place."""
     scenesvc = addon.services.scene
@@ -289,6 +335,7 @@ def main():
         assert compiled["textures"]["base"] and compiled["textures"]["normal"] and compiled["textures"]["orm"], compiled
         ok(f"compiled revision: Brickwall metallic {compiled['metallic']}, roughness {compiled['roughness']}, "
            "base/normal/orm textures")
+        diagnostics(addon, world, tmp)
         library_previews(addon)
         ok(f"V1.3 asset pipeline test complete on Blender {bpy.app.version_string}")
     finally:

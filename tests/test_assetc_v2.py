@@ -446,3 +446,31 @@ class Coordinates(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Preflight(unittest.TestCase):
+    """V1.3 brief §14: mesh problems are found before any texture is compiled, and name the asset."""
+
+    def test_mesh_problem_reported_before_textures(self):
+        import v3
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            p, n, uv, i = grid(2)
+            write_glb(root/"bad.glb", [dict(positions=p, normals=n, uv=uv, indices=i, material=0)],
+                      meta_patch=lambda m: m["meshes"][0]["primitives"][0]["attributes"].update(TEXCOORD_3=0))
+            mid = "22222222-2222-4222-8222-222222222222"
+            # The material's texture does not exist: compiling it first would fail on the material instead.
+            material = {"id": mid, "name": "never compiled", "base_color": [1, 1, 1, 1], "metallic": 0, "roughness": 1,
+                        "alpha": "opaque", "alpha_cutoff": 0.5, "surface": "default", "textures": {"base": "missing.png"}}
+            asset = {"id": "11111111-1111-4111-8111-111111111111", "glb": "bad.glb", "materials": [mid],
+                     "collision": "none", "lod": None, "cast_shadow": True}
+            document = {"version": 2, "id": "33333333-3333-4333-8333-333333333333", "cell_m": 125,
+                        "materials": [material], "assets": [asset], "placements": []}
+            events = []
+            ctx = Context(cache=root/"cache", progress=events.append)
+            with self.assertRaises(ValueError) as caught:
+                v3.compile_source(ctx, root/"manifest.json", document)
+            self.assertTrue(str(caught.exception).startswith(f"asset {asset['id']}: unsupported vertex attributes TEXCOORD_3"),
+                            str(caught.exception))
+            self.assertEqual(caught.exception.subject, {"kind": "asset", "id": asset["id"], "name": None})
+            self.assertFalse(any(e.get("event") == "texture" for e in events))

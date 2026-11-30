@@ -4,7 +4,7 @@ import bpy
 from bpy.props import EnumProperty, StringProperty
 
 from .. import properties
-from ..services import diagnostics, publish, tasks
+from ..services import diagnostics, publish, publish_log, tasks
 from ..services import world as worldinfo
 
 
@@ -28,7 +28,7 @@ class _PublishMixin:
         try:
             plan = publish.prepare_publish(context, self.scope, collection, mode)
         except publish.PublishError as error:
-            publish._set_last("failed", "not published: " + "; ".join(error.problems[:3]))
+            publish.record_refusal(context, error.problems, self.scope, mode)
             for p in error.problems[:30]:
                 self.report({"ERROR"}, p)
             return {"CANCELLED"}
@@ -54,6 +54,70 @@ class BOBBIN_OT_publish(_PublishMixin, bpy.types.Operator):
 
     def execute(self, context):
         return self.run(context)
+
+
+class BOBBIN_OT_select_affected(bpy.types.Operator):
+    """Select the objects the last publish problem concerns (the failing asset's objects, or the objects using
+    the failing material)"""
+    bl_idname = "bobbin.select_affected"
+    bl_label = "Select Affected"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        names = publish.last.get("objects") or []
+        objs = [context.scene.objects[n] for n in names if n in context.scene.objects]
+        if not objs:
+            self.report({"WARNING"}, "The last publish problem names no object in this scene")
+            return {"CANCELLED"}
+        for o in context.view_layer.objects:
+            o.select_set(False)
+        for o in objs:
+            try:
+                o.select_set(True)
+            except RuntimeError:  # hidden / excluded from the view layer
+                pass
+        context.view_layer.objects.active = objs[0]
+        self.report({"INFO"}, f"Selected {len(objs)} object(s): {', '.join(o.name for o in objs[:5])}")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_copy_publish_report(bpy.types.Operator):
+    """Copy a full diagnostic report of the last publish (message, problems, objects, stage timings, compiler
+    output tail) to the clipboard"""
+    bl_idname = "bobbin.copy_publish_report"
+    bl_label = "Copy Report"
+
+    def execute(self, context):
+        entry = publish.last.get("entry")
+        if not entry:
+            self.report({"WARNING"}, "No publish attempt recorded in this session")
+            return {"CANCELLED"}
+        context.window_manager.clipboard = publish_log.report_text(entry)
+        self.report({"INFO"}, "Publish report copied to the clipboard")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_open_publish_log(bpy.types.Operator):
+    """Open the world's publish log folder (publish-log.jsonl and full compiler output of recent publishes)"""
+    bl_idname = "bobbin.open_publish_log"
+    bl_label = "Open Publish Log"
+
+    def execute(self, context):
+        root = worldinfo_root(context)
+        if root is None:
+            self.report({"ERROR"}, "No world project")
+            return {"CANCELLED"}
+        folder = publish_log.wb_dir(root)
+        folder.mkdir(parents=True, exist_ok=True)
+        bpy.ops.wm.path_open(filepath=str(folder))
+        return {"FINISHED"}
+
+
+def worldinfo_root(context):
+    from pathlib import Path
+    from ..properties import world_dir
+    d = world_dir(context)
+    return Path(d) if d else None
 
 
 class BOBBIN_OT_rollback(bpy.types.Operator):
@@ -130,4 +194,5 @@ class BOBBIN_OT_publish_and_play(_PublishMixin, bpy.types.Operator):
         return result
 
 
-classes = (BOBBIN_OT_publish, BOBBIN_OT_publish_and_play, BOBBIN_OT_rollback, BOBBIN_OT_diagnostics)
+classes = (BOBBIN_OT_publish, BOBBIN_OT_publish_and_play, BOBBIN_OT_rollback, BOBBIN_OT_diagnostics,
+           BOBBIN_OT_select_affected, BOBBIN_OT_copy_publish_report, BOBBIN_OT_open_publish_log)

@@ -395,6 +395,14 @@ def compile_collision(kind, surface_name, vertices, indices, lod0):
 
 
 # ---- asset compile ------------------------------------------------------------------------------------
+def preflight(glb_path, asset):
+    """Everything compile_asset checks about the GLB itself (profile, attributes, indices, material slots,
+    normals, tangents) without running bobbin_meshtool: seconds, not minutes. V1.3 (brief §14) runs this for
+    every asset before any texture is compiled, so a mesh incompatibility is reported at once."""
+    prims, _ = read_glb2(glb_path)
+    gather_submeshes(prims, len(asset["materials"]))
+
+
 def compile_asset(ctx, glb_path, asset, surface):
     """Compile one source-v2 asset. Returns (msh2 payload, col1 payload or None, report)."""
     glb = bounded(glb_path, GLB_LIMIT)

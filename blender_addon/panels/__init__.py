@@ -6,7 +6,7 @@ from pathlib import Path
 import bpy
 
 from .. import properties
-from ..services import publish, tasks
+from ..services import publish, publish_log, tasks
 from ..services import world as worldinfo
 from ..services.identity import ASSET, PLACEMENT
 
@@ -332,10 +332,28 @@ class BOBBIN_PT_publish(_Base, bpy.types.Panel):
             box = layout.box()
             box.label(text=f"Status: {last['status']}", icon={"active": "CHECKMARK", "failed": "ERROR",
                                                                   "rejected": "ERROR", "cancelled": "CANCEL"}.get(last["status"], "INFO"))
-            for chunk in [last["message"][i:i + 70] for i in range(0, min(len(last["message"]), 280), 70)]:
-                box.label(text=chunk)
+            # V1.3: the whole message, wrapped to the panel width (V1.2 cut it at 280 characters).
+            width = max(30, int(context.region.width / 7.5)) if context.region else 60
+            entry = last.get("entry") or {}
+            text = last["message"]
+            if entry.get("problems"):
+                text += "\n" + "\n".join("- " + p for p in entry["problems"])
+            col = box.column(align=True)
+            for line in publish_log.wrap_lines(text, width):
+                col.label(text=line)
             if last["summary"]:
                 box.label(text=", ".join(f"{k} {v}" for k, v in last["summary"].items())[:120])
+            if entry.get("stages"):
+                box.label(text="Stages (s): " + ", ".join(f"{k} {v}" for k, v in entry["stages"].items()), icon="TIME")
+            if last.get("objects"):
+                shown = ", ".join(last["objects"][:4]) + (f" +{len(last['objects']) - 4}" if len(last["objects"]) > 4 else "")
+                box.label(text=f"Concerns: {shown}", icon="OBJECT_DATA")
+            row = box.row(align=True)
+            if last.get("objects"):
+                row.operator("bobbin.select_affected", icon="RESTRICT_SELECT_OFF")
+            if entry:
+                row.operator("bobbin.copy_publish_report", icon="COPYDOWN")
+            row.operator("bobbin.open_publish_log", text="Log", icon="FILE_FOLDER")
         for task in tasks.watchers():
             layout.label(text=f"{task.title}: {task.message}", icon="SORTTIME")
 

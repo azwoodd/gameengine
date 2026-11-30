@@ -178,7 +178,35 @@ def store_payload(payloads, payload):
     return key
 
 
+def with_subject(kind, value, fn):
+    """Run fn(); a failure names the asset/material it concerns (message prefix + exception.subject) so the
+    publisher can point at the Blender object (V1.3 brief §14). Cancellation passes through unchanged."""
+    from toolchain import Cancelled
+    try:
+        return fn()
+    except Cancelled:
+        raise
+    except Exception as error:  # noqa: BLE001 - re-raised with context
+        ident = value.get("id") if isinstance(value, dict) else None
+        if getattr(error, "subject", None) is None:
+            name = value.get("name") if isinstance(value, dict) and kind == "material" else None
+            label = f"{kind} {ident}" + (f" ({name})" if name else "")
+            error.args = (f"{label}: {error.args[0] if error.args else error}",) + tuple(error.args[1:])
+            error.subject = {"kind": kind, "id": ident, "name": name}
+        raise
+
+
+def preflight_asset(root, value):
+    from mesh2 import preflight
+    check(value, SOURCE_SCHEMA["properties"]["assets"]["items"], f"asset {value.get('id')}")
+    preflight(safe(root, value["glb"]), value)
+
+
 def compile_material_record(ctx, root, value, payloads):
+    return with_subject("material", value, lambda: _compile_material_record(ctx, root, value, payloads))
+
+
+def _compile_material_record(ctx, root, value, payloads):
     from textures import compile_material
     check(value, SOURCE_SCHEMA["properties"]["materials"]["items"], f"material {value.get('id')}")
     record, textures = compile_material(ctx, root, value)
@@ -188,6 +216,10 @@ def compile_material_record(ctx, root, value, payloads):
 
 
 def compile_asset_record(ctx, root, value, materials, payloads):
+    return with_subject("asset", value, lambda: _compile_asset_record(ctx, root, value, materials, payloads))
+
+
+def _compile_asset_record(ctx, root, value, materials, payloads):
     from mesh2 import compile_asset
     check(value, SOURCE_SCHEMA["properties"]["assets"]["items"], f"asset {value.get('id')}")
     for m in value["materials"]:
@@ -210,6 +242,10 @@ def compile_source(ctx, path, document):
     check(document, SOURCE_SCHEMA)
     root = path.parent
     payloads, materials, assets = {}, {}, {}
+    for value in document["assets"]:  # V1.3: mesh problems first, before minutes of texture compression
+        ctx.checkpoint(f"preflight {value['id']}")
+        with_subject("asset", value, lambda value=value: preflight_asset(root, value))
+    ctx.emit("stage", stage="preflight passed")
     for value in document["materials"]:
         ctx.checkpoint(f"material {value['id']}")
         require(value["id"] not in materials, "duplicate material id")
@@ -461,6 +497,11 @@ def apply_packet(ctx, prior, expected, packet, root):
                 "transaction operation count")
         for op in operations:
             require(isinstance(op, dict) and op.get("kind") != "transaction", "nested transactions are unsupported")
+        for op in operations:  # V1.3: mesh preflight before any texture compile
+            if op.get("kind") == "asset" and isinstance(op.get("value"), dict):
+                ctx.checkpoint("preflight")
+                with_subject("asset", op["value"], lambda v=op["value"]: preflight_asset(root, v))
+        for op in operations:
             apply_operation(ctx, index, op, root, payloads)
     else:
         apply_operation(ctx, index, {k: v for k, v in packet.items() if k not in common}, root, payloads)

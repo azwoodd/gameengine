@@ -344,8 +344,8 @@ if __name__ == "__main__":
         print(json.dumps({"error":str(error),"exit":5}))
         sys.exit(5)
     except (CompileError, OSError) as error:
-        print(json.dumps({"error":str(error),"exit":6}))
+        print(json.dumps({"error":str(error),"exit":6,"subject":getattr(error,"subject",None)}))
         sys.exit(6)
     except (ValueError, KeyError, TypeError, IndexError, OverflowError, RecursionError, struct.error) as error:
-        print(json.dumps({"error":str(error),"exit":1}))
+        print(json.dumps({"error":str(error),"exit":1,"subject":getattr(error,"subject",None)}))
         sys.exit(1)

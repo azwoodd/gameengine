@@ -13,14 +13,17 @@ import time
 
 import bpy
 
-from . import jobs, paths, tasks
+from . import jobs, paths, publish_log, tasks
 from . import world as worldinfo
+from .common import material_id
 from .common import read_json, write_json
 from .manifest import State, delta_packet, exit_message, full_manifest
 from .schema import check_source_v2
-from .scene import COLLECTION_ID, gather
+from .identity import ASSET
+from .scene import COLLECTION_ID, MATERIAL_ID, gather
 
-last = {"status": "", "message": "", "revision": "", "time": None, "summary": {}}
+last = {"status": "", "message": "", "revision": "", "time": None, "summary": {}, "entry": None, "objects": [],
+        "materials": []}
 engine = {"proc": None, "world": None, "log": None}
 
 
@@ -31,7 +34,69 @@ class PublishError(Exception):
 
 
 def _set_last(status, message, revision="", summary=None):
-    last.update(status=status, message=message, revision=revision, time=time.time(), summary=summary or {})
+    last.update(status=status, message=message, revision=revision, time=time.time(), summary=summary or {},
+                entry=None, objects=[], materials=[])
+
+
+def affected(scene, subject=None, problems=()):
+    """(object names, material names) a failure concerns: the asset/material named by the compiler (subject) and
+    meshes/materials named in gather problems. Lets the panel select them (V1.3 brief §14)."""
+    meshes_named, mats_named = publish_log.names_in_problems(problems)
+    objects, materials = set(), set()
+    kind = (subject or {}).get("kind")
+    ident = (subject or {}).get("id")
+    for o in scene.objects:
+        if o.type != "MESH":
+            continue
+        data = o.data
+        if (kind == "asset" and data.get(ASSET) == ident) or data.name in meshes_named:
+            objects.add(o.name)
+        for m in data.materials:
+            if m is None:
+                continue
+            mid = m.get(MATERIAL_ID) if not m.bobbin.library else material_id(m.bobbin.library)
+            if (kind == "material" and mid == ident) or m.name in mats_named:
+                objects.add(o.name)
+                materials.add(m.name)
+    return sorted(objects), sorted(materials)
+
+
+def record(scene, root, entry, problems=(), subject=None):
+    """Complete a log entry (objects, versions, world), append it to the world's publish log and expose it as
+    last["entry"]."""
+    objects, materials = affected(scene, subject, problems) if scene is not None else ([], [])
+    entry.setdefault("time", time.time())
+    entry.update(objects=objects, materials=materials, blender=bpy.app.version_string,
+                 worldbuilder=_addon_version(), world=str(root) if root else None)
+    if problems:
+        entry["problems"] = list(problems)
+    if subject:
+        entry["subject"] = subject
+    if root:
+        publish_log.append(root, entry)
+    last.update(entry=entry, objects=objects, materials=materials)
+    return entry
+
+
+def _addon_version():
+    try:
+        import tomllib
+        return tomllib.loads((Path(__file__).resolve().parents[1] / "blender_manifest.toml").read_text())["version"]
+    except Exception:  # noqa: BLE001 - informational only
+        return "?"
+
+
+def record_refusal(context, problems, scope, mode):
+    """A publish refused before compiling (validation problems): logged with the objects concerned."""
+    root = None
+    try:
+        root = context_paths(context)[5]
+    except Exception:  # noqa: BLE001
+        pass
+    _set_last("failed", "not published: " + "; ".join(problems[:3]))
+    record(context.scene, root, {"status": "refused", "exit": None, "mode": mode, "scope": scope,
+                                 "message": f"{len(problems)} problem(s) before compiling; nothing was published"},
+           problems=problems)
 
 
 def context_paths(context):
@@ -181,11 +246,24 @@ def start_publish(context, plan, on_finish=None):
         job = jobs.ProcessJob("revision.py", plan["command"], env=jobs.child_env(), cancel_file=plan["cancel_file"],
                               on_line=jobs.revision_progress)
         job.expected_assets = plan.get("expected_assets", 0)
+        job.expected_materials = (plan.get("summary") or {}).get("materials", 0)
+        job.t_start = time.monotonic()
         return job
 
     def done(task, job):
         result = job.last_json() or {}
         code = job.returncode
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        entry = {"mode": plan["mode"], "scope": plan["scope"], "expected_parent": plan["expected"],
+                 "summary": plan.get("summary"), "exported_meshes": plan.get("exported"),
+                 "stages": publish_log.stage_durations(getattr(job, "marks", {}), getattr(job, "t_start", time.monotonic()),
+                                                       time.monotonic()),
+                 "stats": {k: v for k, v in (getattr(job, "selected", None) or {}).items() if k not in ("event", "revision")},
+                 "notes": getattr(job, "notes", [])[:50], "stderr_tail": [l for l in list(job.stderr)[-40:]
+                                                                          if not l.startswith('{"event"')]}
+        out = publish_log.save_output(plan["root"], stamp, list(job.stdout), list(job.stderr))
+        if out is not None:
+            entry["output_file"] = str(out)
         if job.state == "done" and code == 0 and "active" in result:
             rev = result["active"]
             state = plan["state"]
@@ -200,15 +278,21 @@ def start_publish(context, plan, on_finish=None):
             state.save()
             task.revision = rev
             _set_last("published", f"{exit_message(0)} {rev[:12]} ({plan['mode'].lower()})", rev, plan.get("summary"))
+            record(scene, plan["root"], dict(entry, status="published", exit=0, revision=rev, message=last["message"]))
             task.note(last["message"])
             if plan["prefs"] is not None and getattr(scene.bobbin_world, "wait_for_ack", True):
                 wait_for_ack(plan["root"], rev, float(plan["prefs"].ack_timeout))
         else:
             if job.state == "cancelled" and code is None:
                 code = 5
-            error = result.get("error") or job.tail(3) or job.message
+            # The compiler prints {"error", "exit", "subject"} on stdout; anything else (a crash) shows the last
+            # non-progress lines of its output, never progress JSON (V1.2 showed truncated progress events).
+            plain = [l for l in list(job.stderr) + list(job.stdout) if not l.startswith('{"event"')]
+            error = result.get("error") or "\n".join(plain[-6:]) or job.message
             status = "cancelled" if code == 5 else "failed"
             _set_last(status, f"{exit_message(code)} ({error})", "", plan.get("summary"))
+            record(scene, plan["root"], dict(entry, status=status, exit=code, message=str(error)),
+                   subject=result.get("subject"))
             task.note(last["message"])
             task.exit_code = code
         try:
