@@ -172,8 +172,9 @@ def _clear_tombstones(scene, document):
             stones.remove(k)
 
 
-def start_publish(context, plan):
-    """Run revision.py in the background. Returns the ProcessTask."""
+def start_publish(context, plan, on_finish=None):
+    """Run revision.py in the background. Returns the ProcessTask. on_finish(task) runs once when it ends
+    (task.revision is set when a revision was activated)."""
     scene = context.scene
 
     def factory(task):
@@ -217,7 +218,7 @@ def start_publish(context, plan):
         worldinfo.clear_cache()
         return True
 
-    task = tasks.ProcessTask(f"Publish ({plan['mode'].lower()})", [factory], on_done=done)
+    task = tasks.ProcessTask(f"Publish ({plan['mode'].lower()})", [factory], on_done=done, on_finish=on_finish)
     task.plan = plan
     task.exit_code = None
     task.revision = None
@@ -333,6 +334,19 @@ def launch_engine(context):
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     engine["world"], engine["log"] = root, log
     return engine["proc"]
+
+
+def play(context):
+    """Publish & Play's last step: start the engine on the world's active revision unless it is already
+    running (a running engine picks the new revision up by itself). Returns 'started', 'running' or raises
+    PublishError."""
+    if engine_running():
+        return "running"
+    root = context_paths(context)[5]
+    if root is None or not (root / "store" / "active").is_file():
+        raise PublishError(["nothing has been published yet: fix the problems listed and publish again"])
+    launch_engine(context)
+    return "started"
 
 
 def stop_engine():

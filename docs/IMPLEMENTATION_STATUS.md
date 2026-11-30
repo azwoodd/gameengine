@@ -15,6 +15,7 @@ V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pendin
 | WorldBuilder Blender-first authoring (new world, water, vehicles, dev test world) | PASS (Blender 4.5.17 background) | `docs/v1.2/WORLDBUILDER_V1.2.md`, `tests/blender_devworld.py` |
 | Road tools (curve roads, markings, corner fillets, automatic junctions, terrain conforming) | PASS (Blender 4.5.17 background + runtime drive; lavapipe images) | `tests/blender_roads.py`, `tests/test_roads.py` |
 | Import OSM (buildings + road curves, National Grid, ODbL provenance) | PASS (synthetic fixture; real OSM export not yet tried) | `tests/blender_osm.py`, `tests/test_osm.py` |
+| Publish & Play (publish then launch; hot reload when running) | PASS (Linux headless runtime; Windows launch NOT RUN) | `tests/blender_publish_play.py` |
 | Textured skinned characters | PASS (container, lavapipe image) | `tests/blender_character.py` |
 | Multiple vehicles per world | PASS (container) | route `devworld_two_vehicles` |
 | Dev test world | PASS (built, published, 5 runtime routes) | `docs/v1.2/DEV_TEST_WORLD.md` |
@@ -30,7 +31,7 @@ Gate table (`docs/IMPLEMENTATION_GATES.md`) is unchanged: no gate was promoted b
 
 Regression totals on the latest V1.2 commit (Linux): runtime_tests 270 checks / 0 failures; CTest 3/3;
 Python 181 tests OK (19 skipped); Castlefield routes 7/7 (46 assertions); dev world routes 5/5;
-Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 9/9, roads 7/7, osm 5/5.
+Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 9/9, roads 7/7, osm 5/5, publish_play 4/4.
 
 ---
 

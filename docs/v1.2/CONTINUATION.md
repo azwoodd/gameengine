@@ -25,6 +25,7 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 10 | Motion capture / motion matching research and plan (licences checked) | `MOTION_RESEARCH.md` | — |
 | 13 | Shared animation library: retargeting between differently proportioned standard rigs (Animation source) | `HUMANOID_STANDARD.md` | test_humanoid Retarget, blender_character |
 | 12 | Foot IK (two-bone legs onto ray-cast ground, pelvis lowering, smoothing; procedural and authored skeletons) | `HUMANOID_STANDARD.md` | runtime_tests foot IK |
+| 14 | Publish & Play (publish, then start the engine; hot reload if it is already running; nothing starts on problems) | `WORLDBUILDER_V1.2.md` §4 | `blender_publish_play.py` (real runtime, headless) |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
@@ -32,7 +33,7 @@ Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan
 
 ## Test totals (Linux, last full run)
 runtime_tests 291/0 · CTest 3/3 · Python 169+ OK (18 skipped) · Castlefield routes 7/7 (46 checks) · dev world
-routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 10/10, roads 7/7, osm 5/5.
+routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 10/10, roads 7/7, osm 5/5, publish_play 4/4.
 
 ## Not done / known limitations (priority order for the next agent)
 1. **Windows**: nothing in V1.2 has run on Windows/D3D. Follow `WINDOWS_TEST_PLAN.md` first.
@@ -68,7 +69,7 @@ Castlefield store (not in git): `python3 -B scripts/fetch_materials.py`; native 
 
 Blender tests: download Blender 4.5.17 LTS (sha256 from download.blender.org), build the ZIP with
 `python3 scripts/package_worldbuilder.py --blender <blender>`, then for each of `tests/blender_{worldbuilder,
-devworld,vehicle,character,roads}.py` run in an isolated profile (see each docstring), e.g.
+devworld,vehicle,character,roads,osm,publish_play}.py` run in an isolated profile (see each docstring), e.g.
 `BLENDER_USER_CONFIG=/tmp/i/c BLENDER_USER_SCRIPTS=/tmp/i/s BLENDER_USER_EXTENSIONS=/tmp/i/e blender --background
 --factory-startup --python-exit-code 1 --python tests/blender_roads.py -- --zip dist/WorldBuilder_V1.2.zip --runtime`.
 The `--castlefield` part of `blender_worldbuilder.py` needs the EA LiDAR cache (`data/cache/ea`): NOT RUN.

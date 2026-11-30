@@ -6,7 +6,7 @@ permanent world geometry itself. V1.2 adds a **Blender-first** workflow: start a
 publish it, and play it, with no geographic data, terminal commands or engine rebuilds.
 
 Tested: Blender **4.5.17 LTS** on Linux x64, in background mode (`tests/blender_worldbuilder.py` 16/16,
-`tests/blender_devworld.py` 15/15 including the real runtime). **Not yet tested:** Windows Blender, Blender 5.x
+`tests/blender_devworld.py` 16/16 including the real runtime, `tests/blender_publish_play.py` 4/4). **Not yet tested:** Windows Blender, Blender 5.x
 with this V1.2 build, and looking at the panels in an interactive Blender window.
 
 ## 1. Install (once)
@@ -107,6 +107,11 @@ The engine never moves your terrain or roads: what you see in Blender is what is
 6. With the engine running, every republish rebuilds the car in place (you keep driving).
 
 ## 4. Publish and play
+
+**Author > Publish & Play** (or Publish > Publish & Play) is the one-button way: it publishes everything
+that changed and then starts Bobbin Mill on the world. If the engine is already running, the running engine
+loads the new revision by itself (no second engine). If the publish finds problems, nothing is published and
+nothing starts; the problems are listed. With nothing changed it just starts the engine.
 
 **Publish > Publish All** (or Publish Collection). WorldBuilder validates first and lists every problem
 (missing IDs, copied placements, non-uniform scale, missing materials, a water sheet that is not flat or has

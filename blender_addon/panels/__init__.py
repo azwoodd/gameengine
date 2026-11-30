@@ -78,6 +78,10 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         col = layout.column(align=True)
         col.operator("bobbin.new_world", icon="FILE_NEW")
         col.operator("bobbin.create_test_world", icon="WORLD")
+        play = layout.row()
+        play.scale_y = 1.4
+        play.enabled = not tasks.busy()
+        play.operator("bobbin.publish_and_play", text="Publish & Play", icon="PLAY").scope = "ALL"
         layout.label(text="Real-world data (OpenStreetMap export):")
         row = layout.row(align=True)
         row.operator("bobbin.import_osm", icon="IMPORT")
@@ -320,6 +324,7 @@ class BOBBIN_PT_publish(_Base, bpy.types.Panel):
         col.enabled = not tasks.busy()
         col.operator("bobbin.publish", text="Publish Collection", icon="OUTLINER_COLLECTION").scope = "COLLECTION"
         col.operator("bobbin.publish", text="Publish All", icon="EXPORT").scope = "ALL"
+        col.operator("bobbin.publish_and_play", text="Publish & Play", icon="PLAY").scope = "ALL"
         last = publish.last
         if last["status"]:
             box = layout.box()
