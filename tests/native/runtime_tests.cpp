@@ -6,6 +6,7 @@
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
+#include "gameplay/Traffic.hpp"
 #include "core/Settings.hpp"
 #include "gameplay/Vehicle.hpp"
 #include "gameplay/Water.hpp"
@@ -925,6 +926,120 @@ static void test_foot_ik(const fs::path& root) {
     }
 }
 
+static RoadRecord make_road(std::vector<DVec3> pts, const char* kind = "residential", float width = 7.3f) {
+    RoadRecord r;
+    r.kind = kind;
+    r.width_m = width;
+    r.lanes = 2;
+    r.points = std::move(pts);
+    return r;
+}
+
+static void test_traffic(const fs::path& root) {
+    // Lane graph: an east-west road crossed by a north-south road at the origin, and a T road leaving the
+    // east-west road northwards at x = 50 (it starts at the kerb, 3 m from the centre line).
+    std::vector<RoadRecord> roads{make_road({{-100, 0, 0}, {100, 0, 0}}), make_road({{0, 0, 100}, {0, 0, -100}}),
+                                  make_road({{50, 0, -3}, {50, 0, -100}})};
+    LaneGraph g;
+    g.build(roads, true);
+    CHECK(g.lanes.size() == 12);  // EW in 3 pieces, NS in 2, T in 1; two directions each
+    CHECK(g.nodes.size() == 7);
+    // Left-hand traffic: eastbound (+X) lanes keep to the north side (-Z).
+    int east_in = -1;
+    for (std::size_t i = 0; i < g.lanes.size(); ++i) {
+        const auto& l = g.lanes[i];
+        DVec3 d = g.direction_at(int(i), 1.0);
+        if (l.road == 0 && d.x > 0.9 && l.pts.front().x < -50) east_in = int(i);
+        if (l.road == 0) CHECK(std::fabs(l.pts.front().z - (d.x > 0 ? -1.825 : 1.825)) < 1e-6);
+    }
+    CHECK(east_in >= 0);
+    if (east_in >= 0) {
+        const auto& l = g.lanes[std::size_t(east_in)];
+        CHECK(l.next.size() == 3);  // straight on, left, right - never its own U-turn
+        for (int n : l.next) CHECK(n != l.reverse);
+        CHECK(std::fabs(g.point_at(east_in, 30.0).x - (l.pts.front().x + 30.0)) < 1e-6);
+        CHECK(std::fabs(g.project(east_in, {-70, 0, 3}) - (-70 - l.pts.front().x)) < 1e-6);
+    }
+    int t_lanes = 0, dead_ends = 0;
+    for (const auto& l : g.lanes) {
+        if (l.road == 2) {
+            ++t_lanes;
+            CHECK(!l.next.empty());
+        }
+        if (l.next.size() == 1 && l.next[0] == l.reverse) ++dead_ends;
+    }
+    CHECK(t_lanes == 2);
+    CHECK(dead_ends == 5);  // west, east, north, south ends of the cross, and the far end of the T
+    // The T joins the east-west road: its southbound lane continues onto east-west lanes.
+    bool t_joined = false;
+    for (std::size_t i = 0; i < g.lanes.size(); ++i)
+        if (g.lanes[i].road == 2 && g.direction_at(int(i), 1.0).z > 0.9)
+            for (int n : g.lanes[i].next) t_joined = t_joined || g.lanes[std::size_t(n)].road == 0;
+    CHECK(t_joined);
+    // Footpaths and bridges: a footway is ignored; a road crossing 6 m above does not join.
+    std::vector<RoadRecord> more{make_road({{-50, 0, 0}, {50, 0, 0}}), make_road({{0, 6, 50}, {0, 6, -50}}),
+                                 make_road({{-50, 0, 20}, {50, 0, 20}}, "footway", 3.0f)};
+    LaneGraph g2;
+    g2.build(more, true);
+    CHECK(g2.lanes.size() == 4);
+    CHECK(road_speed_limit("residential") < road_speed_limit("primary"));
+
+    // Driver: steer sign, throttle/brake, stop.
+    DriveCommand c = drive_toward({0, 0, 0}, {0, 0, -1}, 5.f, {5, 0, -10}, 10.f, 2.6f, 32.f);
+    CHECK(c.steer > 0.1f && c.throttle > 0 && c.brake == 0);   // target ahead right -> steer right, accelerate
+    c = drive_toward({0, 0, 0}, {0, 0, -1}, 12.f, {-5, 0, -10}, 5.f, 2.6f, 32.f);
+    CHECK(c.steer < -0.1f && c.brake > 0 && c.throttle == 0);  // ahead left, too fast -> steer left, brake
+    c = drive_toward({0, 0, 0}, {0, 0, -1}, 0.f, {0, 0, -10}, 0.f, 2.6f, 32.f);
+    CHECK(c.handbrake && c.throttle == 0 && c.brake == 0);  // hold
+    c = drive_toward({0, 0, 0}, {0, 0, -1}, 0.6f, {0, 0, -10}, 0.4f, 2.6f, 32.f);
+    CHECK(c.brake == 0);  // brake at walking pace would engage reverse (Vehicle::drive): coast instead
+    c = drive_toward({0, 0, 0}, {0, 0, -1}, -1.f, {0, 0, -10}, 3.f, 2.6f, 32.f);
+    CHECK(c.throttle > 0 && c.brake == 0);  // rolling back: forward input stops it
+
+    // A physics car follows an L-shaped lane (north 60 m, rounded corner, east 60 m) with the controller.
+    std::vector<DVec3> lpts;
+    for (int i = 0; i <= 25; ++i) lpts.push_back({0, 0, -2.0 * i});
+    for (int k = 1; k <= 8; ++k) {
+        double a = k * kPi / 2 / 8;
+        lpts.push_back({15 - 15 * std::cos(a), 0, -50 - 15 * std::sin(a)});
+    }
+    for (int i = 1; i <= 25; ++i) lpts.push_back({15 + 2.0 * i, 0, -65});
+    std::vector<RoadRecord> lr{make_road(lpts, "primary")};
+    lr[0].oneway = true;
+    LaneGraph lg;
+    lg.build(lr, true);
+    CHECK(lg.lanes.size() == 1);
+    PhysicsWorld phys;
+    phys.init(1024, 1);
+    phys.add_static(PhysicsWorld::box_shape({300, 0.5f, 300}), {0, -0.5, 0}, {}, 1.0f, 0);
+    phys.optimize_broadphase();
+    auto def = parse_vehicle(read_text(root / "data/vehicles/hatchback.json", 1 << 20));
+    Vehicle v(phys);
+    v.create(def, {0, 0.7, 0}, 0);
+    for (int i = 0; i < 30; ++i) phys.step(1.f / 60);
+    double s = 0, worst = 0;
+    for (int i = 0; i < 60 * 25; ++i) {
+        DVec3 p;
+        Quat q;
+        v.transform(p, q);
+        s = lg.project(0, p, s, 30.0);
+        DVec3 on = lg.point_at(0, s);
+        if (s > 2 && s < lg.lanes[0].length() - 2) worst = std::max(worst, std::hypot(p.x - on.x, p.z - on.z));
+        float speed = v.forward_speed();
+        double look = std::clamp(4.0 + 0.5 * speed, 5.0, 18.0);
+        float vmax = std::min(10.f, float(std::sqrt(2.5 * lg.min_radius(0, s, s + 25.0))));
+        if (s > lg.lanes[0].length() - 8) vmax = 0;
+        DriveCommand d = drive_toward(p, q.rotate({0, 0, -1}), speed, lg.point_at(0, s + look), vmax, 2.5f, def.max_steer_deg);
+        v.drive(d.throttle, d.brake, d.steer, d.handbrake);
+        phys.step(1.f / 60);
+    }
+    std::printf("  lanes %zu, nodes %zu; L-lane follow: %.1f m of %.1f m, worst lateral error %.2f m\n", g.lanes.size(),
+                g.nodes.size(), s, lg.lanes[0].length(), worst);
+    CHECK(s > lg.lanes[0].length() - 15);  // reached the end
+    CHECK(worst < 1.5);                     // stayed in its lane through the bend
+    CHECK(std::fabs(v.forward_speed()) < 0.5f);
+}
+
 int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
@@ -945,6 +1060,7 @@ int main(int argc, char** argv) {
                  {"character package (V1.2 humanoid standard)", [&] { test_character_package(root); }},
                  {"skinned mesh (ADR-018)", [&] { test_skinned_mesh(root); }},
                  {"foot IK (V1.2)", [&] { test_foot_ik(root); }},
+                 {"traffic lanes + driver (V1.2)", [&] { test_traffic(root); }},
                  {"portals", test_portals},
                  {"settings", [&] { test_settings(fs::temp_directory_path() / "bobbin_settings_tests"); }}};
     for (auto& t : tests) {

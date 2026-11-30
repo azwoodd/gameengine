@@ -42,10 +42,12 @@ class BobbinPreferences(bpy.types.AddonPreferences):
                           description="Pass --offline to geo_worker (use only the verified local cache)")
     runtime_args: StringProperty(name="Runtime arguments", default="",
                                  description="Extra command-line arguments for Launch Engine, e.g. --headless")
+    traffic: IntProperty(name="Traffic cars", default=10, min=0, max=64,
+                         description="Ambient AI cars driving the roads built with Road From Curve (0 = none)")
 
     def draw(self, context):
         layout = self.layout
-        for name in ("engine_dir", "gis_python", "tools_dir", "cache_dir", "ack_timeout", "offline", "runtime_args"):
+        for name in ("engine_dir", "gis_python", "tools_dir", "cache_dir", "ack_timeout", "offline", "runtime_args", "traffic"):
             layout.prop(self, name)
         layout.operator("bobbin.check_project", icon="CHECKMARK")
 
@@ -53,6 +55,7 @@ class BobbinPreferences(bpy.types.AddonPreferences):
 class _EnvPreferences:
     """Used when the module is registered outside Blender's add-on system (tests/blender_smoke.py)."""
     tools_dir = cache_dir = runtime_args = ""
+    traffic = 0
     ack_timeout = 30.0
     offline = True
 

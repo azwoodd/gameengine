@@ -1,0 +1,65 @@
+{
+ "command": "build/linux/engine/BobbinMill --world worlds/castlefield --headless --virtual-fps 60 --duration 121 --traffic 12 --script tests/routes_traffic/castlefield_traffic.json",
+ "platform": "Linux container (no GPU), headless",
+ "script_results": [
+  {
+   "check": "expect traffic_gt 6",
+   "detail": {
+    "cars": 12,
+    "lanes": 105,
+    "moving": 10
+   },
+   "pass": true,
+   "t": 10.000000000000076
+  },
+  {
+   "check": "expect traffic_moving_gt 4",
+   "detail": {
+    "cars": 12,
+    "lanes": 105,
+    "moving": 10
+   },
+   "pass": true,
+   "t": 29.999999999999577
+  },
+  {
+   "check": "expect traffic_on_lanes",
+   "detail": {
+    "cars": 12,
+    "max_lane_error": 0.7717879233829104,
+    "overturned": 0
+   },
+   "pass": true,
+   "t": 29.999999999999577
+  },
+  {
+   "check": "expect traffic_moving_gt 4",
+   "detail": {
+    "cars": 12,
+    "lanes": 105,
+    "moving": 10
+   },
+   "pass": true,
+   "t": 119.99999999999447
+  },
+  {
+   "check": "expect traffic_on_lanes",
+   "detail": {
+    "cars": 12,
+    "max_lane_error": 0.24001208206142693,
+    "overturned": 0
+   },
+   "pass": true,
+   "t": 119.99999999999447
+  }
+ ],
+ "final_traffic": {
+  "cars": 12,
+  "distance_m": 761.1303676540181,
+  "lanes": 105,
+  "max_lane_error": 0.631814302666701,
+  "moving": 10,
+  "overturned": 0
+ },
+ "simulation_state_hash": "3f6b35cb39280a9d"
+}

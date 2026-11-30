@@ -80,7 +80,11 @@ def compile_feature(name, value, source_dir=None):
             return compile_vehicle(value, source_dir)
         except (OSError, ValueError, KeyError):
             return None
-    return None  # roads are passed through from the base manifest, never compared here
+    if name == "roads":  # V1.2: Road From Curve centre lines (traffic lanes); same as assetc v3
+        road = copy.deepcopy(value)
+        road["points_m"] = [basis(p) for p in value["points_m"]]
+        return road
+    return None
 
 
 def _close_json(a, b, tol=1e-5):

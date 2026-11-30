@@ -161,8 +161,13 @@ def parse(data, origin_e, origin_n, include_footways=False):
                 continue
             if len(pts) >= 2 and len(roads) < MAX_ROADS:
                 width = _num(tags.get("width")) or ROAD_WIDTHS.get(hw, 2.0)
+                ow = (tags.get("oneway") or "").strip().lower()
+                oneway = ow in ("yes", "1", "true", "-1") or (hw in ("motorway", "motorway_link") and ow != "no") \
+                    or tags.get("junction") == "roundabout"
+                if ow == "-1":
+                    pts = pts[::-1]  # oneway=-1: traffic runs against the way's direction
                 roads.append({"id": way.get("id"), "points": pts, "highway": hw, "width": round(min(max(width, 2.0), 30.0), 2),
-                              "name": tags.get("name") or ""})
+                              "name": tags.get("name") or "", "oneway": oneway})
     xs = [p[0] for p in nodes.values()] or [0.0]
     ys = [p[1] for p in nodes.values()] or [0.0]
     return {"buildings": buildings, "roads": roads, "bounds": (min(xs), min(ys), max(xs), max(ys)),

@@ -29,13 +29,14 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 15 | Junctions: kerb returns, corner pavements, give-way lines; angle-aware junction radius; Conform Terrain uses each road's width, junction surfaces, a slab-depth margin and refines coarse terrain (fixes ground showing through roads) | `WORLDBUILDER_V1.2.md` | `test_roads.py` JunctionLayout/ConformWide…, `blender_osm.py` (ray-cast: no poke-through) |
 | 16 | Real-World Block From OSM (one step: origin from the data, terrain, import, roads + junctions, conform, spawn; GB only) | `WORLDBUILDER_V1.2.md` | `blender_osm.py` (Publish & Play + runtime walk from the generated spawn) |
 | 17 | Procedural OSM buildings: storeys, recessed windows, door, gabled/hipped/pyramidal/flat roofs from tags (`services/buildings.py`); the OSM block also parks a car by the kerb (the engine's default car sits at a fixed offset that can block the pavement — kept for Castlefield route compatibility) | `WORLDBUILDER_V1.2.md` | `test_buildings.py`, `blender_osm.py` |
+| 18 | Ambient traffic (ADR-019): lane graph from road features, AI cars as vehicle slots (pure pursuit, speed control, keep distance, mutual-wait tie-break, despawn out of sight); `--traffic N`; WorldBuilder publishes road curves as road features and passes its Traffic preference | ADR-019, `WORLDBUILDER_V1.2.md` | runtime_tests traffic, `tests/routes_traffic/castlefield_traffic.json` (run with `--traffic 12 --virtual-fps 60`, not by run_routes.py), `blender_osm.py` |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
 `road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
 ## Test totals (Linux, last full run)
-runtime_tests 291/0 · CTest 3/3 · Python 194 OK (19 skipped) · Castlefield routes 7/7 (46 checks) · dev world
+runtime_tests 322/0 · CTest 3/3 · Python 194 OK (19 skipped) · Castlefield routes 7/7 (46 checks) · dev world
 routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 10/10, roads 7/7, osm 5/5, publish_play 4/4.
 
 ## Not done / known limitations (priority order for the next agent)
@@ -48,7 +49,9 @@ routes 5/5 · Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, c
 4. Characters: retargeting across different rest poses (T vs A), foot rotation to slopes, GPU skinning
    for crowds, reference human (MPFB2/MakeHuman CC0 assets — licence to verify per asset).
 5. Motion capture prototype (needs the user's recordings; FreeMoCap is AGPL → separate tool only).
-6. Vehicles: motorcycle/bicycle controller, doors/lights parts, traffic AI.
+6. Vehicles: motorcycle/bicycle controller, doors/lights parts. Traffic: lights/priority at junctions (only
+   keep-distance + mutual-wait tie-break now), lane changes, multi-lane roads, varied car models/colours,
+   pedestrians.
 7. Rendering quality (needs a GPU + reference assets): exposure/tone mapping review, AO, reflections.
 8. Poly Haven licence page verification still BLOCKED (proxy).
 9. `recover()` does not search for free space; buoyancy is a single box.

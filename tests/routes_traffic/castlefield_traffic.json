@@ -1,0 +1,6 @@
+{"description": "ambient traffic on Castlefield's 318 road features (V1.2)", "steps": [
+ {"t0": 10, "action": "expect traffic_gt 6"},
+ {"t0": 30, "action": "expect traffic_moving_gt 4"},
+ {"t0": 30, "action": "expect traffic_on_lanes"},
+ {"t0": 120, "action": "expect traffic_moving_gt 4"},
+ {"t0": 120, "action": "expect traffic_on_lanes"}]}

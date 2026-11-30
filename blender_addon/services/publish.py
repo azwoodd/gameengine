@@ -327,6 +327,9 @@ def launch_engine(context):
         raise PublishError(["the engine is already running"])
     log = root / "worldbuilder-engine.log"
     command = [str(info["runtime"]), "--world", str(root), "--log", str(log)] + shlex.split(prefs.runtime_args or "")
+    traffic = int(getattr(prefs, "traffic", 0) or 0)
+    if traffic > 0 and "--traffic" not in command:
+        command += ["--traffic", str(traffic)]
     data = info["engine"] / "data"
     if data.is_dir():
         command += ["--data", str(data)]

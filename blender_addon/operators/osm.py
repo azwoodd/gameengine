@@ -125,6 +125,7 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             obj[ROAD_WIDTH] = r["width"]
             obj["osm_id"] = f"way/{r['id']}"
             obj["osm_highway"] = r["highway"]
+            obj["osm_oneway"] = bool(r.get("oneway", False))
             rcol.objects.link(obj)
         prov_path = Path(world) / "source" / "osm_provenance.json"
         prov = read_json(prov_path, {"imports": []}) or {"imports": []}

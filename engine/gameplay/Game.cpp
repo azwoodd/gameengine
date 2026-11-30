@@ -319,7 +319,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
             }
         }
         for (std::size_t i = slots_.size(); i-- > 0;) {
-            if (seen[i] || i == driving_ || slots_[i]->id.empty()) continue;  // keep the driven / default car
+            if (seen[i] || i == driving_ || slots_[i]->id.empty()) continue;  // keep the driven / default / traffic cars
             cur_ = i;
             release_vehicle_visuals();
             if (S().vehicle) S().vehicle->destroy();
@@ -328,6 +328,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
             if (driving_ != kNone && driving_ > i) --driving_;
         }
         cur_ = 0;
+        rebuild_traffic();
         if (!slots_.empty()) select_nearest_vehicle();
         return;
     }
@@ -360,6 +361,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
     }
     cur_ = 0;
     rig_.set_yaw(spawn_yaw_);
+    rebuild_traffic();
 }
 
 DVec3 Game::ground_below(const DVec3& p, bool& ok) const {
@@ -443,6 +445,7 @@ void Game::fixed_tick(float dt, const InputState& in) {
             character_->place(v->seat_position() - DVec3{0, animator_.seated_pelvis_height(), 0}, quat_yaw(q));
         }
     }
+    update_traffic(dt);
     if (!slots_.empty()) select_nearest_vehicle();
     last_focus_ = f;
 }
@@ -476,7 +479,7 @@ void Game::spawn_vehicle_slot() {
         S().vehicle->drive(0, 0, 0, true);  // parked
         acquire_vehicle_visuals();
         S().pending = false;
-        log_event("vehicle '" + S().def.name + "' ready");
+        if (!S().traffic) log_event("vehicle '" + S().def.name + "' ready");
     }
 
 bool Game::water_at(const DVec3& p, double& surface_y) const {
@@ -1012,6 +1015,289 @@ bool Game::load(const fs::path& path, std::string& error) {
     teleport(s->position);
     log_event(std::string("loaded ") + path.filename().string() + (backup ? " (from backup)" : ""));
     return true;
+}
+
+}  // namespace bm
+
+namespace bm {
+
+// ---- ambient traffic (V1.2) ---------------------------------------------------------------------------------
+void Game::set_traffic(int n, std::uint64_t seed) {
+    traffic_target_ = std::clamp(n, 0, 64);
+    traffic_rng_.state = seed ? seed * 0x9E3779B97F4A7C15ull : 0x9E3779B97F4A7C15ull;
+    if (rev_) rebuild_traffic();
+}
+
+std::size_t Game::slot_index(const VehicleSlot* slot) const {
+    for (std::size_t i = 0; i < slots_.size(); ++i)
+        if (slots_[i].get() == slot) return i;
+    return kNone;
+}
+
+void Game::remove_slot(std::size_t i) {
+    cur_ = i;
+    release_vehicle_visuals();
+    if (S().vehicle) S().vehicle->destroy();
+    slots_.erase(slots_.begin() + std::ptrdiff_t(i));
+    if (driving_ != kNone && driving_ > i) --driving_;
+    cur_ = 0;
+}
+
+void Game::rebuild_traffic() {
+    for (std::size_t i = slots_.size(); i-- > 0;)
+        if (slots_[i]->traffic && i != driving_) remove_slot(i);
+    ai_.clear();
+    lanes_ = LaneGraph{};
+    if (traffic_target_ <= 0 || !rev_) return;
+    lanes_.build(rev_->roads, true);
+    if (traffic_json_.empty()) {
+        traffic_json_ = read_text(data_dir_ / "vehicles" / "hatchback.json", 1 << 20);
+        try {
+            traffic_def_ = parse_vehicle(traffic_json_);
+        } catch (const std::exception& e) {
+            log_event(std::string("traffic vehicle definition rejected: ") + e.what());
+            traffic_json_.clear();
+        }
+    }
+    log_event(format("traffic: %zu lanes from %zu roads (up to %d cars)", lanes_.lanes.size(), rev_->roads.size(), traffic_target_));
+}
+
+bool Game::spawn_traffic_car(const DVec3& f) {
+    const int n = int(lanes_.lanes.size());
+    for (int attempt = 0; attempt < 16; ++attempt) {
+        int lane = traffic_rng_.below(n);
+        const Lane& L = lanes_.lanes[std::size_t(lane)];
+        if (L.length() < 12.0) continue;
+        double s = 4.0 + traffic_rng_.uniform() * (L.length() - 8.0);
+        DVec3 p = lanes_.point_at(lane, s);
+        double d = std::hypot(p.x - f.x, p.z - f.z);
+        if (d < 30.0 || d > 180.0) continue;
+        bool clear = true;
+        for (const auto& slot : slots_) {
+            DVec3 q = slot->spawn;
+            if (slot->vehicle && slot->vehicle->valid()) {
+                Quat r;
+                slot->vehicle->transform(q, r);
+            }
+            if (std::hypot(q.x - p.x, q.z - p.z) < 14.0) clear = false;
+        }
+        if (spawned_) {
+            DVec3 c = character_->position();
+            if (std::hypot(c.x - p.x, c.z - p.z) < 14.0) clear = false;
+        }
+        if (!clear || !world_.collision_ready(p, 6.f)) continue;
+        DVec3 dir = lanes_.direction_at(lane, s);
+        auto slot = std::make_unique<VehicleSlot>();
+        slot->traffic = true;
+        slot->vehicle = std::make_unique<Vehicle>(physics_);
+        slot->spawn = p;
+        slot->yaw = float(std::atan2(-dir.x, -dir.z));
+        slot->def = traffic_def_;
+        slot->json = traffic_json_;
+        slot->pending = true;
+        AiCar car;
+        car.slot = slot.get();
+        car.lane = lane;
+        car.s = s;
+        car.pace = float(0.85 + 0.25 * traffic_rng_.uniform());
+        car.serial = ++traffic_serial_;
+        slots_.push_back(std::move(slot));
+        ai_.push_back(car);
+        return true;
+    }
+    return false;
+}
+
+void Game::update_traffic(float dt) {
+    if (traffic_target_ <= 0 || lanes_.empty() || traffic_json_.empty()) return;
+    DVec3 f = focus();
+    for (std::size_t k = ai_.size(); k-- > 0;) {
+        AiCar& a = ai_[k];
+        std::size_t idx = slot_index(a.slot);
+        if (idx == kNone) {
+            ai_.erase(ai_.begin() + std::ptrdiff_t(k));
+            continue;
+        }
+        if (idx == driving_) {  // the player took this car: it is an ordinary vehicle from now on
+            a.slot->traffic = false;
+            ai_.erase(ai_.begin() + std::ptrdiff_t(k));
+            log_event("traffic car taken by the player");
+            continue;
+        }
+        Vehicle* v = a.slot->vehicle.get();
+        if (a.slot->pending || !v || !v->valid()) {
+            a.age += dt;
+            if (a.age > 10.f) {
+                remove_slot(idx);
+                ai_.erase(ai_.begin() + std::ptrdiff_t(k));
+            }
+            continue;
+        }
+        DVec3 p;
+        Quat q;
+        v->transform(p, q);
+        double dist = std::hypot(p.x - f.x, p.z - f.z);
+        // Out of sight: far away, or behind the camera and not right next to the player.
+        double cy = rig_.yaw();
+        bool behind = (p.x - f.x) * -std::sin(cy) + (p.z - f.z) * -std::cos(cy) < 0.0;
+        bool unseen = dist > 40.0 || (behind && dist > 12.0);
+        bool overturned = v->uprightness() < 0.3f;
+        if (std::fabs(v->forward_speed()) < 0.3f) a.blocked += dt;
+        else a.blocked = 0.f;
+        if (dist > 260.0 || (a.stuck > 15.f && unseen) || (a.stuck > 45.f && dist > 20.0) || (overturned && unseen) ||
+            (a.blocked > 25.f && unseen)) {
+            remove_slot(idx);
+            ai_.erase(ai_.begin() + std::ptrdiff_t(k));
+            continue;
+        }
+        const Lane* L = &lanes_.lanes[std::size_t(a.lane)];
+        a.s = lanes_.project(a.lane, p, a.s, 30.0);
+        auto choose_next = [&](const Lane& from) {
+            std::vector<int> onward;
+            for (int n : from.next) {
+                const Lane& nl = lanes_.lanes[std::size_t(n)];
+                if (!(nl.next.size() == 1 && nl.next[0] == nl.reverse)) onward.push_back(n);  // not into a dead end
+            }
+            const auto& pool = onward.empty() ? from.next : onward;
+            return pool[std::size_t(traffic_rng_.below(int(pool.size())))];
+        };
+        if (a.next < 0 && L->length() - a.s < 35.0 && !L->next.empty() && L->next[0] != L->reverse)
+            a.next = choose_next(*L);
+        if (a.next >= 0 && a.s >= L->length() - 1.5) {
+            a.lane = a.next;
+            a.next = -1;
+            a.s = lanes_.project(a.lane, p, 0.0, 15.0);
+            L = &lanes_.lanes[std::size_t(a.lane)];
+            if (L->length() - a.s < 35.0 && !L->next.empty() && L->next[0] != L->reverse)
+                a.next = choose_next(*L);
+        }
+        float speed = v->forward_speed();
+        double look = std::clamp(4.0 + 0.5 * double(speed), 5.0, 18.0);
+        auto ahead_point = [&](double s) {
+            if (s <= L->length()) return lanes_.point_at(a.lane, s);
+            if (a.next >= 0) return lanes_.point_at(a.next, s - L->length());
+            // No lane beyond (dead end, one-way end): aim straight on past the end so the steering stays
+            // calm while the car stops, instead of homing in on the end point.
+            return lanes_.point_at(a.lane, L->length()) + lanes_.direction_at(a.lane, L->length()) * (s - L->length());
+        };
+        DVec3 target = ahead_point(a.s + look);
+        float vmax = L->speed * a.pace;
+        // Bends: lateral acceleration at most 2.5 m/s^2 over the next 25 m (this lane and the next).
+        double r = lanes_.min_radius(a.lane, a.s, a.s + 25.0);
+        if (a.next >= 0 && L->length() - a.s < 25.0) {
+            r = std::min(r, lanes_.min_radius(a.next, 0.0, 25.0 - (L->length() - a.s)));
+            // A turn at the junction: slow to walking-pace cornering speed for sharp turns.
+            DVec3 d0 = lanes_.direction_at(a.lane, L->length()), d1 = lanes_.direction_at(a.next, 0.0);
+            double turn = std::acos(std::clamp(dot(d0, d1), -1.0, 1.0));
+            if (turn > 0.5) vmax = std::min(vmax, float(4.0 + 2.0 * (L->length() - a.s) / 25.0 * 4.0));
+        }
+        vmax = std::min(vmax, std::max(3.f, float(std::sqrt(2.5 * r))));
+        // Keep distance: the nearest vehicle or pedestrian ahead in a 2.2 m wide corridor.
+        Vec3 fwd = q.rotate({0, 0, -1});
+        double fl = std::hypot(double(fwd.x), double(fwd.z));
+        double fx = fl > 1e-6 ? fwd.x / fl : 0.0, fz = fl > 1e-6 ? fwd.z / fl : -1.0;
+        double gap = 1e9;
+        std::string blocker;
+        const VehicleSlot* blocking = nullptr;
+        auto consider = [&](const DVec3& o, double size, const char* what, const VehicleSlot* who) {
+            double dx = o.x - p.x, dz = o.z - p.z;
+            double ahead = dx * fx + dz * fz, lateral = std::fabs(-dx * fz + dz * fx);
+            if (ahead > 0.0 && ahead < 45.0 && lateral < 2.2 && std::fabs(o.y - p.y) < 4.0 && ahead - size < gap) {
+                gap = ahead - size;
+                blocker = what;
+                blocking = who;
+            }
+        };
+        for (const auto& slot : slots_) {
+            if (slot.get() == a.slot || !slot->vehicle || !slot->vehicle->valid()) continue;
+            DVec3 o;
+            Quat oq;
+            slot->vehicle->transform(o, oq);
+            Vec3 of = oq.rotate({0, 0, -1});
+            // Oncoming cars in the other lane are not in the way; only same-direction or crossing traffic, or
+            // anything close to our line.
+            double heading = (double(of.x) * fx + double(of.z) * fz) / std::max(1e-6, std::hypot(double(of.x), double(of.z)));
+            double lateral = std::fabs(-(o.x - p.x) * fz + (o.z - p.z) * fx);
+            if (heading < -0.7 && lateral > 1.2) continue;
+            // Mutual wait (two cars crossing a junction each see the other ahead): the older car goes.
+            if (slot->traffic) {
+                const AiCar* other = nullptr;
+                for (const auto& b : ai_)
+                    if (b.slot == slot.get()) other = &b;
+                if (other && other->blocking == a.slot && a.serial < other->serial) continue;
+            }
+            consider(o, 4.5, slot->traffic ? "traffic car" : "vehicle", slot.get());
+        }
+        if (spawned_ && possession_ == Possession::OnFoot) consider(character_->position(), 1.5, "pedestrian", nullptr);
+        a.gap = gap;
+        a.blocker = blocker;
+        a.blocking = gap < 45.0 ? blocking : nullptr;
+        if (gap < 45.0) vmax = std::min(vmax, float(std::max(0.0, (gap - 2.5) * 0.6)));
+        // Dead end (the only way on is a U-turn): stop before the end; despawn once out of sight.
+        bool dead_end = L->next.size() == 1 && L->next[0] == L->reverse;
+        if (dead_end) {
+            double left = L->length() - a.s;
+            vmax = std::min(vmax, float(std::max(0.0, (left - 5.0) * 0.6)));
+            if (left < 8.0 && std::fabs(speed) < 0.5f) a.waiting += dt;
+            if (a.waiting > 3.f && unseen) {
+                remove_slot(idx);
+                ai_.erase(ai_.begin() + std::ptrdiff_t(k));
+                continue;
+            }
+            a.next = -1;  // never steer into the U-turn
+        }
+        float wheelbase = 2.5f;
+        if (!traffic_def_.wheels.empty()) {
+            float zmin = 1e9f, zmax = -1e9f;
+            for (const auto& w : traffic_def_.wheels) {
+                zmin = std::min(zmin, w.position.z);
+                zmax = std::max(zmax, w.position.z);
+            }
+            wheelbase = std::max(1.0f, zmax - zmin);
+        }
+        a.vmax = vmax;
+        DriveCommand c = drive_toward(p, fwd, speed, target, vmax, wheelbase, traffic_def_.max_steer_deg);
+        v->drive(c.throttle, c.brake, c.steer, c.handbrake);
+        // Stuck: wants to move but has not progressed 2 m along its lanes in 15 s (rocking against a kerb or
+        // wall reads as small speeds, so speed alone is not a test). Lane changes reset the checkpoint.
+        if (a.s > a.checkpoint + 2.0 || a.lane != a.checkpoint_lane || vmax <= 2.f) {
+            a.checkpoint = a.s;
+            a.checkpoint_lane = a.lane;
+            a.stuck = 0.f;
+        } else {
+            a.stuck += dt;
+        }
+        a.driven += std::fabs(double(speed)) * dt;
+    }
+    traffic_spawn_timer_ -= dt;
+    if (int(ai_.size()) < traffic_target_ && traffic_spawn_timer_ <= 0.f) {
+        traffic_spawn_timer_ = 0.5f;
+        spawn_traffic_car(f);
+    }
+}
+
+Game::TrafficStats Game::traffic_stats() const {
+    TrafficStats st;
+    for (const auto& a : ai_) {
+        if (!a.slot || a.slot->pending || !a.slot->vehicle || !a.slot->vehicle->valid()) continue;
+        const Vehicle& v = *a.slot->vehicle;
+        DVec3 p;
+        Quat q;
+        v.transform(p, q);
+        ++st.cars;
+        st.moving += std::fabs(v.forward_speed()) > 1.0f;
+        st.overturned += v.uprightness() < 0.3f;
+        DVec3 on = lanes_.point_at(a.lane, lanes_.project(a.lane, p, a.s, 30.0));
+        double err = std::hypot(p.x - on.x, p.z - on.z);
+        if (a.next >= 0) {  // crossing a junction towards the next lane
+            DVec3 on2 = lanes_.point_at(a.next, lanes_.project(a.next, p, 0.0, 30.0));
+            err = std::min(err, std::hypot(p.x - on2.x, p.z - on2.z));
+        }
+        st.max_lane_error = std::max(st.max_lane_error, err);
+        st.distance += a.driven;
+        st.detail.push_back({p, a.lane, a.next, a.s, lanes_.lanes[std::size_t(a.lane)].length(), err, v.forward_speed(), a.gap, a.blocker, a.vmax, a.stuck, a.blocked});
+    }
+    return st;
 }
 
 }  // namespace bm

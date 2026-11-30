@@ -418,6 +418,30 @@ def interior_features(scene, scope=None, problems=None):
     return interiors, doors
 
 
+NOT_DRIVEABLE = ("footway", "path", "cycleway", "steps", "bridleway", "pedestrian", "track")
+
+
+def road_feature(obj):
+    """Road feature (source.v2 `roads`, authoring frame) for a curve built with Road From Curve: the rounded,
+    resampled centre line the road meshes were built along, its class, width and direction - used by the
+    engine for traffic lanes."""
+    from ..operators.roads import PARAMS, centreline
+    from . import roads as R
+    params = json.loads(obj.get(PARAMS, "{}"))
+    p = dict(R.DEFAULTS, **params)
+    pts = R.road_points(centreline(obj), params)
+    step = p["step"]
+    while len(pts) > 4000:  # schema limit 4096 points per road
+        step *= 2
+        pts = R.resample(R.fillet(centreline(obj), p["width"] / 2 + p["pavement"] + 1.0), step)
+    kind = str(obj.get("osm_highway") or "residential")
+    oneway = bool(obj.get("osm_oneway", False))
+    return {"id": _ensure_id(obj, FEATURE_ID), "kind": kind[:64], "name": obj.name[:256],
+            "lanes": 0 if kind in NOT_DRIVEABLE else (1 if oneway else 2), "oneway": oneway,
+            "width_m": round(float(p["width"]), 3), "layer": 0,
+            "points_m": [round_vec(q, 3) for q in pts], "source": {"tool": "WorldBuilder Road From Curve"}}
+
+
 def spawn_record(obj):
     loc, rot, _ = decompose(obj)
     forward = rot @ Vector((0.0, 1.0, 0.0))
@@ -628,6 +652,13 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
                 problems.append(f"water {obj.name}: {error}")
                 continue
             snap.features["water"][value["id"]] = value
+        elif obj.type == "CURVE" and obj.get("bobbin_road_params") is not None:
+            try:
+                value = road_feature(obj)
+            except (ValueError, KeyError) as error:
+                problems.append(f"road {obj.name}: {error}")
+                continue
+            snap.features["roads"][value["id"]] = value
         elif obj.bobbin.role == "VEHICLE":
             parts = vehicle_parts(obj)
             if parts["VEHICLE_BODY"] or parts["VEHICLE_WHEEL"]:

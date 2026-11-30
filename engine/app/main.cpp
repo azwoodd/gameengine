@@ -14,7 +14,9 @@
 #include <imgui_impl_sdl3.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <fstream>
 #include <sstream>
 #include <future>
@@ -48,6 +50,8 @@ struct Options {
     bool fixed_camera = false;
     double cam_x = 0, cam_y = 0, cam_z = 0, cam_yaw = 0, cam_pitch = 0;
     bool cull_none = false;
+    int traffic = 0;                // ambient AI cars (V1.2); 0 = off
+    std::uint64_t traffic_seed = 1;
     int debug_view = 0;
     float time_of_day = -1;
     fs::path camera_route;
@@ -124,6 +128,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--validation") o.validation = true;
         else if (a == "--script") o.script = next();
         else if (a == "--virtual-fps") o.virtual_fps = std::stod(next());
+        else if (a == "--traffic") o.traffic = std::clamp(std::stoi(next()), 0, 64);
+        else if (a == "--traffic-seed") o.traffic_seed = std::stoull(next());
         else if (a == "--duration") o.duration = std::stod(next());
         else if (a == "--screenshot") o.screenshot = next();
         else if (a == "--screenshot-at") o.screenshot_at = std::stod(next());
@@ -144,7 +150,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--help" || a == "-h") {
             std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
-                        "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE]\n");
+                        "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE]\n"
+                        "           [--traffic N] [--traffic-seed S]\n");
             return false;
         } else {
             throw std::runtime_error("unknown argument " + a);
@@ -377,6 +384,16 @@ struct ScriptRunner {
             } else if (what == "vehicle_visuals_loaded") {
                 auto [refd, loaded] = game.vehicle_visual_status();
                 expect(refd > 0 && loaded == refd, action, {{"referenced", refd}, {"loaded", loaded}}, t);
+            } else if (what == "traffic_gt" || what == "traffic_moving_gt") {
+                std::size_t n;
+                ss >> n;
+                auto st = game.traffic_stats();
+                std::size_t have = what == "traffic_gt" ? st.cars : st.moving;
+                expect(have > n, action, {{"cars", st.cars}, {"moving", st.moving}, {"lanes", game.traffic_lanes()}}, t);
+            } else if (what == "traffic_on_lanes") {  // every AI car within 3 m of its lane, none overturned
+                auto st = game.traffic_stats();
+                expect(st.cars > 0 && st.max_lane_error < 3.0 && st.overturned == 0, action,
+                       {{"cars", st.cars}, {"max_lane_error", st.max_lane_error}, {"overturned", st.overturned}}, t);
             } else if (what == "vehicles") {
                 std::size_t n;
                 ss >> n;
@@ -546,6 +563,7 @@ int main(int argc, char** argv) {
         }
         for (auto& pc : c.collisions) assets.preload_collision(pc.digest, pc.shape, pc.surface, pc.bytes);
         BM_INFO("revision %s validated: %u objects checked in %.2f s", initial_digest.substr(0, 12).c_str(), c.objects_checked, c.seconds);
+        game.set_traffic(opt.traffic, opt.traffic_seed);
         game.activate(c.revision);
         active_rev = c.revision;
     }
@@ -956,6 +974,19 @@ int main(int argc, char** argv) {
             meta["final"]["vehicle"]["visual_parts_loaded"] = loaded;
             meta["final"]["vehicle"]["name"] = v->def().name;
             meta["final"]["vehicle"]["wheel_radius"] = v->def().wheel_radius;
+        }
+        if (opt.traffic > 0) {
+            auto st = game.traffic_stats();
+            meta["final"]["traffic"] = {{"cars", st.cars}, {"moving", st.moving}, {"max_lane_error", st.max_lane_error},
+                                        {"overturned", st.overturned}, {"lanes", game.traffic_lanes()},
+                                        {"distance_m", st.distance}};
+            json cars = json::array();
+            for (const auto& c : st.detail)
+                cars.push_back({{"position", {c.position.x, c.position.y, c.position.z}}, {"lane", c.lane}, {"next", c.next},
+                                {"s", c.s}, {"lane_length", c.lane_length}, {"lane_error", c.lane_error}, {"speed", c.speed},
+                                {"gap", c.gap < 1e8 ? json(c.gap) : json(nullptr)}, {"blocker", c.blocker},
+                                {"vmax", c.vmax}, {"stuck_s", c.stuck}, {"blocked_s", c.blocked}});
+            meta["final"]["traffic"]["detail"] = cars;
         }
         bench.write(opt.report, meta.dump());
         BM_INFO("report written: %s.json", opt.report.string().c_str());

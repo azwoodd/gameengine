@@ -240,6 +240,24 @@ def main():
             assert "vehicle 'hatchback' ready" in run.stdout, run.stdout[-800:]
             ok("Publish & Play on the block: engine started headless and acknowledged the revision; the player spawns "
                "grounded on the pavement and walks; the parked car is ready")
+            # Traffic: the road curves are published as road features; AI cars drive their lanes.
+            active_digest = (block / "store" / "active").read_text().strip()
+            idx = json.loads((block / "store" / "revisions" / active_digest).read_bytes())
+            roads_f = idx["features"]["roads"]
+            assert len(roads_f) == 2 and all(r["lanes"] == 2 and len(r["points_m"]) > 10 for r in roads_f), roads_f[:1]
+            troute = Path(tmp) / "traffic_route.json"
+            troute.write_text(json.dumps({"description": "traffic on the OSM block", "steps": [
+                {"t0": 8, "action": "expect traffic_gt 1"}, {"t0": 20, "action": "expect traffic_moving_gt 0"},
+                {"t0": 30, "action": "expect traffic_on_lanes"}]}))
+            run = subprocess.run([str(engine), "--world", str(block), "--headless", "--virtual-fps", "60", "--duration", "31",
+                                  "--traffic", "6", "--script", str(troute), "--report", str(Path(tmp) / "traffic_rep")],
+                                 capture_output=True, text=True, timeout=300)
+            rep = json.loads((Path(tmp) / "traffic_rep.json").read_text())
+            failed = [r for r in rep["script_results"] if r.get("pass") is False]
+            assert run.returncode == 0 and not failed, (failed, run.stdout[-1500:])
+            tr = rep["final"]["traffic"]
+            ok(f"traffic on the block: {tr['lanes']} lanes, {tr['cars']} cars, {tr['moving']} moving, "
+               f"{tr['distance_m']:.0f} m driven, max lane error {tr['max_lane_error']:.2f} m")
         addon.services.tasks.shutdown()
     ok(f"OSM import test complete on Blender {bpy.app.version_string}")
 

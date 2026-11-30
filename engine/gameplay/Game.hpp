@@ -7,6 +7,7 @@
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
+#include "gameplay/Traffic.hpp"
 #include "gameplay/Vehicle.hpp"
 #include "gameplay/Water.hpp"
 #include "core/Settings.hpp"
@@ -69,6 +70,26 @@ public:
     // The vehicle the player drives, otherwise the nearest one (route actions and interaction use it).
     Vehicle* vehicle() { return !slots_.empty() && S().vehicle && S().vehicle->valid() ? S().vehicle.get() : nullptr; }
     std::size_t vehicle_count() const;
+    // Ambient traffic (V1.2): up to n AI cars driving the road features' lanes near the player (0 = off,
+    // the default; deterministic for a given seed).
+    void set_traffic(int n, std::uint64_t seed = 1);
+    std::size_t traffic_count() const { return ai_.size(); }
+    struct TrafficStats {
+        std::size_t cars = 0, moving = 0, overturned = 0;
+        double max_lane_error = 0, distance = 0;  // plan metres; distance = total driven by AI cars
+        struct Car {
+            DVec3 position;
+            int lane = 0, next = -1;
+            double s = 0, lane_length = 0, lane_error = 0;
+            float speed = 0;
+            double gap = 1e9;
+            std::string blocker;
+            float vmax = 0, stuck = 0, blocked = 0;
+        };
+        std::vector<Car> detail;
+    };
+    TrafficStats traffic_stats() const;
+    std::size_t traffic_lanes() const { return lanes_.lanes.size(); }
     CameraRig& camera_rig() { return rig_; }
     Interiors& interiors() { return interiors_; }
     WaterSystem& water() { return water_; }
@@ -136,6 +157,7 @@ private:
         bool pending = false, flooded_logged = false;
         float water_depth = 0;
         std::string json;  // definition currently spawned (to detect republished changes)
+        bool traffic = false;  // an ambient AI car (not a world feature; never saved)
         std::vector<VisualPart> visuals;
         std::shared_ptr<GpuMesh> car_body, car_wheel;
         std::vector<std::shared_ptr<GpuMaterial>> car_materials, wheel_materials;
@@ -154,6 +176,33 @@ private:
     void release_vehicle_visuals();
     const GpuMesh* visual_ready(VisualPart& part);
     void replace_vehicle(const VehicleDef& def);
+    void remove_slot(std::size_t i);
+    // Ambient traffic.
+    struct AiCar {
+        VehicleSlot* slot = nullptr;
+        int lane = 0, next = -1;
+        double s = 0;
+        float pace = 1, stuck = 0, age = 0, waiting = 0, blocked = 0;
+        double driven = 0, gap = 1e9;
+        float vmax = 0;
+        double checkpoint = -1e9;  // lane position at the last progress check (stuck = no 2 m in 15 s)
+        int checkpoint_lane = -1;
+        std::string blocker;  // diagnostics: what the gap was measured to
+        const VehicleSlot* blocking = nullptr;  // the vehicle we are waiting for (mutual-wait tie-break)
+        std::uint64_t serial = 0;               // spawn order: the older car goes first in a mutual wait
+    };
+    LaneGraph lanes_;
+    std::vector<AiCar> ai_;
+    int traffic_target_ = 0;
+    TrafficRng traffic_rng_;
+    float traffic_spawn_timer_ = 0;
+    std::uint64_t traffic_serial_ = 0;
+    std::string traffic_json_;
+    VehicleDef traffic_def_;
+    void rebuild_traffic();
+    void update_traffic(float dt);
+    bool spawn_traffic_car(const DVec3& focus);
+    std::size_t slot_index(const VehicleSlot* slot) const;
     // Skinned player mesh (ADR-018): parsed SKM1, joint remap (mesh joint -> animator joint), GPU mesh.
     std::unique_ptr<SkinnedMesh> skin_mesh_;
     std::vector<fs::path> character_dirs_;
