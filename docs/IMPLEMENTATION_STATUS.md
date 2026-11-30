@@ -1,4 +1,36 @@
-# Bobbin Mill V1 — implementation status
+# Bobbin Mill — implementation status
+
+## V1.2 (2026-11-30, branch `claude/epic-franklin-4vhntb`) — read `docs/v1.2/CONTINUATION.md` first
+
+V1.2 continues V1.1 (`c1b7674`, untouched on `claude/v1-implementation`) under the V1.2 brief
+(`docs/v1.2/BRIEF_SUMMARY.md`): **Blender/WorldBuilder authors, Bobbin Mill runs.** All V1.2 evidence comes
+from the Linux cloud container (no Windows, no GPU, no interactive Blender window): status words follow the
+V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pending; NOT RUN; BLOCKED).
+
+| Area | Status | Evidence |
+|---|---|---|
+| Windows build corrections W01–W08 | PARTIAL (fixed; Windows re-run pending) | `docs/v1.2/WINDOWS_CORRECTIONS.md` |
+| Vehicle/swim defects V01–V06, C01 | PASS (container) / PARTIAL (visual) | `docs/v1.2/GAMEPLAY_DEFECTS.md`, runtime_tests, routes |
+| Out-of-world recovery | PASS (container) | route `devworld_out_of_world` |
+| WorldBuilder Blender-first authoring (new world, water, vehicles, dev test world) | PASS (Blender 4.5.17 background) | `docs/v1.2/WORLDBUILDER_V1.2.md`, `tests/blender_devworld.py` |
+| Dev test world | PASS (built, published, 4 runtime routes) | `docs/v1.2/DEV_TEST_WORLD.md` |
+| Vehicle templates + custom models (ADR-015) | PASS (container) / PARTIAL (visual) | `tests/blender_vehicle.py` |
+| Humanoid standard + clips + runtime package | PASS (container) | `docs/v1.2/HUMANOID_STANDARD.md`, `tests/blender_character.py` |
+| Skinned character meshes | NOT STARTED | next priority |
+| Motion capture / motion matching | RESEARCH | `docs/v1.2/MOTION_RESEARCH.md` |
+| Rendering quality work | NOT STARTED | needs GPU + reference assets |
+| Engine_V1.2.zip | NOT BUILT | the reference build is MSVC on the development PC (`./scripts/build_runtime.ps1`); a MinGW/Vulkan cross-build would not exercise D3D11/D3D12 and could not be verified on Windows here |
+| WorldBuilder_V1.2.zip | PASS (built + installed into isolated Blender 4.5.17 profiles by every Blender test) | `scripts/package_worldbuilder.py` |
+
+Gate table (`docs/IMPLEMENTATION_GATES.md`) is unchanged: no gate was promoted by V1.2 container evidence.
+
+Regression totals on the latest V1.2 commit (Linux): runtime_tests 262 checks / 0 failures; streaming_tests
+pass (CTest 3/3); Python 168 tests OK (18 skipped); Castlefield routes 7/7 (46 assertions); dev world routes
+4/4; Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 7/7.
+
+---
+
+# Bobbin Mill V1 — implementation status (V1.1 record, unchanged below)
 
 Updated 2026-11-29 by the lead (Claude Code, cloud session). Branch `claude/v1-implementation` of
 azwoodd/gameengine (starter v0.2 baseline commit `d8d8ab7`). This file is the continuation record:
