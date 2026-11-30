@@ -16,7 +16,7 @@ V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pendin
 | Dev test world | PASS (built, published, 4 runtime routes) | `docs/v1.2/DEV_TEST_WORLD.md` |
 | Vehicle templates + custom models (ADR-015) | PASS (container) / PARTIAL (visual) | `tests/blender_vehicle.py` |
 | Humanoid standard + clips + runtime package | PASS (container) | `docs/v1.2/HUMANOID_STANDARD.md`, `tests/blender_character.py` |
-| Skinned character meshes | NOT STARTED | next priority |
+| Skinned character meshes (CPU skinning, ADR-018) + character hot reload | PASS (container, lavapipe image) / PARTIAL (D3D not seen) | `docs/v1.2/HUMANOID_STANDARD.md`, `docs/evidence/v1.2/skinned-character-devworld-vulkan-lavapipe.png` |
 | Motion capture / motion matching | RESEARCH | `docs/v1.2/MOTION_RESEARCH.md` |
 | Rendering quality work | NOT STARTED | needs GPU + reference assets |
 | Engine_V1.2.zip | NOT BUILT | the reference build is MSVC on the development PC (`./scripts/build_runtime.ps1`); a MinGW/Vulkan cross-build would not exercise D3D11/D3D12 and could not be verified on Windows here |
@@ -24,9 +24,9 @@ V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pendin
 
 Gate table (`docs/IMPLEMENTATION_GATES.md`) is unchanged: no gate was promoted by V1.2 container evidence.
 
-Regression totals on the latest V1.2 commit (Linux): runtime_tests 262 checks / 0 failures; streaming_tests
-pass (CTest 3/3); Python 168 tests OK (18 skipped); Castlefield routes 7/7 (46 assertions); dev world routes
-4/4; Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 7/7.
+Regression totals on the latest V1.2 commit (Linux): runtime_tests 270 checks / 0 failures; CTest 3/3;
+Python 169 tests OK (18 skipped); Castlefield routes 7/7 (46 assertions); dev world routes 4/4;
+Blender 4.5.17: worldbuilder 16/16, devworld 16/16, vehicle 7/7, character 8/8.
 
 ---
 

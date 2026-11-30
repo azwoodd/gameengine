@@ -7,22 +7,22 @@ Info: store/ does not exist yet; the first publish creates it.
 Info: World OK: <tmp>/tiny world
 Info: Assigned library material concrete
 Info: Identified 4 mesh placements
-Info: Test Block: world collection 9de09969
+Info: Test Block: world collection 12c2cc3d
 Info: Marked 1 object(s) as assets
 Info: Portal graph OK: 1 interior(s), 1 door(s)
 Info: Wrote <tmp>/tiny world/source/worldbuilder/interiors.json
 Error: portal portal 2: side B needs a room or 'outside'
-Error: portal dfa8b346-cba1-403a-b2ba-9230187a31a3: end 'missing-B' is not a room of interior 54d512ae-55a0-4a47-b5f1-3968e316f3fe or 'outside'
+Error: portal 515334a6-4e41-4434-af62-a6cd73e32186: end 'missing-B' is not a room of interior 08fe0330-b981-431b-b385-a4895f8f2307 or 'outside'
 INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-04:36:31 | INFO: Starting glTF 2.0 export
-04:36:31 | INFO: Extracting primitive: Sphere
-04:36:31 | INFO: Primitives created: 1
-04:36:31 | INFO: Finished glTF 2.0 export in 0.004107236862182617 s
+05:02:22 | INFO: Starting glTF 2.0 export
+05:02:22 | INFO: Extracting primitive: Sphere
+05:02:22 | INFO: Primitives created: 1
+05:02:22 | INFO: Finished glTF 2.0 export in 0.003910541534423828 s
 
-04:36:31 | INFO: Starting glTF 2.0 export
-04:36:31 | INFO: Extracting primitive: Cube.001
-04:36:31 | INFO: Primitives created: 1
-04:36:31 | INFO: Finished glTF 2.0 export in 0.0024085044860839844 s
+05:02:22 | INFO: Starting glTF 2.0 export
+05:02:22 | INFO: Extracting primitive: Cube.001
+05:02:22 | INFO: Primitives created: 1
+05:02:22 | INFO: Finished glTF 2.0 export in 0.002791166305541992 s
 
 Error: portal portal 2: side B needs a room or 'outside'
 Info: Portal graph OK: 1 interior(s), 1 door(s)
@@ -47,7 +47,7 @@ Error: Diagnostics: 2 error(s), 0 warning(s)
 Info: Materials OK: 2 meshes
 [    0.3s] PASS diagnostics: copied placement ID, non-uniform scale, missing IDs, missing material; validate materials
 Info: Publishing (full, 0 mesh export(s)) in the background
-[    3.7s] PASS native bobbin_probe verified revision 14c476884f5c: {
+[    3.7s] PASS native bobbin_probe verified revision 61722ca89be8: {
   "assets": 2,
   "doors": 1,
   "failures": [],
@@ -57,31 +57,31 @@ Info: Publishing (full, 0 mesh export(s)) in the background
   "ok": true,
   "payload_bytes": 4232080,
   "placements": 4,
-  "revision": "14c476884f5c2d002d595f3
-[    3.7s] PASS full publish -> revision 14c476884f5c (8 objects; 4 placements sharing 2 assets; interiors, doors, spawn, collection)
+  "revision": "61722ca89be8b4d655281e7
+[    3.7s] PASS full publish -> revision 61722ca89be8 (8 objects; 4 placements sharing 2 assets; interiors, doors, spawn, collection)
 Info: Publishing (delta, 0 mesh export(s)) in the background
-[    6.9s] PASS transform-only publish -> placement-only delta, revision 394c10b887fb, 0 new objects, assets identical
+[    6.9s] PASS transform-only publish -> placement-only delta, revision a30e96e8a211, 0 new objects, assets identical
 Info: Nothing to publish: the scene matches the active revision
-[    6.9s] PASS unchanged scene -> nothing to publish, no revision written
+[    7.0s] PASS unchanged scene -> nothing to publish, no revision written
 Info: Publishing (delta, 0 mesh export(s)) in the background
-[    7.1s] PASS corrupt texture -> exit 6, active still 394c10b887fb: Compile/IO failure (native tool, GLB, texture or disk). Nothing changed; the previous revision stays active. (bobbin_texc failed (exit 2): u
-[    7.3s] PASS stale expected parent -> exit 4 (conflict), active unchanged
+[    7.2s] PASS corrupt texture -> exit 6, active still a30e96e8a211: Compile/IO failure (native tool, GLB, texture or disk). Nothing changed; the previous revision stays active. (bobbin_texc failed (exit 2): u
+[    7.4s] PASS stale expected parent -> exit 4 (conflict), active unchanged
 Info: Publishing (delta, 0 mesh export(s)) in the background
 Info: Cancelling Publish (delta)
-[    7.4s] PASS cancelled publish -> exit 5, active still 394c10b887fb
+[    7.6s] PASS cancelled publish -> exit 5, active still a30e96e8a211
 Info: Publishing (delta, 0 mesh export(s)) in the background
-[   10.6s] PASS collection publish -> fbc908cc4b07
-[   13.8s] PASS rollback -> active == 14c476884f5c (revisions listed via parent chain and store listing)
+[   10.8s] PASS collection publish -> 12b72e76fa0c
+[   14.0s] PASS rollback -> active == 61722ca89be8 (revisions listed via parent chain and store listing)
 Info: Publishing (delta, 0 mesh export(s)) in the background
-[   17.0s] PASS publish after rollback -> ee0079928d19 with parent 14c476884f5c
+[   17.2s] PASS publish after rollback -> 32c7a4cea406 with parent 61722ca89be8
 Info: 1 object(s) deleted; publish a delta to remove them from the world
 Info: Publishing (delta, 0 mesh export(s)) in the background
-[   20.3s] PASS delete from world -> tombstone -> delete op, revision e9dbe259ecbe
-Info: Engine started (pid 15427)
-[   20.8s] runtime initial ack: {'reason': 'activated at frame 8', 'revision': 'e9dbe259ecbef559c8ba0022dcdd19294e830e23b5df0ea2190383669c08f3d8', 'state': 'active', 'telemetry': {'collisions_ready': 1, 'geometry_bytes': 1296, 'meshes_ready': 1, 'texture_bytes': 0, 'texture_retiring_bytes': 0, 'textures_ready': 0}, 'mtime': 1796013411.246771}
+[   20.5s] PASS delete from world -> tombstone -> delete op, revision 7b2c6f6a7194
+Info: Engine started (pid 18394)
+[   21.0s] runtime initial ack: {'reason': 'activated at frame 6', 'revision': '7b2c6f6a7194994538f74783efea5bbc255166874d587c43e4967f7f145e00aa', 'state': 'active', 'telemetry': {'collisions_ready': 1, 'geometry_bytes': 1296, 'meshes_ready': 1, 'texture_bytes': 0, 'texture_retiring_bytes': 0, 'textures_ready': 0}, 'mtime': 1796014962.3748267}
 Info: Publishing (delta, 0 mesh export(s)) in the background
-[   21.3s] PASS real runtime (headless) acknowledged ece856fa27a3: activated at frame 467
-[   26.3s] PASS WorldBuilder extension test complete on Blender 4.5.17 LTS
+[   21.6s] PASS real runtime (headless) acknowledged eb77936eb345: activated at frame 452
+[   26.6s] PASS WorldBuilder extension test complete on Blender 4.5.17 LTS
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 
 Blender quit
