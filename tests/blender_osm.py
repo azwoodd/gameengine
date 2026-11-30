@@ -1,0 +1,134 @@
+"""V1.2 Import OSM in Blender: synthetic .osm fixture -> buildings + road curves on the terrain -> Roads From
+Selected Curves -> Conform Terrain -> publish -> runtime.
+
+    BLENDER_USER_CONFIG=/tmp/wb/config BLENDER_USER_SCRIPTS=/tmp/wb/scripts BLENDER_USER_EXTENSIONS=/tmp/wb/ext \
+    blender --background --factory-startup --python-exit-code 1 --python tests/blender_osm.py -- \
+        --zip dist/WorldBuilder_V1.2.zip [--runtime] [--keep DIR]
+"""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import bmesh
+import bpy
+
+ROOT = Path(__file__).resolve().parents[1]
+ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.2.zip"
+MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
+T0 = time.time()
+
+
+def ok(m):
+    print(f"[{time.time() - T0:7.1f}s] PASS {m}", flush=True)
+
+
+def op(_op, **kw):
+    g, f = _op.split(".")
+    r = getattr(getattr(bpy.ops, g), f)(**kw)
+    assert r == {"FINISHED"}, f"{_op} -> {r}"
+
+
+def select(*objs):
+    bpy.context.view_layer.update()
+    for o in bpy.context.view_layer.objects:
+        if o is not None:
+            o.select_set(False)
+    for o in objs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[-1]
+
+
+def main():
+    assert os.environ.get("BLENDER_USER_EXTENSIONS"), "isolated profile required"
+    assert bpy.ops.extensions.package_install_files(repo="user_default", filepath=str(ZIP), enable_on_install=True) == {"FINISHED"}
+    addon = sys.modules[MODULE]
+    bpy.context.preferences.addons[MODULE].preferences.engine_dir = str(ROOT)
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o)
+    with tempfile.TemporaryDirectory(prefix="wb-osm-") as tmp:
+        world = Path(tmp) / "osm world"
+        op("bobbin.new_world", directory=str(world), origin_e=383000.0, origin_n=397500.0)
+        doc = json.loads((world / "world.json").read_text())
+        assert (doc["origin_e"], doc["origin_n"]) == (383000.0, 397500.0)
+        bm = bmesh.new()
+        n, step = 76, 4.0
+        grid = [[bm.verts.new((-150 + i * step, -150 + j * step, 2.0 + 0.02 * (-150 + i * step))) for i in range(n)] for j in range(n)]
+        for j in range(n - 1):
+            for i in range(n - 1):
+                bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+        uv = bm.loops.layers.uv.verify()
+        for f in bm.faces:
+            for loop in f.loops:
+                loop[uv].uv = (loop.vert.co.x / 4, loop.vert.co.y / 4)
+        mesh = bpy.data.meshes.new("terrain")
+        bm.to_mesh(mesh)
+        bm.free()
+        mesh.materials.append(addon.services.scene.ensure_library_material("grass", str(ROOT)))
+        terrain = bpy.data.objects.new("terrain", mesh)
+        bpy.context.scene.collection.objects.link(terrain)
+        select(terrain)
+        op("bobbin.identify")
+        op("bobbin.import_osm", filepath=str(ROOT / "fixtures" / "osm" / "synthetic_block.osm"))
+        buildings = [o for o in bpy.data.objects if str(o.get("osm_id", "")).startswith("way/") and o.type == "MESH"]
+        roads = [o for o in bpy.data.objects if str(o.get("osm_id", "")).startswith("way/") and o.type == "CURVE"]
+        assert len(buildings) == 3 and len(roads) == 2, (len(buildings), len(roads))
+        mill = next(o for o in buildings if o.name == "Test Mill")
+        zs = [v.co.z for v in mill.data.vertices]
+        assert abs(max(zs) - min(zs) - 15.5) < 1e-4, (min(zs), max(zs))
+        assert abs(mill.location.z - (2.0 + 0.02 * min(v.co.x + mill.location.x for v in mill.data.vertices))) < 0.05, mill.location
+        # The fixture was drawn in metres (Mill centred 20 m E / 16 m N of its local origin, building 102 at
+        # 14 m E / 43 m N): their separation must survive the projection to within a few centimetres.
+        other = next(o for o in buildings if o.get("osm_id") == "way/102")
+        dx, dy = other.location.x - mill.location.x, other.location.y - mill.location.y
+        assert abs(dx - (-6.0)) < 0.2 and abs(dy - 27.0) < 0.2, (dx, dy)
+        prov = json.loads((world / "source" / "osm_provenance.json").read_text())
+        assert prov["imports"][0]["licence"] == "ODbL-1.0" and prov["imports"][0]["buildings"] == 3
+        ok(f"Import OSM: 3 buildings (heights from tags, on the terrain), 2 road curves, ODbL provenance recorded")
+        select(*roads)
+        op("bobbin.roads_from_selected")
+        built = {o.get("bobbin_road_source") for o in bpy.data.objects if o.get("bobbin_road_source")}
+        assert len(built) == 2, built
+        primary = next(o for o in roads if o.get("osm_highway") == "primary")
+        road_mesh = next(o for o in bpy.data.objects if o.get("bobbin_road_source") == primary.name and o.get("bobbin_road_part") == "road")
+        pts = [p.co for p in primary.data.splines[0].points]
+        d = (pts[-1].xy - pts[0].xy).normalized()
+        nrm = (-d.y, d.x)  # measure across the road (grid north differs from true north by ~0.2 deg here)
+        across = [v.co.x * nrm[0] + v.co.y * nrm[1] for v in road_mesh.data.vertices]
+        assert abs((max(across) - min(across)) - 9.0) < 0.05, max(across) - min(across)  # OSM width 9 m
+        select(terrain)
+        op("bobbin.conform_terrain")
+        ok("Roads From Selected Curves (OSM widths, rounded corners) + Conform Terrain")
+        bpy.context.scene.cursor.location = (-20, -15, 3)
+        op("bobbin.create_spawn")
+        op("bobbin.publish", scope="ALL")
+        addon.services.tasks.run_until_idle(900)
+        idx = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text().strip()).read_bytes())
+        assert len(idx["placements"]) >= 3 + 2 * 4 + 1, len(idx["placements"])
+        ok(f"published: {len(idx['placements'])} placements")
+        if "--runtime" in ARGS:
+            engine = ROOT / "build" / "linux" / "engine" / "BobbinMill"
+            route = Path(tmp) / "walk.json"
+            route.write_text(json.dumps({"description": "walk in an OSM-imported block", "steps": [
+                {"t0": 1.5, "action": "expect grounded"}, {"t0": 1.6, "action": "mark a"},
+                {"t0": 1.6, "t1": 4.0, "move_y": 1.0}, {"t0": 4.1, "action": "expect moved_from_mark_gt 3.0"}]}))
+            run = subprocess.run([str(engine), "--world", str(world), "--headless", "--script", str(route), "--duration", "4.5",
+                                  "--report", str(Path(tmp) / "walk")], capture_output=True, text=True, timeout=300)
+            rep = json.loads((Path(tmp) / "walk.json").read_text())
+            failed = [r for r in rep["script_results"] if r.get("pass") is False]
+            assert run.returncode == 0 and not failed, (failed, run.stdout[-1000:])
+            ok("runtime: walked in the imported block")
+        if "--keep" in ARGS:
+            keep = Path(ARGS[ARGS.index("--keep") + 1])
+            shutil.rmtree(keep, ignore_errors=True)
+            shutil.copytree(world, keep)
+        addon.services.tasks.shutdown()
+    ok(f"OSM import test complete on Blender {bpy.app.version_string}")
+
+
+main()

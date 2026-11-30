@@ -48,6 +48,24 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
 | LODs, shadows, always-resident | Assets panel per mesh |
 | Interiors with portals and doors | Interiors panel (unchanged from V1, see `docs/WORLDBUILDER_V1.md`) |
 
+### Real-world data: Import OSM
+
+1. On openstreetmap.org, zoom to your block, **Export** → save the `.osm` file (keep it small: one or a few
+   streets).
+2. Create the world with **New World Project** and give it the British National Grid origin of your block
+   (easting/northing, e.g. from the OS grid reference) so coordinates stay small.
+3. Select your terrain mesh (optional - buildings and roads are then placed on it), **Import OSM**. You get
+   one editable block per building (footprint extruded to `height`, or `building:levels` x 3 m, or 9 m;
+   brick walls, slate roof) and one curve per road (width from the tags or the road class).
+4. Select the road curves → **Roads From Curves** (sharp OSM corners are rounded to the road's radius) →
+   select the terrain → **Conform Terrain**. Then model the real buildings over the blocks.
+
+Accuracy: WGS84 → National Grid uses the OS Helmert transformation (about 5 m; verified against pyproj to
+2 cm on 20 points); align by eye against aerial reference if needed. Licence: OSM data is (c) OpenStreetMap
+contributors, ODbL 1.0 — the import is recorded in `source/osm_provenance.json`, and a released game must
+credit OpenStreetMap contributors. Example: `docs/evidence/v1.2/osm-import-block-vulkan-lavapipe.png`
+(synthetic test data; note the crossing roads — junctions are not generated yet).
+
 ### Roads and terrain
 
 1. Draw a curve (Add > Curve > Bezier, or a poly curve) along the road's centre line, at the road height

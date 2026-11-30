@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-from . import assets, authoring, character, chunks, identity, interiors, project, publish, roads
+from . import assets, authoring, character, chunks, identity, interiors, osm, project, publish, roads
 
 classes = (*identity.classes, *project.classes, *chunks.classes, *assets.classes, *interiors.classes,
-           *publish.classes, *authoring.classes, *character.classes, *roads.classes)
+           *publish.classes, *authoring.classes, *character.classes, *roads.classes, *osm.classes)

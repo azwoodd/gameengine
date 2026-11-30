@@ -1,0 +1,77 @@
+"""V1.2 OSM import (blender_addon/services/osm.py): WGS84 -> EPSG:27700 (OS Helmert + TM) and parsing of a
+synthetic .osm fixture into footprints and road centrelines in the authoring frame."""
+import importlib.util
+from pathlib import Path
+import sys
+import types
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+for name in ("wb_addon", "wb_addon.services"):
+    sys.modules.setdefault(name, types.ModuleType(name))
+spec = importlib.util.spec_from_file_location("wb_addon.services.osm", ROOT / "blender_addon/services/osm.py")
+O = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(O)
+
+
+class Projection(unittest.TestCase):
+    # Reference values from pyproj 4326 -> 27700 (Helmert pipeline, no OSTN15 grid), recorded 2026-11-30.
+    REF = [((53.4750, -2.2550), (383172.21, 397615.92)), ((51.5007, -0.1246), (530269.90, 179640.72)),
+           ((57.1497, -2.0943), (394393.29, 806539.26)), ((50.0657, -5.7132), (134369.61, 25005.05))]
+
+    def test_matches_reference(self):
+        for (lat, lon), (e, n) in self.REF:
+            ge, gn = O.wgs84_to_bng(lat, lon)
+            self.assertAlmostEqual(ge, e, delta=0.02)
+            self.assertAlmostEqual(gn, n, delta=0.02)
+
+    def test_matches_pyproj_when_available(self):
+        try:
+            from pyproj import Transformer
+        except ImportError:
+            self.skipTest("pyproj not installed")
+        t = Transformer.from_crs(4326, 27700, always_xy=True)
+        for lat in (50.2, 52.0, 53.47, 55.9, 58.5):
+            for lon in (-5.5, -3.0, -2.25, 0.5):
+                pe, pn = t.transform(lon, lat)
+                e, n = O.wgs84_to_bng(lat, lon)
+                self.assertLess(abs(e - pe) + abs(n - pn), 0.02)
+
+
+class Parse(unittest.TestCase):
+    def setUp(self):
+        self.r = O.parse((ROOT / "fixtures/osm/synthetic_block.osm").read_bytes(), 383000, 397500)
+
+    def test_buildings(self):
+        b = {x["id"]: x for x in self.r["buildings"]}
+        self.assertEqual(sorted(b), ["100", "101", "102"])
+        self.assertEqual(b["100"]["height"], 15.5)
+        self.assertEqual(b["101"]["height"], 10.5)   # 3 levels x 3 m + pitched roof allowance
+        self.assertEqual(b["102"]["height"], 9.0)    # default
+        self.assertEqual(b["100"]["name"], "Test Mill")
+        for x in b.values():                          # counter-clockwise (positive area), closing node dropped
+            ring = x["points"]
+            area = 0.5 * sum(ring[i - 1][0] * ring[i][1] - ring[i][0] * ring[i - 1][1] for i in range(len(ring)))
+            self.assertGreater(area, 0)
+            self.assertEqual(len(ring), 4)
+        w = max(p[0] for p in b["100"]["points"]) - min(p[0] for p in b["100"]["points"])
+        self.assertAlmostEqual(w, 20.0, delta=0.3)    # metres preserved by the projection
+
+    def test_roads(self):
+        roads = {x["id"]: x for x in self.r["roads"]}
+        self.assertEqual(sorted(roads), ["200", "201"])  # footway excluded by default; 203 has a missing node
+        self.assertEqual(roads["201"]["width"], 9.0)
+        self.assertEqual(roads["200"]["width"], 6.0)
+        self.assertTrue(any("203" in w for w in self.r["warnings"]))
+        with_foot = O.parse((ROOT / "fixtures/osm/synthetic_block.osm").read_bytes(), 383000, 397500, include_footways=True)
+        self.assertIn("202", {x["id"] for x in with_foot["roads"]})
+
+    def test_rejects_non_osm(self):
+        with self.assertRaises(ValueError):
+            O.parse(b"<html></html>", 0, 0)
+        with self.assertRaises(ValueError):
+            O.parse(b"not xml", 0, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

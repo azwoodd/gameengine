@@ -137,10 +137,52 @@ def build_strip(points, section, thickness, uv_scale=4.0):
     return verts, faces, uvs
 
 
+def fillet(points, radius, segments_per_90=6):
+    """Round the polyline's corners with circular arcs of `radius` (reduced where the neighbouring segments
+    are too short). OSM ways and poly curves have sharp vertices; a road cannot follow a zero-radius corner."""
+    if len(points) < 3 or radius <= 0:
+        return [tuple(p) for p in points]
+    out = [tuple(points[0])]
+    for i in range(1, len(points) - 1):
+        a, b, c = points[i - 1], points[i], points[i + 1]
+        u = (a[0] - b[0], a[1] - b[1])
+        v = (c[0] - b[0], c[1] - b[1])
+        lu, lv = math.hypot(*u), math.hypot(*v)
+        if lu < 1e-6 or lv < 1e-6:
+            continue
+        cosang = max(-1.0, min(1.0, (u[0] * v[0] + u[1] * v[1]) / (lu * lv)))
+        inner = math.acos(cosang)          # angle between the two legs at the corner
+        turn = math.pi - inner             # heading change
+        if turn < math.radians(2):
+            out.append(tuple(b))
+            continue
+        t = radius / math.tan(inner / 2)   # tangent length from the corner
+        t = min(t, 0.5 * lu, 0.5 * lv)
+        r = t * math.tan(inner / 2)
+        p1 = (b[0] + u[0] / lu * t, b[1] + u[1] / lu * t)
+        p2 = (b[0] + v[0] / lv * t, b[1] + v[1] / lv * t)
+        bis = (u[0] / lu + v[0] / lv, u[1] / lu + v[1] / lv)
+        lb = math.hypot(*bis)
+        d = r / math.sin(inner / 2)
+        cx, cy = b[0] + bis[0] / lb * d, b[1] + bis[1] / lb * d
+        a1, a2 = math.atan2(p1[1] - cy, p1[0] - cx), math.atan2(p2[1] - cy, p2[0] - cx)
+        da = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi
+        n = max(2, int(math.ceil(abs(da) / (math.pi / 2) * segments_per_90)))
+        za = b[2] + (a[2] - b[2]) * t / lu
+        zc = b[2] + (c[2] - b[2]) * t / lv
+        for k in range(n + 1):
+            f = k / n
+            ang = a1 + da * f
+            out.append((cx + r * math.cos(ang), cy + r * math.sin(ang), za + (zc - za) * f))
+    out.append(tuple(points[-1]))
+    return out
+
+
 def road_geometry(centreline, params=None):
-    """{part: (verts, faces, uvs)} for the carriageway and both pavements (kerb faces are the pavement edges)."""
+    """{part: (verts, faces, uvs)} for the carriageway and both pavements (kerb faces are the pavement edges).
+    Sharp corners are rounded first (radius = half the road width + pavement + 1 m)."""
     p = dict(DEFAULTS, **(params or {}))
-    pts = resample(centreline, p["step"])
+    pts = resample(fillet(centreline, p["width"] / 2 + p["pavement"] + 1.0), p["step"])
     prof = profile(p)
     return {name: build_strip(pts, section, p["thickness"]) for name, section in prof.items()}, pts
 

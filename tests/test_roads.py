@@ -46,6 +46,16 @@ class Geometry(unittest.TestCase):
         self.assertEqual(R.warnings(ok, R.DEFAULTS), [])
 
 
+class Fillet(unittest.TestCase):
+    def test_sharp_corner_is_rounded_to_the_road_radius(self):
+        corner = [(0, 0, 0), (50, 0, 0), (50, 50, 0)]   # a 90 degree OSM-style corner
+        _, pts = R.road_geometry(corner)
+        self.assertEqual(R.problems(pts, R.DEFAULTS), [])
+        self.assertGreater(R.analyse(pts)["min_radius"], 3.65 + 2.0)
+        short = [(0, 0, 0), (2, 0, 0), (2, 2, 0)]        # too short to round: still refused
+        self.assertTrue(R.problems(R.resample(R.fillet(short, 6.65), 2.0), R.DEFAULTS))
+
+
 class Markings(unittest.TestCase):
     def test_dashes_and_edges_lie_on_the_crowned_surface(self):
         pts = R.resample([(0, 0, 1.0), (60, 0, 1.0)], 2.0)

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="bobbin-fixture (synthetic, original)">
+  <node id="1" lat="53.4744798" lon="-2.2579491"/>
+  <node id="2" lat="53.4744798" lon="-2.2576472"/>
+  <node id="3" lat="53.4745876" lon="-2.2576472"/>
+  <node id="4" lat="53.4745876" lon="-2.2579491"/>
+  <node id="5" lat="53.4744798" lon="-2.2574963"/>
+  <node id="6" lat="53.4744798" lon="-2.2573453"/>
+  <node id="7" lat="53.4745697" lon="-2.2573453"/>
+  <node id="8" lat="53.4745697" lon="-2.2574963"/>
+  <node id="9" lat="53.4747493" lon="-2.2579491"/>
+  <node id="10" lat="53.4747493" lon="-2.2578283"/>
+  <node id="11" lat="53.4748032" lon="-2.2578283"/>
+  <node id="12" lat="53.4748032" lon="-2.2579491"/>
+  <node id="13" lat="53.4743900" lon="-2.2588547"/>
+  <node id="14" lat="53.4743900" lon="-2.2581000"/>
+  <node id="15" lat="53.4744349" lon="-2.2571944"/>
+  <node id="16" lat="53.4745697" lon="-2.2562888"/>
+  <node id="17" lat="53.4742103" lon="-2.2581000"/>
+  <node id="18" lat="53.4751086" lon="-2.2581000"/>
+  <node id="19" lat="53.4743002" lon="-2.2577981"/>
+  <node id="20" lat="53.4743002" lon="-2.2576472"/>
+  <way id="100"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="1"/><tag k="building" v="yes"/><tag k="height" v="15.5"/><tag k="name" v="Test Mill"/></way>
+  <way id="101"><nd ref="8"/><nd ref="7"/><nd ref="6"/><nd ref="5"/><nd ref="8"/><tag k="building" v="residential"/><tag k="building:levels" v="3"/><tag k="roof:shape" v="gabled"/></way>
+  <way id="102"><nd ref="9"/><nd ref="10"/><nd ref="11"/><nd ref="12"/><nd ref="9"/><tag k="building" v="yes"/></way>
+  <way id="200"><nd ref="13"/><nd ref="14"/><nd ref="15"/><nd ref="16"/><tag k="highway" v="residential"/><tag k="name" v="Test Street"/></way>
+  <way id="201"><nd ref="17"/><nd ref="18"/><tag k="highway" v="primary"/><tag k="width" v="9 m"/></way>
+  <way id="202"><nd ref="19"/><nd ref="20"/><tag k="highway" v="footway"/></way>
+  <way id="203"><nd ref="13"/><nd ref="99999"/><tag k="highway" v="service"/></way>
+</osm>
