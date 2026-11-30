@@ -1,51 +1,51 @@
 [    0.0s] Blender 4.5.17 LTS
 STATUS Installed "bobbin_mill_worldbuilder"
-Info: Created world a606ed9d in <tmp>/vehicle world; add content, then Publish All
+Info: Created world 7c603abc in <tmp>/vehicle world; add content, then Publish All
 Info: Identified 1 mesh placements
 Info: Vehicle template added: replace its body/wheels with Set As Vehicle Body/Wheel, then publish
 INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-05:03:00 | INFO: Starting glTF 2.0 export
-05:03:00 | INFO: Extracting primitive: ground
-05:03:00 | INFO: Primitives created: 1
-05:03:00 | INFO: Finished glTF 2.0 export in 0.002886056900024414 s
+05:10:22 | INFO: Starting glTF 2.0 export
+05:10:22 | INFO: Extracting primitive: ground
+05:10:22 | INFO: Primitives created: 1
+05:10:22 | INFO: Finished glTF 2.0 export in 0.002842426300048828 s
 
-05:03:00 | INFO: Starting glTF 2.0 export
-05:03:00 | INFO: Extracting primitive: __vehicle_vehicle body
-05:03:00 | INFO: Primitives created: 3
-05:03:00 | INFO: Finished glTF 2.0 export in 0.005252838134765625 s
+05:10:22 | INFO: Starting glTF 2.0 export
+05:10:22 | INFO: Extracting primitive: __vehicle_vehicle body
+05:10:22 | INFO: Primitives created: 3
+05:10:23 | INFO: Finished glTF 2.0 export in 0.005407810211181641 s
 
-05:03:00 | INFO: Starting glTF 2.0 export
-05:03:00 | INFO: Extracting primitive: __vehicle_vehicle wheel 0
-05:03:00 | INFO: Primitives created: 2
-05:03:00 | INFO: Finished glTF 2.0 export in 0.0034415721893310547 s
+05:10:23 | INFO: Starting glTF 2.0 export
+05:10:23 | INFO: Extracting primitive: __vehicle_vehicle wheel 0
+05:10:23 | INFO: Primitives created: 2
+05:10:23 | INFO: Finished glTF 2.0 export in 0.003528594970703125 s
 
 Info: Publishing (full, 3 mesh export(s)) in the background
 [    1.5s] PASS template publish: definition fitted (wheels match the base layout within 2 cm), 2 visual assets
 Info: imported body is the body of vehicle template; check seat/exits/centre of mass, then publish
 Info: 4 wheels from imported wheel at the template positions
-05:03:02 | INFO: Starting glTF 2.0 export
-05:03:02 | INFO: Extracting primitive: __vehicle_imported body
-05:03:02 | INFO: Primitives created: 1
-05:03:02 | INFO: Finished glTF 2.0 export in 0.003532886505126953 s
+05:10:24 | INFO: Starting glTF 2.0 export
+05:10:24 | INFO: Extracting primitive: __vehicle_imported body
+05:10:24 | INFO: Primitives created: 1
+05:10:24 | INFO: Finished glTF 2.0 export in 0.0029230117797851562 s
 
-05:03:02 | INFO: Starting glTF 2.0 export
-05:03:02 | INFO: Extracting primitive: __vehicle_imported wheel
-05:03:02 | INFO: Primitives created: 1
-05:03:02 | INFO: Finished glTF 2.0 export in 0.002994060516357422 s
+05:10:24 | INFO: Starting glTF 2.0 export
+05:10:24 | INFO: Extracting primitive: __vehicle_imported wheel
+05:10:24 | INFO: Primitives created: 1
+05:10:24 | INFO: Finished glTF 2.0 export in 0.0025985240936279297 s
 
-05:03:02 | INFO: Starting glTF 2.0 export
-05:03:02 | INFO: Extracting primitive: __vehicle_imported wheel 1
-05:03:02 | INFO: Primitives created: 1
-05:03:02 | INFO: Finished glTF 2.0 export in 0.0037593841552734375 s
+05:10:24 | INFO: Starting glTF 2.0 export
+05:10:24 | INFO: Extracting primitive: __vehicle_imported wheel 1
+05:10:24 | INFO: Primitives created: 1
+05:10:24 | INFO: Finished glTF 2.0 export in 0.002734661102294922 s
 
 Info: Publishing (delta, 3 mesh export(s)) in the background
 [    2.8s] PASS imported body (cm, 4.3 m) and Z-axle wheel fitted: body 4.00 m long, tyre r 0.310 m
 [    2.8s] PASS republish is a delta: [('asset', None), ('feature', 'vehicles'), ('material', None)]
 Error: vehicle vehicle template: driver seat is outside the body
-05:03:03 | INFO: Starting glTF 2.0 export
-05:03:03 | INFO: Extracting primitive: __vehicle_imported wheel 2
-05:03:03 | INFO: Primitives created: 1
-05:03:03 | INFO: Finished glTF 2.0 export in 0.002986431121826172 s
+05:10:25 | INFO: Starting glTF 2.0 export
+05:10:25 | INFO: Extracting primitive: __vehicle_imported wheel 2
+05:10:25 | INFO: Primitives created: 1
+05:10:25 | INFO: Finished glTF 2.0 export in 0.002780437469482422 s
 
 Error: vehicle vehicle template: a car template needs 4, 6 or 8 wheels (found 3)
 [    2.9s] PASS refused: seat outside the body; three wheels
@@ -53,37 +53,37 @@ Info: 1 object(s) deleted; publish a delta to remove them from the world
 Info: Vehicle template added: replace its body/wheels with Set As Vehicle Body/Wheel, then publish
 Info: imported body is the body of vehicle template; check seat/exits/centre of mass, then publish
 Info: 4 wheels from imported wheel at the template positions
-05:03:03 | INFO: Starting glTF 2.0 export
-05:03:03 | INFO: Extracting primitive: __vehicle_imported body
-05:03:03 | INFO: Primitives created: 1
-05:03:03 | INFO: Finished glTF 2.0 export in 0.002606630325317383 s
+05:10:25 | INFO: Starting glTF 2.0 export
+05:10:25 | INFO: Extracting primitive: __vehicle_imported body
+05:10:25 | INFO: Primitives created: 1
+05:10:25 | INFO: Finished glTF 2.0 export in 0.0026674270629882812 s
 
-05:03:03 | INFO: Starting glTF 2.0 export
-05:03:03 | INFO: Extracting primitive: __vehicle_imported wheel
-05:03:03 | INFO: Primitives created: 1
-05:03:03 | INFO: Finished glTF 2.0 export in 0.002221345901489258 s
+05:10:25 | INFO: Starting glTF 2.0 export
+05:10:25 | INFO: Extracting primitive: __vehicle_imported wheel
+05:10:25 | INFO: Primitives created: 1
+05:10:25 | INFO: Finished glTF 2.0 export in 0.0021185874938964844 s
 
-05:03:03 | INFO: Starting glTF 2.0 export
-05:03:03 | INFO: Extracting primitive: __vehicle_imported wheel 1
-05:03:03 | INFO: Primitives created: 1
-05:03:03 | INFO: Finished glTF 2.0 export in 0.002257108688354492 s
+05:10:25 | INFO: Starting glTF 2.0 export
+05:10:25 | INFO: Extracting primitive: __vehicle_imported wheel 1
+05:10:25 | INFO: Primitives created: 1
+05:10:25 | INFO: Finished glTF 2.0 export in 0.0021669864654541016 s
 
 Info: Publishing (delta, 3 mesh export(s)) in the background
 [   12.2s] PASS runtime: 5/5 visual parts loaded, custom car driven (tyre r 0.310 m)
-Info: Engine started (pid 18503)
-05:03:12 | INFO: Starting glTF 2.0 export
-05:03:12 | INFO: Extracting primitive: __vehicle_imported wheel
-05:03:12 | INFO: Primitives created: 1
-05:03:12 | INFO: Finished glTF 2.0 export in 0.0031919479370117188 s
+Info: Engine started (pid 19830)
+05:10:34 | INFO: Starting glTF 2.0 export
+05:10:34 | INFO: Extracting primitive: __vehicle_imported wheel
+05:10:34 | INFO: Primitives created: 1
+05:10:34 | INFO: Finished glTF 2.0 export in 0.0042438507080078125 s
 
-05:03:12 | INFO: Starting glTF 2.0 export
-05:03:12 | INFO: Extracting primitive: __vehicle_imported wheel 1
-05:03:12 | INFO: Primitives created: 1
-05:03:12 | INFO: Finished glTF 2.0 export in 0.0022177696228027344 s
+05:10:34 | INFO: Starting glTF 2.0 export
+05:10:34 | INFO: Extracting primitive: __vehicle_imported wheel 1
+05:10:34 | INFO: Primitives created: 1
+05:10:34 | INFO: Finished glTF 2.0 export in 0.002953052520751953 s
 
 Info: Publishing (delta, 2 mesh export(s)) in the background
-[   12.7s] hot delta: [('asset', None), ('feature', 'vehicles')]
-[   12.7s] PASS engine running: republished template rebuilt the vehicle in place
+[   12.8s] hot delta: [('asset', None), ('feature', 'vehicles')]
+[   12.8s] PASS engine running: republished template rebuilt the vehicle in place
 [   17.8s] PASS vehicle template test complete on Blender 4.5.17 LTS
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 

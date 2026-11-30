@@ -1,6 +1,6 @@
 {
   "adapter": "none",
-  "asset_revision": "ec6c8db14e334a36622695e66fbcc53b10dcff96e62cfc598f77e0c75001d4db",
+  "asset_revision": "c07e56621905ee5469be3c2ee191d3b24a28528b3e5c04cbbd8980d3ecc2f17d",
   "assets": {
     "cancelled": 0,
     "collisions_failed": 0,
@@ -14,12 +14,12 @@
   "benchmark": "manual",
   "collision_waits": 0,
   "driver": "none",
-  "duration_s": 8.020230728,
+  "duration_s": 8.020353140999998,
   "engine": "Bobbin Mill 1.0",
   "events": [
     {
       "t": 0.0,
-      "text": "revision ec6c8db14e33 active"
+      "text": "revision c07e56621905 active"
     },
     {
       "t": 0.01666666753590107,
@@ -31,7 +31,7 @@
     },
     {
       "t": 0.01666666753590107,
-      "text": "revision ec6c8db14e33 acknowledged active"
+      "text": "revision c07e56621905 acknowledged active"
     },
     {
       "t": 2.1000001095235348,
@@ -67,20 +67,13 @@
     }
   },
   "focus_position_hash": "599c8fc3232ac2ad",
-  "frames": 3723,
+  "frames": 3657,
   "gpu_telemetry": {
     "api": "headless",
     "device_memory_source": "no renderer (headless)",
     "device_memory_valid": false
   },
   "materials": [
-    {
-      "desired": 3,
-      "name": "imported_paint.001",
-      "pending": -1,
-      "refs": 1,
-      "resident": -1
-    },
     {
       "desired": 3,
       "name": "asphalt",
@@ -90,14 +83,35 @@
     },
     {
       "desired": 3,
-      "name": "tyre",
+      "name": "wheel_hub",
       "pending": -1,
       "refs": 0,
       "resident": -1
     },
     {
       "desired": 3,
-      "name": "wheel_hub",
+      "name": "car_trim",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "imported_paint.001",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "car_glass",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "car_paint",
       "pending": -1,
       "refs": 0,
       "resident": -1
@@ -111,14 +125,7 @@
     },
     {
       "desired": 3,
-      "name": "car_paint",
-      "pending": -1,
-      "refs": 0,
-      "resident": -1
-    },
-    {
-      "desired": 3,
-      "name": "car_glass",
+      "name": "imported_paint",
       "pending": -1,
       "refs": 0,
       "resident": -1
@@ -132,39 +139,32 @@
     },
     {
       "desired": 3,
-      "name": "imported_paint",
-      "pending": -1,
-      "refs": 0,
-      "resident": -1
-    },
-    {
-      "desired": 3,
-      "name": "car_trim",
+      "name": "tyre",
       "pending": -1,
       "refs": 0,
       "resident": -1
     }
   ],
   "metrics": {
-    "average_fps": 464.2011092028025,
-    "cpu_frame_ms": 0.03936499006177814,
+    "average_fps": 455.9649601094792,
+    "cpu_frame_ms": 0.05489916953787263,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
     "gpu_local_bytes": 0,
-    "median_ms": 2.128077999999256,
+    "median_ms": 2.151345000000582,
     "over_100_ms": 0,
     "over_33_3_ms": 0,
     "over_50_ms": 0,
-    "p95_ms": 2.263326000000454,
-    "p99_ms": 2.3856480000006286,
+    "p95_ms": 2.345153999999461,
+    "p99_ms": 2.5258080000001293,
     "peak_private_commit_bytes": 73089024,
-    "peak_working_set_bytes": 13594624,
+    "peak_working_set_bytes": 13582336,
     "private_commit_bytes": 73089024,
     "resident_geometry_bytes": 17520,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 13594624
+    "working_set_bytes": 13582336
   },
   "placements": 1,
   "render": {
