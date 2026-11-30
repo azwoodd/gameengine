@@ -119,7 +119,7 @@ def main():
         col = bpy.data.collections["Dev Test World"]
         placements = [o for o in col.objects if o.type == "MESH" and o.bobbin.role == "NONE"]
         water = next(o for o in col.objects if o.bobbin.role == "WATER")
-        car = next(o for o in col.objects if o.bobbin.role == "VEHICLE")
+        car = next(o for o in col.objects if o.bobbin.role == "VEHICLE" and o.name == "vehicle hatchback")
         assert len(placements) > 60, len(placements)
         ok(f"Create Dev Test World: {len(placements)} placements, water, vehicle, spawn")
 
@@ -153,7 +153,7 @@ def main():
         idx = index(world, rev)
         f = idx["features"]
         assert len(f["water"]) == 1 and len(f["water"][0].get("exits_m", [])) == 2, f["water"]
-        assert len(f["vehicles"]) == 1 and f["vehicles"][0]["definition"]["name"] == "hatchback", f["vehicles"]
+        assert len(f["vehicles"]) == 2 and all(v["definition"]["name"] == "hatchback" for v in f["vehicles"]), f["vehicles"]
         assert len(f["spawns"]) == 1
         assert len(idx["placements"]) == len(placements), (len(idx["placements"]), len(placements))
         w = f["water"][0]

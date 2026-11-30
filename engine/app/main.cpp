@@ -377,6 +377,10 @@ struct ScriptRunner {
             } else if (what == "vehicle_visuals_loaded") {
                 auto [refd, loaded] = game.vehicle_visual_status();
                 expect(refd > 0 && loaded == refd, action, {{"referenced", refd}, {"loaded", loaded}}, t);
+            } else if (what == "vehicles") {
+                std::size_t n;
+                ss >> n;
+                expect(game.vehicle_count() == n, action, {{"count", game.vehicle_count()}}, t);
             } else if (what == "vehicle_speed_lt") {
                 float lim;
                 ss >> lim;

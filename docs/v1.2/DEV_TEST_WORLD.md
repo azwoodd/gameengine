@@ -21,7 +21,7 @@ models are included yet — Phase C/D add licensed reference vehicle and human a
 | Reference building: brick, glazed windows, door opening, wooden partition with doorway, flat slate roof with parapets | x −30..−18, y 14..24 | walk in (route) |
 | External staircase, 0.18 m risers / 0.30 m treads, landing at roof level | east side of the building | climb to the roof (route) |
 | Vehicle handling pad with slalom markers (no collision) | x 30–90, y −60..−20 | (interactive) |
-| Player spawn, hatchback | (−6, −5) facing north; (6, −2) facing east | all routes |
+| Player spawn, two hatchbacks | spawn (−6, −5) facing north; cars at (6, −2) facing east and (36, −50) on the pad facing north | all routes; `devworld_two_vehicles` |
 
 Routes: `tests/routes_devworld/*.json`, run by `tests/blender_devworld.py --routes` on the freshly published
 world (evidence `docs/evidence/v1.2/devworld_routes/`).

@@ -1,0 +1,265 @@
+{
+  "adapter": "none",
+  "asset_revision": "cdecaf2cb185579cb49c9e729a51ea1cf23297a7e33b81fcc34bec8cb3660d34",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 66,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 0,
+  "driver": "none",
+  "duration_s": 11.300000000000141,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision cdecaf2cb185 active"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (-6.00, 0.20, 5.00)"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "revision cdecaf2cb185 acknowledged active"
+    },
+    {
+      "t": 2.0000001043081284,
+      "text": "teleport to (33.0, 0.3, 50.0)"
+    },
+    {
+      "t": 3.0000001564621925,
+      "text": "teleport to (37.5, 0.3, 50.2)"
+    },
+    {
+      "t": 3.5166668500751257,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 entered vehicle 'hatchback' (driver seat)"
+    },
+    {
+      "t": 10.016667189076543,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 exited vehicle at (37.46, 0.02, 33.16)"
+    }
+  ],
+  "final": {
+    "position": [
+      37.46269086670856,
+      0.019999982567208363,
+      33.163924269309994
+    ],
+    "possession": "on_foot",
+    "state": "idle",
+    "vehicle": {
+      "flooded": false,
+      "forward_speed": -0.0005723766516894102,
+      "name": "hatchback",
+      "position": [
+        36.01042308645953,
+        0.04035155815610203,
+        35.60279599471598
+      ],
+      "uprightness": 0.9999993443489075,
+      "visual_parts": 0,
+      "visual_parts_loaded": 0,
+      "water_depth": 0.0,
+      "wheel_radius": 0.3100000023841858
+    }
+  },
+  "focus_position_hash": "7e025f107759c8d3",
+  "frames": 678,
+  "gpu_telemetry": {
+    "api": "headless",
+    "device_memory_source": "no renderer (headless)",
+    "device_memory_valid": false
+  },
+  "materials": [
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 6,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 4,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "concrete",
+      "pending": -1,
+      "refs": 27,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "brick",
+      "pending": -1,
+      "refs": 24,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "stone",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "wood",
+      "pending": -1,
+      "refs": 6,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "slate",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "metal",
+      "pending": -1,
+      "refs": 6,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "glass",
+      "pending": -1,
+      "refs": 5,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "grass",
+      "pending": -1,
+      "refs": 1,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 59.999999999999254,
+    "cpu_frame_ms": 0.1382713112094395,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_local_bytes": 0,
+    "median_ms": 16.666666666666668,
+    "over_100_ms": 0,
+    "over_33_3_ms": 0,
+    "over_50_ms": 0,
+    "p95_ms": 16.666666666666668,
+    "p99_ms": 16.666666666666668,
+    "peak_private_commit_bytes": 79331328,
+    "peak_working_set_bytes": 19513344,
+    "private_commit_bytes": 79331328,
+    "resident_geometry_bytes": 955296,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 0,
+    "working_set_bytes": 19513344
+  },
+  "placements": 81,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [
+    {
+      "check": "expect vehicles 2",
+      "detail": {
+        "count": 2
+      },
+      "pass": true,
+      "t": 1.4999999999999996
+    },
+    {
+      "check": "expect possession driving",
+      "detail": {
+        "actual": "driving"
+      },
+      "pass": true,
+      "t": 3.6999999999999917
+    },
+    {
+      "mark": "pad",
+      "position": [
+        36.00036953289723,
+        0.04113413454394532,
+        50.00000012317719
+      ],
+      "state": "seated",
+      "t": 3.7999999999999914
+    },
+    {
+      "check": "expect moved_from_mark_gt 8.0",
+      "detail": {
+        "distance": 15.014035484031137
+      },
+      "pass": true,
+      "t": 6.899999999999981
+    },
+    {
+      "check": "expect height_lt 1.0",
+      "detail": {
+        "y": 0.04017301519015071
+      },
+      "pass": true,
+      "t": 6.899999999999981
+    },
+    {
+      "check": "expect possession on_foot",
+      "detail": {
+        "actual": "on_foot"
+      },
+      "pass": true,
+      "t": 10.200000000000086
+    },
+    {
+      "check": "expect vehicles 2",
+      "detail": {
+        "count": 2
+      },
+      "pass": true,
+      "t": 10.300000000000091
+    }
+  ],
+  "sim_seconds": 11.300000000000141,
+  "simulation_state_hash": "74e6d40a641fb275",
+  "state_hash": "7e025f107759c8d3",
+  "streaming": {
+    "active_placements": 81,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 4,
+    "static_bodies": 75,
+    "visible": 0
+  },
+  "virtual_fps": 60.0,
+  "world": "dev test world"
+}

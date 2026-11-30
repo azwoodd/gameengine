@@ -44,7 +44,7 @@ public:
     // Puts an overturned vehicle back on its wheels (R / gamepad Back while driving). Refused while the
     // vehicle is upright or still moving quickly.
     bool recover_vehicle(std::string& reason);
-    float vehicle_water_depth() const { return vehicle_water_depth_; }
+    float vehicle_water_depth() const { return slots_.empty() ? 0.f : S().water_depth; }
     // Authored vehicle visual parts: (referenced, loaded). Loaded = mesh entry Ready (GPU upload is not
     // required, so headless runs can check the pipeline).
     std::pair<int, int> vehicle_visual_status();
@@ -65,7 +65,9 @@ public:
     Vec3 focus_velocity() const;
     bool spawned() const { return spawned_; }
     Character& character() { return *character_; }
-    Vehicle* vehicle() { return vehicle_ && vehicle_->valid() ? vehicle_.get() : nullptr; }
+    // The vehicle the player drives, otherwise the nearest one (route actions and interaction use it).
+    Vehicle* vehicle() { return !slots_.empty() && S().vehicle && S().vehicle->valid() ? S().vehicle.get() : nullptr; }
+    std::size_t vehicle_count() const;
     CameraRig& camera_rig() { return rig_; }
     Interiors& interiors() { return interiors_; }
     WaterSystem& water() { return water_; }
@@ -97,15 +99,9 @@ private:
     fs::path data_dir_;
     std::shared_ptr<const Revision> rev_;
     std::unique_ptr<Character> character_;
-    std::unique_ptr<Vehicle> vehicle_;
-    VehicleDef vehicle_def_;
-    DVec3 vehicle_spawn_;
-    float vehicle_yaw_ = 0;
-    bool vehicle_pending_ = false;
-    float vehicle_water_depth_ = 0, tipped_time_ = 0;
+    float tipped_time_ = 0;
     double kill_y_ = -1e9;               // kill plane (activate)
     std::optional<DVec3> last_safe_;     // last grounded on-foot position with collision ready
-    bool flooded_logged_ = false;
     void update_vehicle_water(float dt);
     bool water_at(const DVec3& p, double& surface_y) const;
     bool choose_exit(DVec3& exit, bool& swim_exit) const;
@@ -128,8 +124,31 @@ private:
         std::vector<std::uint32_t> materials; // revision material indices, acquired
         std::vector<const GpuMaterial*> resolved;
     };
-    std::vector<VisualPart> vehicle_visuals_;
-    std::string vehicle_json_;  // definition currently spawned (to detect republished changes)
+    // Every vehicle of the world (V1.2: all vehicle features spawn). cur_ = the driven vehicle, else the one
+    // nearest the player; per-vehicle code works on S() (the slot at cur_), loops set cur_ per slot.
+    struct VehicleSlot {
+        std::string id;
+        std::unique_ptr<Vehicle> vehicle;
+        VehicleDef def;
+        DVec3 spawn;
+        float yaw = 0;
+        bool pending = false, flooded_logged = false;
+        float water_depth = 0;
+        std::string json;  // definition currently spawned (to detect republished changes)
+        std::vector<VisualPart> visuals;
+        std::shared_ptr<GpuMesh> car_body, car_wheel;
+        std::vector<std::shared_ptr<GpuMaterial>> car_materials, wheel_materials;
+        std::vector<const GpuMaterial*> car_material_list, wheel_material_list;
+    };
+    std::vector<std::unique_ptr<VehicleSlot>> slots_;
+    std::size_t cur_ = 0;
+    static constexpr std::size_t kNone = ~std::size_t(0);
+    std::size_t driving_ = kNone;
+    VehicleSlot& S() { return *slots_[cur_]; }
+    const VehicleSlot& S() const { return *slots_[cur_]; }
+    void select_nearest_vehicle();
+    void spawn_vehicle_slot();
+    void render_vehicle(Renderer& r, const Camera& cam, float alpha);
     void acquire_vehicle_visuals();
     void release_vehicle_visuals();
     const GpuMesh* visual_ready(VisualPart& part);
@@ -147,10 +166,9 @@ private:
     std::vector<MeshVertex> skin_scratch_;
     std::vector<Mat4> skin_matrices_;
     // Procedural presentation meshes (original placeholder content).
-    std::shared_ptr<GpuMesh> unit_box_, car_body_, car_wheel_;
-    std::vector<std::shared_ptr<GpuMaterial>> body_materials_, car_materials_, wheel_materials_;
+    std::shared_ptr<GpuMesh> unit_box_;
+    std::vector<std::shared_ptr<GpuMaterial>> body_materials_;
     std::vector<std::vector<const GpuMaterial*>> part_material_lists_;
-    std::vector<const GpuMaterial*> car_material_list_, wheel_material_list_;
 };
 
 }  // namespace bm

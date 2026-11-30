@@ -39,13 +39,15 @@
    buffer, Blender deformation == ours (6e-6 m), lavapipe screenshot. Armature-deformed meshes are no longer
    world placements. Motion research written (`docs/v1.2/MOTION_RESEARCH.md`).
 
+9. Character hot reload; multiple vehicles per world (VehicleSlot; simulation hashes of every existing route
+   bit-identical before/after the refactor); dev world has a second parked car (`devworld_two_vehicles`).
+
 ## Current task
 Review pass + next increments.
 
 ## Remaining (priority order)
 1. Character textures; retarget-to-standard for differently proportioned rigs; foot IK.
 2. Motion capture prototype (FreeMoCap output -> standard rig) once the user has recordings.
-3. Multiple vehicles per world (runtime spawns only the first vehicle feature).
 4. Motorcycle/bicycle controller; vehicle doors/lights template parts.
 
 ## Windows verification still required

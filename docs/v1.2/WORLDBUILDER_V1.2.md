@@ -98,7 +98,7 @@ get out and swim.
 
 ## Known limitations (V1.2)
 
-* One vehicle per world is spawned by the runtime (the first vehicle feature).
+* Vehicles are entered by walking to the driver's door of the nearest one (E). There is no traffic AI yet.
 * No road/terrain tools yet (curve-based roads, terrain sculpt brushes, kerb/junction generators): model them
   as meshes. Planned in the order of `docs/v1.2/CONTINUATION.md`.
 * Vehicle parts are rigid (body + spinning/steering wheels). Doors, lights and steering-wheel parts, and

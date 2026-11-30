@@ -1,6 +1,6 @@
 {
   "adapter": "none",
-  "asset_revision": "d53aca5f65bd343c16bb5c831e248b95121fe7fb4a9965f82f2e1a5f19e97643",
+  "asset_revision": "cdecaf2cb185579cb49c9e729a51ea1cf23297a7e33b81fcc34bec8cb3660d34",
   "assets": {
     "cancelled": 0,
     "collisions_failed": 0,
@@ -19,7 +19,7 @@
   "events": [
     {
       "t": 0.0,
-      "text": "revision d53aca5f65bd active"
+      "text": "revision cdecaf2cb185 active"
     },
     {
       "t": 0.03333333507180214,
@@ -31,7 +31,11 @@
     },
     {
       "t": 0.03333333507180214,
-      "text": "revision d53aca5f65bd acknowledged active"
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "revision cdecaf2cb185 acknowledged active"
     },
     {
       "t": 2.0000001043081284,
@@ -151,7 +155,7 @@
   ],
   "metrics": {
     "average_fps": 60.00000000000053,
-    "cpu_frame_ms": 0.12718907930214118,
+    "cpu_frame_ms": 0.13858756383822357,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
@@ -162,13 +166,13 @@
     "over_50_ms": 0,
     "p95_ms": 16.666666666666668,
     "p99_ms": 16.666666666666668,
-    "peak_private_commit_bytes": 79319040,
-    "peak_working_set_bytes": 19578880,
-    "private_commit_bytes": 79319040,
+    "peak_private_commit_bytes": 79339520,
+    "peak_working_set_bytes": 19603456,
+    "private_commit_bytes": 79339520,
     "resident_geometry_bytes": 955296,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 19578880
+    "working_set_bytes": 19603456
   },
   "placements": 81,
   "render": {

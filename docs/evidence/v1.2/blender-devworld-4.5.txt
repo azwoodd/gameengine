@@ -2,444 +2,445 @@
 STATUS Installed "bobbin_mill_worldbuilder"
 [    0.2s] PASS installed WorldBuilder_V1.2.zip
 Error: <tmp>/busy is not empty; choose an empty or new folder
-Info: Created world 4f71146c in <tmp>/dev test world; add content, then Publish All
+Info: Created world 62fc44bd in <tmp>/dev test world; add content, then Publish All
 Error: <tmp>/dev test world already holds a world (world.json); choose an empty folder
 [    0.2s] PASS New World Project: created; refused for a non-empty folder and an existing world
 Info: Dev test world: 81 placements in 'Dev Test World'; Publish All to send it to the engine
 [    0.3s] PASS Create Dev Test World: 81 placements, water, vehicle, spawn
 INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: bridge deck
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0033216476440429688 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: bridge parapet east
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.003190755844116211 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: bridge parapet west
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024356842041015625 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: bridge pier 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002579212188720703 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: bridge pier 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023436546325683594 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: building floor
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027246475219726562 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: crate 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024039745330810547 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: crate 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002741098403930664 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: crate 2
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0022857189178466797 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: east wall end
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024633407592773438 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: handling pad
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027549266815185547 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: main road
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0031342506408691406 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall end
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023157596588134766 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall glass 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023851394653320312 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall glass 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023245811462402344 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall lintel 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0026938915252685547 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall lintel 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023496150970458984 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall pier 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024061203002929688 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall pier 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024874210357666016 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall sill 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.00237274169921875 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: north wall sill 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025098323822021484 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: parapet north
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024657249450683594 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: parapet south
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023055076599121094 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: parapet west
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002568483352661133 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: partition end
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023899078369140625 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: partition lintel 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027070045471191406 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: partition pier 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0022590160369873047 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: pavement north 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002425670623779297 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: pavement north 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002412557601928711 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: pavement south 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0029006004333496094 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: pavement south 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002494335174560547 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: plateau car park
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002828836441040039 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: pond edging
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025086402893066406 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: ramp road
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0028955936431884766 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: roof
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002769947052001953 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: slalom marker 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027158260345458984 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: slalom marker 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002390623092651367 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: slalom marker 2
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0026633739471435547 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: slalom marker 3
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002471446990966797 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: slalom marker 4
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002760648727416992 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: slalom marker 5
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0026001930236816406 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south road north
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027265548706054688 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south road south
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002605438232421875 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall end
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0026051998138427734 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall glass 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027310848236083984 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall glass 2
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0026154518127441406 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall lintel 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023550987243652344 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall lintel 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024623870849609375 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall lintel 2
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002521991729736328 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall pier 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0029010772705078125 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall pier 1
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002398967742919922 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall pier 2
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025560855865478516 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall sill 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002427816390991211 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: south wall sill 2
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0028972625732421875 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair landing
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023260116577148438 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 00
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025403499603271484 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 01
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002415895462036133 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 02
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025146007537841797 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 03
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025947093963623047 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 04
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.024463653564453125 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 05
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025701522827148438 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 06
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024917125701904297 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 07
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002629995346069336 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 08
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0028181076049804688 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 09
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025873184204101562 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 10
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002469301223754883 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 11
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025115013122558594 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 12
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0024542808532714844 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 13
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027818679809570312 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 14
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002551555633544922 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 15
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025551319122314453 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 16
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0025496482849121094 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 17
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002592802047729492 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 18
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0027205944061279297 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: stair step 19
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0026302337646484375 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: terrain
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.028154373168945312 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: west wall end
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002616405487060547 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: west wall glass 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.0023064613342285156 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: west wall lintel 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002805948257446289 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: west wall pier 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002374410629272461 s
-
-05:02:49 | INFO: Starting glTF 2.0 export
-05:02:49 | INFO: Extracting primitive: west wall sill 0
-05:02:49 | INFO: Primitives created: 1
-05:02:49 | INFO: Finished glTF 2.0 export in 0.002611875534057617 s
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: bridge deck
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.003228902816772461 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: bridge parapet east
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0034117698669433594 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: bridge parapet west
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002498149871826172 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: bridge pier 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0024662017822265625 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: bridge pier 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002382516860961914 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: building floor
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0026671886444091797 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: crate 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022902488708496094 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: crate 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002472400665283203 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: crate 2
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002160787582397461 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: east wall end
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002247333526611328 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: handling pad
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002538442611694336 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: main road
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0027513504028320312 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall end
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021245479583740234 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall glass 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022554397583007812 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall glass 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021657943725585938 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall lintel 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002435922622680664 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall lintel 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0023567676544189453 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall pier 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022797584533691406 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall pier 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021271705627441406 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall sill 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022275447845458984 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: north wall sill 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0023920536041259766 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: parapet north
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022280216217041016 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: parapet south
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0020902156829833984 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: parapet west
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021681785583496094 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: partition end
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021419525146484375 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: partition lintel 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0024940967559814453 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: partition pier 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002153158187866211 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: pavement north 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022122859954833984 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: pavement north 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021622180938720703 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: pavement south 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0025060176849365234 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: pavement south 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021147727966308594 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: plateau car park
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.00235748291015625 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: pond edging
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021753311157226562 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: ramp road
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002593517303466797 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: roof
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002375364303588867 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: slalom marker 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002255678176879883 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: slalom marker 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021898746490478516 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: slalom marker 2
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002237081527709961 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: slalom marker 3
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.00211334228515625 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: slalom marker 4
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002454042434692383 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: slalom marker 5
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021772384643554688 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south road north
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002409696578979492 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south road south
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0020525455474853516 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall end
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002201080322265625 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall glass 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002354860305786133 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall glass 2
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002224445343017578 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall lintel 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0020723342895507812 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall lintel 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021669864654541016 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall lintel 2
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021584033966064453 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall pier 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0025925636291503906 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall pier 1
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021407604217529297 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall pier 2
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002286672592163086 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall sill 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022270679473876953 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: south wall sill 2
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0025360584259033203 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair landing
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021593570709228516 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 00
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0023033618927001953 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 01
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021708011627197266 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 02
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022640228271484375 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 03
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002516031265258789 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 04
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.021155595779418945 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 05
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0024662017822265625 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 06
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002166748046875 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 07
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022954940795898438 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 08
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0024034976959228516 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 09
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002350330352783203 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 10
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002154827117919922 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 11
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0024056434631347656 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 12
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021948814392089844 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 13
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0024476051330566406 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 14
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022077560424804688 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 15
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022928714752197266 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 16
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0021140575408935547 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 17
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002237558364868164 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 18
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022983551025390625 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: stair step 19
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002230405807495117 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: terrain
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.026235342025756836 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: west wall end
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0028252601623535156 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: west wall glass 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0024576187133789062 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: west wall lintel 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0027458667755126953 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: west wall pier 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.0022323131561279297 s
+
+05:08:17 | INFO: Starting glTF 2.0 export
+05:08:17 | INFO: Extracting primitive: west wall sill 0
+05:08:17 | INFO: Primitives created: 1
+05:08:17 | INFO: Finished glTF 2.0 export in 0.002330303192138672 s
 
 Error: water pond water: water surface is not flat (4.023 m height range; at most 0.02 m) - keep the sheet level, the surface height is its Z
 Error: vehicle vehicle hatchback: vehicle definition: wheel pair 0 must be listed left (-X) then right (+X)
-[    1.2s] PASS publish refused: tilted water ('not flat'), mis-ordered wheels; nothing written
+[    1.1s] PASS publish refused: tilted water ('not flat'), mis-ordered wheels; nothing written
 Info: Publishing (full, 0 mesh export(s)) in the background
-[    3.4s] PASS full publish 5ce5a1cf4e29: 81 placements, water (2 exits), vehicle, spawn in 2.2 s
-[    3.7s] PASS native bobbin_probe verified the revision: }
+[    3.3s] PASS full publish b741049a90de: 81 placements, water (2 exits), vehicle, spawn in 2.2 s
+[    3.6s] PASS native bobbin_probe verified the revision: }
 Info: Nothing to publish: the scene matches the active revision
 [    4.0s] PASS unchanged scene: nothing published
 Info: Publishing (delta, 0 mesh export(s)) in the background
 Info: Publishing (delta, 0 mesh export(s)) in the background
 Info: Publishing (delta, 0 mesh export(s)) in the background
-[    9.0s] PASS delta publishes: vehicle move -> 1 vehicle op; pond depth -> 1 water op
+[    9.1s] PASS delta publishes: vehicle move -> 1 vehicle op; pond depth -> 1 water op
 [    9.3s] PASS kept the world project at <scratch>/devworld_kept
-PASS  devworld_building_stairs: exit 0, 4/4 assertions passed, state hash fca9afee2e5cc4b6, 0.44 s
-PASS  devworld_out_of_world: exit 0, 7/7 assertions passed, state hash af8286d2f258f73b, 0.46 s
-PASS  devworld_pond_swim: exit 0, 4/4 assertions passed, state hash 1f02e3aece84da20, 0.45 s
-PASS  devworld_ramp_drive: exit 0, 9/9 assertions passed, state hash 712409730aea7ed8, 0.57 s
+PASS  devworld_building_stairs: exit 0, 4/4 assertions passed, state hash fca9afee2e5cc4b6, 0.39 s
+PASS  devworld_out_of_world: exit 0, 7/7 assertions passed, state hash af8286d2f258f73b, 0.47 s
+PASS  devworld_pond_swim: exit 0, 4/4 assertions passed, state hash 1f02e3aece84da20, 0.44 s
+PASS  devworld_ramp_drive: exit 0, 9/9 assertions passed, state hash 712409730aea7ed8, 0.53 s
+PASS  devworld_two_vehicles: exit 0, 6/6 assertions passed, state hash 7e025f107759c8d3, 0.4 s
 root      /home/user/gameengine
 engine    /home/user/gameengine/build/linux/engine/BobbinMill
 world     <tmp>/dev test world
-discovered 4, selected 4, executed 4, passed 4, failed 0, errored 0, skipped 0
-assertions 24, failed assertions 0
-summary   /home/user/gameengine/docs/evidence/v1.2/devworld_routes/summary.json
+discovered 5, selected 5, executed 5, passed 5, failed 0, errored 0, skipped 0
+assertions 30, failed assertions 0
+summary   <scratch>/devroutes2/summary.json
 RESULT: PASS (exit 0)
 
-[   11.2s] PASS runtime routes on the Blender-authored world passed
-[   11.3s] PASS dev world test complete on Blender 4.5.17 LTS
+[   11.6s] PASS runtime routes on the Blender-authored world passed
+[   11.7s] PASS dev world test complete on Blender 4.5.17 LTS
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 
 Blender quit

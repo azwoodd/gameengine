@@ -45,6 +45,7 @@ STOREY_H = 3.2
 WALL_T = 0.3
 SPAWN = (-6.0, -5.0, KERB_H)
 VEHICLE = (6.0, -2.0, ROAD_Z)
+VEHICLE_2 = (36.0, -50.0, ROAD_Z)   # parked on the handling pad, facing north
 
 
 # ---- terrain height: the roads and platforms shape the ground, not the other way round ----------------------
@@ -308,6 +309,15 @@ def build(context, engine_dir, ensure_material, collection_name="Dev Test World"
     car.bobbin.vehicle_definition = "hatchback"
     car[FEATURE_ID] = new_uuid()
     col.objects.link(car)
+    # A second, parked car on the handling pad (worlds hold any number of vehicles).
+    car2 = bpy.data.objects.new("vehicle hatchback (pad)", None)
+    car2.empty_display_type = "ARROWS"
+    car2.empty_display_size = 2.0
+    car2.location = VEHICLE_2
+    car2.bobbin.role = "VEHICLE"
+    car2.bobbin.vehicle_definition = "hatchback"
+    car2[FEATURE_ID] = new_uuid()
+    col.objects.link(car2)
     context.view_layer.update()
     placements = sum(1 for o in col.objects if o.type == "MESH" and o.bobbin.role == "NONE")
     return {"collection": col.name, "placements": placements, "objects": len(col.objects)}

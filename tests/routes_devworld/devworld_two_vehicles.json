@@ -1,0 +1,16 @@
+{"description": "Dev test world: both authored cars spawn; the player walks to the parked car on the handling pad (the nearest one is entered), drives it, gets out; the road car is untouched.",
+ "steps": [
+  {"t0": 1.5, "action": "expect vehicles 2"},
+  {"t0": 2.0, "action": "teleport 33.0 0.3 50.0"},
+  {"t0": 3.0, "action": "to_vehicle"},
+  {"t0": 3.5, "interact": true},
+  {"t0": 3.7, "action": "expect possession driving"},
+  {"t0": 3.8, "action": "mark pad"},
+  {"t0": 3.8, "t1": 6.8, "throttle": 1.0},
+  {"t0": 6.9, "action": "expect moved_from_mark_gt 8.0"},
+  {"t0": 6.9, "action": "expect height_lt 1.0"},
+  {"t0": 6.9, "t1": 9.5, "brake": 1.0},
+  {"t0": 10.0, "interact": true},
+  {"t0": 10.2, "action": "expect possession on_foot"},
+  {"t0": 10.3, "action": "expect vehicles 2"}
+ ]}
