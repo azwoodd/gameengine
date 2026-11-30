@@ -110,6 +110,10 @@ public:
     float time_of_day_hours() const;
     void set_time_of_day(float hours);
     Lighting lighting() const;
+    // V1.2: point lights for the frame: the strongly emissive placements (street lamp lanterns) nearest the
+    // camera, scaled by the night factor already in L (none by day).
+    void fill_lights(Lighting& L, const DVec3& camera) const;
+    std::size_t light_source_count() const { return light_sources_.size(); }
     bool free_camera() const { return rig_.mode() == CameraMode::Free; }
     void toggle_free_camera();
     bool collision_hold() const { return collision_hold_; }
@@ -227,6 +231,8 @@ private:
     std::vector<std::vector<std::vector<const GpuMaterial*>>> npc_material_lists_;  // [palette][part material]
     std::vector<std::shared_ptr<GpuMaterial>> npc_materials_;
     void rebuild_pedestrians();
+    std::vector<PointLight> light_sources_;  // from emissive placements (activate)
+    void rebuild_light_sources();
     void update_pedestrians(float dt);
     void render_pedestrians(Renderer& r, const Camera& cam, float alpha);
     void update_traffic(float dt);

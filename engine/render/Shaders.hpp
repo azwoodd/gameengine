@@ -18,6 +18,9 @@ cbuffer cbFrame
     float4   g_Params;          // x: time s, y: exposure, z: shadow texel (uv), w: fog density
     float4   g_ViewForward;     // xyz camera forward, w: camera world height (m)
     float4   g_Params2;         // x: ambient scale, y: debug view mode, z: water time, w: shadow strength
+    float4   g_LightCount;      // V1.2: x = number of point lights (street lamps)
+    float4   g_LightPos[32];    // xyz camera-relative position, w radius (m)
+    float4   g_LightColor[32];  // rgb colour x intensity
 };
 
 static const float PI = 3.14159265;
@@ -187,6 +190,25 @@ float4 Shade(PSIn i, bool frontFace)
     float shadow = ShadowFactor(i.WPos, normalize(i.Nrm));
     float3 radiance = g_SunColor.rgb * g_SunDir.w;
     float3 color = (diff + spec) * radiance * NoL * shadow;
+
+    // V1.2 point lights (street lamps at night): GGX + Lambert, smooth windowed inverse-square falloff, unshadowed.
+    int lightCount = (int)g_LightCount.x;
+    [loop]
+    for (int li = 0; li < lightCount; ++li)
+    {
+        float3 Lv = g_LightPos[li].xyz - i.WPos;
+        float d2 = dot(Lv, Lv);
+        float d = sqrt(d2);
+        float3 Ld = Lv / max(d, 1e-3);
+        float w = saturate(1.0 - pow(d / g_LightPos[li].w, 4.0));
+        float fall = w * w / (d2 + 1.0);
+        float nl = saturate(dot(N, Ld));
+        float3 Hl = normalize(V + Ld);
+        float3 Fl = F_Schlick(f0, saturate(dot(V, Hl)));
+        float3 specl = D_GGX(saturate(dot(N, Hl)), a) * V_SmithGGX(NoV, nl, a) * Fl;
+        float3 diffl = (1.0 - Fl) * (1.0 - metal) * albedo / PI;
+        color += (diffl + specl) * g_LightColor[li].rgb * fall * nl;
+    }
 
     // Ambient: hemisphere irradiance plus a blurred sky reflection (no baked IBL in V1).
     float3 up = float3(0, 1, 0);

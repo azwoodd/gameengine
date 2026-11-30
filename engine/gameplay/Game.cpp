@@ -346,6 +346,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
         cur_ = 0;
         rebuild_traffic();
         rebuild_pedestrians();
+        rebuild_light_sources();
         if (!slots_.empty()) select_nearest_vehicle();
         return;
     }
@@ -380,6 +381,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
     rig_.set_yaw(spawn_yaw_);
     rebuild_traffic();
     rebuild_pedestrians();
+    rebuild_light_sources();
 }
 
 DVec3 Game::ground_below(const DVec3& p, bool& ok) const {
@@ -1571,6 +1573,54 @@ void Game::render_pedestrians(Renderer& r, const Camera& cam, float alpha) {
             di.cast_shadow = true;
             r.submit(di);
         }
+    }
+}
+
+}  // namespace bm
+
+namespace bm {
+
+// ---- local lights from emissive placements (V1.2) -----------------------------------------------------------
+void Game::rebuild_light_sources() {
+    light_sources_.clear();
+    if (!rev_) return;
+    const float kLampEmissive = 1.5f;  // lanterns (lamp_glow 2.0) light the street; lit windows (0.7) only glow
+    std::vector<int> lamp(rev_->assets.size(), -1);  // asset -> emissive material index, or -1
+    for (std::size_t a = 0; a < rev_->assets.size(); ++a)
+        for (auto m : rev_->assets[a].materials)
+            if (m < rev_->materials.size() && rev_->materials[m].emissive >= kLampEmissive) lamp[a] = int(m);
+    for (const auto& pl : rev_->placements) {
+        if (pl.asset >= lamp.size() || lamp[pl.asset] < 0) continue;
+        const auto& asset = rev_->assets[pl.asset];
+        Vec3 local = asset.has_bounds ? Vec3{asset.bounds.center().x, asset.bounds.min.y + (asset.bounds.max.y - asset.bounds.min.y) * 0.9f,
+                                             asset.bounds.center().z}
+                                      : Vec3{0, 0, 0};
+        PointLight light;
+        light.position = pl.position + DVec3(pl.rotation.rotate(local * pl.scale));
+        const auto& md = rev_->materials[size_t(lamp[pl.asset])];
+        float intensity = 12.f * md.emissive;
+        light.color = Vec3{md.base_color[0], md.base_color[1], md.base_color[2]} * intensity;
+        light.radius = 22.f;
+        light_sources_.push_back(light);
+        if (light_sources_.size() >= 65536) break;
+    }
+    if (!light_sources_.empty()) log_event(format("lights: %zu lamp light(s) from emissive placements", light_sources_.size()));
+}
+
+void Game::fill_lights(Lighting& L, const DVec3& camera) const {
+    L.lights.clear();
+    if (L.lights_on <= 0.01f || light_sources_.empty()) return;
+    std::vector<std::pair<double, std::size_t>> near;
+    for (std::size_t k = 0; k < light_sources_.size(); ++k) {
+        double d = length(light_sources_[k].position - camera);
+        if (d < 120.0) near.push_back({d, k});
+    }
+    std::size_t n = std::min<std::size_t>(kMaxPointLights, near.size());
+    std::partial_sort(near.begin(), near.begin() + std::ptrdiff_t(n), near.end());
+    for (std::size_t k = 0; k < n; ++k) {
+        PointLight pl = light_sources_[near[k].second];
+        pl.color = pl.color * L.lights_on;
+        L.lights.push_back(pl);
     }
 }
 

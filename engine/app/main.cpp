@@ -859,6 +859,7 @@ int main(int argc, char** argv) {
         }
         if (renderer) {
             Lighting L = game.lighting();
+            game.fill_lights(L, cam.position);
             L.debug_view = ui_light.debug_view;
             L.fog_density = ui_light.fog_density;
             L.exposure *= ui_light.exposure;

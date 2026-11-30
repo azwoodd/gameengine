@@ -95,6 +95,9 @@ struct FrameCB {
     float params[4];
     float view_forward[4];
     float params2[4];
+    float light_count[4];             // V1.2: x = number of point lights
+    float light_pos[kMaxPointLights][4];    // xyz camera-relative, w radius
+    float light_color[kMaxPointLights][4];  // rgb (intensity included)
 };
 struct MaterialCB {
     float base_color[4];
@@ -1275,6 +1278,19 @@ void Renderer::end_frame() {
         cb->params2[1] = float(L.debug_view);
         cb->params2[2] = float(std::fmod(d.time_s, 1000.0));
         cb->params2[3] = L.shadow_strength;
+        int n = std::min<int>(kMaxPointLights, int(L.lights.size()));
+        cb->light_count[0] = float(n);
+        cb->light_count[1] = cb->light_count[2] = cb->light_count[3] = 0;
+        for (int k = 0; k < kMaxPointLights; ++k) {
+            if (k < n) {
+                const auto& pl = L.lights[size_t(k)];
+                store4(cb->light_pos[k], Vec3(pl.position - cam.position), pl.radius);
+                store4(cb->light_color[k], pl.color, 0);
+            } else {
+                store4(cb->light_pos[k], Vec3{0, 0, 0}, 1);
+                store4(cb->light_color[k], Vec3{0, 0, 0}, 0);
+            }
+        }
     }
     {
         MapHelper<float> m(d.ctx, d.cb_sky, MAP_WRITE, MAP_FLAG_DISCARD);
