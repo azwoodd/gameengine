@@ -1,46 +1,49 @@
 STATUS Installed "bobbin_mill_worldbuilder"
-Info: Created world 15f04f43 in <tmp>/road world; add content, then Publish All
+Info: Created world 4aa2ade1 in <tmp>/road world; add content, then Publish All
 Info: Identified 1 mesh placements
-Info: high street: road 64 sections, max gradient 3.0 %, tightest bend 35 m. Conform Terrain To Roads next
-[    0.3s] PASS Road From Curve: carriageway, 2 kerbed pavements, markings (140 quads, no collision)
+Warning: high street: tight bend: 6.7 m radius
+Info: high street: road 85 sections, max gradient 3.0 %, tightest bend 7 m. Conform Terrain To Roads next
+[    0.2s] PASS Road From Curve: carriageway, 2 kerbed pavements, markings (189 quads, no collision)
 Info: terrain: graded to 1 road(s); largest change 4.40 m
 [    0.5s] PASS Conform Terrain: ground stays below the road everywhere (max -0.050 m), far ground untouched
-Info: high street: road 64 sections, max gradient 3.0 %, tightest bend 35 m. Conform Terrain To Roads next
+Warning: high street: tight bend: 6.7 m radius
+Info: high street: road 85 sections, max gradient 3.0 %, tightest bend 7 m. Conform Terrain To Roads next
+Warning: high street: tight bend: 6.7 m radius
 Warning: high street road was edited by hand and was kept; the regenerated part was added beside it
-Info: high street: road 64 sections, max gradient 3.0 %, tightest bend 35 m. Conform Terrain To Roads next
+Info: high street: road 85 sections, max gradient 3.0 %, tightest bend 7 m. Conform Terrain To Roads next
 [    0.5s] PASS regenerate: unedited parts keep their IDs; a hand-edited mesh is kept, never overwritten
 Error: ramp: gradient 30.0 % exceeds 20 % (cars cannot climb it)
 [    0.5s] PASS refused: 30 % gradient road
 INFO Draco mesh compression is available, use library at <scratch>/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-05:16:32 | INFO: Starting glTF 2.0 export
-05:16:32 | INFO: Extracting primitive: high street markings
-05:16:32 | INFO: Primitives created: 1
-05:16:32 | INFO: Finished glTF 2.0 export in 0.0042266845703125 s
+08:45:49 | INFO: Starting glTF 2.0 export
+08:45:49 | INFO: Extracting primitive: high street markings
+08:45:49 | INFO: Primitives created: 1
+08:45:49 | INFO: Finished glTF 2.0 export in 0.0047342777252197266 s
 
-05:16:32 | INFO: Starting glTF 2.0 export
-05:16:32 | INFO: Extracting primitive: high street pavement_left
-05:16:32 | INFO: Primitives created: 1
-05:16:32 | INFO: Finished glTF 2.0 export in 0.0029659271240234375 s
+08:45:49 | INFO: Starting glTF 2.0 export
+08:45:49 | INFO: Extracting primitive: high street pavement_left
+08:45:49 | INFO: Primitives created: 1
+08:45:49 | INFO: Finished glTF 2.0 export in 0.002850770950317383 s
 
-05:16:32 | INFO: Starting glTF 2.0 export
-05:16:32 | INFO: Extracting primitive: high street pavement_right
-05:16:32 | INFO: Primitives created: 1
-05:16:32 | INFO: Finished glTF 2.0 export in 0.003369569778442383 s
+08:45:49 | INFO: Starting glTF 2.0 export
+08:45:49 | INFO: Extracting primitive: high street pavement_right
+08:45:49 | INFO: Primitives created: 1
+08:45:49 | INFO: Finished glTF 2.0 export in 0.002713918685913086 s
 
-05:16:32 | INFO: Starting glTF 2.0 export
-05:16:32 | INFO: Extracting primitive: high street road
-05:16:32 | INFO: Primitives created: 1
-05:16:32 | INFO: Finished glTF 2.0 export in 0.0032279491424560547 s
+08:45:49 | INFO: Starting glTF 2.0 export
+08:45:49 | INFO: Extracting primitive: high street road
+08:45:49 | INFO: Primitives created: 1
+08:45:49 | INFO: Finished glTF 2.0 export in 0.003998279571533203 s
 
-05:16:32 | INFO: Starting glTF 2.0 export
-05:16:32 | INFO: Extracting primitive: terrain
-05:16:32 | INFO: Primitives created: 1
-05:16:32 | INFO: Finished glTF 2.0 export in 0.012871265411376953 s
+08:45:49 | INFO: Starting glTF 2.0 export
+08:45:49 | INFO: Extracting primitive: terrain
+08:45:49 | INFO: Primitives created: 1
+08:45:49 | INFO: Finished glTF 2.0 export in 0.011921167373657227 s
 
 Info: Publishing (full, 5 mesh export(s)) in the background
-[   31.1s] PASS published the road, graded terrain, spawn and car
-[   38.2s] PASS runtime: drove 17.2 m along the road, upright
-[   38.3s] PASS road tools test complete on Blender 4.5.17 LTS
+[   31.0s] PASS published the road, graded terrain, spawn and car
+[   38.1s] PASS runtime: drove 16.9 m along the road, upright
+[   38.1s] PASS road tools test complete on Blender 4.5.17 LTS
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 
 Blender quit

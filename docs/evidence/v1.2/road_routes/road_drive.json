@@ -1,6 +1,6 @@
 {
   "adapter": "none",
-  "asset_revision": "058ddcc5702a15990aec07d4eb523fa798dd5ad494a9ff0932c47416630f9685",
+  "asset_revision": "2d06b40a9ed4c32f61da4d039f85e8c9f4dcd18f440b982024d1ce9382e95a51",
   "assets": {
     "cancelled": 0,
     "collisions_failed": 0,
@@ -14,12 +14,12 @@
   "benchmark": "manual",
   "collision_waits": 0,
   "driver": "none",
-  "duration_s": 7.020475931999999,
+  "duration_s": 7.020499431,
   "engine": "Bobbin Mill 1.0",
   "events": [
     {
       "t": 0.0,
-      "text": "revision 058ddcc5702a active"
+      "text": "revision 2d06b40a9ed4 active"
     },
     {
       "t": 0.01666666753590107,
@@ -31,7 +31,7 @@
     },
     {
       "t": 0.01666666753590107,
-      "text": "revision 058ddcc5702a acknowledged active"
+      "text": "revision 2d06b40a9ed4 acknowledged active"
     },
     {
       "t": 2.0000001043081284,
@@ -44,30 +44,30 @@
   ],
   "final": {
     "position": [
-      -30.951267995105695,
-      0.7369305627224918,
-      24.548805449517992
+      -31.123171417777684,
+      0.7297275733654232,
+      24.713725092649625
     ],
     "possession": "driving",
     "state": "seated",
     "vehicle": {
       "flooded": false,
-      "forward_speed": 8.709772109985352,
+      "forward_speed": 8.548262596130371,
       "name": "hatchback",
       "position": [
-        -30.951267995105695,
-        0.7369305627224918,
-        24.548805449517992
+        -31.123171417777684,
+        0.7297275733654232,
+        24.713725092649625
       ],
-      "uprightness": 0.9990747570991516,
+      "uprightness": 0.9991427659988403,
       "visual_parts": 0,
       "visual_parts_loaded": 0,
       "water_depth": 0.0,
       "wheel_radius": 0.3100000023841858
     }
   },
-  "focus_position_hash": "3ba1039f92091afc",
-  "frames": 3250,
+  "focus_position_hash": "aca8b27923e8a762",
+  "frames": 3217,
   "gpu_telemetry": {
     "api": "headless",
     "device_memory_source": "no renderer (headless)",
@@ -83,16 +83,16 @@
     },
     {
       "desired": 3,
-      "name": "pavement",
+      "name": "road_marking_paint",
       "pending": -1,
-      "refs": 2,
+      "refs": 1,
       "resident": -1
     },
     {
       "desired": 3,
-      "name": "road_marking_paint",
+      "name": "pavement",
       "pending": -1,
-      "refs": 1,
+      "refs": 2,
       "resident": -1
     },
     {
@@ -104,25 +104,25 @@
     }
   ],
   "metrics": {
-    "average_fps": 462.9315777846613,
-    "cpu_frame_ms": 0.04507834830769225,
+    "average_fps": 458.22950797415996,
+    "cpu_frame_ms": 0.055978884986011765,
     "fallback_count": 0,
     "gpu_budget_bytes": 0,
     "gpu_frame_ms": 0.0,
     "gpu_local_bytes": 0,
-    "median_ms": 2.1323300000000156,
+    "median_ms": 2.14222899999994,
     "over_100_ms": 0,
     "over_33_3_ms": 0,
     "over_50_ms": 0,
-    "p95_ms": 2.265963999999343,
-    "p99_ms": 2.3737299999995187,
-    "peak_private_commit_bytes": 74883072,
-    "peak_working_set_bytes": 15704064,
-    "private_commit_bytes": 74883072,
-    "resident_geometry_bytes": 995376,
+    "p95_ms": 2.309599000000162,
+    "p99_ms": 2.455235,
+    "peak_private_commit_bytes": 75141120,
+    "peak_working_set_bytes": 15822848,
+    "private_commit_bytes": 75141120,
+    "resident_geometry_bytes": 1062168,
     "resident_texture_bytes": 0,
     "streaming_stalls": 0,
-    "working_set_bytes": 15704064
+    "working_set_bytes": 15822848
   },
   "placements": 5,
   "render": {
@@ -147,9 +147,9 @@
     {
       "mark": "r",
       "position": [
-        -46.986983451459196,
-        0.11779275908180864,
-        37.67015198576143
+        -46.987066098165286,
+        0.11779494043041439,
+        37.67024160244888
       ],
       "state": "seated",
       "t": 2.799999999999995
@@ -157,7 +157,7 @@
     {
       "check": "expect moved_from_mark_gt 15.0",
       "detail": {
-        "distance": 17.170508978896336
+        "distance": 16.948778008310796
       },
       "pass": true,
       "t": 6.599999999999982
@@ -165,15 +165,15 @@
     {
       "check": "expect vehicle_upright_gt 0.95",
       "detail": {
-        "uprightness": 0.9991427659988403
+        "uprightness": 0.9990162253379822
       },
       "pass": true,
       "t": 6.599999999999982
     }
   ],
   "sim_seconds": 7.016666666666647,
-  "simulation_state_hash": "c9747dac9fd75e72",
-  "state_hash": "3ba1039f92091afc",
+  "simulation_state_hash": "cdf093f035a81ec3",
+  "state_hash": "aca8b27923e8a762",
   "streaming": {
     "active_placements": 5,
     "culled": 0,
