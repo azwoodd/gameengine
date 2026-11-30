@@ -334,16 +334,132 @@ def material_record(mat, names, engine_dir, source_dir, notes):
     return mid, record, False
 
 
+LIBRARY_PREVIEW = "bobbin_library_preview"  # version of the shader nodes built for a library material
+
+
+def build_library_nodes(mat, name, engine_dir):
+    """Principled BSDF preview of a starter-library material with the same textures and factors the engine uses
+    (V1.3 §10.1: V1.2 showed only a flat viewport colour, so brick size and orientation could not be judged
+    before publishing). Base colour sRGB; normal (OpenGL/glTF +Y) and ARM (R AO, G roughness, B metallic) as
+    Non-Color data; the library constants multiply the maps exactly like the runtime shader. Lighting differs
+    from the engine; texture placement, scale and orientation are the same (both use the mesh's active UV map).
+    Returns True when textures were found."""
+    record = matlib.library_record(name, engine_dir, None, [], stage=False) if engine_dir else None
+    entry = matlib.library(engine_dir).get(name) if engine_dir else None
+    if hasattr(mat, "use_nodes"):
+        mat.use_nodes = True
+    tree = mat.node_tree
+    tree.nodes.clear()
+    out = tree.nodes.new("ShaderNodeOutputMaterial")
+    out.location = (600, 0)
+    bsdf = tree.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.location = (250, 0)
+    tree.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    colour = (record or {}).get("base_color") or matlib.FALLBACK_COLOURS.get(name, [0.8, 0.8, 0.8, 1.0])
+    metallic = float((record or {}).get("metallic", 1.0 if name == "metal" else 0.0))
+    roughness = float((record or {}).get("roughness", 0.9))
+    files = (entry or {}).get("files", {})
+    found = False
+
+    def image(role, colorspace, y):
+        nonlocal found
+        rel = files.get(role)
+        if not rel:
+            return None
+        path = Path(engine_dir) / rel
+        if not path.is_file():
+            return None
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.location = (-500, y)
+        node.image = bpy.data.images.load(str(path), check_existing=True)
+        try:
+            node.image.colorspace_settings.name = colorspace
+        except TypeError:
+            pass
+        node.label = f"{name} {role}"
+        found = True
+        return node
+
+    base = image("base", "sRGB", 300)
+    if base is not None:
+        if any(abs(c - 1.0) > 1e-6 for c in colour[:3]):
+            mix = tree.nodes.new("ShaderNodeMix")
+            mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+            mix.inputs["Factor"].default_value = 1.0
+            mix.location = (-100, 300)
+            colour_in = [s for s in mix.inputs if s.type == "RGBA"]
+            tree.links.new(base.outputs["Color"], colour_in[0])
+            colour_in[1].default_value = list(colour[:3]) + [1.0]
+            tree.links.new(mix.outputs["Result"] if "Result" in mix.outputs else mix.outputs[2], bsdf.inputs["Base Color"])
+        else:
+            tree.links.new(base.outputs["Color"], bsdf.inputs["Base Color"])
+    else:
+        bsdf.inputs["Base Color"].default_value = list(colour[:3]) + [1.0]
+    arm = image("arm", "Non-Color", 0)
+    if arm is not None:
+        sep = tree.nodes.new("ShaderNodeSeparateColor")
+        sep.location = (-250, 0)
+        tree.links.new(arm.outputs["Color"], sep.inputs["Color"])
+        for channel, socket, factor in (("Green", "Roughness", roughness), ("Blue", "Metallic", metallic)):
+            if abs(factor - 1.0) > 1e-6:
+                m = tree.nodes.new("ShaderNodeMath")
+                m.operation = "MULTIPLY"
+                m.location = (0, -100 if socket == "Roughness" else -250)
+                tree.links.new(sep.outputs[channel], m.inputs[0])
+                m.inputs[1].default_value = factor
+                tree.links.new(m.outputs["Value"], bsdf.inputs[socket])
+            else:
+                tree.links.new(sep.outputs[channel], bsdf.inputs[socket])
+    else:
+        bsdf.inputs["Metallic"].default_value = metallic
+        bsdf.inputs["Roughness"].default_value = roughness
+    normal = image("normal", "Non-Color", -400)
+    if normal is not None:
+        nm = tree.nodes.new("ShaderNodeNormalMap")
+        nm.location = (-100, -400)
+        tree.links.new(normal.outputs["Color"], nm.inputs["Color"])
+        tree.links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+    alpha = float(colour[3]) if len(colour) > 3 else 1.0
+    bsdf.inputs["Alpha"].default_value = alpha
+    if alpha < 1.0:
+        for attr, value in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND")):
+            if hasattr(mat, attr):
+                try:
+                    setattr(mat, attr, value)
+                except (TypeError, ValueError):
+                    pass
+    emissive = float((record or {}).get("emissive", 0.0) or 0.0)
+    if emissive > 0:
+        socket = bsdf.inputs.get("Emission Color") or bsdf.inputs.get("Emission")
+        if socket is not None:
+            socket.default_value = list(colour[:3]) + [1.0]
+        if "Emission Strength" in bsdf.inputs:
+            bsdf.inputs["Emission Strength"].default_value = emissive
+    mat.diffuse_color = list(colour[:3]) + [alpha]
+    mat[LIBRARY_PREVIEW] = 1
+    return found
+
+
 def ensure_library_material(name, engine_dir=None):
-    """One shared Blender material per starter-library name (viewport colour from the library constants)."""
+    """One shared Blender material per starter-library name, shown with its real textures (build_library_nodes).
+    V1.2 materials (flat colour only) are upgraded in place the first time they are used, keeping their name and
+    library identity; a material whose nodes the user has edited since is left alone."""
     for mat in bpy.data.materials:
         if mat.bobbin.library == name and mat.library is None:
+            if engine_dir and mat.get(LIBRARY_PREVIEW) is None and not _has_image_nodes(mat):
+                build_library_nodes(mat, name, engine_dir)
             return mat
     mat = bpy.data.materials.new(name)
     mat.bobbin.library = name
-    colour = matlib.FALLBACK_COLOURS.get(name, [0.8, 0.8, 0.8, 1.0])
-    mat.diffuse_color = colour
+    mat.diffuse_color = matlib.FALLBACK_COLOURS.get(name, [0.8, 0.8, 0.8, 1.0])
+    if engine_dir:
+        build_library_nodes(mat, name, engine_dir)
     return mat
+
+
+def _has_image_nodes(mat):
+    tree = getattr(mat, "node_tree", None)
+    return bool(tree) and any(n.type == "TEX_IMAGE" for n in tree.nodes)
 
 
 # ---- asset settings --------------------------------------------------------------------------------------

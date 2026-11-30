@@ -264,6 +264,7 @@ class BOBBIN_PT_assets(_Base, bpy.types.Panel):
                     box.prop(mat.bobbin, "surface")
                     box.prop(mat.bobbin, "alpha")
         layout.operator("bobbin.assign_library_material", icon="MATERIAL")
+        layout.operator("bobbin.refresh_library_previews", icon="TEXTURE")
         layout.operator("bobbin.validate_materials", icon="CHECKMARK")
         layout.operator("bobbin.delete_from_world", icon="TRASH")
         n = len(context.scene.bobbin_world.deletions)

@@ -2,7 +2,7 @@
 
     BLENDER_USER_CONFIG=/tmp/wb/config BLENDER_USER_SCRIPTS=/tmp/wb/scripts BLENDER_USER_EXTENSIONS=/tmp/wb/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_devworld.py -- \
-        --zip dist/WorldBuilder_V1.2.zip [--out DIR] [--keep WORLD_DIR] [--routes]
+        --zip dist/WorldBuilder_V1.3.zip [--out DIR] [--keep WORLD_DIR] [--routes]
 
 In a fresh isolated profile it installs the ZIP, then:
   * New World Project into an empty folder (refused for a non-empty one);
@@ -30,7 +30,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.2.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
 OUT = Path(ARGS[ARGS.index("--out") + 1]) if "--out" in ARGS else None
 KEEP = Path(ARGS[ARGS.index("--keep") + 1]) if "--keep" in ARGS else None
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"

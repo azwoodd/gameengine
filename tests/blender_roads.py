@@ -2,7 +2,7 @@
 
     BLENDER_USER_CONFIG=/tmp/wb/config BLENDER_USER_SCRIPTS=/tmp/wb/scripts BLENDER_USER_EXTENSIONS=/tmp/wb/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_roads.py -- \
-        --zip dist/WorldBuilder_V1.2.zip [--runtime] [--out DIR]
+        --zip dist/WorldBuilder_V1.3.zip [--runtime] [--out DIR]
 """
 import json
 import math
@@ -19,7 +19,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.2.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
 OUT = Path(ARGS[ARGS.index("--out") + 1]) if "--out" in ARGS else None
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
 T0 = time.time()

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Assets, materials, world collections and explicit deletions."""
 import bpy
-from bpy.props import EnumProperty
+from bpy.props import BoolProperty, EnumProperty
 
 from .. import properties
 from ..services import materials as matlib
@@ -102,6 +102,42 @@ class BOBBIN_OT_validate_materials(bpy.types.Operator):
 BOBBIN_OT_validate_materials.last = []
 
 
+class BOBBIN_OT_refresh_library_previews(bpy.types.Operator):
+    """Show every starter-library material with its real textures in Blender (V1.3). Materials made by V1.2 have
+    only a flat colour; their name, library mapping and assignments are kept. A library material whose shader
+    nodes already use images (for example edited by hand) is left alone unless Rebuild All is ticked"""
+    bl_idname = "bobbin.refresh_library_previews"
+    bl_label = "Show Library Textures"
+    bl_options = {"REGISTER", "UNDO"}
+    rebuild_all: BoolProperty(name="Rebuild All", default=False,
+                              description="Also rebuild library materials whose nodes already hold images")
+
+    def execute(self, context):
+        engine = properties.engine_dir()
+        if not engine:
+            self.report({"ERROR"}, "Set the engine location in the add-on preferences first")
+            return {"CANCELLED"}
+        done = skipped = missing = 0
+        for mat in bpy.data.materials:
+            name = mat.bobbin.library
+            if not name or mat.library is not None:
+                continue
+            if scenesvc._has_image_nodes(mat) and not self.rebuild_all:
+                skipped += 1
+                continue
+            if scenesvc.build_library_nodes(mat, name, engine):
+                done += 1
+            else:
+                missing += 1
+        msg = f"{done} library material(s) now show their textures"
+        if skipped:
+            msg += f", {skipped} already textured (kept)"
+        if missing:
+            msg += f", {missing} without texture files (run scripts/fetch_materials.py in the engine folder)"
+        self.report({"WARNING"} if missing else {"INFO"}, msg)
+        return {"FINISHED"}
+
+
 class BOBBIN_OT_mark_world_collection(bpy.types.Operator):
     """Give the active collection a world collection UUID so its membership is published"""
     bl_idname = "bobbin.mark_world_collection"
@@ -154,4 +190,5 @@ class BOBBIN_OT_delete_from_world(bpy.types.Operator):
 
 
 classes = (BOBBIN_OT_mark_asset, BOBBIN_OT_assign_library_material, BOBBIN_OT_validate_materials,
+           BOBBIN_OT_refresh_library_previews,
            BOBBIN_OT_mark_world_collection, BOBBIN_OT_delete_from_world)
