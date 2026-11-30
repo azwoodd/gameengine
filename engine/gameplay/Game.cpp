@@ -383,28 +383,34 @@ bool Game::enter_vehicle() {
     return true;
 }
 
+bool Game::choose_exit(DVec3& exit, bool& swim_exit) const {
+    swim_exit = false;
+    const Vehicle* v = vehicle_ && vehicle_->valid() ? vehicle_.get() : nullptr;
+    if (!v) return false;
+    const auto& cfg = character_->config();
+    float half = 0.5f * (cfg.height - 2 * cfg.radius);
+    auto over_water = [this](const DVec3& p) {
+        auto w = water_.query(p.x, p.z);
+        return w && p.y < w.surface_y + 0.05;
+    };
+    if (v->find_exit(half, cfg.radius, exit, over_water)) return true;
+    // In water every dry exit is over water. Leave into the water as a swimmer instead of trapping
+    // the player (V1.2 defect V06); geometry-blocked exits on land still refuse (AC-09).
+    auto at = [this](const DVec3& p, double& y) { return water_at(p, y); };
+    double swim_feet = cfg.height - 0.35;  // Character swim height: head 0.35 m above the surface
+    swim_exit = v->find_water_exit(half, cfg.radius, swim_feet, at, exit);
+    return swim_exit;
+}
+
 bool Game::exit_vehicle(std::string& reason) {
     auto* v = vehicle();
     if (!v || possession_ != Possession::Driving) {
         reason = "not driving";
         return false;
     }
-    const auto& cfg = character_->config();
-    float half = 0.5f * (cfg.height - 2 * cfg.radius);
     DVec3 exit;
-    auto over_water = [this](const DVec3& p) {
-        auto w = water_.query(p.x, p.z);
-        return w && p.y < w.surface_y + 0.05;
-    };
     bool swim_exit = false;
-    bool found = v->find_exit(half, cfg.radius, exit, over_water);
-    if (!found) {
-        // In water every dry exit is over water. Leave into the water as a swimmer instead of trapping
-        // the player (V1.2 defect V06); geometry-blocked exits on land still refuse (AC-09).
-        auto at = [this](const DVec3& p, double& y) { return water_at(p, y); };
-        double swim_feet = cfg.height - 0.35;  // Character swim height: head 0.35 m above the surface
-        swim_exit = found = v->find_water_exit(half, cfg.radius, swim_feet, at, exit);
-    }
+    bool found = choose_exit(exit, swim_exit);
     if (!found) {
         reason = "all exits blocked";
         message_ = "Cannot exit: all exits are blocked";
@@ -598,12 +604,8 @@ bool Game::save(const fs::path& path, std::string& error, SaveFault fault) {
     s.position = character_->position();
     if (possession_ == Possession::Driving && vehicle()) {
         DVec3 exit;
-        const auto& cfg = character_->config();
-        auto over_water = [this](const DVec3& p) {
-            auto w = water_.query(p.x, p.z);
-            return w && p.y < w.surface_y + 0.05;
-        };
-        if (vehicle_->find_exit(0.5f * (cfg.height - 2 * cfg.radius), cfg.radius, exit, over_water)) s.position = exit;
+        bool swim = false;
+        if (choose_exit(exit, swim)) s.position = exit;  // a load puts the player where an exit would
     }
     s.spawn = spawn_point_;
     s.time_seconds = time_s_;

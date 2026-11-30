@@ -94,6 +94,7 @@ private:
     bool flooded_logged_ = false;
     void update_vehicle_water(float dt);
     bool water_at(const DVec3& p, double& surface_y) const;
+    bool choose_exit(DVec3& exit, bool& swim_exit) const;
     CharacterAnimator animator_;
     CameraRig rig_;
     Interiors interiors_;
