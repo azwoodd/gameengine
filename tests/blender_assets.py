@@ -312,6 +312,35 @@ def diagnostics(addon, world, tmp):
     bpy.data.objects.remove(plane)
 
 
+def real_world_uvs(addon):
+    """§10.3: a brick wall 1.5 m x 1 m gets half a 3 m texture repeat across, courses upright; the old UVs are
+    kept as a backup map and the fitted one stays the active render map."""
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, -20, 0.5), rotation=(1.5707963, 0, 0))
+    wall = bpy.context.active_object
+    wall.scale = (1.5, 1.0, 1.0)
+    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
+    wall.data.materials.append(addon.services.scene.ensure_library_material("brick", str(ROOT)))
+    for o in bpy.context.view_layer.objects:
+        o.select_set(o == wall)
+    bpy.context.view_layer.objects.active = wall
+    before = [tuple(d.uv) for d in wall.data.uv_layers[0].data]
+    op("bobbin.fit_uvs", mode="BOX")
+    layer = next(l for l in wall.data.uv_layers if l.active_render)
+    us = [d.uv[0] for d in layer.data]
+    vs = [d.uv[1] for d in layer.data]
+    assert abs((max(us) - min(us)) - 0.5) < 1e-4 and abs((max(vs) - min(vs)) - 1 / 3) < 1e-4, (us, vs)
+    poly = wall.data.polygons[0]
+    top = max(poly.loop_indices, key=lambda li: wall.data.vertices[wall.data.loops[li].vertex_index].co.z)
+    bottom = min(poly.loop_indices, key=lambda li: wall.data.vertices[wall.data.loops[li].vertex_index].co.z)
+    assert layer.data[top].uv[1] > layer.data[bottom].uv[1], "v must grow upwards"
+    backup = wall.data.uv_layers.get("UVMap (before WorldBuilder fit)")
+    assert backup is not None and [tuple(d.uv) for d in backup.data] == before
+    op("bobbin.fit_uvs", mode="BOX", rotation=90.0)
+    assert len(wall.data.uv_layers) == 2   # one backup only
+    ok("real-world UVs: brick (3 m) on a 1.5 x 1 m wall = 0.5 x 0.33 repeats, upright; backup kept once")
+    bpy.data.objects.remove(wall)
+
+
 def library_previews(addon):
     """§10.1: library materials show their real textures; V1.2 flat-colour materials upgrade in place."""
     scenesvc = addon.services.scene
@@ -441,6 +470,7 @@ def main():
         assert ids <= {p["id"] for p in rev["placements"]}, "prepared parts must be published"
         ok("prepared hierarchy published (3 placements)")
         library_previews(addon)
+        real_world_uvs(addon)
         ok(f"V1.3 asset pipeline test complete on Blender {bpy.app.version_string}")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

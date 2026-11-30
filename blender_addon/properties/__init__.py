@@ -178,6 +178,9 @@ class BobbinMaterialSettings(bpy.types.PropertyGroup):
         ("opaque", "Opaque", ""), ("mask", "Mask", ""), ("blend", "Blend", "")])
     alpha_cutoff: FloatProperty(name="Alpha cutoff", default=0.5, min=0.0, max=1.0)
     max_size: IntProperty(name="Max texture size", default=1024, min=4, max=4096)
+    tile_size: FloatProperty(name="Texture size (m)", default=0.0, min=0.0, max=1000.0, precision=3,
+                             description="Metres one repeat of this material's texture covers, for Fit Real-World UVs "
+                                         "(0 = the library's measured size, else 1 m)")
 
 
 classes = (BobbinPreferences, BobbinTombstone, BobbinWorldSettings, BobbinObjectSettings, BobbinAssetSettings,
