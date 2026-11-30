@@ -1093,6 +1093,12 @@ bool Game::spawn_traffic_car(const DVec3& f) {
         slot->spawn = p;
         slot->yaw = float(std::atan2(-dir.x, -dir.z));
         slot->def = traffic_def_;
+        // Common real-world paint colours (linear RGB): silver, white, black, grey, dark blue, red, dark green, beige.
+        static const float kPaint[][3] = {{0.55f, 0.56f, 0.58f}, {0.80f, 0.80f, 0.78f}, {0.02f, 0.02f, 0.025f},
+                                          {0.18f, 0.19f, 0.20f}, {0.03f, 0.06f, 0.20f}, {0.50f, 0.04f, 0.03f},
+                                          {0.03f, 0.12f, 0.06f}, {0.45f, 0.38f, 0.26f}};
+        const float* paint = kPaint[traffic_rng_.below(int(sizeof(kPaint) / sizeof(kPaint[0])))];
+        for (int c = 0; c < 3; ++c) slot->def.paint[c] = paint[c];
         slot->json = traffic_json_;
         slot->pending = true;
         AiCar car;
@@ -1192,6 +1198,15 @@ void Game::update_traffic(float dt) {
             if (turn > 0.5) vmax = std::min(vmax, float(4.0 + 2.0 * (L->length() - a.s) / 25.0 * 4.0));
         }
         vmax = std::min(vmax, std::max(3.f, float(std::sqrt(2.5 * r))));
+        {   // Not yet lined up with the lane (coming out of a junction turn, recovering): stay slow.
+            DVec3 ld = lanes_.direction_at(a.lane, a.s);
+            Vec3 cf = q.rotate({0, 0, -1});
+            double cl = std::hypot(double(cf.x), double(cf.z));
+            double align = cl > 1e-6 ? (ld.x * cf.x + ld.z * cf.z) / cl : 1.0;
+            DVec3 on = lanes_.point_at(a.lane, a.s);
+            double off = std::hypot(p.x - on.x, p.z - on.z);
+            if (align < 0.94 || off > 1.2) vmax = std::min(vmax, 4.f);  // > 20 deg or > 1.2 m off
+        }
         // Keep distance: the nearest vehicle or pedestrian ahead in a 2.2 m wide corridor.
         Vec3 fwd = q.rotate({0, 0, -1});
         double fl = std::hypot(double(fwd.x), double(fwd.z));
@@ -1199,10 +1214,19 @@ void Game::update_traffic(float dt) {
         double gap = 1e9;
         std::string blocker;
         const VehicleSlot* blocking = nullptr;
-        auto consider = [&](const DVec3& o, double size, const char* what, const VehicleSlot* who) {
+        // Overtaking a parked vehicle uses the opposite lane (to the right with left-hand traffic).
+        const RoadRecord& road = rev_->roads[std::size_t(L->road)];
+        double lane_off = road.oneway ? 0.0 : std::min(double(road.width_m) * 0.25, 1.9);
+        double rx = -fz, rz = fx;
+        bool oncoming_close = false;
+        if (a.pass > 0.f) a.pass -= dt;
+        if (a.pass <= 0.f) a.passing = nullptr;
+        // Corridor half width: another car (1.8 m wide) in our lane, or a pedestrian in our own path only (one
+        // on the pavement beside the lane is not in the way).
+        auto consider = [&](const DVec3& o, double size, const char* what, const VehicleSlot* who, double half = 2.2) {
             double dx = o.x - p.x, dz = o.z - p.z;
             double ahead = dx * fx + dz * fz, lateral = std::fabs(-dx * fz + dz * fx);
-            if (ahead > 0.0 && ahead < 45.0 && lateral < 2.2 && std::fabs(o.y - p.y) < 4.0 && ahead - size < gap) {
+            if (ahead > 0.0 && ahead < 45.0 && lateral < half && std::fabs(o.y - p.y) < 4.0 && ahead - size < gap) {
                 gap = ahead - size;
                 blocker = what;
                 blocking = who;
@@ -1218,7 +1242,16 @@ void Game::update_traffic(float dt) {
             // anything close to our line.
             double heading = (double(of.x) * fx + double(of.z) * fz) / std::max(1e-6, std::hypot(double(of.x), double(of.z)));
             double lateral = std::fabs(-(o.x - p.x) * fz + (o.z - p.z) * fx);
+            if (heading < -0.7) {
+                double ahead_o = (o.x - p.x) * fx + (o.z - p.z) * fz;
+                double side = (o.x - p.x) * rx + (o.z - p.z) * rz;  // + = to our right (the opposite lane)
+                if (ahead_o > -5.0 && ahead_o < 60.0 && std::fabs(side - 2.0 * lane_off) < 2.4) oncoming_close = true;
+            }
             if (heading < -0.7 && lateral > 1.2) continue;
+            if (slot.get() == a.passing) {  // overtaking it: done once it is behind us
+                if ((o.x - p.x) * fx + (o.z - p.z) * fz < -6.0) a.pass = std::min(a.pass, 0.8f);
+                continue;
+            }
             // Mutual wait (two cars crossing a junction each see the other ahead): the older car goes.
             if (slot->traffic) {
                 const AiCar* other = nullptr;
@@ -1228,10 +1261,23 @@ void Game::update_traffic(float dt) {
             }
             consider(o, 4.5, slot->traffic ? "traffic car" : "vehicle", slot.get());
         }
-        if (spawned_ && possession_ == Possession::OnFoot) consider(character_->position(), 1.5, "pedestrian", nullptr);
+        if (spawned_ && possession_ == Possession::OnFoot) consider(character_->position(), 1.5, "pedestrian", nullptr, 1.4);
         a.gap = gap;
         a.blocker = blocker;
         a.blocking = gap < 45.0 ? blocking : nullptr;
+        // Waiting behind a parked (non-traffic, stationary) vehicle: overtake when the opposite lane is clear.
+        bool parked = blocking && !blocking->traffic && blocking->vehicle && std::fabs(blocking->vehicle->forward_speed()) < 0.3f;
+        a.behind_parked = parked && gap < 15.0 ? a.behind_parked + dt : 0.f;
+        if (a.behind_parked > 1.5f && lane_off > 0.0 && !oncoming_close && a.pass <= 0.f) {
+            a.pass = 8.f;
+            a.passing = blocking;
+            gap = 1e9;
+        }
+        if (a.pass > 0.f) {
+            if (oncoming_close && std::fabs(speed) < 1.f) vmax = 0;  // hold in the opposite lane? wait instead
+            target = target + DVec3{rx, 0, rz} * (2.0 * lane_off);
+            vmax = std::min(vmax, 6.f);
+        }
         if (gap < 45.0) vmax = std::min(vmax, float(std::max(0.0, (gap - 2.5) * 0.6)));
         // Dead end (the only way on is a U-turn): stop before the end; despawn once out of sight.
         bool dead_end = L->next.size() == 1 && L->next[0] == L->reverse;
@@ -1292,6 +1338,11 @@ Game::TrafficStats Game::traffic_stats() const {
         if (a.next >= 0) {  // crossing a junction towards the next lane
             DVec3 on2 = lanes_.point_at(a.next, lanes_.project(a.next, p, 0.0, 30.0));
             err = std::min(err, std::hypot(p.x - on2.x, p.z - on2.z));
+        }
+        if (a.pass > 0.f) {  // overtaking: measured against the passing line in the opposite lane
+            const RoadRecord& road = rev_->roads[std::size_t(lanes_.lanes[std::size_t(a.lane)].road)];
+            double shift = 2.0 * std::min(double(road.width_m) * 0.25, 1.9);
+            err = std::fabs(err - shift);
         }
         st.max_lane_error = std::max(st.max_lane_error, err);
         st.distance += a.driven;

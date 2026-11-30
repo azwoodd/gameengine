@@ -189,6 +189,8 @@ private:
         int checkpoint_lane = -1;
         std::string blocker;  // diagnostics: what the gap was measured to
         const VehicleSlot* blocking = nullptr;  // the vehicle we are waiting for (mutual-wait tie-break)
+        const VehicleSlot* passing = nullptr;   // parked vehicle being overtaken
+        float pass = 0, behind_parked = 0;      // overtake time left; time spent waiting behind it
         std::uint64_t serial = 0;               // spawn order: the older car goes first in a mutual wait
     };
     LaneGraph lanes_;

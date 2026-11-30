@@ -96,7 +96,8 @@ credit OpenStreetMap contributors. Example: `docs/evidence/v1.2/osm-import-block
    1 m (*Refine near roads*, F9), then the ground under every road, pavement and junction is set inside the
    0.3 m road slab (each road with its own width), and cut/fill embankments (1:2 by default) blend back to
    the original ground from the back of the pavement. Ctrl+Z undoes. Example (software Vulkan):
-   `docs/evidence/v1.2/osm-junction-kerb-returns-vulkan-lavapipe.jpg`; before the V1.2 fix the ground showed
+   `docs/evidence/v1.2/osm-junction-kerb-returns-vulkan-lavapipe.jpg`; with traffic:
+   `docs/evidence/v1.2/osm-block-traffic-vulkan-lavapipe.jpg`; before the V1.2 fix the ground showed
    through wide roads and kerb returns (`osm-junction-before-conform-fix-vulkan-lavapipe.jpg`).
 4. Move the curve and run **Road From Curve** again: road meshes you have not edited update in place (same
    IDs, so the publish is a small delta); a road mesh you edited by hand is kept and the new part is added
@@ -153,7 +154,7 @@ rejected and the previous one stays). The World panel shows the engine's acknowl
 
 Roads built with **Road From Curve** (and Real-World Block From OSM) are published as road features, and
 the engine drives AI cars along their lanes (left-hand traffic, speed from the road class, slowing for
-bends, junctions and the car ahead). The number of cars is the extension preference **Traffic cars**
+bends, junctions and the car ahead, and overtaking parked cars when the other lane is clear). The number of cars is the extension preference **Traffic cars**
 (default 10; 0 = none), passed to the engine by Launch Engine / Publish & Play (`--traffic N` on the
 command line). Roads narrower than 5 m carry no two-way traffic; footways never do. You can take an AI car
 with E like any other. Not yet: traffic lights, lane changes, pedestrians, parked-car parking.

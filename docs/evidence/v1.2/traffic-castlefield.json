@@ -17,7 +17,7 @@
    "detail": {
     "cars": 12,
     "lanes": 105,
-    "moving": 10
+    "moving": 9
    },
    "pass": true,
    "t": 29.999999999999577
@@ -26,7 +26,7 @@
    "check": "expect traffic_on_lanes",
    "detail": {
     "cars": 12,
-    "max_lane_error": 0.7717879233829104,
+    "max_lane_error": 0.568893056511554,
     "overturned": 0
    },
    "pass": true,
@@ -37,7 +37,7 @@
    "detail": {
     "cars": 12,
     "lanes": 105,
-    "moving": 10
+    "moving": 6
    },
    "pass": true,
    "t": 119.99999999999447
@@ -46,7 +46,7 @@
    "check": "expect traffic_on_lanes",
    "detail": {
     "cars": 12,
-    "max_lane_error": 0.24001208206142693,
+    "max_lane_error": 0.7984432033716159,
     "overturned": 0
    },
    "pass": true,
@@ -55,10 +55,10 @@
  ],
  "final_traffic": {
   "cars": 12,
-  "distance_m": 761.1303676540181,
+  "distance_m": 912.8464509839342,
   "lanes": 105,
-  "max_lane_error": 0.631814302666701,
-  "moving": 10,
+  "max_lane_error": 0.4338516897784341,
+  "moving": 5,
   "overturned": 0
  },
  "simulation_state_hash": "3f6b35cb39280a9d"
