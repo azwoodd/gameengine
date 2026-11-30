@@ -97,8 +97,13 @@ credit OpenStreetMap contributors. Example: `docs/evidence/v1.2/osm-import-block
    0.3 m road slab (each road with its own width), and cut/fill embankments (1:2 by default) blend back to
    the original ground from the back of the pavement. Ctrl+Z undoes. Example (software Vulkan):
    `docs/evidence/v1.2/osm-junction-kerb-returns-vulkan-lavapipe.jpg`; with traffic:
-   `docs/evidence/v1.2/osm-block-traffic-vulkan-lavapipe.jpg`; before the V1.2 fix the ground showed
+   `docs/evidence/v1.2/osm-block-traffic-vulkan-lavapipe.jpg`; with street furniture:
+   `docs/evidence/v1.2/osm-block-street-furniture-traffic-vulkan-lavapipe.jpg`; before the V1.2 fix the ground showed
    through wide roads and kerb returns (`osm-junction-before-conform-fix-vulkan-lavapipe.jpg`).
+   *Street lamps and trees* (on by default): lamp posts 0.5 m behind both kerbs every 30 m (staggered, arm
+   over the road) and trees in the verge every 15 m, kept clear of junctions and buildings. They are four
+   shared meshes (one asset each), so thousands cost little; posts and trunks collide, arms and crowns do
+   not. Move or delete any of them by hand: a moved one is kept on regeneration.
 4. Move the curve and run **Road From Curve** again: road meshes you have not edited update in place (same
    IDs, so the publish is a small delta); a road mesh you edited by hand is kept and the new part is added
    beside it — your edits are never overwritten.

@@ -8,7 +8,7 @@ import math
 import bmesh
 import bpy
 from bpy.props import FloatProperty
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from .. import properties
 from ..services import roads as R
@@ -173,6 +173,109 @@ def build_junction_patches(context, engine):
     return made
 
 
+FURNITURE = "bobbin_road_furniture"  # generated street furniture -> [curve name, index, piece]
+FURNITURE_PIECES = {"lamp": (("post", "street lamp post", "convex"), ("head", "street lamp head", "none")),
+                    "tree": (("trunk", "street tree trunk", "convex"), ("crown", "street tree crown", "none"))}
+
+
+def _furniture_mesh(name, engine):
+    """Shared mesh per furniture piece (one asset, many placements). Origin at ground level."""
+    mesh = bpy.data.meshes.get(name)
+    if mesh is not None and mesh.get(ASSET):
+        return mesh
+    bm = bmesh.new()
+    if name == "street lamp post":
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.09, radius2=0.06, depth=6.0,
+                              matrix=Matrix.Translation((0, 0, 3.0)))
+        mats = ["metal"]
+    elif name == "street lamp head":
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 0.6, 5.95)) @ Matrix.Diagonal((0.08, 1.2, 0.08, 1)))
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation((0, 1.15, 5.85)) @ Matrix.Diagonal((0.28, 0.55, 0.14, 1)))
+        mats = ["metal"]
+    elif name == "street tree trunk":
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.18, radius2=0.12, depth=3.2,
+                              matrix=Matrix.Translation((0, 0, 1.6)))
+        mats = ["wood"]
+    else:  # crown
+        bmesh.ops.create_icosphere(bm, subdivisions=2, radius=2.2,
+                                   matrix=Matrix.Translation((0, 0, 4.6)) @ Matrix.Diagonal((1.0, 1.0, 1.15, 1)))
+        mats = ["foliage"]
+    uv = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        for loop in f.loops:
+            co = loop.vert.co
+            loop[uv].uv = ((co.x + co.y) / 2.0, co.z / 2.0)
+    if mesh is None:
+        mesh = bpy.data.meshes.new(name)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.clear()
+    for m in mats:
+        mesh.materials.append(scenesvc.ensure_library_material(m, engine))
+    mesh[ASSET] = new_uuid()
+    return mesh
+
+
+def build_furniture(curve, pts, params, exclusions, collection, engine, trees=True):
+    """(Re)place lamp posts and street trees along a road. Objects keep their IDs by index; one the user moved
+    by hand is kept where it is. Returns the number of pieces placed."""
+    items = R.street_furniture(pts, params, exclusions, trees=trees)
+    # Keep clear of buildings (imported or modelled): plan bounding boxes of meshes that are not ground, roads
+    # or furniture, grown by 0.8 m.
+    boxes = []
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.get(FURNITURE) or o.get(SOURCE) or o.get(JUNCTION) or o.get(JUNCTION_PART):
+            continue
+        if o.get("osm_id") or (o.dimensions.z > 2.5 and max(o.dimensions.x, o.dimensions.y) < 60):  # not terrain
+            ws = [o.matrix_world @ Vector(c) for c in o.bound_box]
+            boxes.append((min(v.x for v in ws) - 0.8, min(v.y for v in ws) - 0.8, max(v.x for v in ws) + 0.8,
+                          max(v.y for v in ws) + 0.8, min(v.z for v in ws)))
+    items = [it for it in items if not any(b[0] <= it[1] <= b[2] and b[1] <= it[2] <= b[3] and b[4] < it[3] + 3.0
+                                           for b in boxes)]
+    existing = {}
+    for o in bpy.data.objects:
+        tag = o.get(FURNITURE)
+        if tag:
+            try:
+                cname, index, piece = json.loads(tag)
+            except (ValueError, TypeError):
+                continue
+            if cname == curve.name:
+                existing[(index, piece)] = o
+    placed = 0
+    used = set()
+    for index, (kind, x, y, z, yaw) in enumerate(items):
+        for piece, mesh_name, collision in FURNITURE_PIECES[kind]:
+            key = (index, f"{kind}:{piece}")
+            used.add(key)
+            obj = existing.get(key)
+            if obj is not None and obj.get(FP) != _transform_sig(obj):
+                continue  # moved by hand: keep
+            mesh = _furniture_mesh(mesh_name, engine)
+            mesh.bobbin.collision = collision
+            mesh.bobbin.cast_shadow = True
+            if obj is None or obj.data is not mesh:
+                if obj is not None:
+                    bpy.data.objects.remove(obj)
+                obj = bpy.data.objects.new(f"{curve.name} {kind} {index} {piece}", mesh)
+                obj[PLACEMENT] = new_uuid()
+                obj[FURNITURE] = json.dumps([curve.name, index, f"{kind}:{piece}"])
+                collection.objects.link(obj)
+            obj.location = (x, y, z)
+            obj.rotation_euler = (0.0, 0.0, yaw)
+            obj.scale = (1, 1, 1)
+            obj[FP] = _transform_sig(obj)
+            placed += 1
+    for key, obj in existing.items():
+        if key not in used and obj.get(FP) == _transform_sig(obj):
+            bpy.data.objects.remove(obj)
+    return placed
+
+
+def _transform_sig(obj):
+    return json.dumps([round(v, 4) for v in (*obj.location, *obj.rotation_euler, *obj.scale)])
+
+
 def _road_objects(curve_name):
     return [o for o in bpy.data.objects if o.get(SOURCE) == curve_name and o.type == "MESH"]
 
@@ -191,6 +294,8 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
     step: FloatProperty(name="Segment length", default=R.DEFAULTS["step"], min=0.25, max=20.0, unit="LENGTH")
     markings: bpy.props.BoolProperty(name="Road markings", default=True,
                                      description="Dashed centre line and edge lines (no collision)")
+    furniture: bpy.props.BoolProperty(name="Street lamps and trees", default=True,
+                                      description="Lamp posts behind the kerbs and trees in the verges (shared meshes)")
     update_neighbours: bpy.props.BoolProperty(name="Update crossing roads", default=True, options={"SKIP_SAVE"},
                                               description="Rebuild roads that cross this one so both leave the junction open")
 
@@ -264,6 +369,10 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
             obj.scale = (1, 1, 1)
             obj[FP] = scenesvc.fingerprint(mesh)
         curve[PARAMS] = json.dumps(stored_params)
+        furniture = 0
+        # Off: an empty layout removes the unedited pieces (hand-moved ones are kept).
+        furniture = build_furniture(curve, pts, params if self.furniture else dict(params, pavement=0.0), excl,
+                                    collection, engine)
         # Neighbouring roads must leave room for this road's junctions too: rebuild those that cross it
         # (unedited parts only), then the junction patches.
         if self.update_neighbours:

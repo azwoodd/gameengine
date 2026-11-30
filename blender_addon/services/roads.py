@@ -698,3 +698,58 @@ def loft(rows, thickness, uv_scale=4.0):
     faces.append(tuple(idx[-1][0]))
     uvs.append(tuple((0.0, 0.0) for _ in idx[-1][0]))
     return verts, faces, uvs
+
+
+# ---- street furniture (V1.2) ----------------------------------------------------------------------------
+def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree_spacing=15.0, trees=True):
+    """Lamp posts and street trees along a resampled centre line: [(kind, x, y, z, yaw_rad)].
+    Lamps stand 0.5 m behind the kerb on both sides, staggered (each side every `lamp_spacing`), arm over the
+    road; trees stand in the verge 1.5 m behind the pavement every `tree_spacing`, clear of the lamps. Nothing
+    is placed inside the junction circles (`exclusions`) or within 3 m of a road end. Heights follow the
+    pavement surface (kerb + fall) or the verge (back of the pavement)."""
+    p = dict(DEFAULTS, **(params or {}))
+    if p["pavement"] <= 0:
+        return []
+    fr = frames(points)
+    s = [0.0]
+    for a, b in zip(points, points[1:]):
+        s.append(s[-1] + math.dist(a[:2], b[:2]))
+    total = s[-1]
+    half = p["width"] / 2
+    edge_dz = -p["crossfall"] * half + p["kerb"]
+
+    def at(d):
+        i = min(range(len(s) - 1), key=lambda k: abs(s[k] - d) if s[k] <= d <= s[k + 1] else 1e9)
+        t = (d - s[i]) / max(1e-9, s[i + 1] - s[i])
+        q = tuple(points[i][k] + (points[i + 1][k] - points[i][k]) * t for k in range(3))
+        return q, fr[i][1], fr[i][2]
+
+    def clear(x, y):
+        return all(math.hypot(x - jx, y - jy) > r + 1.0 for jx, jy, r in exclusions)
+
+    out = []
+    lamps = []
+    for side in (1, -1):
+        d = 3.0 + (lamp_spacing / 2 if side < 0 else 0.0)
+        while d <= total - 3.0:
+            q, t, n = at(d)
+            off = half + 0.5
+            x, y = q[0] + n[0] * off * side, q[1] + n[1] * off * side
+            if clear(x, y):
+                z = q[2] + edge_dz + p["pavement_fall"] * 0.5
+                yaw = math.atan2(-n[0] * -side, n[1] * -side)  # +Y of the post points at the road
+                out.append(("lamp", x, y, z, yaw))
+                lamps.append((x, y))
+            d += lamp_spacing
+    if trees:
+        for side in (1, -1):
+            d = 3.0 + tree_spacing / 2
+            while d <= total - 3.0:
+                q, t, n = at(d)
+                off = half + p["pavement"] + 1.5
+                x, y = q[0] + n[0] * off * side, q[1] + n[1] * off * side
+                if clear(x, y) and all(math.hypot(x - lx, y - ly) > 4.0 for lx, ly in lamps):
+                    z = q[2] + edge_dz + p["pavement_fall"] * p["pavement"]
+                    out.append(("tree", x, y, z, 0.0))
+                d += tree_spacing
+    return out

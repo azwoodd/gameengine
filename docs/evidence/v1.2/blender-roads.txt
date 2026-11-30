@@ -1,0 +1,84 @@
+STATUS Installed "bobbin_mill_worldbuilder"
+Info: Created world 3a276a5d in /tmp/wb-roads-sc9d30tf/road world; add content, then Publish All
+Info: Identified 1 mesh placements
+Warning: high street: tight bend: 6.7 m radius
+Info: high street: road 85 sections, max gradient 3.0 %, tightest bend 7 m, 0 junction(s) (0 patch(es) in the network). Conform Terrain To Roads next
+[    0.3s] PASS Road From Curve: carriageway, 2 kerbed pavements, markings (189 quads, no collision)
+Info: terrain: graded to 1 road(s) and 0 junction(s); largest change 4.25 m; 588 face(s) refined near the roads
+[    0.8s] PASS Conform Terrain: ground stays below the road everywhere (max -0.151 m), far ground untouched
+Warning: high street: tight bend: 6.7 m radius
+Info: high street: road 85 sections, max gradient 3.0 %, tightest bend 7 m, 0 junction(s) (0 patch(es) in the network). Conform Terrain To Roads next
+Warning: high street: tight bend: 6.7 m radius
+Warning: high street road was edited by hand and was kept; the regenerated part was added beside it
+Info: high street: road 85 sections, max gradient 3.0 %, tightest bend 7 m, 0 junction(s) (0 patch(es) in the network). Conform Terrain To Roads next
+[    0.8s] PASS regenerate: unedited parts keep their IDs; a hand-edited mesh is kept, never overwritten
+Warning: high street: tight bend: 6.7 m radius
+Warning: high street road was edited by hand and was kept; the regenerated part was added beside it
+Info: high street: road 85 sections, max gradient 3.0 %, tightest bend 7 m, 0 junction(s) (0 patch(es) in the network). Conform Terrain To Roads next
+[    0.8s] PASS street furniture: 42 pieces on 4 shared meshes; IDs stable, a hand-moved lamp kept
+Error: ramp: gradient 30.0 % exceeds 20 % (cars cannot climb it)
+[    0.8s] PASS refused: 30 % gradient road
+INFO Draco mesh compression is available, use library at /tmp/claude-0/-home-user-gameengine/4ceac92f-5d87-52ad-a897-f06d7beb42be/scratchpad/blender/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: street lamp head
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.003525257110595703 s
+
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: street lamp post
+Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
+Error: Tangent space can only be computed for tris/quads, aborting
+10:38:42 | WARNING: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.0022077560424804688 s
+
+Warning: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: high street markings
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.0031766891479492188 s
+
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: high street pavement_left
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.002952098846435547 s
+
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: high street pavement_right
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.0027146339416503906 s
+
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: high street road
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.0035059452056884766 s
+
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: high street road.002
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.0031163692474365234 s
+
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: street tree crown
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.002306699752807617 s
+
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: street tree trunk
+Error: Tangent space can only be computed for tris/quads, aborting
+10:38:42 | WARNING: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.0017921924591064453 s
+
+Warning: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
+10:38:42 | INFO: Starting glTF 2.0 export
+10:38:42 | INFO: Extracting primitive: terrain
+10:38:42 | INFO: Primitives created: 1
+10:38:42 | INFO: Finished glTF 2.0 export in 0.024260997772216797 s
+
+Info: Publishing (full, 10 mesh export(s)) in the background
+[   31.4s] PASS published the road, graded terrain, spawn and car
+[   38.5s] PASS runtime: drove 16.9 m along the road, upright
+[   38.6s] PASS road tools test complete on Blender 4.5.17 LTS
+
+Blender quit

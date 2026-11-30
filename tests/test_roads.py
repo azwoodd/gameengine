@@ -222,5 +222,36 @@ class ConformWideRoadsAndJunctions(unittest.TestCase):
         self.assertLess(z, 1.0 - 0.025 * 3.65)
 
 
+
+class StreetFurniture(unittest.TestCase):
+    def test_lamps_behind_kerbs_trees_in_verges(self):
+        pts = R.road_points([(0, 0, 1.0), (120, 0, 1.0)])
+        items = R.street_furniture(pts)
+        lamps = [i for i in items if i[0] == "lamp"]
+        trees = [i for i in items if i[0] == "tree"]
+        self.assertTrue(lamps and trees)
+        for kind, x, y, z, yaw in lamps:
+            self.assertAlmostEqual(abs(y), 3.65 + 0.5)                              # 0.5 m behind the kerb
+            self.assertAlmostEqual(z, 1.0 - 0.025 * 3.65 + 0.125 + 0.025 * 0.5)     # on the pavement surface
+            arm = (-math.sin(yaw), math.cos(yaw))                                   # +Y of the post
+            self.assertLess(arm[1] * y, 0)                                          # the arm reaches over the road
+        north = sorted(x for k, x, y, z, w in lamps if y > 0)
+        south = sorted(x for k, x, y, z, w in lamps if y < 0)
+        self.assertEqual(north[1] - north[0], 30.0)
+        self.assertEqual(south[0] - north[0], 15.0)                                 # staggered sides
+        for kind, x, y, z, yaw in trees:
+            self.assertAlmostEqual(abs(y), 3.65 + 2.0 + 1.5)
+            self.assertTrue(all(math.hypot(x - lx, y - ly) > 4.0 for _, lx, ly, _, _ in lamps))
+        self.assertTrue(all(3.0 <= i[1] <= 117.0 for i in items))
+
+    def test_clear_of_junctions_and_off_without_pavements(self):
+        pts = R.road_points([(-60, 0, 1.0), (60, 0, 1.0)])
+        items = R.street_furniture(pts, exclusions=[(0.0, 0.0, 9.65)])
+        self.assertTrue(items)
+        self.assertTrue(all(math.hypot(x, y) > 10.65 for _, x, y, _, _ in items))
+        self.assertEqual(R.street_furniture(pts, {"pavement": 0.0}), [])
+        self.assertFalse([i for i in R.street_furniture(pts, trees=False) if i[0] == "tree"])
+
+
 if __name__ == "__main__":
     unittest.main()

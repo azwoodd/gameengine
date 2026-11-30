@@ -16,7 +16,7 @@ FALLBACK_COLOURS = {
     "cobble": [0.42, 0.4, 0.38, 1], "asphalt": [0.18, 0.18, 0.19, 1], "concrete": [0.6, 0.6, 0.58, 1],
     "pavement": [0.55, 0.54, 0.52, 1], "metal": [0.35, 0.36, 0.38, 1], "grass": [0.25, 0.4, 0.15, 1],
     "soil": [0.35, 0.27, 0.2, 1], "wood": [0.45, 0.32, 0.2, 1], "glass": [0.85, 0.9, 0.9, 0.25],
-    "stone": [0.5, 0.47, 0.42, 1], "water_edge": [0.16, 0.15, 0.13, 1],
+    "stone": [0.5, 0.47, 0.42, 1], "water_edge": [0.16, 0.15, 0.13, 1], "foliage": [0.07, 0.15, 0.045, 1],
 }
 SURFACE_FALLBACK = {"sandstone": "stone", "slate": "stone", "pavement": "concrete"}
 ROLES = (("base", "base"), ("normal", "normal"), ("orm", "arm"), ("ao", "ao"), ("roughness", "roughness"),

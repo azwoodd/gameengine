@@ -773,6 +773,37 @@
       "alpha": "opaque",
       "use": "Wet canal edge; constants only (canal water itself is shader-side). May reuse the 'stone' maps with these constants.",
       "acquired": null
+    },
+    {
+      "name": "foliage",
+      "provider": null,
+      "page": null,
+      "licence": "n/a (constants only)",
+      "files": {
+        "base": null,
+        "normal": null,
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": null
+      },
+      "sha256": {},
+      "tile_m": null,
+      "surface": "grass",
+      "runtime_max_size": null,
+      "constants": {
+        "base_color": [
+          0.07,
+          0.15,
+          0.045,
+          1.0
+        ],
+        "metallic": 0.0,
+        "roughness": 0.85
+      },
+      "alpha": "opaque",
+      "use": "Tree crowns and hedges (V1.2 street trees); constants only, no texture.",
+      "acquired": null
     }
   ]
 }

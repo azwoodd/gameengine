@@ -129,6 +129,26 @@ def main():
         bpy.data.objects.remove(next(o for o in roads3 if o is not edited and o["bobbin_road_part"] == "road"))
         ok("regenerate: unedited parts keep their IDs; a hand-edited mesh is kept, never overwritten")
 
+        # Street furniture: lamps and trees along the road, four shared meshes (one asset each), posts and
+        # trunks collide, arms and crowns do not; regeneration keeps IDs; a hand-moved lamp stays put.
+        PL = addon.services.identity.PLACEMENT
+        furn = [o for o in bpy.data.objects if o.get("bobbin_road_furniture")]
+        kinds = {json.loads(o["bobbin_road_furniture"])[2] for o in furn}
+        assert {"lamp:post", "lamp:head"} <= kinds and len({o.data.name for o in furn}) <= 4, kinds
+        assert all(o.data.bobbin.collision == ("convex" if json.loads(o["bobbin_road_furniture"])[2] in ("lamp:post", "tree:trunk") else "none")
+                   for o in furn)
+        fids = {o["bobbin_road_furniture"]: o[PL] for o in furn}
+        lamp = next(o for o in furn if json.loads(o["bobbin_road_furniture"])[2] == "lamp:post")
+        lamp.location.x += 1.0
+        moved = tuple(lamp.location)
+        select(curve)
+        op("bobbin.road_from_curve")
+        furn2 = {o["bobbin_road_furniture"]: o for o in bpy.data.objects if o.get("bobbin_road_furniture")}
+        assert {k: o[PL] for k, o in furn2.items()} == fids
+        assert tuple(furn2[lamp["bobbin_road_furniture"]].location) == moved
+        ok(f"street furniture: {len(furn)} pieces on {len({o.data.name for o in furn})} shared meshes; IDs stable, "
+           "a hand-moved lamp kept")
+
         steep = bpy.data.curves.new("ramp", "CURVE")
         steep.dimensions = "3D"
         s2 = steep.splines.new("POLY")
