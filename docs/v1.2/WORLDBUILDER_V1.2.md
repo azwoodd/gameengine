@@ -48,7 +48,20 @@ Everything is normal Blender modelling. Units: metres. Axes: **+X east, +Y north
 | LODs, shadows, always-resident | Assets panel per mesh |
 | Interiors with portals and doors | Interiors panel (unchanged from V1, see `docs/WORLDBUILDER_V1.md`) |
 
-### Real-world data: Import OSM
+### Real-world data: one step (Real-World Block From OSM)
+
+1. On openstreetmap.org, zoom to your block (Great Britain), **Export** → save the `.osm` file.
+2. **Author > New World Project** (an empty folder; leave the origin at 0).
+3. **Author > Real-World Block From OSM** → pick the file. WorldBuilder sets the world origin to the block's
+   National Grid centre, makes a flat grass terrain covering it (or uses the terrain mesh you selected),
+   imports the buildings and roads, builds every road with its junctions, conforms the terrain and puts a
+   spawn on a pavement near the centre.
+4. **Publish & Play**. Then improve it: model the real buildings over the blocks, add props, water, vehicles.
+
+Only Great Britain is supported (the world frame is the British National Grid); other areas are refused.
+OSM has no ground heights: the terrain is flat until you sculpt it or use a heightmap.
+
+### Real-world data step by step: Import OSM
 
 1. On openstreetmap.org, zoom to your block, **Export** → save the `.osm` file (keep it small: one or a few
    streets).

@@ -4,6 +4,7 @@ extruded to the tagged height, on the selected terrain if any) and road centreli
 OSM tags) in the world's authoring frame - the starting point for modelling a real block by hand.
 OSM data: (c) OpenStreetMap contributors, ODbL 1.0 - provenance is recorded in source/osm_provenance.json."""
 import json
+import math
 from pathlib import Path
 
 import bmesh
@@ -13,7 +14,9 @@ from mathutils import Vector
 
 from .. import properties
 from ..services import osm as O
+from ..services import roads as R
 from ..services import scene as scenesvc
+from ..services import world as worldinfo
 from ..services.common import new_uuid, read_json, write_json
 from ..services.identity import ASSET, PLACEMENT
 
@@ -171,4 +174,138 @@ class BOBBIN_OT_roads_from_selected(bpy.types.Operator):
         return {"FINISHED"} if built else {"CANCELLED"}
 
 
-classes = (BOBBIN_OT_import_osm, BOBBIN_OT_roads_from_selected)
+def _make_terrain(context, bounds, engine, margin=40.0, spacing=4.0, max_cells=300):
+    """Flat grass terrain covering the OSM bounds (+ margin), as an ordinary placement."""
+    x0, y0, x1, y1 = bounds[0] - margin, bounds[1] - margin, bounds[2] + margin, bounds[3] + margin
+    step = max(spacing, (x1 - x0) / max_cells, (y1 - y0) / max_cells)
+    nx, ny = max(2, int(math.ceil((x1 - x0) / step)) + 1), max(2, int(math.ceil((y1 - y0) / step)) + 1)
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    bm = bmesh.new()
+    grid = [[bm.verts.new((x0 + i * step - cx, y0 + j * step - cy, 0.0)) for i in range(nx)] for j in range(ny)]
+    for j in range(ny - 1):
+        for i in range(nx - 1):
+            bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
+    uv = bm.loops.layers.uv.verify()
+    for f in bm.faces:
+        for loop in f.loops:
+            loop[uv].uv = ((loop.vert.co.x + cx) / 4, (loop.vert.co.y + cy) / 4)
+    mesh = bpy.data.meshes.new("terrain")
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.materials.append(scenesvc.ensure_library_material("grass", engine))
+    mesh.bobbin.collision = "mesh"
+    mesh[ASSET] = new_uuid()
+    obj = bpy.data.objects.new("terrain", mesh)
+    obj.location = (cx, cy, 0.0)
+    obj[PLACEMENT] = new_uuid()
+    context.scene.collection.objects.link(obj)
+    return obj
+
+
+def _select_only(context, objects):
+    for o in context.selected_objects:
+        o.select_set(False)
+    for o in objects:
+        o.select_set(True)
+    context.view_layer.objects.active = objects[0] if objects else None
+
+
+class BOBBIN_OT_osm_block(bpy.types.Operator):
+    """One step from an OpenStreetMap export to a playable block: sets the world origin from the data (new
+    worlds), makes a terrain (unless one is selected), imports buildings and roads, builds every road with its
+    junctions, conforms the terrain and adds a spawn on a pavement. Then Publish & Play"""
+    bl_idname = "bobbin.osm_block"
+    bl_label = "Real-World Block From OSM"
+    bl_options = {"REGISTER", "UNDO"}
+    filepath: StringProperty(subtype="FILE_PATH")
+    filter_glob: StringProperty(default="*.osm", options={"HIDDEN"})
+    footways: BoolProperty(name="Include footpaths", default=False)
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        from . import roads as road_ops
+        world = properties.world_dir(context)
+        if not world or not (Path(world) / "world.json").is_file():
+            self.report({"ERROR"}, "Create the world first: Author > New World Project (an empty folder)")
+            return {"CANCELLED"}
+        path = Path(bpy.path.abspath(self.filepath))
+        try:
+            data = path.read_bytes()
+            centre = O.centre_bng(data)
+        except (OSError, ValueError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        doc_path = Path(world) / "world.json"
+        doc = read_json(doc_path)
+        published = (Path(world) / "store" / "active").is_file()
+        if (doc.get("origin_e", 0.0), doc.get("origin_n", 0.0)) == (0.0, 0.0):
+            if published:
+                self.report({"ERROR"}, "This world is fictional (origin 0, 0) and already published: make a New World "
+                                       "Project for real-world data")
+                return {"CANCELLED"}
+            doc["origin_e"], doc["origin_n"] = centre
+            write_json(doc_path, doc)
+            worldinfo.clear_cache()
+            self.report({"INFO"}, f"World origin set to National Grid {centre[0]:.0f} E, {centre[1]:.0f} N (the block's centre)")
+        engine = properties.engine_dir()
+        active = context.active_object
+        terrain = active if active is not None and active.type == "MESH" and not active.get("osm_id") \
+            and not active.get(road_ops.SOURCE) else None
+        if terrain is None:
+            try:
+                result = O.parse(data, doc["origin_e"], doc["origin_n"], self.footways)
+            except ValueError as error:
+                self.report({"ERROR"}, str(error))
+                return {"CANCELLED"}
+            terrain = _make_terrain(context, result["bounds"], engine)
+        before = {o.name for o in bpy.data.objects}
+        _select_only(context, [terrain])
+        if bpy.ops.bobbin.import_osm(filepath=str(path), footways=self.footways) != {"FINISHED"}:
+            return {"CANCELLED"}
+        curves = [o for o in bpy.data.objects if o.name not in before and o.type == "CURVE" and o.get("osm_id")]
+        built = 0
+        if curves:
+            _select_only(context, curves)
+            try:
+                bpy.ops.bobbin.roads_from_selected()
+            except RuntimeError as error:
+                self.report({"WARNING"}, str(error).splitlines()[0][:200])
+            built = len({o.get(road_ops.SOURCE) for o in bpy.data.objects if o.get(road_ops.SOURCE) in {c.name for c in curves}})
+            _select_only(context, [terrain])
+            try:
+                bpy.ops.bobbin.conform_terrain()
+            except RuntimeError as error:
+                self.report({"WARNING"}, str(error).splitlines()[0][:200])
+        spawn = next((o for o in context.scene.objects if o.bobbin.role == "SPAWN"), None)
+        if spawn is None:
+            net = road_ops.road_network(context)
+            best = None
+            for name, (pts, prm) in net.items():
+                d, z, _ = R.nearest_on_polyline(pts, 0.0, 0.0)
+                if best is None or d < best[0]:
+                    best = (d, name, pts, dict(R.DEFAULTS, **prm))
+            spawn = bpy.data.objects.new("spawn", None)
+            spawn.empty_display_type = "SINGLE_ARROW"
+            spawn.bobbin.role = "SPAWN"
+            spawn[scenesvc.FEATURE_ID] = new_uuid()
+            if best is not None:
+                _, _, pts, prm = best
+                k = min(range(len(pts)), key=lambda i: math.hypot(pts[i][0], pts[i][1]))
+                (px, py, pz), (tx, ty), (nx, ny) = R.frames(pts)[k]
+                off = prm["width"] / 2 + prm["pavement"] / 2 if prm["pavement"] > 0 else 0.0
+                lift = (prm["kerb"] - prm["crossfall"] * prm["width"] / 2 + prm["pavement_fall"] * prm["pavement"] / 2) if off else 0.0
+                spawn.location = (px + nx * off, py + ny * off, pz + lift + 0.1)
+                spawn.rotation_euler = (0.0, 0.0, math.atan2(-tx, ty))
+            else:
+                spawn.location = (0.0, 0.0, 1.0)
+            context.scene.collection.objects.link(spawn)
+        _select_only(context, [terrain])
+        self.report({"INFO"}, f"Real-world block ready: {built} road(s) built, terrain conformed, spawn placed. "
+                              "Model over the building blocks as you like, then Publish & Play")
+        return {"FINISHED"}
+
+
+classes = (BOBBIN_OT_import_osm, BOBBIN_OT_roads_from_selected, BOBBIN_OT_osm_block)

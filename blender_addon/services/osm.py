@@ -164,6 +164,33 @@ def parse(data, origin_e, origin_n, include_footways=False):
             "sha256": hashlib.sha256(data).hexdigest(), "warnings": warnings[:50]}
 
 
+def centre_bng(data, snap=10.0):
+    """National Grid (easting, northing) of the centre of the export's nodes, snapped to `snap` metres - a
+    world origin that keeps the imported coordinates small. Also checks the area lies in or near Great
+    Britain (the National Grid is only valid there). Raises ValueError."""
+    if len(data) > MAX_BYTES:
+        raise ValueError(f"OSM file is larger than {MAX_BYTES >> 20} MiB; export a smaller area")
+    try:
+        root = ET.fromstring(data)
+    except ET.ParseError as error:
+        raise ValueError(f"not an OSM XML file: {error}") from error
+    lats, lons = [], []
+    for nd in root.iter("node"):
+        try:
+            lats.append(float(nd.get("lat")))
+            lons.append(float(nd.get("lon")))
+        except (TypeError, ValueError):
+            continue
+    if not lats:
+        raise ValueError("the OSM file has no nodes")
+    lat, lon = (min(lats) + max(lats)) / 2, (min(lons) + max(lons)) / 2
+    if not (49.0 <= lat <= 61.5 and -9.0 <= lon <= 2.5):
+        raise ValueError(f"the area ({lat:.3f}, {lon:.3f}) is outside Great Britain: the world's British National "
+                         "Grid frame would distort it (other regions are not supported yet)")
+    e, n = wgs84_to_bng(lat, lon)
+    return round(e / snap) * snap, round(n / snap) * snap
+
+
 def provenance(filename, result):
     return {"source": "OpenStreetMap (user export)", "file": filename, "sha256": result["sha256"],
             "licence": "ODbL-1.0", "attribution": "(c) OpenStreetMap contributors",

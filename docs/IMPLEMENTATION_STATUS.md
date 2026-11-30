@@ -16,6 +16,7 @@ V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pendin
 | Road tools (curve roads, markings, corner fillets, automatic junctions, terrain conforming) | PASS (Blender 4.5.17 background + runtime drive; lavapipe images) | `tests/blender_roads.py`, `tests/test_roads.py` |
 | Import OSM (buildings + road curves, National Grid, ODbL provenance) | PASS (synthetic fixture; real OSM export not yet tried) | `tests/blender_osm.py`, `tests/test_osm.py` |
 | Road junctions: kerb returns, corner pavements, give-way lines; Conform Terrain per-road widths, junctions, refine | PASS (Linux, software Vulkan render; real OSM export not yet tried) | `tests/test_roads.py`, `tests/blender_osm.py`, `docs/evidence/v1.2/osm-junction-kerb-returns-vulkan-lavapipe.jpg` |
+| Real-World Block From OSM (one-step beginner flow) | PASS (synthetic fixture, Linux headless runtime) | `tests/blender_osm.py` |
 | Publish & Play (publish then launch; hot reload when running) | PASS (Linux headless runtime; Windows launch NOT RUN) | `tests/blender_publish_play.py` |
 | Textured skinned characters | PASS (container, lavapipe image) | `tests/blender_character.py` |
 | Multiple vehicles per world | PASS (container) | route `devworld_two_vehicles` |

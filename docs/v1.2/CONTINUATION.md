@@ -27,6 +27,7 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 12 | Foot IK (two-bone legs onto ray-cast ground, pelvis lowering, smoothing; procedural and authored skeletons) | `HUMANOID_STANDARD.md` | runtime_tests foot IK |
 | 14 | Publish & Play (publish, then start the engine; hot reload if it is already running; nothing starts on problems) | `WORLDBUILDER_V1.2.md` §4 | `blender_publish_play.py` (real runtime, headless) |
 | 15 | Junctions: kerb returns, corner pavements, give-way lines; angle-aware junction radius; Conform Terrain uses each road's width, junction surfaces, a slab-depth margin and refines coarse terrain (fixes ground showing through roads) | `WORLDBUILDER_V1.2.md` | `test_roads.py` JunctionLayout/ConformWide…, `blender_osm.py` (ray-cast: no poke-through) |
+| 16 | Real-World Block From OSM (one step: origin from the data, terrain, import, roads + junctions, conform, spawn; GB only) | `WORLDBUILDER_V1.2.md` | `blender_osm.py` (Publish & Play + runtime walk from the generated spawn) |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,

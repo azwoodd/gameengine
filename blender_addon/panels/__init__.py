@@ -83,6 +83,7 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         play.enabled = not tasks.busy()
         play.operator("bobbin.publish_and_play", text="Publish & Play", icon="PLAY").scope = "ALL"
         layout.label(text="Real-world data (OpenStreetMap export):")
+        layout.operator("bobbin.osm_block", icon="WORLD_DATA")
         row = layout.row(align=True)
         row.operator("bobbin.import_osm", icon="IMPORT")
         row.operator("bobbin.roads_from_selected", text="Roads From Curves", icon="CURVE_PATH")

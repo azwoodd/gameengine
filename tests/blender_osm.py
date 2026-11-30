@@ -45,6 +45,21 @@ def select(*objs):
     bpy.context.view_layer.objects.active = objs[-1]
 
 
+def refused_block(fixture):
+    """Real-World Block on a fictional world that is already published must be refused."""
+    with tempfile.TemporaryDirectory(prefix="wb-osm-fict-") as t:
+        w = Path(t) / "fictional"
+        saved = bpy.context.scene.bobbin_world.world_dir
+        op("bobbin.new_world", directory=str(w))
+        (w / "store" / "active").write_text("0" * 64)  # stands in for a published revision
+        try:
+            r = bpy.ops.bobbin.osm_block(filepath=str(fixture))
+        except RuntimeError:
+            r = {"CANCELLED"}
+        bpy.context.scene.bobbin_world.world_dir = saved
+        return "cancelled" if r == {"CANCELLED"} else str(r)
+
+
 def main():
     assert os.environ.get("BLENDER_USER_EXTENSIONS"), "isolated profile required"
     assert bpy.ops.extensions.package_install_files(repo="user_default", filepath=str(ZIP), enable_on_install=True) == {"FINISHED"}
@@ -166,6 +181,54 @@ def main():
             shutil.rmtree(keep, ignore_errors=True)
             shutil.copytree(world, keep)
             bpy.ops.wm.save_as_mainfile(filepath=str(keep / "osm_block.blend"), copy=True)
+
+        # ---- one step: Real-World Block From OSM on a brand-new world (origin 0, 0) ----
+        for o in list(bpy.data.objects):
+            bpy.data.objects.remove(o)
+        block = Path(tmp) / "block world"
+        op("bobbin.new_world", directory=str(block))
+        fixture = ROOT / "fixtures" / "osm" / "synthetic_block.osm"
+        op("bobbin.osm_block", filepath=str(fixture))
+        doc = json.loads((block / "world.json").read_text())
+        e, n = addon.services.osm.centre_bng(fixture.read_bytes())
+        assert (doc["origin_e"], doc["origin_n"]) == (e, n) and e % 10 == 0 and 380000 < e < 386000, doc
+        terrain = bpy.data.objects.get("terrain")
+        assert terrain is not None and terrain.data.bobbin.collision == "mesh"
+        assert len([o for o in bpy.data.objects if str(o.get("osm_id", "")).startswith("way/") and o.type == "MESH"]) == 3
+        assert len({o.get("bobbin_road_source") for o in bpy.data.objects if o.get("bobbin_road_source")}) == 2
+        assert len([o for o in bpy.data.objects if o.get("bobbin_junction")]) == 1
+        spawn = next(o for o in bpy.data.objects if o.bobbin.role == "SPAWN")
+        bpy.context.view_layer.update()
+        dg = bpy.context.evaluated_depsgraph_get()
+        hit, loc, _, _, under, _ = bpy.context.scene.ray_cast(dg, spawn.location + Vector((0, 0, 0.5)), Vector((0, 0, -1)))
+        assert hit and "pavement" in under.name and 0.0 < spawn.location.z - loc.z < 0.3, (under.name if hit else None, spawn.location)
+        assert refused_block(fixture) == "cancelled"  # a published fictional world is not re-anchored (checked below)
+        ok(f"Real-World Block From OSM: origin {e:.0f} E {n:.0f} N from the data, terrain, 3 buildings, 2 roads, "
+           f"1 junction, spawn on the pavement ({under.name})")
+        if "--runtime" in ARGS:
+            addon.services.publish.engine["proc"] = None
+            prefs = bpy.context.preferences.addons[MODULE].preferences
+            prefs.runtime_args = "--headless --virtual-fps 30 --duration 3"
+            bpy.context.scene.bobbin_world.wait_for_ack = False
+            op("bobbin.publish_and_play", scope="ALL")
+            addon.services.tasks.run_until_idle(900)
+            proc = addon.services.publish.engine["proc"]
+            assert proc is not None, addon.services.publish.last
+            assert proc.wait(timeout=120) == 0
+            ack = json.loads((block / "store" / "runtime_ack.json").read_text())
+            assert ack["state"] == "active" and ack["revision"] == (block / "store" / "active").read_text().strip(), ack
+            route = Path(tmp) / "walk_route.json"  # (the first walk's report overwrote walk.json)
+            route.write_text(json.dumps({"description": "walk from the generated spawn", "steps": [
+                {"t0": 1.5, "action": "expect grounded"}, {"t0": 1.6, "action": "mark a"},
+                {"t0": 1.6, "t1": 4.0, "move_y": 1.0}, {"t0": 4.1, "action": "expect moved_from_mark_gt 3.0"}]}))
+            run = subprocess.run([str(engine), "--world", str(block), "--headless", "--script", str(route), "--duration", "4.5",
+                                  "--report", str(Path(tmp) / "walk_block")], capture_output=True, text=True, timeout=300)
+            assert (Path(tmp) / "walk_block.json").is_file(), (run.returncode, run.stdout[-1500:], run.stderr[-1500:])
+            rep = json.loads((Path(tmp) / "walk_block.json").read_text())
+            failed = [r for r in rep["script_results"] if r.get("pass") is False]
+            assert run.returncode == 0 and not failed, (failed, run.stdout[-1000:])
+            ok("Publish & Play on the block: engine started headless and acknowledged the revision; the player spawns "
+               "grounded on the pavement and walks")
         addon.services.tasks.shutdown()
     ok(f"OSM import test complete on Blender {bpy.app.version_string}")
 
