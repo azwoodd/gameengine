@@ -7,6 +7,7 @@
 #include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
 #include "gameplay/Traffic.hpp"
+#include "gameplay/Pedestrians.hpp"
 #include "core/Settings.hpp"
 #include "gameplay/Vehicle.hpp"
 #include "gameplay/Water.hpp"
@@ -1040,6 +1041,31 @@ static void test_traffic(const fs::path& root) {
     CHECK(std::fabs(v.forward_speed()) < 0.5f);
 }
 
+static void test_walk_network() {
+    // A residential road, a footway and a motorway: pavement lines both sides 1.3 m behind the kerbs, the
+    // footway's centre line, nothing for the motorway.
+    std::vector<RoadRecord> roads{make_road({{0, 0, 0}, {50, 0, 0}}), make_road({{50, 0, 0}, {50, 0, -40}}, "footway", 2.0f),
+                                  make_road({{0, 0, 100}, {100, 0, 100}}, "motorway", 11.0f)};
+    WalkNetwork w;
+    w.build(roads);
+    CHECK(w.lines.size() == 3);
+    int pavements = 0;
+    for (std::size_t i = 0; i < w.lines.size(); ++i) {
+        const auto& l = w.lines[i];
+        if (std::fabs(l.pts.front().z) > 1.0 && std::fabs(l.pts.back().z) > 1.0 && l.pts.back().x > 40) {
+            ++pavements;
+            CHECK(std::fabs(std::fabs(l.pts.front().z) - (3.65 + 1.3)) < 1e-6);
+        }
+    }
+    CHECK(pavements == 2);
+    CHECK(std::fabs(w.point_at(0, 10.0).x - 10.0) < 1e-6 || std::fabs(w.point_at(0, 10.0).x - 40.0) < 1e-6 ||
+          std::fabs(w.point_at(0, 10.0).z) > 1.0);
+    auto ends = w.ends_near({50, 0, 0}, 5.0);
+    CHECK(ends.size() == 3);  // both pavement ends and the start of the footway
+    DVec3 d = w.direction_at(0, 1.0);
+    CHECK(std::fabs(length(d) - 1.0) < 1e-9 && d.y == 0.0);
+}
+
 int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
@@ -1061,6 +1087,7 @@ int main(int argc, char** argv) {
                  {"skinned mesh (ADR-018)", [&] { test_skinned_mesh(root); }},
                  {"foot IK (V1.2)", [&] { test_foot_ik(root); }},
                  {"traffic lanes + driver (V1.2)", [&] { test_traffic(root); }},
+                 {"pedestrian walk network (V1.2)", test_walk_network},
                  {"portals", test_portals},
                  {"settings", [&] { test_settings(fs::temp_directory_path() / "bobbin_settings_tests"); }}};
     for (auto& t : tests) {

@@ -86,9 +86,11 @@ std::vector<std::vector<DVec3>> split(const std::vector<DVec3>& pts, std::vector
     return res;
 }
 
+}  // namespace
+
 // Drivable path: resampled at ~1 m, then smoothed (binomial passes; ends fixed) so corners drawn sharper
 // than a car can turn (survey data has 1 m hairpins) become curves a car can follow.
-std::vector<DVec3> smooth_path(const std::vector<DVec3>& pts, int passes = 12) {
+std::vector<DVec3> smooth_path(const std::vector<DVec3>& pts, int passes) {
     std::vector<DVec3> r{pts[0]};
     for (std::size_t i = 1; i < pts.size(); ++i) {
         double d = plan_dist(pts[i - 1], pts[i]);
@@ -119,7 +121,6 @@ std::vector<DVec3> offset_line(const std::vector<DVec3>& pts, double off) {
     return out;
 }
 
-}  // namespace
 
 float road_speed_limit(const std::string& kind) {
     static const std::map<std::string, float> table{

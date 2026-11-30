@@ -1,5 +1,5 @@
 STATUS Installed "bobbin_mill_worldbuilder"
-Info: Created world f48685c6 in /tmp/wb-osm-m1x5bm53/osm world; add content, then Publish All
+Info: Created world d9660cfb in /tmp/wb-osm-l5su6kh3/osm world; add content, then Publish All
 Info: Identified 1 mesh placements
 Warning: way 203: 1 node(s) outside the export, skipped
 Info: OSM: 3 buildings, 2 road centrelines (c) OpenStreetMap contributors (ODbL). Select road curves > Roads From Selected Curves
@@ -12,115 +12,115 @@ Info: Test Street: road 91 sections, max gradient 2.0 %, tightest bend 6 m, 1 ju
 Info: osm road 201: road 51 sections, max gradient 0.0 %, tightest bend inf m, 1 junction(s) (1 patch(es) in the network). Conform Terrain To Roads next
 Info: Built 2 road(s); 0 refused (see warnings)
 Info: terrain: graded to 2 road(s) and 1 junction(s); largest change 0.40 m; 403 face(s) refined near the roads
-[    1.2s] PASS Roads From Selected Curves (OSM widths, rounded corners, junction patch + kerb returns + give-way on the minor road) + Conform Terrain
+[    1.3s] PASS Roads From Selected Curves (OSM widths, rounded corners, junction patch + kerb returns + give-way on the minor road) + Conform Terrain
 INFO Draco mesh compression is available, use library at /tmp/claude-0/-home-user-gameengine/4ceac92f-5d87-52ad-a897-f06d7beb42be/scratchpad/blender/blender-4.5.17-linux-x64/4.5/scripts/addons_core/io_scene_gltf2/libextern_draco.so
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: osm building 100
-10:39:28 | INFO: Primitives created: 4
-10:39:28 | INFO: Finished glTF 2.0 export in 0.0070264339447021484 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: osm building 100
+11:02:35 | INFO: Primitives created: 4
+11:02:35 | INFO: Finished glTF 2.0 export in 0.007866144180297852 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: street lamp head
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.002820253372192383 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: street lamp head
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.003197193145751953 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: street lamp post
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: street lamp post
 Blender 4.5.17 LTS (hash 2f5ec98689b8 built 2026-11-24 01:31:29)
 Error: Tangent space can only be computed for tris/quads, aborting
-10:39:28 | WARNING: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.002850770950317383 s
+11:02:35 | WARNING: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0034821033477783203 s
 
 Warning: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: Test Street markings
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.003900766372680664 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: Test Street markings
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.004494667053222656 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: Test Street pavement_left
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.003538370132446289 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: Test Street pavement_left
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0038251876831054688 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: Test Street pavement_right
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.003584146499633789 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: Test Street pavement_right
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0037462711334228516 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: Test Street road
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.004154205322265625 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: Test Street road
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.004396200180053711 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: street tree crown
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.0029191970825195312 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: street tree crown
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.003226041793823242 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: street tree trunk
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: street tree trunk
 Error: Tangent space can only be computed for tris/quads, aborting
-10:39:28 | WARNING: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.0026044845581054688 s
+11:02:35 | WARNING: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0027627944946289062 s
 
 Warning: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,49
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.0029082298278808594 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,49
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0031387805938720703 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,49 give way
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.003512144088745117 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,49 give way
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0036857128143310547 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,49 pavements
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.0031011104583740234 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,49 pavements
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.003233194351196289 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: osm building 101
-10:39:28 | INFO: Primitives created: 4
-10:39:28 | INFO: Finished glTF 2.0 export in 0.005277395248413086 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: osm building 101
+11:02:35 | INFO: Primitives created: 4
+11:02:35 | INFO: Finished glTF 2.0 export in 0.005707502365112305 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: osm building 102
-10:39:28 | INFO: Primitives created: 4
-10:39:28 | INFO: Finished glTF 2.0 export in 0.02402186393737793 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: osm building 102
+11:02:35 | INFO: Primitives created: 4
+11:02:35 | INFO: Finished glTF 2.0 export in 0.030569791793823242 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: osm road 201 markings
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.003553152084350586 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: osm road 201 markings
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.003971099853515625 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: osm road 201 pavement_left
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.003140687942504883 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: osm road 201 pavement_left
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.003505706787109375 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: osm road 201 pavement_right
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.0031783580780029297 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: osm road 201 pavement_right
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0035898685455322266 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: osm road 201 road
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.003294706344604492 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: osm road 201 road
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.0036652088165283203 s
 
-10:39:28 | INFO: Starting glTF 2.0 export
-10:39:28 | INFO: Extracting primitive: terrain
-10:39:28 | INFO: Primitives created: 1
-10:39:28 | INFO: Finished glTF 2.0 export in 0.043175458908081055 s
+11:02:35 | INFO: Starting glTF 2.0 export
+11:02:35 | INFO: Extracting primitive: terrain
+11:02:35 | INFO: Primitives created: 1
+11:02:35 | INFO: Finished glTF 2.0 export in 0.04790639877319336 s
 
 Info: Publishing (full, 19 mesh export(s)) in the background
-[   32.2s] PASS published: 103 placements
-[   37.0s] PASS runtime: walked in the imported block
+[   32.4s] PASS published: 103 placements
+[   37.2s] PASS runtime: walked in the imported block
 Info: Saved copy as "osm_block.blend"
-Info: Created world 38d9d4cd in /tmp/wb-osm-m1x5bm53/block world; add content, then Publish All
+Info: Created world a4534ba8 in /tmp/wb-osm-l5su6kh3/block world; add content, then Publish All
 Warning: way 203: 1 node(s) outside the export, skipped
 Info: OSM: 3 buildings, 2 road centrelines (c) OpenStreetMap contributors (ODbL). Select road curves > Roads From Selected Curves
 Warning: Test Street: tight bend: 6.0 m radius
@@ -133,114 +133,114 @@ Info: Built 2 road(s); 0 refused (see warnings)
 Info: terrain: graded to 2 road(s) and 1 junction(s); largest change 0.31 m; 428 face(s) refined near the roads
 Info: World origin set to National Grid 383000 E, 397580 N (the block's centre)
 Info: Real-world block ready: 2 road(s) built, terrain conformed, spawn and a parked car placed. Model over the building blocks as you like, then Publish & Play
-Info: Created world 9c0e8758 in /tmp/wb-osm-fict-8_1nl8g8/fictional; add content, then Publish All
+Info: Created world b689f5a7 in /tmp/wb-osm-fict-uodfd4gt/fictional; add content, then Publish All
 Error: This world is fictional (origin 0, 0) and already published: make a New World Project for real-world data
-[   37.6s] PASS Real-World Block From OSM: origin 383000 E 397580 N from the data, terrain, 3 buildings, 2 roads, 1 junction, spawn on the pavement (Test Street pavement_left)
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: osm building 100.001
-10:40:04 | INFO: Primitives created: 4
-10:40:04 | INFO: Finished glTF 2.0 export in 0.007933855056762695 s
+[   37.9s] PASS Real-World Block From OSM: origin 383000 E 397580 N from the data, terrain, 3 buildings, 2 roads, 1 junction, spawn on the pavement (Test Street pavement_left)
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: osm building 100.001
+11:03:11 | INFO: Primitives created: 4
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0081329345703125 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: street lamp head
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.0026044845581054688 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: street lamp head
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.003369569778442383 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: street lamp post
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: street lamp post
 Error: Tangent space can only be computed for tris/quads, aborting
-10:40:04 | WARNING: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.0023665428161621094 s
+11:03:11 | WARNING: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0030913352966308594 s
 
 Warning: street lamp post: Could not calculate tangents. Please try to triangulate the mesh first.
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: Test Street markings.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.00344085693359375 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: Test Street markings.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.004331827163696289 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: Test Street pavement_left.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.003270387649536133 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: Test Street pavement_left.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.004239559173583984 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: Test Street pavement_right.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.004242897033691406 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: Test Street pavement_right.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.003975629806518555 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: Test Street road.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.004085540771484375 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: Test Street road.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0043048858642578125 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: street tree crown
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.002959728240966797 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: street tree crown
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0031120777130126953 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: street tree trunk
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: street tree trunk
 Error: Tangent space can only be computed for tris/quads, aborting
-10:40:04 | WARNING: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.0029544830322265625 s
+11:03:11 | WARNING: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0032236576080322266 s
 
 Warning: street tree trunk: Could not calculate tangents. Please try to triangulate the mesh first.
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,-31
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.0032351016998291016 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,-31
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.003469705581665039 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,-31 give way
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.003606081008911133 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,-31 give way
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.003807544708251953 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,-31 pavements
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.0033845901489257812 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: junction Test Street+osm road 201@-34,-31 pavements
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.003522634506225586 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: osm building 101.001
-10:40:04 | INFO: Primitives created: 4
-10:40:04 | INFO: Finished glTF 2.0 export in 0.005765438079833984 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: osm building 101.001
+11:03:11 | INFO: Primitives created: 4
+11:03:11 | INFO: Finished glTF 2.0 export in 0.005931854248046875 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: osm building 102.001
-10:40:04 | INFO: Primitives created: 4
-10:40:04 | INFO: Finished glTF 2.0 export in 0.00522923469543457 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: osm building 102.001
+11:03:11 | INFO: Primitives created: 4
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0054857730865478516 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: osm road 201 markings.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.0037796497344970703 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: osm road 201 markings.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.003939151763916016 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: osm road 201 pavement_left.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.0033729076385498047 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: osm road 201 pavement_left.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0035300254821777344 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: osm road 201 pavement_right.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.003584146499633789 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: osm road 201 pavement_right.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.004391908645629883 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: osm road 201 road.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.003789663314819336 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: osm road 201 road.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.0040171146392822266 s
 
-10:40:04 | INFO: Starting glTF 2.0 export
-10:40:04 | INFO: Extracting primitive: terrain.001
-10:40:04 | INFO: Primitives created: 1
-10:40:04 | INFO: Finished glTF 2.0 export in 0.031135082244873047 s
+11:03:11 | INFO: Starting glTF 2.0 export
+11:03:11 | INFO: Extracting primitive: terrain.001
+11:03:11 | INFO: Primitives created: 1
+11:03:11 | INFO: Finished glTF 2.0 export in 0.03416633605957031 s
 
 Info: Publishing (full, 19 mesh export(s)) in the background
 Info: Saved copy as "block.blend"
-[   43.9s] PASS Publish & Play on the block: engine started headless and acknowledged the revision; the player spawns grounded on the pavement and walks; the parked car is ready
-[   44.9s] PASS traffic on the block: 8 lanes, 6 cars, 4 moving, 390 m driven, max lane error 0.02 m
-[   44.9s] PASS OSM import test complete on Blender 4.5.17 LTS
+[   44.4s] PASS Publish & Play on the block: engine started headless and acknowledged the revision; the player spawns grounded on the pavement and walks; the parked car is ready
+[   45.2s] PASS traffic on the block: 8 lanes, 6 cars, 5 moving, 351 m driven, max lane error 0.04 m; 8 pedestrians on 4 walk lines, 8 walking
+[   45.3s] PASS OSM import test complete on Blender 4.5.17 LTS
 
 Blender quit

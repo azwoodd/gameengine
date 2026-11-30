@@ -51,6 +51,7 @@ struct Options {
     double cam_x = 0, cam_y = 0, cam_z = 0, cam_yaw = 0, cam_pitch = 0;
     bool cull_none = false;
     int traffic = 0;                // ambient AI cars (V1.2); 0 = off
+    int pedestrians = 0;            // ambient walkers (V1.2); 0 = off
     std::uint64_t traffic_seed = 1;
     int debug_view = 0;
     float time_of_day = -1;
@@ -130,6 +131,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--virtual-fps") o.virtual_fps = std::stod(next());
         else if (a == "--traffic") o.traffic = std::clamp(std::stoi(next()), 0, 64);
         else if (a == "--traffic-seed") o.traffic_seed = std::stoull(next());
+        else if (a == "--pedestrians") o.pedestrians = std::clamp(std::stoi(next()), 0, 128);
         else if (a == "--duration") o.duration = std::stod(next());
         else if (a == "--screenshot") o.screenshot = next();
         else if (a == "--screenshot-at") o.screenshot_at = std::stod(next());
@@ -151,7 +153,7 @@ bool parse_args(int argc, char** argv, Options& o) {
             std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
                         "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE]\n"
-                        "           [--traffic N] [--traffic-seed S]\n");
+                        "           [--traffic N] [--traffic-seed S] [--pedestrians N]\n");
             return false;
         } else {
             throw std::runtime_error("unknown argument " + a);
@@ -390,6 +392,13 @@ struct ScriptRunner {
                 auto st = game.traffic_stats();
                 std::size_t have = what == "traffic_gt" ? st.cars : st.moving;
                 expect(have > n, action, {{"cars", st.cars}, {"moving", st.moving}, {"lanes", game.traffic_lanes()}}, t);
+            } else if (what == "pedestrians_gt" || what == "pedestrians_moving_gt") {
+                std::size_t n;
+                ss >> n;
+                auto st = game.pedestrian_stats();
+                std::size_t have = what == "pedestrians_gt" ? st.walkers : st.moving;
+                expect(have > n, action, {{"walkers", st.walkers}, {"moving", st.moving}, {"lines", st.lines},
+                                          {"max_ground_gap", st.max_ground_gap}}, t);
             } else if (what == "traffic_on_lanes") {  // every AI car within 3 m of its lane, none overturned
                 auto st = game.traffic_stats();
                 expect(st.cars > 0 && st.max_lane_error < 3.0 && st.overturned == 0, action,
@@ -564,6 +573,7 @@ int main(int argc, char** argv) {
         for (auto& pc : c.collisions) assets.preload_collision(pc.digest, pc.shape, pc.surface, pc.bytes);
         BM_INFO("revision %s validated: %u objects checked in %.2f s", initial_digest.substr(0, 12).c_str(), c.objects_checked, c.seconds);
         game.set_traffic(opt.traffic, opt.traffic_seed);
+        game.set_pedestrians(opt.pedestrians, opt.traffic_seed);
         game.activate(c.revision);
         active_rev = c.revision;
     }
@@ -974,6 +984,11 @@ int main(int argc, char** argv) {
             meta["final"]["vehicle"]["visual_parts_loaded"] = loaded;
             meta["final"]["vehicle"]["name"] = v->def().name;
             meta["final"]["vehicle"]["wheel_radius"] = v->def().wheel_radius;
+        }
+        if (opt.pedestrians > 0) {
+            auto ps = game.pedestrian_stats();
+            meta["final"]["pedestrians"] = {{"walkers", ps.walkers}, {"moving", ps.moving}, {"lines", ps.lines},
+                                            {"max_ground_gap", ps.max_ground_gap}};
         }
         if (opt.traffic > 0) {
             auto st = game.traffic_stats();

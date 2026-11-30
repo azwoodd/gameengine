@@ -248,16 +248,20 @@ def main():
             troute = Path(tmp) / "traffic_route.json"
             troute.write_text(json.dumps({"description": "traffic on the OSM block", "steps": [
                 {"t0": 8, "action": "expect traffic_gt 1"}, {"t0": 20, "action": "expect traffic_moving_gt 0"},
-                {"t0": 30, "action": "expect traffic_on_lanes"}]}))
+                {"t0": 30, "action": "expect traffic_on_lanes"},
+                {"t0": 10, "action": "expect pedestrians_gt 4"}, {"t0": 30, "action": "expect pedestrians_moving_gt 3"}]}))
             run = subprocess.run([str(engine), "--world", str(block), "--headless", "--virtual-fps", "60", "--duration", "31",
-                                  "--traffic", "6", "--script", str(troute), "--report", str(Path(tmp) / "traffic_rep")],
+                                  "--traffic", "6", "--pedestrians", "8", "--script", str(troute),
+                                  "--report", str(Path(tmp) / "traffic_rep")],
                                  capture_output=True, text=True, timeout=300)
             rep = json.loads((Path(tmp) / "traffic_rep.json").read_text())
             failed = [r for r in rep["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (failed, run.stdout[-1500:])
             tr = rep["final"]["traffic"]
+            pe = rep["final"]["pedestrians"]
             ok(f"traffic on the block: {tr['lanes']} lanes, {tr['cars']} cars, {tr['moving']} moving, "
-               f"{tr['distance_m']:.0f} m driven, max lane error {tr['max_lane_error']:.2f} m")
+               f"{tr['distance_m']:.0f} m driven, max lane error {tr['max_lane_error']:.2f} m; "
+               f"{pe['walkers']} pedestrians on {pe['lines']} walk lines, {pe['moving']} walking")
         addon.services.tasks.shutdown()
     ok(f"OSM import test complete on Blender {bpy.app.version_string}")
 

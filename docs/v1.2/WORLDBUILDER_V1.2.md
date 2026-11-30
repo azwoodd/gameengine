@@ -162,7 +162,11 @@ the engine drives AI cars along their lanes (left-hand traffic, speed from the r
 bends, junctions and the car ahead, and overtaking parked cars when the other lane is clear). The number of cars is the extension preference **Traffic cars**
 (default 10; 0 = none), passed to the engine by Launch Engine / Publish & Play (`--traffic N` on the
 command line). Roads narrower than 5 m carry no two-way traffic; footways never do. You can take an AI car
-with E like any other. Not yet: traffic lights, lane changes, pedestrians, parked-car parking.
+with E like any other. Not yet: traffic lights, lane changes, parked-car parking.
+
+**Pedestrians** walk the pavements of the same roads (and footpaths): the extension preference
+**Pedestrians** (default 12; `--pedestrians N`). They wait for you and for cars in their way, and cars stop
+for people in their path. They use the simple placeholder figure in varied clothes for now.
 
 ## 5. In the game
 

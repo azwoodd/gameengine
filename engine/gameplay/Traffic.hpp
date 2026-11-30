@@ -42,6 +42,11 @@ struct LaneGraph {
     bool empty() const { return lanes.empty(); }
 };
 
+// Path helpers shared by traffic lanes and pedestrian walk lines: resample to ~1 m and smooth (ends fixed);
+// offset sideways (positive = left of the direction of travel, plan).
+std::vector<DVec3> smooth_path(const std::vector<DVec3>& pts, int passes = 12);
+std::vector<DVec3> offset_line(const std::vector<DVec3>& pts, double off);
+
 // Speed limit for a road class (OSM highway values), m/s.
 float road_speed_limit(const std::string& kind);
 

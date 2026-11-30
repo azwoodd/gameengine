@@ -6,6 +6,7 @@
 #include "gameplay/CameraRig.hpp"
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
+#include "gameplay/Pedestrians.hpp"
 #include "gameplay/Save.hpp"
 #include "gameplay/Traffic.hpp"
 #include "gameplay/Vehicle.hpp"
@@ -90,6 +91,14 @@ public:
     };
     TrafficStats traffic_stats() const;
     std::size_t traffic_lanes() const { return lanes_.lanes.size(); }
+    // Ambient pedestrians (V1.2): up to n walkers on the pavements of the road features near the player
+    // (0 = off, the default).
+    void set_pedestrians(int n, std::uint64_t seed = 1);
+    struct PedestrianStats {
+        std::size_t walkers = 0, moving = 0, lines = 0;
+        double max_ground_gap = 0;  // largest |feet - ground| (m)
+    };
+    PedestrianStats pedestrian_stats() const;
     CameraRig& camera_rig() { return rig_; }
     Interiors& interiors() { return interiors_; }
     WaterSystem& water() { return water_; }
@@ -202,6 +211,24 @@ private:
     std::string traffic_json_;
     VehicleDef traffic_def_;
     void rebuild_traffic();
+    // Ambient pedestrians.
+    struct Walker {
+        int line = 0, dir = 1, palette = 0;
+        double s = 0;
+        DVec3 pos, prev_pos;
+        float yaw = 0, prev_yaw = 0, speed = 1.3f, current = 0, ground_gap = 0;
+        std::unique_ptr<CharacterAnimator> anim;
+    };
+    WalkNetwork walk_;
+    std::vector<Walker> walkers_;
+    int ped_target_ = 0;
+    TrafficRng ped_rng_;
+    float ped_spawn_timer_ = 0;
+    std::vector<std::vector<std::vector<const GpuMaterial*>>> npc_material_lists_;  // [palette][part material]
+    std::vector<std::shared_ptr<GpuMaterial>> npc_materials_;
+    void rebuild_pedestrians();
+    void update_pedestrians(float dt);
+    void render_pedestrians(Renderer& r, const Camera& cam, float alpha);
     void update_traffic(float dt);
     bool spawn_traffic_car(const DVec3& focus);
     std::size_t slot_index(const VehicleSlot* slot) const;

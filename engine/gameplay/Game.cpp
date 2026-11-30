@@ -257,6 +257,22 @@ void Game::build_meshes(Renderer& r) {
         body_materials_.push_back(r.create_material(p, nullptr, nullptr, nullptr));
         part_material_lists_.push_back({body_materials_.back().get()});
     }
+    // Pedestrian clothing palettes (V1.2): skin, shirt, trousers, shoes, hair combinations.
+    const float skin[][3] = {{0.78f, 0.6f, 0.48f}, {0.55f, 0.38f, 0.28f}, {0.33f, 0.22f, 0.15f}, {0.9f, 0.74f, 0.62f}};
+    const float shirt[][3] = {{0.12f, 0.28f, 0.5f}, {0.6f, 0.1f, 0.08f}, {0.85f, 0.85f, 0.82f}, {0.1f, 0.1f, 0.11f},
+                              {0.2f, 0.4f, 0.2f}, {0.75f, 0.55f, 0.15f}, {0.45f, 0.2f, 0.45f}, {0.35f, 0.36f, 0.4f}};
+    const float trousers[][3] = {{0.1f, 0.1f, 0.12f}, {0.12f, 0.17f, 0.32f}, {0.4f, 0.33f, 0.22f}, {0.25f, 0.25f, 0.27f}};
+    const float hair[][3] = {{0.1f, 0.07f, 0.04f}, {0.03f, 0.03f, 0.03f}, {0.55f, 0.4f, 0.2f}, {0.5f, 0.5f, 0.5f}};
+    auto mat = [&](const char* name, const float* c, float rough) {
+        npc_materials_.push_back(r.create_material(constant_material(name, c[0], c[1], c[2], 0, rough), nullptr, nullptr, nullptr));
+        return npc_materials_.back().get();
+    };
+    const GpuMaterial* shoes = mat("shoes", parts[3].base_color, 0.5f);
+    for (int k = 0; k < 16; ++k) {
+        npc_material_lists_.push_back({{mat("skin", skin[k % 4], 0.6f)}, {mat("shirt", shirt[(k * 3) % 8], 0.8f)},
+                                       {mat("trousers", trousers[(k / 2) % 4], 0.85f)}, {shoes},
+                                       {mat("hair", hair[(k / 4 + k) % 4], 0.7f)}});
+    }
 }
 
 void Game::activate(std::shared_ptr<const Revision> rev) {
@@ -329,6 +345,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
         }
         cur_ = 0;
         rebuild_traffic();
+        rebuild_pedestrians();
         if (!slots_.empty()) select_nearest_vehicle();
         return;
     }
@@ -362,6 +379,7 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
     cur_ = 0;
     rig_.set_yaw(spawn_yaw_);
     rebuild_traffic();
+    rebuild_pedestrians();
 }
 
 DVec3 Game::ground_below(const DVec3& p, bool& ok) const {
@@ -446,6 +464,7 @@ void Game::fixed_tick(float dt, const InputState& in) {
         }
     }
     update_traffic(dt);
+    update_pedestrians(dt);
     if (!slots_.empty()) select_nearest_vehicle();
     last_focus_ = f;
 }
@@ -890,6 +909,7 @@ void Game::render(Renderer& r, const Camera& cam, float alpha) {
         std::size_t keep = cur_;
         for (cur_ = 0; cur_ < slots_.size(); ++cur_) render_vehicle(r, cam, alpha);
         cur_ = keep;
+        render_pedestrians(r, cam, alpha);
     }
 }
 
@@ -1262,6 +1282,7 @@ void Game::update_traffic(float dt) {
             consider(o, 4.5, slot->traffic ? "traffic car" : "vehicle", slot.get());
         }
         if (spawned_ && possession_ == Possession::OnFoot) consider(character_->position(), 1.5, "pedestrian", nullptr, 1.4);
+        for (const auto& w : walkers_) consider(w.pos, 0.8, "pedestrian", nullptr, 1.4);
         a.gap = gap;
         a.blocker = blocker;
         a.blocking = gap < 45.0 ? blocking : nullptr;
@@ -1349,6 +1370,155 @@ Game::TrafficStats Game::traffic_stats() const {
         st.detail.push_back({p, a.lane, a.next, a.s, lanes_.lanes[std::size_t(a.lane)].length(), err, v.forward_speed(), a.gap, a.blocker, a.vmax, a.stuck, a.blocked});
     }
     return st;
+}
+
+}  // namespace bm
+
+namespace bm {
+
+// ---- ambient pedestrians (V1.2) -----------------------------------------------------------------------------
+void Game::set_pedestrians(int n, std::uint64_t seed) {
+    ped_target_ = std::clamp(n, 0, 128);
+    ped_rng_.state = (seed + 7) * 0xD1B54A32D192ED03ull;
+    if (rev_) rebuild_pedestrians();
+}
+
+void Game::rebuild_pedestrians() {
+    walkers_.clear();
+    walk_ = WalkNetwork{};
+    if (ped_target_ <= 0 || !rev_) return;
+    walk_.build(rev_->roads);
+    log_event(format("pedestrians: %zu walk lines from %zu roads (up to %d people)", walk_.lines.size(), rev_->roads.size(), ped_target_));
+}
+
+void Game::update_pedestrians(float dt) {
+    if (ped_target_ <= 0 || walk_.empty()) return;
+    DVec3 f = focus();
+    auto ground = [&](DVec3 p, bool& ok) {
+        RayHit hit;
+        ok = physics_.raycast(p + DVec3{0, 1.6, 0}, {0, -4.0f, 0}, hit, false);
+        return ok ? hit.point.y : p.y;
+    };
+    for (std::size_t k = walkers_.size(); k-- > 0;) {
+        Walker& w = walkers_[k];
+        if (std::hypot(w.pos.x - f.x, w.pos.z - f.z) > 120.0) {
+            walkers_.erase(walkers_.begin() + std::ptrdiff_t(k));
+            continue;
+        }
+        w.prev_pos = w.pos;
+        w.prev_yaw = w.yaw;
+        DVec3 dir = walk_.direction_at(w.line, w.s) * double(w.dir);
+        // Wait for the player or a vehicle in the way (kinematic walkers do not push through anything).
+        bool blocked = false;
+        auto in_way = [&](const DVec3& o, double reach, double half) {
+            double dx = o.x - w.pos.x, dz = o.z - w.pos.z;
+            double ahead = dx * dir.x + dz * dir.z, lateral = std::fabs(-dx * dir.z + dz * dir.x);
+            return ahead > 0.0 && ahead < reach && lateral < half && std::fabs(o.y - w.pos.y) < 2.5;
+        };
+        if (spawned_ && possession_ == Possession::OnFoot && in_way(character_->position(), 1.2, 0.7)) blocked = true;
+        for (const auto& slot : slots_) {
+            if (blocked || !slot->vehicle || !slot->vehicle->valid()) continue;
+            DVec3 o;
+            Quat oq;
+            slot->vehicle->transform(o, oq);
+            if (in_way(o, 3.5, 1.6)) blocked = true;
+        }
+        w.current = blocked ? 0.f : w.speed;
+        w.s += double(w.dir) * double(w.current) * dt;
+        const WalkLine& L = walk_.lines[std::size_t(w.line)];
+        if (w.s < 0.0 || w.s > L.length()) {
+            DVec3 end = walk_.point_at(w.line, w.s);
+            auto near = walk_.ends_near(end, 5.0, w.line);
+            if (!near.empty() && ped_rng_.below(4) != 0) {
+                auto [line, at_start] = near[std::size_t(ped_rng_.below(int(near.size())))];
+                w.line = line;
+                w.dir = at_start ? 1 : -1;
+                w.s = at_start ? 0.0 : walk_.lines[std::size_t(line)].length();
+            } else {
+                w.dir = -w.dir;  // walk back
+                w.s = std::clamp(w.s, 0.0, L.length());
+            }
+        }
+        DVec3 p = walk_.point_at(w.line, w.s);
+        bool ok = false;
+        double gy = ground(p, ok);
+        p.y = ok ? gy : p.y;
+        w.ground_gap = ok ? 0.f : 1.f;
+        w.pos = p;
+        DVec3 d = walk_.direction_at(w.line, w.s) * double(w.dir);
+        if (std::hypot(d.x, d.z) > 1e-6) {
+            float target = float(std::atan2(-d.x, -d.z));
+            w.yaw += wrap_angle(target - w.yaw) * std::min(1.f, dt * 8.f);  // turn smoothly
+        }
+        w.anim->update(dt, w.current > 0.1f ? MoveState::Walk : MoveState::Idle, w.current, 0.f, 1.4f, 5.0f);
+    }
+    ped_spawn_timer_ -= dt;
+    if (int(walkers_.size()) < ped_target_ && ped_spawn_timer_ <= 0.f) {
+        ped_spawn_timer_ = 0.25f;
+        const int n = int(walk_.lines.size());
+        for (int attempt = 0; attempt < 12; ++attempt) {
+            int line = ped_rng_.below(n);
+            const WalkLine& L = walk_.lines[std::size_t(line)];
+            double s = ped_rng_.uniform() * L.length();
+            DVec3 p = walk_.point_at(line, s);
+            double d = std::hypot(p.x - f.x, p.z - f.z);
+            if (d < 12.0 || d > 80.0 || !world_.collision_ready(p, 3.f)) continue;
+            bool clear = true;
+            for (const auto& o : walkers_)
+                if (std::hypot(o.pos.x - p.x, o.pos.z - p.z) < 1.5) clear = false;
+            bool ok = false;
+            double gy = ground(p, ok);
+            if (!clear || !ok) continue;
+            Walker w;
+            w.line = line;
+            w.s = s;
+            w.dir = ped_rng_.below(2) ? 1 : -1;
+            w.speed = float(1.1 + 0.5 * ped_rng_.uniform());
+            w.palette = ped_rng_.below(int(npc_material_lists_.empty() ? 1 : npc_material_lists_.size()));
+            w.pos = w.prev_pos = DVec3{p.x, gy, p.z};
+            DVec3 dd = walk_.direction_at(line, s) * double(w.dir);
+            w.yaw = w.prev_yaw = float(std::atan2(-dd.x, -dd.z));
+            w.anim = std::make_unique<CharacterAnimator>();
+            walkers_.push_back(std::move(w));
+            break;
+        }
+    }
+}
+
+Game::PedestrianStats Game::pedestrian_stats() const {
+    PedestrianStats st;
+    st.lines = walk_.lines.size();
+    for (const auto& w : walkers_) {
+        ++st.walkers;
+        st.moving += w.current > 0.1f;
+        st.max_ground_gap = std::max(st.max_ground_gap, double(w.ground_gap));
+    }
+    return st;
+}
+
+void Game::render_pedestrians(Renderer& r, const Camera& cam, float alpha) {
+    if (walkers_.empty() || !unit_box_ || npc_material_lists_.empty()) return;
+    (void)r;
+    for (const auto& w : walkers_) {
+        DVec3 feet = lerp(w.prev_pos, w.pos, double(alpha));
+        if (length(feet - cam.position) > 150.0) continue;
+        float yaw = w.prev_yaw + wrap_angle(w.yaw - w.prev_yaw) * alpha;
+        Mat4 world = Mat4::trs(Vec3(feet - cam.position), Quat::yaw(yaw), 1.f);
+        const auto& models = w.anim->model_matrices();
+        const auto& lists = npc_material_lists_[std::size_t(w.palette) % npc_material_lists_.size()];
+        for (const auto& part : w.anim->parts()) {
+            Mat4 m = scale_matrix(part.half_extents) * Mat4::translation(part.offset) * models[size_t(part.joint)] * world;
+            DrawInstance di;
+            di.mesh = unit_box_.get();
+            di.materials = &lists[size_t(part.material)];
+            rows_from(m, di.rows);
+            di.center = m.transform_point({0, 0, 0});
+            di.radius = length(part.half_extents);
+            di.visible = cam.frustum.sphere_visible(di.center, di.radius);
+            di.cast_shadow = true;
+            r.submit(di);
+        }
+    }
 }
 
 }  // namespace bm

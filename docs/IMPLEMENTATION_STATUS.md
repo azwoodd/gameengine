@@ -18,6 +18,7 @@ V1.1 vocabulary (PASS = container evidence; PARTIAL = Windows/visual part pendin
 | Road junctions: kerb returns, corner pavements, give-way lines; Conform Terrain per-road widths, junctions, refine | PASS (Linux, software Vulkan render; real OSM export not yet tried) | `tests/test_roads.py`, `tests/blender_osm.py`, `docs/evidence/v1.2/osm-junction-kerb-returns-vulkan-lavapipe.jpg` |
 | Real-World Block From OSM (one-step beginner flow) | PASS (synthetic fixture, Linux headless runtime) | `tests/blender_osm.py` |
 | Ambient traffic (ADR-019) | PASS (Linux headless: Castlefield 12 cars 120 s, OSM block; no GPU/Windows run) | runtime_tests traffic, `docs/evidence/v1.2/traffic-castlefield.json`, `tests/blender_osm.py` |
+| Ambient pedestrians (ADR-020) | PASS (Linux headless + software-Vulkan screenshot; no GPU/Windows run) | runtime_tests walk network, `tests/blender_osm.py` |
 | Publish & Play (publish then launch; hot reload when running) | PASS (Linux headless runtime; Windows launch NOT RUN) | `tests/blender_publish_play.py` |
 | Textured skinned characters | PASS (container, lavapipe image) | `tests/blender_character.py` |
 | Multiple vehicles per world | PASS (container) | route `devworld_two_vehicles` |

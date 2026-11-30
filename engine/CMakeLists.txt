@@ -20,7 +20,7 @@ add_library(bobbin_runtime STATIC
   anim/CharacterAnim.cpp
   anim/SkinnedMesh.cpp
   gameplay/Input.cpp gameplay/Character.cpp gameplay/Vehicle.cpp gameplay/CameraRig.cpp
-  gameplay/Interiors.cpp gameplay/Water.cpp gameplay/Save.cpp gameplay/Game.cpp gameplay/Traffic.cpp
+  gameplay/Interiors.cpp gameplay/Water.cpp gameplay/Save.cpp gameplay/Game.cpp gameplay/Traffic.cpp gameplay/Pedestrians.cpp
   app/Diagnostics.cpp app/Benchmark.cpp
 )
 target_link_libraries(bobbin_runtime PUBLIC bobbin_core Jolt ozz_animation ozz_animation_offline ozz_base bobbin_imgui

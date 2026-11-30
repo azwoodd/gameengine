@@ -330,6 +330,9 @@ def launch_engine(context):
     traffic = int(getattr(prefs, "traffic", 0) or 0)
     if traffic > 0 and "--traffic" not in command:
         command += ["--traffic", str(traffic)]
+    walkers = int(getattr(prefs, "pedestrians", 0) or 0)
+    if walkers > 0 and "--pedestrians" not in command:
+        command += ["--pedestrians", str(walkers)]
     data = info["engine"] / "data"
     if data.is_dir():
         command += ["--data", str(data)]

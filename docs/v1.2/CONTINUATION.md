@@ -31,13 +31,14 @@ beginner-friendly Blender pipeline for stunning real-world-scale maps.
 | 17 | Procedural OSM buildings: storeys, recessed windows, door, gabled/hipped/pyramidal/flat roofs from tags (`services/buildings.py`); the OSM block also parks a car by the kerb (the engine's default car sits at a fixed offset that can block the pavement — kept for Castlefield route compatibility) | `WORLDBUILDER_V1.2.md` | `test_buildings.py`, `blender_osm.py` |
 | 18 | Ambient traffic (ADR-019): lane graph from road features, AI cars as vehicle slots (pure pursuit, speed control, keep distance, mutual-wait tie-break, despawn out of sight); `--traffic N`; WorldBuilder publishes road curves as road features and passes its Traffic preference | ADR-019, `WORLDBUILDER_V1.2.md` | runtime_tests traffic, `tests/routes_traffic/castlefield_traffic.json` (run with `--traffic 12 --virtual-fps 60`, not by run_routes.py), `blender_osm.py` |
 | 19 | Street furniture from Road From Curve: lamp posts + street trees on 4 shared meshes (new constant library material `foliage`), clear of junctions/buildings, stable IDs, hand-moved pieces kept | `WORLDBUILDER_V1.2.md` | `test_roads.py` StreetFurniture, `blender_roads.py` |
+| 20 | Ambient pedestrians (ADR-020): walk lines behind the kerbs + footways, kinematic walkers with their own animator and clothing palettes, wait for player/cars; cars yield; `--pedestrians N` + WorldBuilder preference | ADR-020 | runtime_tests walk network, `blender_osm.py` |
 | 11 | Import OSM (buildings + road curves in the National Grid frame, ODbL provenance), Roads From Curves (rounded corners), automatic junctions | `WORLDBUILDER_V1.2.md` | `test_osm.py`, `blender_osm.py` (runtime walk) |
 
 Rendered evidence (software Vulkan, not D3D): `skinned-character-devworld-vulkan-lavapipe.png`,
 `road-from-curve-conformed-terrain-vulkan-lavapipe.png`.
 
 ## Test totals (Linux, last full run)
-runtime_tests 322/0 · Python 196 OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
+runtime_tests 329/0 · Python 196 OK (19 skipped) · Castlefield routes 7/7 (46 checks; simulation hashes identical to
 `docs/evidence/v1.2/routes/`) · Castlefield traffic route (`tests/routes_traffic/castlefield_traffic.json`, run by
 hand with `--traffic 12 --virtual-fps 60 --duration 121`) · Blender 4.5.17: worldbuilder, devworld (--routes), vehicle
 (--routes), character (--runtime), roads (--runtime), osm (--runtime), publish_play — all exit 0.
