@@ -42,6 +42,12 @@ public:
     // Pelvis height above the origin in the seated pose (procedural: kSeatedPelvisHeight).
     float seated_pelvis_height() const { return seated_pelvis_; }
     int joint_index(const std::string& name) const;
+    // Foot IK (V1.2): ground height under each foot relative to the character origin (+ up), e.g. from ray
+    // casts. Lowers the pelvis for the lower foot and bends each leg (two-bone IK, bone lengths and knee
+    // direction kept) so the feet reach the ground; offsets are smoothed over `dt` (0 = apply at once).
+    // Call after update(); returns the pelvis offset applied. Feet positions: foot_position().
+    float apply_foot_ik(float ground_left, float ground_right, float dt);
+    Vec3 foot_position(bool left) const;  // model space, current pose
     // Samples one clip at `time_s` (no blending) into model_matrices(); for golden tests and tools.
     bool sample_clip(MoveState state, float time_s);
     const std::string& package_name() const { return package_; }
@@ -58,6 +64,7 @@ private:
     float seated_pelvis_ = kSeatedPelvisHeight;
     std::string package_;
     std::vector<Mat4> rest_models_;
+    float ik_left_ = 0, ik_right_ = 0, ik_pelvis_ = 0;  // smoothed foot IK offsets
 };
 
 }  // namespace bm

@@ -878,6 +878,53 @@ static void test_skinned_mesh(const fs::path& root) {
     CHECK(std::fabs(out[17].px - mesh.base.vertices[17].px) < 1e-6f && std::fabs(out[17].py - mesh.base.vertices[17].py) < 1e-6f);
 }
 
+static void test_foot_ik(const fs::path& root) {
+    // V1.2 foot IK: feet reach the ground under them (step up / step down), bone lengths and knee direction
+    // are kept, the pelvis lowers for the lower foot. Both the procedural and an authored skeleton.
+    auto pos = [](const Mat4& m) { return Vec3{m.m[3][0], m.m[3][1], m.m[3][2]}; };
+    for (int authored = 0; authored < 2; ++authored) {
+        CharacterAnimator a;
+        std::string err;
+        if (authored) CHECK(a.load_package((root / "fixtures/character/standard").string(), err));
+        const char* hip_l = authored ? "thigh_l" : "l_hip";
+        const char* knee_l = authored ? "calf_l" : "l_knee";
+        const char* hip_r = authored ? "thigh_r" : "r_hip";
+        const char* knee_r = authored ? "calf_r" : "r_knee";
+        const char* pelvis = authored ? "pelvis" : "pelvis";
+        auto J = [&](const char* n) { return pos(a.model_matrices()[size_t(a.joint_index(n))]); };
+        a.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+        Vec3 L0 = a.foot_position(true), R0 = a.foot_position(false), P0 = J(pelvis);
+        float thigh0 = length(J(knee_l) - J(hip_l)), shin0 = length(a.foot_position(true) - J(knee_l));
+        // Left foot on a 0.2 m step.
+        float p = a.apply_foot_ik(0.2f, 0.f, 0.f);
+        Vec3 L1 = a.foot_position(true), R1 = a.foot_position(false);
+        CHECK(std::fabs(p) < 1e-6f);
+        CHECK(std::fabs(L1.y - (L0.y + 0.2f)) < 0.01f);
+        CHECK(length(R1 - R0) < 1e-4f);
+        CHECK(std::fabs(length(J(knee_l) - J(hip_l)) - thigh0) < 1e-3f && std::fabs(length(L1 - J(knee_l)) - shin0) < 1e-3f);
+        CHECK(J(knee_l).z < J(hip_l).z + 0.02f);  // the knee bends forward (-Z), never backwards
+        // Right foot 0.15 m lower (downhill): the pelvis lowers, the right foot reaches down, the left stays.
+        a.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+        L0 = a.foot_position(true), R0 = a.foot_position(false), P0 = J(pelvis);  // idle breathing moved them
+        p = a.apply_foot_ik(0.f, -0.15f, 0.f);
+        Vec3 L2 = a.foot_position(true), R2 = a.foot_position(false);
+        std::printf("  %s: step-up foot %+.3f m, step-down foot %+.3f m, pelvis %+.3f m\n", authored ? "authored" : "procedural",
+                    L1.y - L0.y, R2.y - R0.y, J(pelvis).y - P0.y);
+        CHECK(std::fabs(p + 0.15f) < 1e-6f && std::fabs(J(pelvis).y - (P0.y - 0.15f)) < 1e-4f);
+        CHECK(std::fabs(R2.y - (R0.y - 0.15f)) < 0.01f);
+        CHECK(std::fabs(L2.y - L0.y) < 0.01f);
+        CHECK(J(knee_r).z < J(hip_r).z + 0.02f);
+        // Smoothing: a sudden 0.3 m step is reached over ~0.1 s, not in one frame.
+        a.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+        CharacterAnimator b;
+        if (authored) b.load_package((root / "fixtures/character/standard").string(), err);
+        b.update(0.1f, MoveState::Idle, 0, 0, 1.8f, 5.4f);
+        Vec3 B0 = b.foot_position(true);
+        b.apply_foot_ik(0.3f, 0.f, 1.f / 60);
+        CHECK(b.foot_position(true).y - B0.y < 0.15f);
+    }
+}
+
 int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
@@ -897,6 +944,7 @@ int main(int argc, char** argv) {
                  {"animation", test_animation},
                  {"character package (V1.2 humanoid standard)", [&] { test_character_package(root); }},
                  {"skinned mesh (ADR-018)", [&] { test_skinned_mesh(root); }},
+                 {"foot IK (V1.2)", [&] { test_foot_ik(root); }},
                  {"portals", test_portals},
                  {"settings", [&] { test_settings(fs::temp_directory_path() / "bobbin_settings_tests"); }}};
     for (auto& t : tests) {

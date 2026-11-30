@@ -787,6 +787,25 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
     interiors_.update_visibility(cam);
     const auto& c = *character_;
     animator_.update(dt, c.state(), c.horizontal_speed(), c.velocity().y, c.config().walk_speed, c.config().run_speed);
+    // Foot IK (V1.2): plant the feet on kerbs, steps and slopes. Ground heights under each foot come from
+    // ray casts (static geometry), relative to the capsule's feet; physics keeps the capsule authoritative.
+    if (spawned_ && possession_ == Possession::OnFoot) {
+        MoveState st = c.state();
+        bool grounded = st == MoveState::Idle || st == MoveState::Walk || st == MoveState::Run || st == MoveState::Land ||
+                        st == MoveState::Wade;
+        float off[2] = {0, 0};
+        if (grounded) {
+            DVec3 feet = c.position();
+            Quat yq = Quat::yaw(c.yaw());
+            for (int side = 0; side < 2; ++side) {
+                Vec3 local = animator_.foot_position(side == 0);
+                DVec3 w = feet + DVec3(yq.rotate({local.x, 0.f, local.z}));
+                RayHit hit;
+                if (physics_.raycast(w + DVec3{0, 0.6, 0}, {0, -1.2f, 0}, hit, false)) off[side] = float(hit.point.y - feet.y);
+            }
+        }
+        animator_.apply_foot_ik(off[0], off[1], dt);
+    }
 }
 
 void Game::render(Renderer& r, const Camera& cam, float alpha) {

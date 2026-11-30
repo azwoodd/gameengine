@@ -91,7 +91,8 @@ Evidence: `docs/evidence/v1.2/textured-skinned-character-vulkan-lavapipe.png`.
 
 1. GPU skinning for crowds; character LODs.
 2. Retargeting between differently proportioned rigs (beyond renaming): rest-pose-relative rotation transfer
-   with per-bone length scaling; foot IK to keep contacts.
+   with per-bone length scaling. (Foot IK exists since V1.2: two-bone leg IK onto ray-cast ground with a
+   lowered pelvis, smoothed; foot rotation to the slope normal is not done yet.)
 3. Character LODs, attachment points, collision capsule fitted from the skeleton.
 4. Reference human: MakeHuman/MPFB2 assets (CC0 per MakeHuman's licence statement — to be verified before
    use; the asset host was not reachable from the cloud container) mapped to this skeleton.

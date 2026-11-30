@@ -583,6 +583,94 @@ bool CharacterAnimator::sample_clip(MoveState state, float time_s) {
     return true;
 }
 
+namespace {
+Vec3 pos_of(const Mat4& m) { return {m.m[3][0], m.m[3][1], m.m[3][2]}; }
+// Rotation taking unit direction a to unit direction b (shortest arc).
+Quat arc(Vec3 a, Vec3 b) {
+    a = normalize(a);
+    b = normalize(b);
+    float d = clampf(dot(a, b), -1.f, 1.f);
+    Vec3 c = cross(a, b);
+    float s = length(c);
+    if (s < 1e-6f) return d > 0 ? Quat{} : Quat::axis_angle(std::fabs(a.x) < 0.9f ? cross(a, Vec3{1, 0, 0}) : cross(a, Vec3{0, 1, 0}), kPi);
+    return Quat::axis_angle(c / s, std::atan2(s, d));
+}
+// Rotate model matrices of `joints` about `pivot` by q (row-vector convention: M' = M * T(-p) * R * T(p)).
+void rotate_about(std::vector<Mat4>& models, const std::vector<int>& joints, Vec3 pivot, Quat q) {
+    Mat4 xf = Mat4::translation(pivot * -1.f) * Mat4::trs({0, 0, 0}, q, 1.f) * Mat4::translation(pivot);
+    for (int j : joints) models[size_t(j)] = models[size_t(j)] * xf;
+}
+}  // namespace
+
+Vec3 CharacterAnimator::foot_position(bool left) const {
+    int f = joint_index(authored_ ? (left ? "foot_l" : "foot_r") : (left ? "l_foot" : "r_foot"));
+    return f >= 0 ? pos_of(models_[size_t(f)]) : Vec3{};
+}
+
+float CharacterAnimator::apply_foot_ik(float ground_left, float ground_right, float dt) {
+    // Bounded: a foot is never pulled more than 0.45 m (beyond that the capsule is on a ledge; leave the pose).
+    ground_left = clampf(ground_left, -0.45f, 0.45f);
+    ground_right = clampf(ground_right, -0.45f, 0.45f);
+    float k = dt > 0 ? std::min(1.f, dt / 0.08f) : 1.f;
+    ik_left_ += (ground_left - ik_left_) * k;
+    ik_right_ += (ground_right - ik_right_) * k;
+    float pelvis = std::min({ik_left_, ik_right_, 0.f});
+    ik_pelvis_ = pelvis;
+    const char* names[2][3] = {{"thigh_l", "calf_l", "foot_l"}, {"thigh_r", "calf_r", "foot_r"}};
+    const char* proc[2][3] = {{"l_hip", "l_knee", "l_foot"}, {"r_hip", "r_knee", "r_foot"}};
+    const int n = int(models_.size());
+    // Parent lookup from the joint order (parents precede children): derive descendants by model-space
+    // ancestry using the joint table of the active skeleton.
+    std::vector<int> parent(size_t(n), -1);
+    {
+        auto& d = *d_;
+        auto parents = d.skeleton->joint_parents();
+        for (int i = 0; i < n; ++i) {
+            int oz = d.remap[size_t(i)];
+            int po = parents[size_t(oz)];
+            for (int j = 0; j < n && po >= 0; ++j)
+                if (d.remap[size_t(j)] == po) parent[size_t(i)] = j;
+        }
+    }
+    auto descendants = [&](int root) {
+        std::vector<int> out{root};
+        for (int i = 0; i < n; ++i)
+            for (int p = parent[size_t(i)]; p >= 0; p = parent[size_t(p)])
+                if (p == root) {
+                    out.push_back(i);
+                    break;
+                }
+        return out;
+    };
+    // Lower the whole body by the pelvis offset.
+    if (pelvis < 0)
+        for (auto& m : models_) m.m[3][1] += pelvis;
+    for (int side = 0; side < 2; ++side) {
+        int h = joint_index(authored_ ? names[side][0] : proc[side][0]);
+        int kn = joint_index(authored_ ? names[side][1] : proc[side][1]);
+        int f = joint_index(authored_ ? names[side][2] : proc[side][2]);
+        if (h < 0 || kn < 0 || f < 0) continue;
+        float want = side == 0 ? ik_left_ : ik_right_;
+        Vec3 H = pos_of(models_[size_t(h)]), K = pos_of(models_[size_t(kn)]), A = pos_of(models_[size_t(f)]);
+        Vec3 T = A + Vec3{0, want - pelvis, 0};  // the foot's animated position, moved by its ground offset
+        float a = length(K - H), b = length(A - K);
+        Vec3 ht = T - H;
+        float d = clampf(length(ht), std::fabs(a - b) + 1e-4f, a + b - 1e-4f);
+        Vec3 dir = normalize(ht);
+        Vec3 bend = (K - H) - dir * dot(K - H, dir);  // keep the knee on its current side (forward)
+        if (length(bend) < 1e-5f) bend = Vec3{0, 0, -1} - dir * dot(Vec3{0, 0, -1}, dir);
+        bend = normalize(bend);
+        float x = (a * a - b * b + d * d) / (2 * d);
+        float y = std::sqrt(std::max(0.f, a * a - x * x));
+        Vec3 K2 = H + dir * x + bend * y;
+        Vec3 T2 = H + dir * d;
+        rotate_about(models_, descendants(h), H, arc(K - H, K2 - H));
+        Vec3 A1 = pos_of(models_[size_t(f)]);
+        rotate_about(models_, descendants(kn), K2, arc(A1 - K2, T2 - K2));
+    }
+    return pelvis;
+}
+
 bool CharacterAnimator::has_clip(MoveState s) const {
     int c = 0;
     switch (s) {

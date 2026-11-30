@@ -52,8 +52,12 @@
 [skinned mesh (ADR-018)]
   CPU skinning vs Python reference: worst 3.38e-04 m over 36 vertices
   ok
+[foot IK (V1.2)]
+  procedural: step-up foot +0.199 m, step-down foot -0.150 m, pelvis -0.150 m
+  authored: step-up foot +0.200 m, step-down foot -0.150 m, pelvis -0.150 m
+  ok
 [portals]
   ok
 [settings]
   ok
-270 checks, 0 failures
+291 checks, 0 failures
