@@ -209,3 +209,58 @@ def provenance(filename, result):
             "licence": "ODbL-1.0", "attribution": "(c) OpenStreetMap contributors",
             "crs": "WGS84 -> EPSG:27700 by OS 7-parameter Helmert + OSGB TM (about 5 m); OSTN15 not applied",
             "buildings": len(result["buildings"]), "roads": len(result["roads"])}
+
+
+# ---- V1.3: boundary handling (brief §9) ------------------------------------------------------------------
+def clip_polyline(points, box):
+    """Pieces of the plan polyline inside box (x0, y0, x1, y1) - Liang-Barsky per segment, consecutive inside
+    segments joined. A road running far outside the imported area becomes the part(s) inside it."""
+    x0, y0, x1, y1 = box
+    pieces, cur = [], []
+    for a, b in zip(points, points[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        t0, t1 = 0.0, 1.0
+        ok = True
+        for p, q in ((-dx, a[0] - x0), (dx, x1 - a[0]), (-dy, a[1] - y0), (dy, y1 - a[1])):
+            if abs(p) < 1e-12:
+                if q < 0:
+                    ok = False
+                    break
+                continue
+            r = q / p
+            if p < 0:
+                t0 = max(t0, r)
+            else:
+                t1 = min(t1, r)
+            if t0 > t1:
+                ok = False
+                break
+        if not ok:
+            if len(cur) >= 2:
+                pieces.append(cur)
+            cur = []
+            continue
+        pa = (a[0] + dx * t0, a[1] + dy * t0)
+        pb = (a[0] + dx * t1, a[1] + dy * t1)
+        if cur and math.dist(cur[-1], pa) < 1e-6:
+            cur.append(pb)
+        else:
+            if len(cur) >= 2:
+                pieces.append(cur)
+            cur = [pa, pb]
+        if t1 < 1.0:  # leaves the box inside this segment
+            pieces.append(cur)
+            cur = []
+    if len(cur) >= 2:
+        pieces.append(cur)
+    return [p for p in pieces if sum(math.dist(u, v) for u, v in zip(p, p[1:])) > 0.5]
+
+
+def inside_box(points, box, how="centroid"):
+    """True when the footprint belongs to the area: its centroid ('centroid') or every corner ('all') inside."""
+    x0, y0, x1, y1 = box
+    if how == "all":
+        return all(x0 <= x <= x1 and y0 <= y <= y1 for x, y in points)
+    cx = sum(p[0] for p in points) / len(points)
+    cy = sum(p[1] for p in points) / len(points)
+    return x0 <= cx <= x1 and y0 <= cy <= y1

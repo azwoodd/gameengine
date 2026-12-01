@@ -82,6 +82,10 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         play.scale_y = 1.4
         play.enabled = not tasks.busy()
         play.operator("bobbin.publish_and_play", text="Publish & Play", icon="PLAY").scope = "ALL"
+        layout.label(text="Real-world project (EA LiDAR + Overture, EPSG:27700):")
+        row = layout.row(align=True)
+        row.operator("bobbin.new_geo_project", icon="WORLD")
+        row.operator("bobbin.acquire_geo", text="Acquire Data", icon="IMPORT")
         layout.label(text="Real-world data (OpenStreetMap export):")
         layout.operator("bobbin.osm_block", icon="WORLD_DATA")
         row = layout.row(align=True)

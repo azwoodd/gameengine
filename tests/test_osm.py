@@ -108,3 +108,26 @@ class Centre(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BoundaryClipping(unittest.TestCase):
+    """V1.3 §9: roads clipped to the imported area; buildings outside it skipped."""
+
+    def test_road_clipped_to_area(self):
+        clip = O.clip_polyline
+        box = (0.0, 0.0, 100.0, 100.0)
+        self.assertEqual(clip([(-50.0, 50.0), (150.0, 50.0)], box), [[(0.0, 50.0), (100.0, 50.0)]])
+        # leaves and comes back: two pieces
+        pieces = clip([(10.0, 10.0), (10.0, 150.0), (90.0, 150.0), (90.0, 10.0)], box)
+        self.assertEqual(len(pieces), 2)
+        self.assertEqual(pieces[0], [(10.0, 10.0), (10.0, 100.0)])
+        self.assertEqual(pieces[1], [(90.0, 100.0), (90.0, 10.0)])
+        self.assertEqual(clip([(200.0, 0.0), (300.0, 0.0)], box), [])
+        self.assertEqual(clip([(10.0, 10.0), (20.0, 10.0), (30.0, 20.0)], box), [[(10.0, 10.0), (20.0, 10.0), (30.0, 20.0)]])
+
+    def test_footprint_inside(self):
+        box = (0.0, 0.0, 100.0, 100.0)
+        square = [(95.0, 95.0), (115.0, 95.0), (115.0, 115.0), (95.0, 115.0)]   # centroid (105, 105)
+        self.assertFalse(O.inside_box(square, box))
+        self.assertFalse(O.inside_box(square, box, "all"))
+        self.assertTrue(O.inside_box([(p[0] - 10, p[1] - 10) for p in square], box))   # centroid (95, 95)

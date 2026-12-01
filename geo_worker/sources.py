@@ -133,21 +133,34 @@ def load_cached(world_dir, cache_root=None):
     ea = json.loads((cache_root / "ea/index.json").read_text())
     for role in ("dtm", "dsm"):
         tile = ea["products"][role]["tiles"]
-        if len(tile) != 1:
-            raise SystemExit("multi-tile mosaics not implemented (acquisition area spans one 5 km tile)")
-        path = ROOT / tile[0]["geotiff"]
-        with rasterio.open(path) as ds:
-            if ds.crs.to_epsg() != 27700 or ds.res != (1.0, 1.0):
-                raise SystemExit(f"{path}: expected EPSG:27700 at 1 m")
-            win = from_bounds(*box, transform=ds.transform).round_offsets().round_lengths()
-            a = ds.read(1, window=win, masked=True).astype(np.float64).filled(np.nan)
-            wt = ds.window_transform(win)
+        if len(tile) == 1:  # the V1.2 path, unchanged (Castlefield outputs stay byte-identical)
+            path = ROOT / tile[0]["geotiff"]
+            with rasterio.open(path) as ds:
+                if ds.crs.to_epsg() != 27700 or ds.res != (1.0, 1.0):
+                    raise SystemExit(f"{path}: expected EPSG:27700 at 1 m")
+                win = from_bounds(*box, transform=ds.transform).round_offsets().round_lengths()
+                a = ds.read(1, window=win, masked=True).astype(np.float64).filled(np.nan)
+                wt = ds.window_transform(win)
+                r = Raster(a - h0, wt.c - e0, wt.f - n0, 1.0)
+                b = ds.bounds
+                src.coverage[role] = [b.left - e0, b.bottom - n0, b.right - e0, b.top - n0]
+        else:  # V1.3: an area across 5 km tile boundaries is mosaicked
+            from h0 import mosaic
+            paths = [ROOT / t["geotiff"] for t in tile]
+            a, wt = mosaic(paths, box)
             r = Raster(a - h0, wt.c - e0, wt.f - n0, 1.0)
-            b = ds.bounds
-            src.coverage[role] = [b.left - e0, b.bottom - n0, b.right - e0, b.top - n0]
+            bounds = []
+            for path in paths:
+                with rasterio.open(path) as ds:
+                    if ds.res != (1.0, 1.0):
+                        raise SystemExit(f"{path}: expected 1 m")
+                    bounds.append(ds.bounds)
+            src.coverage[role] = [min(b.left for b in bounds) - e0, min(b.bottom for b in bounds) - n0,
+                                  max(b.right for b in bounds) - e0, max(b.top for b in bounds) - n0]
         setattr(src, role, r)
-        src.inputs[f"ea:{ea['products'][role]['product']}:{ea['products'][role]['year']}"] = \
-            tile[0]["members"][Path(tile[0]["geotiff"]).name]
+        for t in tile:
+            src.inputs[f"ea:{ea['products'][role]['product']}:{ea['products'][role]['year']}" +
+                       (f":{t['tile_label']}" if len(tile) > 1 else "")] = t["members"][Path(t["geotiff"]).name]
     t = Transformer.from_crs(4326, 27700, always_xy=True)
     off = geo.get("vector_alignment_offset_m", [0.0, 0.0])
     dx, dy = float(off[0]), float(off[1])

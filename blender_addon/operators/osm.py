@@ -34,9 +34,13 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.osm", options={"HIDDEN"})
     footways: BoolProperty(name="Include footpaths", default=False)
-    detail: EnumProperty(name="Buildings", default="DETAILED", items=[
-        ("DETAILED", "Storeys and windows", "Window bays with recessed glass per storey, a door, roofs from the tags"),
-        ("BLOCKS", "Plain blocks", "Plain walls and roofs (fewer faces; model the details yourself)")])
+    detail: EnumProperty(name="Buildings", default="BLOCKS", items=[
+        ("FOOTPRINT", "Footprints (reference)", "Outline curves on the ground to model over - never published"),
+        ("BLOCKS", "Plain blocks", "Plain walls and roofs at the tagged height (model the details yourself)"),
+        ("DETAILED", "Storeys and windows", "Window bays with recessed glass per storey, a door, roofs from the tags")])
+    clip: BoolProperty(name="Clip to area", default=True,
+                       description="Skip buildings outside the selected terrain (or the project area) and cut roads "
+                                   "at its edge (V1.2 placed them off the terrain, floating or buried)")
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)
@@ -59,12 +63,44 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             return {"CANCELLED"}
         terrain = context.active_object if context.active_object and context.active_object.type == "MESH" else None
         depsgraph = context.evaluated_depsgraph_get()
+        area = None
+        if self.clip:
+            if terrain is not None:
+                ws = [terrain.matrix_world @ Vector(c) for c in terrain.bound_box]
+                area = (min(v.x for v in ws), min(v.y for v in ws), max(v.x for v in ws), max(v.y for v in ws))
+            elif geo.get("acquire_chunks"):
+                cm = info.get("chunk_m", 250)
+                ch = geo["acquire_chunks"]
+                area = (min(c[0] for c in ch) * cm, min(c[1] for c in ch) * cm,
+                        (max(c[0] for c in ch) + 1) * cm, (max(c[1] for c in ch) + 1) * cm)
+        missed = [0]
 
         def ground(x, y):
             if terrain is None:
                 return 0.0
             hit, loc, *_ = context.scene.ray_cast(depsgraph, Vector((x, y, 10000.0)), Vector((0, 0, -1)))
+            if not hit:
+                missed[0] += 1
             return loc.z if hit else 0.0
+
+        def ground_hit(x, y):
+            if terrain is None:
+                return 0.0, True
+            hit, loc, *_ = context.scene.ray_cast(depsgraph, Vector((x, y, 10000.0)), Vector((0, 0, -1)))
+            return (loc.z, True) if hit else (0.0, False)
+        skipped_b, clipped_r, no_ground = 0, 0, 0
+        if area is not None:
+            kept = [b for b in result["buildings"] if O.inside_box(b["points"], area)]
+            skipped_b = len(result["buildings"]) - len(kept)
+            result["buildings"] = kept
+            roads = []
+            for r in result["roads"]:
+                pieces = O.clip_polyline(r["points"], area)
+                if len(pieces) != 1 or pieces[0] != r["points"]:
+                    clipped_r += 1
+                for k, piece in enumerate(pieces):
+                    roads.append(dict(r, points=piece, id=r["id"] if len(pieces) == 1 else f"{r['id']}.{k + 1}"))
+            result["roads"] = roads
 
         engine = properties.engine_dir()
         roof = scenesvc.ensure_library_material("slate", engine)
@@ -78,10 +114,37 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
         door = scenesvc.ensure_library_material("wood", engine)
         lit = scenesvc.ensure_library_material("window_lit", engine)
         flat_roof = scenesvc.ensure_library_material("concrete", engine)
+        ref = None
+        if self.detail == "FOOTPRINT":
+            ref = bpy.data.collections.new(f"OSM footprints {stem} (reference)")
+            context.scene.collection.children.link(ref)
         for b in result["buildings"]:
-            base = min(ground(x, y) for x, y in b["points"])
             cx = sum(p[0] for p in b["points"]) / len(b["points"])
             cy = sum(p[1] for p in b["points"]) / len(b["points"])
+            # Foundation: lowest ground under the corners and the centroid (the walls reach down to it); a building
+            # with no terrain under it is reported, not floated at height 0.
+            samples = [ground_hit(x, y) for x, y in b["points"] + [(cx, cy)]]
+            if terrain is not None and not all(hit for _, hit in samples):
+                no_ground += 1
+                if self.clip:
+                    continue
+            base = min(z for z, hit in samples if hit) if any(hit for _, hit in samples) else 0.0
+            if self.detail == "FOOTPRINT":
+                cd = bpy.data.curves.new(f"osm footprint {b['id']}", "CURVE")
+                cd.dimensions = "3D"
+                sp = cd.splines.new("POLY")
+                sp.points.add(len(b["points"]) - 1)
+                for p, (x, y) in zip(sp.points, b["points"]):
+                    p.co = (x - cx, y - cy, ground(x, y) - base, 1.0)
+                sp.use_cyclic_u = True
+                obj = bpy.data.objects.new(b["name"] or f"osm footprint {b['id']}", cd)
+                obj.location = (cx, cy, base)
+                obj["osm_id"] = f"way/{b['id']}"
+                obj["osm_height_m"] = b["height"]
+                obj["osm_levels"] = b.get("levels") or 0
+                obj["foundation_m"] = round(max(z for z, _ in samples) - base, 3)
+                ref.objects.link(obj)
+                continue
             style, shopfront = BLD.style_for(b.get("kind"), b.get("shop", False), b.get("levels"))
             try:
                 shell = BLD.building([(x - cx, y - cy) for x, y in b["points"]], b["height"], b.get("levels"),
@@ -121,6 +184,7 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             obj["osm_id"] = f"way/{b['id']}"
             obj["osm_roof"] = shell["roof"]
             obj["osm_style"] = style + (" + shopfront" if shopfront else "")
+            obj["foundation_m"] = round(max(z for z, _ in samples) - base, 3)  # slope across the footprint
             bcol.objects.link(obj)
         for r in result["roads"]:
             cd = bpy.data.curves.new(f"osm road {r['id']}", "CURVE")
@@ -142,6 +206,10 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
         write_json(prov_path, prov)
         for w in result["warnings"][:5]:
             self.report({"WARNING"}, w)
+        if skipped_b or clipped_r or no_ground:
+            self.report({"WARNING"}, f"Area: {skipped_b} building(s) outside skipped, {clipped_r} road(s) cut at the edge, "
+                                     f"{no_ground} building(s) without terrain under every corner "
+                                     + ("skipped" if self.clip else "placed at the lowest ground found"))
         self.report({"INFO"}, f"OSM: {len(result['buildings'])} buildings, {len(result['roads'])} road centrelines "
                               f"(c) OpenStreetMap contributors (ODbL). Select road curves > Roads From Selected Curves")
         return {"FINISHED"}
