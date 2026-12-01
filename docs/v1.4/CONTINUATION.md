@@ -22,6 +22,7 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | C01-C03 infrastructure foundations | register, profiles, schemas, handbook, templates, registration/browser, proving ground - Blender 5.3 + lavapipe PASS (Phase C complete; primary standards still to read) |
 | D01 railways: alignment, track, sleepers, turnouts, graph | docs/v1.4/RAILWAYS.md - Blender 5.3 + lavapipe PASS |
 | D02 masonry viaducts | docs/v1.4/VIADUCTS.md - Blender 5.3 + lavapipe PASS |
+| D03 canal walls + exact terrain integration | docs/v1.4/CANAL_WALLS.md - Blender 5.3 + lavapipe PASS |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
 ## Next (priority order, brief §32)
@@ -29,7 +30,8 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
    surface variation GPU cost on real hardware (Windows plan).
 3. Phase C follow-up: verify the register against the primary standards once gov.uk / historicengland.org.uk /
    networkrail.co.uk are reachable (update data/infrastructure/dimensions.json, run scripts/build_infra_handbook.py).
-4. Phase D: road profiles/transitions, railways + turnouts, viaducts, canal walls, infrastructure terrain.
+4. Phase D remainder: road width transitions that keep fixed components unstretched; steel / concrete bridge
+   families; hook the proving ground's placeholder rail / viaduct / canal bays to the Phase D tools.
 5. Phase E/F, deliverables.
 
 Add-on is now 1.4.0 (`dist/WorldBuilder_V1.4.zip`; Blender tests default to it).

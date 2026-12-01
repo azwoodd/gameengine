@@ -7,8 +7,8 @@ import uuid
 
 import bmesh
 import bpy
-from bpy.props import EnumProperty, FloatProperty, StringProperty
-from mathutils import Vector
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from .. import properties
@@ -268,4 +268,215 @@ def build_viaduct(context, align_obj, params, overrides=None, extra_exclusions=(
             "crossings": cross, "problems": problems, "infos": infos}
 
 
-classes = (BOBBIN_OT_viaduct,)
+# ---- canal and retaining walls --------------------------------------------------------------------------
+CANAL = "bobbin_canal_wall"
+SURVEYED = "bobbin_surveyed_z"
+GRADED_WALLS = "bobbin_graded_walls"
+WATER_OF = "bobbin_canal_water_of"
+
+
+def cut_terrain_along(bm, line):
+    """Cut a bmesh terrain exactly along a plan polyline: each face that the segment itself crosses is bisected by
+    the segment's vertical plane, so no triangle crosses the line. Vertices within 0.1 mm of the plane count as on
+    it, so cutting the same line again adds nothing."""
+    eps = 1e-4
+    for a, b in zip(line, line[1:]):
+        d = Vector((b[0] - a[0], b[1] - a[1], 0.0))
+        L = d.length
+        if L < 1e-6:
+            continue
+        d /= L
+        n = Vector((d.y, -d.x, 0.0))
+        geom = []
+        for f in bm.faces:
+            vs = f.verts
+            sd = [(v.co.x - a[0]) * n.x + (v.co.y - a[1]) * n.y for v in vs]
+            if max(sd) <= eps or min(sd) >= -eps:
+                continue                            # entirely on one side (or touching the line at a vertex)
+            for i in range(len(vs)):
+                s0, s1 = sd[i], sd[i - 1]
+                if (s0 > eps and s1 < -eps) or (s0 < -eps and s1 > eps):
+                    p0, p1 = vs[i].co, vs[i - 1].co
+                    k = s0 / (s0 - s1)
+                    t = (p0.x + (p1.x - p0.x) * k - a[0]) * d.x + (p0.y + (p1.y - p0.y) * k - a[1]) * d.y
+                    if -eps <= t <= L + eps:
+                        geom.append(f)
+                        break
+        if not geom:
+            continue
+        edges = {e for f in geom for e in f.edges}
+        verts = {v for f in geom for v in f.verts}
+        bmesh.ops.bisect_plane(bm, geom=list(verts) + list(edges) + geom, plane_co=Vector((a[0], a[1], 0.0)),
+                               plane_no=n, dist=eps, use_snap_center=False, clear_outer=False, clear_inner=False)
+
+
+def grade_terrain(obj, walls, new=None):
+    """Cut `obj` along the zone edges of the wall `new` (line, params) - far side of the water, water face, back
+    face, towpath, blend, both ends - then grade every vertex against all `walls` [(line, params)] from its surveyed
+    height (kept in the SURVEYED attribute, so re-grading never compounds; walls.combine is order-independent).
+    Returns the protrusion count over all walls."""
+    from ..services import walls as W
+    mw, inv = obj.matrix_world, obj.matrix_world.inverted()
+    mesh = obj.data
+    if SURVEYED not in mesh.attributes:
+        attr = mesh.attributes.new(SURVEYED, "FLOAT", "POINT")
+        for i, v in enumerate(mesh.vertices):
+            attr.data[i].value = (mw @ v.co).z
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.transform(mw)
+    if new is not None:
+        line, p = new[0], dict(W.DEFAULTS, **new[1])
+        into = -W.side_sign(p)
+        back = p["thickness"] + (p["coping_width"] - p["thickness"]) / 2
+        far = back + p["towpath"] + p["blend"]
+        near = p["canal_half_width"] + p["blend"]
+        for dist in (-near, -p["canal_half_width"], 0.0, p["thickness"], back + p["towpath"], far):
+            cut_terrain_along(bm, W.offset_line(line, into * dist) if dist else line)
+        for k, j, sign in ((0, 1, 1.0), (-1, -2, -1.0)):   # across both ends of the wall, over every zone
+            a, b = Vector(line[k][:2]), Vector(line[j][:2])
+            fwd = ((b - a) * sign).normalized()       # the curve's direction of travel at this end
+            nr = Vector((fwd.y, -fwd.x)) * into       # same right-hand normal convention as offset_line
+            cut_terrain_along(bm, [(*(a - nr * near), 0.0), (*(a + nr * far), 0.0)])
+        ngons = [f for f in bm.faces if len(f.verts) > 4]   # cut faces: triangulated for tangents / exporters
+        if ngons:
+            bmesh.ops.triangulate(bm, faces=ngons)
+    boxes = [W.reach(line, params) for line, params in walls]
+    layer = bm.verts.layers.float.get(SURVEYED)
+    for v in bm.verts:
+        surveyed = v[layer] if layer is not None else v.co.z
+        x, y = v.co.x, v.co.y
+        results = [W.grade(x, y, surveyed, line, params) for (line, params), (x0, y0, x1, y1) in zip(walls, boxes)
+                   if x0 <= x <= x1 and y0 <= y <= y1]
+        v.co.z = W.combine(results, surveyed)
+    bm.transform(inv)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    mesh.calc_loop_triangles()
+    tris = [tuple(tuple(mw @ mesh.vertices[i].co) for i in lt.vertices) for lt in mesh.loop_triangles]
+    return sum(len(W.protrusions(tris, line, params)) for line, params in walls)
+
+
+def graded_walls(context, terrain, sid=None, line=None, params=None):
+    """The walls recorded on a terrain object (GRADED_WALLS: {structure id: {line, params}}), with this wall's
+    entry updated and entries whose canal wall no longer exists in the scene dropped (their grading is undone by
+    the next regrade)."""
+    rec = json.loads(terrain.get(GRADED_WALLS, "{}"))
+    live = {o.get(STRUCT_ID) for o in context.scene.objects if o.get(CANAL)}
+    if sid is not None:
+        live.add(sid)
+        rec[sid] = {"line": [list(q) for q in line], "params": params}
+    rec = {k: v for k, v in sorted(rec.items()) if k in live}
+    terrain[GRADED_WALLS] = json.dumps(rec)
+    return [([tuple(q) for q in v["line"]], v["params"]) for v in rec.values()]
+
+
+def canal_water(context, coll, bank, sid, line, params):
+    """WATER feature over the canal: from the wall's water face out to the half-width, at the water level, with
+    the authored depth. Rebuilt in place (same object, same feature ID)."""
+    from ..services import walls as W
+    from ..services import scene as scenesvc
+    ring = W.water_outline(line, params)
+    obj = next((o for o in coll.objects if o.get(WATER_OF) == sid), None)
+    mesh = bpy.data.meshes.new(f"{bank.name} water")
+    mesh.from_pydata([(x, y, params["water_level"]) for x, y in ring], [], [list(range(len(ring)))])
+    if obj is None:
+        obj = bpy.data.objects.new(f"{bank.name} water", mesh)
+        obj[WATER_OF] = sid
+        coll.objects.link(obj)
+    else:
+        old, obj.data = obj.data, mesh
+        if old.users == 0:
+            bpy.data.meshes.remove(old)
+    obj.matrix_world = Matrix.Identity(4)
+    obj.bobbin.role = "WATER"
+    obj.bobbin.water_depth = params["depth"]
+    obj[scenesvc.FEATURE_ID] = obj.get(scenesvc.FEATURE_ID) or str(uuid.uuid4())
+    obj.display_type = "WIRE"
+    context.view_layer.update()
+    scenesvc.water_feature(obj)                     # raises ValueError with the reason (e.g. too many corners)
+    return obj
+
+
+class BOBBIN_OT_canal_wall(bpy.types.Operator):
+    """Build a canal (or retaining) wall along the active curve - drawn along the bank at coping-underside level -
+    with a coping and towpath; selected terrain meshes are cut exactly along the wall and graded: the water side
+    to the authored bed, the bank flush under the towpath, blended back to the surveyed terrain"""
+    bl_idname = "bobbin.canal_wall"
+    bl_label = "Canal Wall From Curve"
+    bl_options = {"REGISTER", "UNDO"}
+    water_side: EnumProperty(name="Water side", items=[("left", "Left of the curve", ""), ("right", "Right of the curve", "")])
+    water_level: FloatProperty(name="Water level (z)", default=0.0)
+    depth: FloatProperty(name="Bed below water (m)", default=1.5, min=0.3, max=6.0,
+                         description="LiDAR cannot see the canal bed: estimated or authored (artistic default)")
+    thickness: FloatProperty(name="Wall thickness (m)", default=0.45, min=0.2, max=1.5)
+    batter: FloatProperty(name="Batter", default=0.1, min=0.0, max=0.3)
+    towpath: FloatProperty(name="Towpath width (m)", default=2.0, min=0.0, max=6.0)
+    blend: FloatProperty(name="Blend (m)", default=3.0, min=0.5, max=20.0)
+    canal_half_width: FloatProperty(
+        name="Water width from wall (m)", default=8.0, min=1.0, max=60.0,
+        description="How far the water zone reaches from the wall: the far bank, or the centreline when the far "
+                    "bank has its own wall (beyond it the terrain blends back up over the blend distance)")
+    water_surface: BoolProperty(name="Water surface", default=True,
+                                description="Add (or update) a water body over the graded water zone")
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self, width=420)
+
+    def execute(self, context):
+        from ..services import walls as W
+        bank = context.active_object
+        if bank is None or bank.type != "CURVE":
+            self.report({"ERROR"}, "Make the bank curve (coping-underside level) the active object")
+            return {"CANCELLED"}
+        params = {"water_side": self.water_side, "water_level": self.water_level, "depth": self.depth,
+                  "thickness": self.thickness, "batter": self.batter, "towpath": self.towpath, "blend": self.blend,
+                  "canal_half_width": self.canal_half_width}
+        line = curve_points(bank)
+        if len(line) < 2:
+            self.report({"ERROR"}, "the curve has no length")
+            return {"CANCELLED"}
+        sid = bank.get(STRUCT_ID) or str(uuid.uuid4())
+        bank[STRUCT_ID] = sid
+        coll = _structure_collection(context, sid, f"canal wall {bank.name}")
+        existing = {o[PART].split("|", 1)[1]: o for o in coll.objects if str(o.get(PART, "")).startswith(sid + "|")}
+        verts, faces, uvs, slots = W.wall_mesh(line, params)
+        out = V.MeshOut()
+        out.verts, out.faces, out.uvs, out.slots = verts, faces, uvs, slots
+        mats = {"brick": _material("brick"), "stone": _material("sandstone"), "setts": _material("cobble")}
+        _write(coll, existing, "wall", sid, f"{bank.name} wall", out, mats)
+        if self.towpath > 0:
+            a, b = W.towpath_line(line, params)
+            tp = V.MeshOut()
+            s = V._lengths(a)
+            flip = W.side_sign(params) > 0
+            for i in range(len(a) - 1):
+                q = [a[i], a[i + 1], b[i + 1], b[i]]
+                uv = [(0, s[i]), (0, s[i + 1]), (self.towpath, s[i + 1]), (self.towpath, s[i])]
+                tp.quad(q[::-1] if not flip else q, uv[::-1] if not flip else uv, "setts")
+            _write(coll, existing, "towpath", sid, f"{bank.name} towpath", tp, mats)
+        _retire(context, existing)
+        terrain = [o for o in context.selected_objects if o.type == "MESH" and o is not bank
+                   and not any(c.get(STRUCT_ID) or c.get(RAIL_ID) for c in o.users_collection)]
+        bad = 0
+        for t in terrain:
+            bad += grade_terrain(t, graded_walls(context, t, sid, line, params), (line, params))
+        water = next((o for o in coll.objects if o.get(WATER_OF) == sid), None)
+        if self.water_surface:
+            try:
+                canal_water(context, coll, bank, sid, line, params)
+            except ValueError as error:
+                self.report({"WARNING"}, f"water surface not added: {error}")
+        elif water is not None:
+            bpy.data.objects.remove(water)
+        bank[CANAL] = json.dumps(params)
+        if terrain and bad:
+            self.report({"WARNING"}, f"{bad} terrain triangle(s) still cross the wall or the water zone")
+        self.report({"INFO"}, f"canal wall {V._lengths(line)[-1]:.0f} m; {len(terrain)} terrain mesh(es) cut and "
+                              f"graded, {bad} protrusion(s)" if terrain else
+                    "canal wall built (select terrain meshes too to cut and grade them)")
+        return {"FINISHED"}
+
+
+classes = (BOBBIN_OT_viaduct, BOBBIN_OT_canal_wall)
