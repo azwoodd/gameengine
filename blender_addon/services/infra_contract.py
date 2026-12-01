@@ -118,7 +118,7 @@ def profile_problems(prof, register):
         problems.append(f"{pid}: a {prof['kind']} needs a cross_section")
     fixed_axes = {"length": "y", "width": "x", "height": "z", "depth": "z", "thickness": "z"}
     for name, d in prof["dimensions"].items():
-        ax = fixed_axes.get(name)
+        ax = d.get("axis") or fixed_axes.get(name)
         if d.get("fixed") and ax and ax in prof["transforms"]["stretch"] and prof["kind"] == "rigid_module":
             problems.append(f"{pid}: fixed {name} but the {ax} axis may be stretched")
     return problems
@@ -152,7 +152,7 @@ def asset_findings(asset, prof, uv_layers=1, has_geometry=True):
         problems.append("no geometry")
     size = asset["dimensions"]["size"]
     for name, d in prof["dimensions"].items():
-        axis = EXPECTED_AXIS.get(name)
+        axis = {"x": 0, "y": 1, "z": 2}[d["axis"]] if d.get("axis") else EXPECTED_AXIS.get(name)
         if not d.get("fixed") or axis is None or not isinstance(d.get("value"), (int, float)):
             continue
         if prof["kind"] in ("sweep",) and axis == 1:

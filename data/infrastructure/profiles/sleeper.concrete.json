@@ -15,17 +15,20 @@
   "length": {
    "value": 2.5,
    "ref": "sleeper.concrete.size",
-   "fixed": true
+   "fixed": true,
+   "axis": "x"
   },
   "width": {
    "value": 0.285,
    "ref": "sleeper.concrete.size",
-   "fixed": true
+   "fixed": true,
+   "axis": "y"
   },
   "depth": {
    "value": 0.21,
    "ref": "sleeper.concrete.size",
-   "fixed": true
+   "fixed": true,
+   "axis": "z"
   },
   "spacing": {
    "value": 0.65,

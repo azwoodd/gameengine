@@ -655,7 +655,7 @@ class BOBBIN_PT_not_v1(_Base, bpy.types.Panel):
             col.label(text=text, icon="INFO")
 
 
-from ..operators import atlas as _atlas, texture_import as _texture_import  # noqa: E402
+from ..operators import atlas as _atlas, infrastructure as _infrastructure, texture_import as _texture_import  # noqa: E402
 
 classes = (BOBBIN_PT_project, BOBBIN_PT_author, BOBBIN_PT_identity, BOBBIN_PT_world, BOBBIN_PT_chunks, BOBBIN_PT_assets,
-           BOBBIN_PT_material_browser, *_texture_import.panel_classes, *_atlas.panel_classes, BOBBIN_PT_interiors, BOBBIN_PT_publish, BOBBIN_PT_revisions, BOBBIN_PT_diagnostics, BOBBIN_PT_not_v1)
+           BOBBIN_PT_material_browser, *_texture_import.panel_classes, *_atlas.panel_classes, *_infrastructure.panel_classes, BOBBIN_PT_interiors, BOBBIN_PT_publish, BOBBIN_PT_revisions, BOBBIN_PT_diagnostics, BOBBIN_PT_not_v1)

@@ -15,17 +15,20 @@
   "length": {
    "value": 2.6,
    "ref": "sleeper.timber.size",
-   "fixed": true
+   "fixed": true,
+   "axis": "x"
   },
   "width": {
    "value": 0.25,
    "ref": "sleeper.timber.size",
-   "fixed": true
+   "fixed": true,
+   "axis": "y"
   },
   "depth": {
    "value": 0.13,
    "ref": "sleeper.timber.size",
-   "fixed": true
+   "fixed": true,
+   "axis": "z"
   },
   "spacing": {
    "value": 0.7,

@@ -136,6 +136,14 @@
           "note": {
             "type": "string",
             "maxLength": 400
+          },
+          "axis": {
+            "enum": [
+              "x",
+              "y",
+              "z"
+            ],
+            "description": "the asset axis this dimension is measured along (default from the name: length y, width x, height/depth/thickness z)"
           }
         }
       }

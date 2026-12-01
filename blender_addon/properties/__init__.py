@@ -34,6 +34,10 @@ class BobbinPreferences(bpy.types.AddonPreferences):
     tools_dir: StringProperty(
         name="Native tools (optional)", subtype="DIR_PATH",
         description="Override for bobbin_meshtool/bobbin_texc; default BOBBIN_TOOLS_DIR, engine/build/tools, engine/tools/bin")
+    infra_library: StringProperty(
+        name="Infrastructure library", subtype="DIR_PATH", default="",
+        description="Folder of your infrastructure kit (.blend files + infrastructure_library.json); empty = the "
+                    "folder of the current .blend")
     cache_dir: StringProperty(
         name="Compile cache (optional)", subtype="DIR_PATH",
         description="assetc compile cache; default BOBBIN_ASSET_CACHE or <engine>/build/assetc-cache")
@@ -53,14 +57,14 @@ class BobbinPreferences(bpy.types.AddonPreferences):
     def draw(self, context):
         layout = self.layout
         for name in ("engine_dir", "gis_python", "tools_dir", "cache_dir", "ack_timeout", "offline", "runtime_args", "traffic",
-                     "pedestrians", "texture_libraries"):
+                     "pedestrians", "texture_libraries", "infra_library"):
             layout.prop(self, name)
         layout.operator("bobbin.check_project", icon="CHECKMARK")
 
 
 class _EnvPreferences:
     """Used when the module is registered outside Blender's add-on system (tests/blender_smoke.py)."""
-    tools_dir = cache_dir = runtime_args = texture_libraries = ""
+    tools_dir = cache_dir = runtime_args = texture_libraries = infra_library = ""
     traffic = 0
     pedestrians = 0
     ack_timeout = 30.0

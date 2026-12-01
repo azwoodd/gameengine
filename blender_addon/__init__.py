@@ -17,6 +17,7 @@ def register():
     operators.texture_import.register_props()
     operators.atlas.register_props()
     operators.project_area.register_props()
+    operators.infrastructure.register_props()
     from .services import auto_identity
     auto_identity.register()
 
@@ -27,6 +28,7 @@ def unregister():
     publish.stop_engine()
     from .services import auto_identity
     auto_identity.unregister()
+    operators.infrastructure.unregister_props()
     operators.project_area.unregister_props()
     operators.atlas.unregister_props()
     operators.texture_import.unregister_props()
