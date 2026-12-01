@@ -771,7 +771,7 @@
   {
    "key": "canal.coping.size",
    "value": [
-    0.3,
+    0.55,
     0.15
    ],
    "unit": "m",
@@ -781,7 +781,7 @@
    "sources": [
     "worldbuilder"
    ],
-   "note": "stone coping width x height; measure local examples"
+   "note": "stone coping width x height: wall thickness (0.45 m default) + 50 mm overhang each side; measure local examples"
   },
   {
    "key": "railing.height",

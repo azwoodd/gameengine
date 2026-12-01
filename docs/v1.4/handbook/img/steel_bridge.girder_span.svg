@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="480" height="360" font-family="sans-serif" font-size="12">
+<rect width="480" height="360" fill="#fbfbf8"/>
+<text x="10" y="18" font-weight="bold">Steel girder or lattice span - plan (X across, Y forward)</text>
+<line x1="240.0" y1="300.0" x2="280.0" y2="300.0" stroke="#dc2626" stroke-width="2"/><text x="284.0" y="304.0" fill="#dc2626">+X</text><line x1="240.0" y1="300.0" x2="240.0" y2="260.0" stroke="#16a34a" stroke-width="2"/><text x="232.0" y="254.0" fill="#16a34a">+Y</text><circle cx="240.0" cy="300.0" r="5" fill="#111"/>
+<line x1="240.0" y1="300.0" x2="240.0" y2="330.0" stroke="#2563eb" stroke-width="3"/><circle cx="240.0" cy="300.0" r="4" fill="#2563eb"/><text x="248.0" y="314.0" fill="#2563eb">span_start</text>
+<line x1="240.0" y1="60.0" x2="240.0" y2="30.0" stroke="#2563eb" stroke-width="3"/><circle cx="240.0" cy="60.0" r="4" fill="#2563eb"/><text x="248.0" y="74.0" fill="#2563eb">span_end</text>
+</svg>

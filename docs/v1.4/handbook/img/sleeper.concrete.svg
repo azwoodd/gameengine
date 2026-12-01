@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 360" width="480" height="360" font-family="sans-serif" font-size="12">
+<rect width="480" height="360" fill="#fbfbf8"/>
+<text x="10" y="18" font-weight="bold">Concrete monoblock sleeper (G44-like) - plan (X across, Y forward)</text>
+<line x1="240.0" y1="180.0" x2="280.0" y2="180.0" stroke="#dc2626" stroke-width="2"/><text x="284.0" y="184.0" fill="#dc2626">+X</text><line x1="240.0" y1="180.0" x2="240.0" y2="140.0" stroke="#16a34a" stroke-width="2"/><text x="232.0" y="134.0" fill="#16a34a">+Y</text><circle cx="240.0" cy="180.0" r="5" fill="#111"/>
+<line x1="120.0" y1="180.0" x2="120.0" y2="150.0" stroke="#2563eb" stroke-width="3"/><circle cx="120.0" cy="180.0" r="4" fill="#2563eb"/><text x="128.0" y="194.0" fill="#2563eb">rail_seat_left</text>
+<line x1="360.0" y1="180.0" x2="360.0" y2="150.0" stroke="#2563eb" stroke-width="3"/><circle cx="360.0" cy="180.0" r="4" fill="#2563eb"/><text x="368.0" y="194.0" fill="#2563eb">rail_seat_right</text>
+</svg>

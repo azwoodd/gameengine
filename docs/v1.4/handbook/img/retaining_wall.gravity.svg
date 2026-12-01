@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" font-family="sans-serif" font-size="12">
+<rect width="640" height="320" fill="#fbfbf8"/>
+<text x="10" y="18" font-weight="bold">Retaining wall (brick or stone) - cross-section (X across, Z up, metres)</text>
+<line x1="52.6" y1="270.0" x2="52.6" y2="65.3" stroke="#6b7280" stroke-width="3"/>
+<line x1="52.6" y1="65.3" x2="50.0" y2="65.3" stroke="#b45309" stroke-width="3"/>
+<line x1="50.0" y1="65.3" x2="50.0" y2="50.0" stroke="#b45309" stroke-width="3"/>
+<line x1="50.0" y1="50.0" x2="106.3" y2="50.0" stroke="#b45309" stroke-width="3"/>
+<line x1="106.3" y1="50.0" x2="106.3" y2="65.3" stroke="#b45309" stroke-width="3"/>
+<line x1="106.3" y1="65.3" x2="103.7" y2="65.3" stroke="#b45309" stroke-width="3"/>
+<line x1="103.7" y1="65.3" x2="103.7" y2="270.0" stroke="#6b7280" stroke-width="3"/>
+<circle cx="52.6" cy="65.3" r="5" fill="#dc2626"/><text x="60.6" y="57.3" fill="#dc2626">origin</text>
+<line x1="50.0" y1="302" x2="106.3" y2="302" stroke="#111"/><text x="48.150000000000006" y="316">550 mm</text>
+<line x1="622" y1="270.0" x2="622" y2="50.0" stroke="#111"/><text x="580" y="160.0">2150 mm</text>
+<rect x="12" y="30" width="12" height="4" fill="#6b7280"/><text x="30" y="36">brick</text>
+<rect x="12" y="46" width="12" height="4" fill="#b45309"/><text x="30" y="52">stone</text>
+</svg>

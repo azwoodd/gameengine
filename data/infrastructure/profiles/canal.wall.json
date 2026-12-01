@@ -43,7 +43,7 @@
    "note": "horizontal per vertical; artistic"
   },
   "coping": {
-   "value": 0.3,
+   "value": 0.55,
    "ref": "canal.coping.size",
    "fixed": true
   }
@@ -67,11 +67,11 @@
     0.15
    ],
    [
-    0.25,
+    0.5,
     0.15
    ],
    [
-    0.25,
+    0.5,
     0.0
    ],
    [
@@ -90,7 +90,7 @@
    "stone",
    "stone",
    "stone",
-   "brick",
+   "stone",
    "brick"
   ]
  },

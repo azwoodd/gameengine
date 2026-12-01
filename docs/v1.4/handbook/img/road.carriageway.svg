@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 320" width="640" height="320" font-family="sans-serif" font-size="12">
+<rect width="640" height="320" fill="#fbfbf8"/>
+<text x="10" y="18" font-weight="bold">Carriageway surface - cross-section (X across, Z up, metres)</text>
+<line x1="50.0" y1="270.0" x2="320.0" y2="263.2" stroke="#6b7280" stroke-width="3"/>
+<line x1="320.0" y1="263.2" x2="590.0" y2="270.0" stroke="#6b7280" stroke-width="3"/>
+<circle cx="320.0" cy="263.2" r="5" fill="#dc2626"/><text x="328.0" y="255.2" fill="#dc2626">origin</text>
+<line x1="50.0" y1="302" x2="590.0" y2="302" stroke="#111"/><text x="290.0" y="316">6000 mm</text>
+<line x1="622" y1="270.0" x2="622" y2="263.2" stroke="#111"/><text x="580" y="266.6">75 mm</text>
+<rect x="12" y="30" width="12" height="4" fill="#6b7280"/><text x="30" y="36">asphalt</text>
+</svg>
