@@ -186,6 +186,20 @@
             "maximum": 20,
             "description": "V1.2 (ADR-021): glow = base colour x emissive, scaled by the runtime's night factor; absent = 0"
           },
+          "variation": {
+            "type": "object",
+            "description": "V1.4 Phase T.7: procedural surface variation in world space (deterministic, seamless across chunks): macro colour/roughness, wear, dampness and detail-normal amounts 0..1, macro feature size scale_m, seed",
+            "properties": {
+              "macro": {"type": "number", "minimum": 0, "maximum": 1},
+              "wear": {"type": "number", "minimum": 0, "maximum": 1},
+              "damp": {"type": "number", "minimum": 0, "maximum": 1},
+              "detail": {"type": "number", "minimum": 0, "maximum": 1},
+              "scale_m": {"type": "number", "minimum": 0.5, "maximum": 500},
+              "seed": {"type": "integer", "minimum": 0, "maximum": 65535}
+            },
+            "required": ["macro", "wear", "damp", "detail", "scale_m", "seed"],
+            "additionalProperties": false
+          },
           "uv_transforms": {
             "type": "object",
             "description": "V1.4: per-texture UV transform, used only when a material's textures have different transforms (otherwise the transform is baked into TEXCOORD_0). Each is a 2x3 affine [[a, b, c], [d, e, f]] in glTF UV space (v down): u' = a u + b v + c, v' = d u + e v + f",

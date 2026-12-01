@@ -15,11 +15,12 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | G06 coverage-aware cache | geocache.py, geo_sources.json, adopt - Linux PASS, real-data byte-identical |
 | T01 texc v3 DDS sources | DDS decode, layouts, green flip, invert/scale - Linux PASS |
 | T03 atlas / trim-sheet regions | Atlas Regions panel, services/atlas.py - Blender 5.3 PASS |
+| T04 road surface variation | world-space procedural variation, derived library records - lavapipe + Blender 5.3 PASS |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
 ## Next (priority order, brief §32)
-1. **Phase T remainder:** road surface variation (T.7), DXT5nm authoring in
-   the dialog (texc already supports `--normal-layout ag`).
+1. **Phase T remainder:** DXT5nm authoring in the dialog (texc already supports `--normal-layout ag`);
+   surface variation GPU cost on real hardware (Windows plan).
 2. Phase A remainder: imported normal/winding diagnostics in Prepare Imported Asset.
 2. Phase B: chunk manager + batch generation; generation modes; expand world; overview/selective loading.
 3. Phase C: dimension register, asset contract + schema, templates, registration, proving ground, handbook.
@@ -27,6 +28,11 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 5. Phase E/F, deliverables.
 
 Add-on is now 1.4.0 (`dist/WorldBuilder_V1.4.zip`; Blender tests default to it).
+
+Render recipe (lavapipe): `tests/blender_road_variation.py --keep /tmp/var_world`, then
+`VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json xvfb-run -a -s "-screen 0 1280x720x24" build/linux/engine/BobbinMill
+--world /tmp/var_world --backend vulkan --width 800 --height 600 --camera 125 30 0 0 -89.9 --time 12 --virtual-fps 30
+--screenshot OUT.png --screenshot-at 2 --duration 3`. Native tests must run from the repository root.
 
 ## Uncommitted work
 None after the latest commit.

@@ -111,6 +111,48 @@ Use **WorldBuilder › Project › Atlas Regions** with a mesh selected.
 - **Constants.** For maps a set does not have, the constants are the material's own Principled BSDF values
   (metallic, roughness). The runtime uses them as factors, as glTF does.
 
+## Road surface variation
+
+Long runs of the same road texture repeat visibly. To break this up, **Material Browser › Active › Surface
+variation** adds procedural variation in the engine's shader. The amounts run from 0 to 1:
+
+| Setting | What it does |
+|---|---|
+| Macro | Broad patches of colour and roughness: repairs, binder and aggregate differences. |
+| Wear | Lighter, polished patches. |
+| Damp | Darker patches with near-mirror roughness, where water lies. The normal flattens towards the surface. |
+| Detail | Fine bumps of about 6 cm, added on top of the normal map. |
+| Patch size | The size of the macro patches, in metres. |
+| Seed | Picks a different pattern for the same settings. |
+
+How it works:
+
+- **Repeatable and seamless.** The pattern is integer-hashed value noise on **absolute world coordinates**: the
+  camera-relative position plus the camera's world position. Neighbouring chunks, separately published meshes and
+  repeated runs give the same result. The plane used follows the surface: x/z for roads, x/y or z/y for walls.
+- **No extra data.** No textures are needed. Materials without variation skip the code: the amounts are all zero,
+  and the branch depends only on the material.
+- **Record.** The settings are stored as `variation {macro, wear, damp, detail, scale_m, seed}` in the material
+  record (source v2 and revision v3). The record is absent when every amount is 0, so existing records are
+  byte-identical.
+- **Library materials.** A starter-library material with variation gets a derived record:
+  - its own deterministic ID and name (`asphalt_var<hash>`);
+  - the same textures.
+
+  The shared library record, which geo-generated chunks also use, is unchanged.
+- **Blender preview.** Variation is a runtime effect. The Blender preview shows the unvaried material.
+- **Decals and markings** are separate: they are road markings and decals (Phase D), not this effect.
+
+Evidence (Vulkan, lavapipe):
+
+- `docs/evidence/v1.4/road_variation_topdown_lavapipe.png`:
+  - the north strip is varied and the south strip is plain;
+  - both cross the cell edge at x = 125 m.
+- `docs/evidence/v1.4/road_variation_oblique_lavapipe.png`: damp patches reflect the sky.
+- Seam check: the mean column difference at the cell edge is 1.94, against a median of 2.09 across the strip.
+- Repeatability: two runs with `--virtual-fps 30` give bit-identical road pixels.
+- D3D11 and D3D12 have not been run.
+
 ## Limits
 
 - A scan lists at most 4000 files. Open a subfolder for larger libraries.

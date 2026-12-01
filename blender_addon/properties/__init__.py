@@ -185,6 +185,20 @@ class BobbinMaterialSettings(bpy.types.PropertyGroup):
     tile_size: FloatProperty(name="Texture size (m)", default=0.0, min=0.0, max=1000.0, precision=3,
                              description="Metres one repeat of this material's texture covers, for Fit Real-World UVs "
                                          "(0 = the library's measured size, else 1 m)")
+    # V1.4 Phase T.7: procedural world-space surface variation (runtime shader; deterministic, seamless across chunks)
+    var_macro: FloatProperty(name="Macro variation", default=0.0, min=0.0, max=1.0,
+                             description="Broad patches of colour and roughness (repairs, binder and aggregate "
+                                         "differences); 0 = off")
+    var_wear: FloatProperty(name="Wear", default=0.0, min=0.0, max=1.0,
+                            description="Polished, lighter worn patches")
+    var_damp: FloatProperty(name="Dampness", default=0.0, min=0.0, max=1.0,
+                            description="Darker, glossy damp patches where water lies")
+    var_detail: FloatProperty(name="Detail normal", default=0.0, min=0.0, max=1.0,
+                              description="Fine procedural bumps (about 6 cm) on top of the normal map")
+    var_scale: FloatProperty(name="Patch size (m)", default=12.0, min=0.5, max=500.0,
+                             description="Typical size of the macro patches in metres")
+    var_seed: IntProperty(name="Seed", default=0, min=0, max=65535,
+                          description="Different seeds give different (but repeatable) patterns")
 
 
 classes = (BobbinPreferences, BobbinTombstone, BobbinWorldSettings, BobbinObjectSettings, BobbinAssetSettings,

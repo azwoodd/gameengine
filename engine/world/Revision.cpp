@@ -165,6 +165,16 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
                             d.uv_xform[slot][r * 3 + c] = float(number(mat[r][c], "uv_transforms value", -1e4, 1e4));
                 }
             }
+            if (m.contains("variation")) {  // V1.4 Phase T.7
+                const json& v = m["variation"];
+                require(v.is_object() && v.size() == 6, "variation: macro, wear, damp, detail, scale_m, seed");
+                const char* amounts[4] = {"macro", "wear", "damp", "detail"};
+                for (int k = 0; k < 4; ++k)
+                    d.variation[0][k] = float(number(field(v, amounts[k]), "variation amount", 0, 1));
+                d.variation[1][0] = float(1.0 / number(field(v, "scale_m"), "variation scale_m", 0.5, 500));
+                d.variation[1][1] = float(number(field(v, "seed"), "variation seed", 0, 65535));
+                require(d.variation[1][1] == float(int(d.variation[1][1])), "variation seed: integer");
+            }
             if (m.contains("terrain")) {  // V1.3 ADR-024
                 const json& tr = m["terrain"];
                 require(tr.is_object() && tr.contains("layers") && tr.contains("tile_m"), "terrain");

@@ -2,6 +2,7 @@
 """Starter material library (assets/starter_materials.json) and custom PBR texture sets -> source v2 material
 records. Pure Python (no bpy). Texture files are hard-linked or copied under the world's source/ folder because
 manifest paths must be relative to the manifest directory (assetc.safe: no '..', no symbolic links)."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -61,6 +62,31 @@ def library(engine_dir):
 def library_names(engine_dir):
     names = list(library(engine_dir))
     return names or list(LIBRARY_ORDER)
+
+
+def variation_of(settings):
+    """V1.4 Phase T.7: the material's `variation` record from its WorldBuilder settings, or None when all amounts
+    are zero (the record then stays byte-identical to V1.4 records without variation)."""
+    amounts = {k: round(min(max(float(getattr(settings, "var_" + k, 0.0)), 0.0), 1.0), 6)
+               for k in ("macro", "wear", "damp", "detail")}
+    if not any(amounts.values()):
+        return None
+    return dict(amounts, scale_m=round(min(max(float(getattr(settings, "var_scale", 12.0)), 0.5), 500.0), 6),
+                seed=int(getattr(settings, "var_seed", 0)) & 0xFFFF)
+
+
+def varied_library_record(record, variation):
+    """A starter-library record with surface variation: a deterministic id and name of its own (uuid5 of the
+    library id and the parameters), so the shared library record used elsewhere (geo-generated chunks, other
+    materials) is unchanged."""
+    import hashlib
+    import uuid
+    key = json.dumps(variation, sort_keys=True, separators=(",", ":"))
+    out = dict(record)
+    out["id"] = str(uuid.uuid5(uuid.UUID(record["id"]), "variation:" + key))
+    out["name"] = f"{record['name']}_var{hashlib.sha256(key.encode()).hexdigest()[:6]}"
+    out["variation"] = dict(variation)
+    return out
 
 
 def library_record(name, engine_dir, source_dir, notes=None, stage=True):

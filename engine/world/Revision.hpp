@@ -30,6 +30,10 @@ struct MaterialDef {
     // V1.4: per-texture UV transforms (base, normal, orm): rows {a, b, c, d, e, f}: u' = a u + b v + c,
     // v' = d u + e v + f in glTF UV space. Identity unless the revision gives `uv_transforms`.
     float uv_xform[3][6] = {{1, 0, 0, 0, 1, 0}, {1, 0, 0, 0, 1, 0}, {1, 0, 0, 0, 1, 0}};
+    // V1.4 Phase T.7: procedural world-space surface variation; all zero = none (the shader skips it).
+    // {macro, wear, damp, detail} amounts 0..1, then {1 / scale_m, seed, 0, 0}.
+    float variation[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};
+    bool varied() const { return variation[0][0] + variation[0][1] + variation[0][2] + variation[0][3] > 0.0f; }
 };
 
 struct AssetDef {

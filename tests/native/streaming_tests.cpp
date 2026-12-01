@@ -1156,6 +1156,62 @@ static void test_preload_collision() {
     am.release_collision(col2);
 }
 
+// ---------------------------------------------------------------- V1.4 Phase T.7: surface variation
+
+static void test_surface_variation() {
+    TestStore store("variation");
+    RevisionStore rs(store.root);
+    std::string tex = store.put(dds_rgba(7));
+    std::string mesh = store.put(geo1(1, 3));
+    RevBuilder rb(store, 0x6000);
+    std::string plain = rb.material(tex), varied = rb.material(tex);
+    rb.materials[varied]["variation"] = {{"macro", 0.5}, {"wear", 0.25}, {"damp", 0.0}, {"detail", 1.0},
+                                         {"scale_m", 8.0}, {"seed", 4242}};
+    rb.place(rb.asset(mesh, {}, varied), 1, -1);
+    rb.place(rb.asset(mesh, {}, plain), 2, -1);
+    auto rev = rb.publish(rs);
+    int seen = 0;
+    for (const auto& d : rev->materials) {
+        if (d.varied()) {
+            ++seen;
+            CHECK(d.variation[0][0] == 0.5f && d.variation[0][1] == 0.25f && d.variation[0][2] == 0.f &&
+                  d.variation[0][3] == 1.f);
+            CHECK(d.variation[1][0] == 0.125f && d.variation[1][1] == 4242.f);
+        } else {
+            for (int r = 0; r < 2; ++r)
+                for (int c = 0; c < 4; ++c) CHECK(d.variation[r][c] == 0.f);   // absent: all zero, shader skips
+        }
+    }
+    CHECK(seen == 1 && rev->materials.size() == 2);
+    auto refused = [&](const json& v, const char* what) {
+        RevBuilder bad(store, 0x7000);
+        std::string m = bad.material(tex);
+        bad.materials[m]["variation"] = v;
+        bad.place(bad.asset(mesh, {}, m), 1, -1);
+        bool threw = false;
+        try {
+            bad.publish(rs);
+        } catch (const std::exception& e) {
+            threw = true;
+            std::printf("  refused (%s): %s\n", what, e.what());
+        }
+        CHECK(threw);
+    };
+    json ok = {{"macro", 0.5}, {"wear", 0.0}, {"damp", 0.0}, {"detail", 0.0}, {"scale_m", 8.0}, {"seed", 1}};
+    json v = ok;
+    v["macro"] = 1.5;
+    refused(v, "amount above 1");
+    v = ok;
+    v.erase("seed");
+    refused(v, "missing seed");
+    v = ok;
+    v["scale_m"] = 0.1;
+    refused(v, "scale below 0.5 m");
+    v = ok;
+    v["seed"] = 1.5;
+    refused(v, "fractional seed");
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -1170,7 +1226,8 @@ int main(int argc, char** argv) {
                  {"B05 rapid transitions + corrupt objects + revision replacement", test_world_load},
                  {"B05 shutdown under load", test_shutdown_under_load},
                  {"B03 preload_collision", test_preload_collision},
-                 {"V1.3 ADR-024 layered terrain material", test_terrain_material}};
+                 {"V1.3 ADR-024 layered terrain material", test_terrain_material},
+                 {"V1.4 T.7 surface variation", test_surface_variation}};
     for (auto& t : tests) {
         int before = g_failures;
         std::printf("[%s]\n", t.name);

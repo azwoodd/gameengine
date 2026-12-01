@@ -122,6 +122,11 @@ def compile_material(ctx, root, material):
                                        "surface")}
     if terrain:
         record["terrain"] = {"layers": list(terrain["layers"]), "tile_m": [float(t) for t in terrain["tile_m"]]}
+    if material.get("variation"):  # V1.4 Phase T.7: procedural world-space surface variation (runtime shader)
+        v = material["variation"]
+        record["variation"] = {k: round(min(max(float(v[k]), 0.0), 1.0), 6) for k in ("macro", "wear", "damp", "detail")}
+        record["variation"]["scale_m"] = round(min(max(float(v["scale_m"]), 0.5), 500.0), 6)
+        record["variation"]["seed"] = int(v["seed"]) & 0xFFFF
     if material.get("uv_transforms"):  # V1.4: per-texture UV transforms (only when the textures' transforms differ)
         record["uv_transforms"] = {k: [[float(x) for x in row] for row in m] for k, m in material["uv_transforms"].items()}
     if material.get("emissive"):  # V1.2 ADR-021: optional, only written when non-zero (older records unchanged)

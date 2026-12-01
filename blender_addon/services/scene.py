@@ -392,6 +392,9 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
     lib = library_name_of(mat, names)
     if lib:
         record = matlib.library_record(lib, engine_dir, source_dir, notes)
+        variation = matlib.variation_of(mat.bobbin)
+        if variation:                     # V1.4 Phase T.7: a derived library record (the shared one is unchanged)
+            record = matlib.varied_library_record(record, variation)
         return record["id"], record, True
     analysis, plan, problems = custom_material_plan(mat)
     if problems:
@@ -425,6 +428,9 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
         record["channel_ops"] = plan["channel_ops"]
     if plan.get("normal_options"):       # V1.4: DirectX normal maps
         record["normal_options"] = plan["normal_options"]
+    variation = matlib.variation_of(settings)
+    if variation:                        # V1.4 Phase T.7: procedural world-space surface variation
+        record["variation"] = variation
     notes.extend(analysis.notes)
     return mid, record, False
 

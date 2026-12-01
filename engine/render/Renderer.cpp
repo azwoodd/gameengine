@@ -106,6 +106,7 @@ struct MaterialCB {
     float base_color[4];
     float material[4];
     float uv[3][2][4] = {{{1, 0, 0, 0}, {0, 1, 0, 0}}, {{1, 0, 0, 0}, {0, 1, 0, 0}}, {{1, 0, 0, 0}, {0, 1, 0, 0}}};
+    float variation[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};  // V1.4 Phase T.7 (all zero: no variation)
 };
 struct TerrainCB {  // V1.3 ADR-024: MaterialCB followed by the layer factors (shader cbMaterial with TERRAIN=1)
     float base_color[4];
@@ -794,6 +795,8 @@ std::shared_ptr<GpuMaterial> Renderer::create_material(const MaterialDef& def, s
     for (int t = 0; t < 3; ++t)          // V1.4: base, normal, orm UV transforms (identity by default)
         for (int r = 0; r < 2; ++r)
             for (int c = 0; c < 3; ++c) cb.uv[t][r][c] = def.uv_xform[t][r * 3 + c];
+    for (int r = 0; r < 2; ++r)          // V1.4 Phase T.7: world-space surface variation
+        for (int c = 0; c < 4; ++c) cb.variation[r][c] = def.variation[r][c];
     BufferDesc bd;
     bd.Name = "cbMaterial";
     bd.Size = sizeof(MaterialCB);

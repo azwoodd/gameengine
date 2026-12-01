@@ -107,6 +107,9 @@ cbuffer cbMaterial
     float4 g_UVBase[2];
     float4 g_UVNormal[2];
     float4 g_UVORM[2];
+    // V1.4 Phase T.7: procedural world-space surface variation. [0] = macro, wear, damp, detail amounts (0..1;
+    // all zero = off), [1] = 1 / macro feature size (1/m), seed.
+    float4 g_Var[2];
 #endif
 };
 #define UVX(R, uv) float2(dot(R[0].xyz, float3(uv, 1.0)), dot(R[1].xyz, float3(uv, 1.0)))
@@ -181,6 +184,72 @@ float3 F_Schlick(float3 f0, float VoH)
     return f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
 }
 
+#if !TERRAIN
+// V1.4 Phase T.7: deterministic value noise on absolute world coordinates (camera-relative WPos + camera world
+// position), integer-hashed per lattice cell, so a surface varies identically across chunk seams, frames and runs;
+// no textures. Planar coordinates follow the geometric normal's dominant axis (roads: x/z; walls: x/y or z/y).
+uint VarHash(uint v)
+{
+    uint s = v * 747796405u + 2891336453u;
+    uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;
+    return (w >> 22u) ^ w;
+}
+float VarCell(int2 c, uint seed)
+{
+    return float(VarHash(uint(c.x) * 73856093u ^ VarHash(uint(c.y) ^ (seed * 2654435761u))) & 0xFFFFFFu) / 16777215.0;
+}
+float VarNoise(float2 p, uint seed)
+{
+    float2 f0 = floor(p);
+    float2 f = p - f0;
+    int2 c = int2(f0);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    float a = VarCell(c, seed), b = VarCell(c + int2(1, 0), seed);
+    float d = VarCell(c + int2(0, 1), seed), e = VarCell(c + int2(1, 1), seed);
+    return lerp(lerp(a, b, u.x), lerp(d, e, u.x), u.y);
+}
+float VarFbm(float2 p, uint seed)
+{
+    return VarNoise(p, seed) * 0.5 + VarNoise(p * 2.03 + 17.1, seed + 1u) * 0.3 + VarNoise(p * 4.11 + 41.7, seed + 2u) * 0.2;
+}
+void SurfaceVariation(float3 wposRel, float3 Ngeo, inout float3 albedo, inout float rough, inout float3 N)
+{
+    float3 w = wposRel + g_CameraPos.xyz;
+    float3 an = abs(Ngeo);
+    float2 p;
+    float3 ax0, ax1;   // world directions of p.x and p.y (for the detail normal)
+    if (an.y >= an.x && an.y >= an.z) { p = w.xz; ax0 = float3(1, 0, 0); ax1 = float3(0, 0, 1); }
+    else if (an.x >= an.z)            { p = w.zy; ax0 = float3(0, 0, 1); ax1 = float3(0, 1, 0); }
+    else                              { p = w.xy; ax0 = float3(1, 0, 0); ax1 = float3(0, 1, 0); }
+    uint seed = (uint)g_Var[1].y;
+    float2 q = p * g_Var[1].x;
+    // macro: broad patches of colour and roughness (patch repairs, aggregate and binder differences)
+    float m = VarFbm(q, seed) - 0.5;
+    albedo *= 1.0 + g_Var[0].x * m * 0.45;
+    rough *= 1.0 + g_Var[0].x * m * 0.35;
+    // wear: polished, lighter patches (worn binder, exposed aggregate)
+    float wear = smoothstep(0.55, 0.8, VarNoise(q * 2.7 + 5.3, seed + 7u)) * g_Var[0].y;
+    albedo = lerp(albedo, albedo * 1.15 + 0.015, wear);
+    rough *= 1.0 - 0.35 * wear;
+    // detail normal: fine bumps from the gradient of a small-scale noise (about 6 cm features)
+    if (g_Var[0].w > 0.0)
+    {
+        float2 dp = p * 16.0;
+        float h0 = VarNoise(dp, seed + 11u);
+        float gx = VarNoise(dp + float2(0.25, 0.0), seed + 11u) - h0;
+        float gy = VarNoise(dp + float2(0.0, 0.25), seed + 11u) - h0;
+        N = normalize(N - (ax0 * gx + ax1 * gy) * (g_Var[0].w * 1.2));
+    }
+    // dampness: darker, glossier, smoother low patches (water fills the texture)
+    float damp = smoothstep(0.58, 0.72, VarFbm(q * 0.7 + 91.0, seed + 13u)) * g_Var[0].z;
+    albedo *= 1.0 - 0.45 * damp;
+    rough = lerp(rough, 0.06, damp * 0.9);
+    N = normalize(lerp(N, Ngeo, damp * 0.8));
+    albedo = saturate(albedo);
+    rough = clamp(rough, 0.045, 1.0);
+}
+#endif
+
 float4 Shade(PSIn i, bool frontFace)
 {
 #if TERRAIN
@@ -247,7 +316,10 @@ float4 Shade(PSIn i, bool frontFace)
     // Contract (ASSET_CONTRACT_V1 1.1): B = w * cross(N, T) points towards image-up (decreasing v),
     // so the +Y (OpenGL/glTF) green channel maps directly onto B, as in the glTF sample viewer.
     float3 B = cross(N, T) * i.Tan.w;
+    float3 Ngeo = N;
     N = normalize(T * nt.x + B * nt.y + N * nt.z);
+    if (dot(g_Var[0], 1.0.xxxx) > 0.0)
+        SurfaceVariation(i.WPos, Ngeo, base.rgb, rough, N);
 #endif
 
     float3 V = normalize(-i.WPos);
