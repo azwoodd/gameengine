@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-from . import (atlas, assets, authoring, character, chunk_manager, chunks, geo, identity, infrastructure, interiors, material_browser, osm, prepare, project, project_area,
+from . import (atlas, assets, authoring, character, chunk_manager, chunks, geo, identity, infrastructure, interiors, material_browser, osm, prepare, project, project_area, railway,
                publish, roads, terrain, texture_import, uv)
 
 classes = (*identity.classes, *project.classes, *chunks.classes, *assets.classes, *interiors.classes,
@@ -7,4 +7,4 @@ classes = (*identity.classes, *project.classes, *chunks.classes, *assets.classes
            *prepare.classes, *uv.classes, *geo.classes, *terrain.classes, *material_browser.classes,
            *texture_import.classes, *atlas.classes,
            *chunk_manager.classes, *project_area.classes,
-           *infrastructure.classes)
+           *infrastructure.classes, *railway.classes)

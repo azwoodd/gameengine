@@ -20,6 +20,7 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | B01 chunk manager / batch / modes / overview / parking / partial publish / expand | docs/v1.4/CHUNK_GUIDE.md - Blender 5.3 PASS on the real cache |
 | B02 project area: location, estimates, availability, map page | Blender 5.3 + Chromium PASS (Phase B complete) |
 | C01-C03 infrastructure foundations | register, profiles, schemas, handbook, templates, registration/browser, proving ground - Blender 5.3 + lavapipe PASS (Phase C complete; primary standards still to read) |
+| D01 railways: alignment, track, sleepers, turnouts, graph | docs/v1.4/RAILWAYS.md - Blender 5.3 + lavapipe PASS |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
 ## Next (priority order, brief §32)

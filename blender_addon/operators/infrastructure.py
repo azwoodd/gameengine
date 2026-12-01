@@ -678,6 +678,12 @@ class BOBBIN_PT_infrastructure(bpy.types.Panel):
             layout.label(text=p[:110], icon="ERROR")
         for w in warnings[:3]:
             layout.label(text=w[:110], icon="INFO")
+        rail = layout.box()
+        rail.label(text="Railways (draw the centreline curve at rail level)", icon="CURVE_PATH")
+        row = rail.row(align=True)
+        row.operator("bobbin.railway_from_curve", icon="MOD_ARRAY")
+        row.operator("bobbin.railway_rebuild", icon="FILE_REFRESH")
+        rail.operator("bobbin.railway_turnout", icon="SPLIT_HORIZONTAL")
         box = layout.box()
         box.label(text=f"Library: {library_dir()}"[:100], icon="FILE_FOLDER")
         row = box.row(align=True)
