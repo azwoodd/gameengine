@@ -14,6 +14,7 @@ def register():
     for cls in classes:
         bpy.utils.register_class(cls)
     operators.material_browser.register_props()
+    operators.texture_import.register_props()
     from .services import auto_identity
     auto_identity.register()
 
@@ -24,6 +25,7 @@ def unregister():
     publish.stop_engine()
     from .services import auto_identity
     auto_identity.unregister()
+    operators.texture_import.unregister_props()
     operators.material_browser.unregister_props()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

@@ -157,6 +157,25 @@
             "maximum": 10,
             "description": "V1.3 (ADR-022): tangent-space XY scale baked into the compiled normal map (Blender Normal Map Strength); absent = 1"
           },
+          "channel_ops": {
+            "type": "object",
+            "description": "V1.4: per-channel operations applied when compiling the ORM texture (e.g. a gloss map used as roughness: invert)",
+            "properties": {
+              "ao": {"type": "object", "properties": {"invert": {"type": "boolean"}}, "additionalProperties": false},
+              "roughness": {"type": "object", "properties": {"invert": {"type": "boolean"}}, "additionalProperties": false},
+              "metallic": {"type": "object", "properties": {"invert": {"type": "boolean"}}, "additionalProperties": false}
+            },
+            "additionalProperties": false
+          },
+          "normal_options": {
+            "type": "object",
+            "description": "V1.4: normal map source convention: flip_green for DirectX (Y down) maps; layout auto (two-channel sources rebuild Z), rgb, rg or ag (DXT5nm)",
+            "properties": {
+              "flip_green": {"type": "boolean"},
+              "layout": {"enum": ["auto", "rgb", "rg", "ag"]}
+            },
+            "additionalProperties": false
+          },
           "uv_transforms": {
             "type": "object",
             "description": "V1.4: per-texture UV transform, used only when a material's textures have different transforms (otherwise the transform is baked into TEXCOORD_0). Each is a 2x3 affine [[a, b, c], [d, e, f]] in glTF UV space (v down): u' = a u + b v + c, v' = d u + e v + f",

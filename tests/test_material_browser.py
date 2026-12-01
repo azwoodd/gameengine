@@ -75,8 +75,11 @@ class Scan(unittest.TestCase):
             self.assertEqual(sorted(b["files"]), ["base", "normal", "orm"])
             self.assertEqual(b["problems"], [])
             t = sets["tiles012"]
-            self.assertEqual(sorted(t["files"]), ["base", "metallic", "roughness"])
-            self.assertTrue(any("DirectX" in p for p in t["problems"]))      # no GL normal: reported, not used
+            self.assertEqual(sorted(t["files"]), ["base", "metallic", "normal", "roughness"])
+            # V1.4 Phase T: a DirectX-only set is no longer refused - it imports with the green flip
+            self.assertEqual(Path(t["files"]["normal"]).name, "Tiles012_2K-JPG_NormalDX.jpg")
+            self.assertTrue(t["flip_green"])
+            self.assertFalse(b["flip_green"])                               # GL normal preferred over DX
             self.assertTrue(any("converted to PNG" in n for n in t["notes"]))
             big = MB.scan_folder(root, preferred_k=8)
             self.assertEqual(Path({s["name"]: s for s in big}["brick_wall_001"]["files"]["base"]).name,

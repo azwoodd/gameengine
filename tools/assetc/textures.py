@@ -43,6 +43,11 @@ def compile_texture(ctx, role, maps, settings):
             command += ["--" + option.replace("_", "-"), str(settings[option])]
     if settings.get("wrap") is False:  # V1.3 terrain splat: edge texels must not blend with the opposite edge
         command.append("--no-wrap")
+    for flag in ("ao_invert", "roughness_invert", "metallic_invert", "normal_flip_green"):  # V1.4 (texc v3)
+        if settings.get(flag):
+            command.append("--" + flag.replace("_", "-"))
+    if settings.get("normal_layout"):
+        command += ["--normal-layout", settings["normal_layout"]]
     with tempfile.TemporaryDirectory(prefix="bobbin-tex-") as tmp:
         out = Path(tmp)/"out.dds"
         ctx.emit("texture", role=role, cache="miss", key=key)
@@ -75,12 +80,21 @@ def compile_material(ctx, root, material):
         strength = float(material.get("normal_strength", 1.0))
         if strength != 1.0:  # V1.3 ADR-022 (only written when not 1: older cache keys are unchanged)
             settings["normal_strength"] = strength
+        nopt = material.get("normal_options") or {}      # V1.4: DirectX normals, explicit layouts (DXT5nm)
+        if nopt.get("flip_green"):
+            settings["normal_flip_green"] = True
+        if nopt.get("layout") and nopt["layout"] != "auto":
+            settings["normal_layout"] = nopt["layout"]
         out["normal"] = compile_texture(ctx, "normal", {"normal": normal}, settings)[0]
     orm = path("orm")
     channels = {k: path(k) for k in ("ao", "roughness", "metallic") if textures.get(k)}
     if orm is not None:
         require(not channels, "material textures: orm excludes separate ao/roughness/metallic maps")
-        out["orm"] = compile_texture(ctx, "orm", {"orm": orm}, {"max_size": size})[0]
+        osettings = {"max_size": size}
+        for role, op in (material.get("channel_ops") or {}).items():   # V1.4: inverted channels of a packed map
+            if op.get("invert"):
+                osettings[f"{role}_invert"] = True
+        out["orm"] = compile_texture(ctx, "orm", {"orm": orm}, osettings)[0]
     elif channels:
         # The runtime multiplies the ORM texture by the material's roughness/metallic factors (glTF), so a channel
         # without a map is 1, not the factor: V1.2 wrote the factor here and the shader applied it twice
@@ -90,6 +104,10 @@ def compile_material(ctx, root, material):
             require(role in channels, f"material channels: {role} has no {role} map")
             if int(channel) != 0:
                 settings[f"{role}_channel"] = int(channel)
+        for role, op in (material.get("channel_ops") or {}).items():   # V1.4: e.g. gloss -> roughness
+            require(role in channels, f"material channel_ops: {role} has no {role} map")
+            if op.get("invert"):
+                settings[f"{role}_invert"] = True
         out["orm"] = compile_texture(ctx, "orm", channels, settings)[0]
     terrain = material.get("terrain")
     if terrain:  # V1.3 ADR-024: layered terrain - the splat weights compile like ORM data (BC7, linear)

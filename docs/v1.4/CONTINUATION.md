@@ -13,9 +13,12 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | M04 Floor material / per-texture UV transforms | uv_transforms end to end - Blender + lavapipe PASS |
 | ID01 automatic duplicate identities | auto_identity.py handlers - Blender 5.3 PASS |
 | G06 coverage-aware cache | geocache.py, geo_sources.json, adopt - Linux PASS, real-data byte-identical |
+| T01 texc v3 DDS sources | DDS decode, layouts, green flip, invert/scale - Linux PASS |
+| T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
 ## Next (priority order, brief §32)
-1. **Phase T (user addition, high priority): DDS source textures + advanced material import** (see BRIEF_SUMMARY).
+1. **Phase T remainder:** atlas / trim-sheet regions (T.5), road surface variation (T.7), DXT5nm authoring in
+   the dialog (texc already supports `--normal-layout ag`).
 2. Phase A remainder: imported normal/winding diagnostics in Prepare Imported Asset.
 2. Phase B: chunk manager + batch generation; generation modes; expand world; overview/selective loading.
 3. Phase C: dimension register, asset contract + schema, templates, registration, proving ground, handbook.

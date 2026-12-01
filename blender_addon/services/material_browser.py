@@ -5,9 +5,10 @@
     texture libraries (folders of PBR sets: Poly Haven, ambientCG, Quixel-style names, or anything that marks the
     map with a role word);
   * PBR set discovery: files grouped into sets by name prefix, each file's role from its name (base, normal,
-    ARM/ORM, AO, roughness, metallic), conventions that would render wrongly reported (DirectX normals, gloss
-    instead of roughness), resolution variants picked consistently;
-  * texture diagnostics: missing files, unsupported or unreadable images (PNG/JPEG headers are parsed), size above
+    ARM/ORM, AO, roughness, metallic), resolution variants picked consistently. V1.4: DDS files and naming
+    profiles (texture_naming: standard words, legacy game suffixes, custom rules); DirectX normals import with the
+    green flip and gloss maps as inverted roughness instead of being refused;
+  * texture diagnostics: missing files, unsupported or unreadable images (PNG/JPEG/DDS headers are parsed), size above
     the material's maximum, maps of one set with different sizes;
   * shared-material management: materials that are the same definition under different names (Brick, Brick.001)
     found by a signature, so they can be merged.
@@ -16,6 +17,14 @@ import os
 from pathlib import Path
 import re
 import struct
+
+try:                                            # inside the add-on package
+    from . import texture_naming as TN
+except ImportError:                             # loaded by file path (tests): the sibling module
+    import importlib.util as _ilu
+    _spec = _ilu.spec_from_file_location("wb_texture_naming", Path(__file__).with_name("texture_naming.py"))
+    TN = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(TN)
 
 CATEGORIES = (("ALL", "All", "Every material"),
               ("GROUND", "Ground & nature", "Grass, soil, gravel, rock, planting, banks"),
@@ -31,7 +40,7 @@ LIBRARY_CATEGORY = {
     "metal": "BUILDING", "stone": "BUILDING",
     "lamp_glow": "LIGHT", "window_lit": "LIGHT",
 }
-IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".dds"}   # V1.4: DDS read directly by Blender and by bobbin_texc v3
 CONVERT_EXTS = {".tif", ".tiff", ".tga", ".bmp", ".exr", ".webp", ".hdr"}   # Blender converts these to PNG on publish
 # Role words, most specific first. Matched as whole tokens at the end of the file stem (after the set prefix).
 ROLE_WORDS = [
@@ -113,9 +122,11 @@ def classify(filename):
     return None
 
 
-def scan_folder(folder, preferred_k=2, recursive=True):
-    """PBR sets under `folder`: [{"name", "folder", "files": {role: path}, "problems": [...], "notes": [...]}],
-    sorted by name. A set needs a base colour or a normal map."""
+def scan_folder(folder, preferred_k=2, recursive=True, profile="standard", rules=None):
+    """Texture sets under `folder`: [{"name", "folder", "files": {role: path}, "entries": [per file], "flip_green",
+    "problems", "notes"}], sorted by name. V1.4: DDS files, naming profiles (texture_naming: standard PBR words,
+    legacy game-style suffixes such as _n / _s, custom rules); a set needs a base colour or a normal map (a single
+    base-colour texture is a set). Roles are suggestions - the import dialog lets the user change every one."""
     folder = Path(folder)
     if not folder.is_dir():
         return []
@@ -124,54 +135,73 @@ def scan_folder(folder, preferred_k=2, recursive=True):
     for root, _dirs, files in walker:
         for f in sorted(files):
             ext = Path(f).suffix.lower()
-            if ext not in IMAGE_EXTS | CONVERT_EXTS:
+            if ext not in TN.IMAGE_EXTS | TN.CONVERT_EXTS:
                 continue
-            c = classify(f)
+            c = TN.classify(f, profile, rules)
             if c is None:
                 continue
-            prefix, role, res = c
-            key = (root, prefix)
-            groups.setdefault(key, {}).setdefault(role, []).append((res, ext, Path(root) / f))
+            std = TN.classify_standard(f)
+            res = std[2] if std else None
+            key = (root, c["set"].lower())
+            entry = {"path": str(Path(root) / f), "name": f, "role": c["role"], "note": c["note"],
+                     "directx": c["directx"], "res": res, "ext": ext}
+            groups.setdefault(key, {"display": c["set"], "entries": []})["entries"].append(entry)
     sets = []
-    for (root, prefix), roles in sorted(groups.items()):
+    for (root, _key), g in sorted(groups.items()):
         files, problems, notes = {}, [], []
-        for role, cands in roles.items():
-            # one resolution for the whole set where possible: the preferred one, else the largest
-            def rank(c):
-                res, ext, _ = c
-                return (res == preferred_k, res or 0, ext in IMAGE_EXTS, ext == ".png" if role.startswith("normal") else 0)
+        flip = False
+        by_role = {}
+        for e in g["entries"]:
+            by_role.setdefault(e["role"], []).append(e)
+            if e["note"]:
+                notes.append(f"{e['name']}: {e['note']}")
+        for role, cands in by_role.items():
+            if role in ("unassigned", "height", "specular", "mask"):
+                continue                    # shown in the dialog; not used until the user assigns a usable role
+            # one resolution for the whole set where possible: the preferred one, else the largest; OpenGL normals
+            # before DirectX ones; directly readable formats (PNG/JPEG/DDS) before ones needing conversion
+            def rank(e):
+                return (e["res"] == preferred_k, e["res"] or 0, not e["directx"], e["ext"] in TN.IMAGE_EXTS,
+                        e["ext"] == ".png" if role == "normal" else 0)
             best = max(cands, key=rank)
-            files[role] = str(best[2])
-            if best[1] in CONVERT_EXTS:
-                notes.append(f"{role}: {Path(best[2]).name} is converted to PNG when publishing")
-        if "normal_dx" in files:
-            if "normal" not in files:
-                problems.append(f"normal map {Path(files['normal_dx']).name} uses the DirectX convention (green "
-                                "down): use the OpenGL (_nor_gl / _NormalGL) map of this set")
-            files.pop("normal_dx")
+            files[role] = best["path"]
+            if role == "normal":
+                flip = best["directx"]
+            if best["ext"] in TN.CONVERT_EXTS:
+                notes.append(f"{role}: {best['name']} is converted to PNG when publishing")
         if "gloss" in files:
-            if "roughness" not in files:
-                problems.append(f"{Path(files['gloss']).name} is a gloss map; Bobbin Mill needs roughness "
-                                "(roughness = 1 - gloss): export a roughness map")
-            files.pop("gloss")
-        files.pop("ignored", None)
-        if "orm" in files and any(r in files for r in ("ao", "roughness", "metallic")):
+            if "roughness" in files:
+                notes.append("gloss map ignored: the set has a roughness map")
+                files.pop("gloss")
+            else:
+                notes.append(f"{Path(files['gloss']).name}: gloss used as roughness = 1 - gloss")
+        if "orm" in files and any(r in files for r in ("ao", "roughness", "metallic", "gloss")):
             notes.append("ARM/ORM map used; the separate AO/roughness/metallic maps are ignored")
-            for r in ("ao", "roughness", "metallic"):
+            for r in ("ao", "roughness", "metallic", "gloss"):
                 files.pop(r, None)
+        for e in g["entries"]:
+            if e["ext"] == ".dds":
+                info = TN.dds_info(e["path"])
+                if info is None:
+                    problems.append(f"{e['name']}: not a DDS file")
+                elif not info["supported"]:
+                    problems.append(f"{e['name']}: {info['problem']}")
         if "base" not in files and "normal" not in files:
             continue
-        name = prefix or Path(root).name
-        sets.append({"name": name, "folder": root, "files": files, "problems": problems, "notes": notes})
+        sets.append({"name": g["display"] or Path(root).name, "folder": root, "files": files, "entries": g["entries"],
+                     "flip_green": flip, "problems": problems, "notes": notes})
     return sorted(sets, key=lambda s: s["name"].lower())
 
 
 # ---- image diagnostics ---------------------------------------------------------------------------------------
 def image_size(path):
-    """(width, height) from a PNG or JPEG header, None for other/unreadable files."""
+    """(width, height) from a PNG, JPEG or DDS header, None for other/unreadable files."""
     try:
         with open(path, "rb") as f:
             head = f.read(32)
+            if head[:4] == b"DDS " and len(head) >= 20:
+                h, w = struct.unpack_from("<II", head, 12)
+                return w, h
             if head[:8] == b"\x89PNG\r\n\x1a\n" and head[12:16] == b"IHDR":
                 return struct.unpack(">II", head[16:24])
             if head[:3] != b"\xff\xd8\xff":
@@ -211,8 +241,16 @@ def texture_problems(files, max_size=1024, label=""):
             notes.append(f"{who}{role} {p.name} is converted to PNG when publishing")
             continue
         if ext not in IMAGE_EXTS:
-            problems.append(f"{who}{role} {p.name}: unsupported format (PNG or JPEG; TIFF/TGA/BMP/EXR/WebP convert)")
+            problems.append(f"{who}{role} {p.name}: unsupported format (PNG, JPEG or DDS; TIFF/TGA/BMP/EXR/WebP convert)")
             continue
+        if ext == ".dds":
+            info = TN.dds_info(p)
+            if info is None:
+                problems.append(f"{who}{role} {p.name}: not a DDS file (no 'DDS ' header)")
+                continue
+            if not info["supported"]:
+                problems.append(f"{who}{role} {p.name}: {info['problem']}")
+                continue
         size = image_size(p)
         if size is None:
             problems.append(f"{who}{role} {p.name}: unreadable or damaged image")

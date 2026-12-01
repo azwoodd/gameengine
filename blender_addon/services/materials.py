@@ -22,7 +22,7 @@ FALLBACK_COLOURS = {
 SURFACE_FALLBACK = {"sandstone": "stone", "slate": "stone", "pavement": "concrete"}
 ROLES = (("base", "base"), ("normal", "normal"), ("orm", "arm"), ("ao", "ao"), ("roughness", "roughness"),
          ("metallic", "metallic"))
-IMAGE_MAGIC = {b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg"}
+IMAGE_MAGIC = {b"\x89PNG": ".png", b"\xff\xd8\xff": ".jpg", b"DDS ": ".dds"}   # V1.4: DDS compiled by bobbin_texc v3
 
 
 def image_kind(path):
@@ -103,7 +103,7 @@ def stage_texture(path, source_dir):
     """Content-addressed copy of a custom texture under source/worldbuilder/tex/. Returns the relative path."""
     ext = image_kind(path)
     if ext is None:
-        raise ValueError(f"{path}: not a PNG or JPEG file")
+        raise ValueError(f"{path}: not a PNG, JPEG or DDS file")
     digest = sha256_file(path)
     rel = f"worldbuilder/tex/{digest[:24]}{ext}"
     link_or_copy(path, Path(source_dir) / rel)

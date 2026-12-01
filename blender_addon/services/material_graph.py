@@ -35,9 +35,11 @@ class TexRef:
 
     def __init__(self, image, channel="RGB", uv_map=None, transform=None, node=None):
         self.image, self.channel, self.uv_map, self.transform, self.node = image, channel, uv_map, transform, node
+        self.invert = False        # V1.4: scalar used as 1 - value (a gloss map driving roughness)
+        self.flip_green = False    # V1.4: normal map in the DirectX convention (green inverted before Normal Map)
 
     def key(self):
-        return (id(self.image), self.uv_map, repr(self.transform))
+        return (_ptr(self.image), self.uv_map, repr(self.transform))
 
     def __repr__(self):
         name = getattr(self.image, "name", None)
@@ -68,6 +70,13 @@ class Analysis:
 def _linked(socket):
     links = getattr(socket, "links", None) or []
     return socket.is_linked and links
+
+
+def _ptr(struct):
+    """Identity of a Blender struct: bpy creates a new Python wrapper per access for nodes (so `is` and id() can
+    differ for the same node); the C pointer does not. Plain objects (tests) fall back to id()."""
+    fn = getattr(struct, "as_pointer", None)
+    return fn() if fn else id(struct)
 
 
 def _from(socket):
@@ -173,6 +182,36 @@ def _image_ref(node, out, channel, what, problems):
     return TexRef(image, channel, uv_map, transform, node)
 
 
+def _directx_normal(socket, what, problems):
+    """V1.4: Combine Color(R, 1 - G, B) of one Separate Color fed by an image -> TexRef(flip_green=True): a DirectX
+    normal map converted for Blender's Normal Map node. None when the socket is anything else."""
+    node, _ = _from(socket)
+    if node.type not in ("COMBINE_COLOR", "COMBRGB", "COMBINE_RGB"):
+        return None
+    ins = list(node.inputs)[:3]
+    if len(ins) < 3 or not all(_linked(i) for i in ins):
+        return None
+    r_node, r_out = _from(ins[0])
+    g_node, _ = _from(ins[1])
+    b_node, b_out = _from(ins[2])
+    if g_node.type != "MATH" or getattr(g_node, "operation", "") != "SUBTRACT" or _linked(g_node.inputs[0]) or \
+            abs(float(_value(g_node.inputs[0].default_value)) - 1.0) > 1e-6 or not _linked(g_node.inputs[1]):
+        return None
+    sep, g_out = _from(g_node.inputs[1])
+    if not (_ptr(r_node) == _ptr(sep) == _ptr(b_node)) or sep.type not in ("SEPARATE_COLOR", "SEPRGB", "SEPARATE_RGB"):
+        return None
+    if (_CHANNEL_NAMES.get(getattr(r_out, "name", "")), _CHANNEL_NAMES.get(getattr(g_out, "name", "")),
+            _CHANNEL_NAMES.get(getattr(b_out, "name", ""))) != ("R", "G", "B") or not _linked(sep.inputs[0]):
+        return None
+    img, img_out = _from(sep.inputs[0])
+    if img.type != "TEX_IMAGE":
+        return None
+    ref = _image_ref(img, img_out, "RGB", what, problems)
+    if ref is not None:
+        ref.flip_green = True
+    return ref
+
+
 def scalar_source(socket, what, problems, notes):
     """(factor, TexRef or None) for a float input."""
     if not _linked(socket):
@@ -192,6 +231,20 @@ def scalar_source(socket, what, problems, notes):
         if getattr(node, "use_clamp", False):
             notes.append(f"{what}: Multiply clamp ignored (values stay within 0..1)")
         return factor * float(_value(const.default_value)), tex
+    if node.type == "MATH" and getattr(node, "operation", "") == "SUBTRACT":
+        # V1.4: 1 - map (gloss -> roughness, or any inverted channel), compiled with texc --<role>-invert
+        a, b = node.inputs[0], node.inputs[1]
+        if _linked(a) or not _linked(b) or abs(float(_value(a.default_value)) - 1.0) > 1e-6:
+            problems.append(f"{what}: Subtract is supported only as 1 - map (an inverted channel, e.g. gloss)")
+            return 1.0, None
+        factor, tex = scalar_source(b, what, problems, notes)
+        if tex is None:
+            return 1.0 - factor, None
+        if abs(factor - 1.0) > 1e-6:
+            problems.append(f"{what}: 1 - (factor x map) cannot be represented; put the Multiply after the Subtract")
+            return 1.0, None
+        tex.invert = not tex.invert
+        return 1.0, tex
     if node.type in ("SEPARATE_COLOR", "SEPRGB", "SEPARATE_RGB"):
         mode = getattr(node, "mode", "RGB")
         if mode != "RGB":
@@ -357,7 +410,9 @@ def analyse(mat):
                 if colour is None or not _linked(colour):
                     a.notes.append(f"{what} Normal: Normal Map node has no image; ignored")
                 else:
-                    _, ref = color_source(colour, f"{what} Normal", a.problems, a.notes)
+                    ref = _directx_normal(colour, f"{what} Normal", a.problems)
+                    if ref is None:
+                        _, ref = color_source(colour, f"{what} Normal", a.problems, a.notes)
                     if ref is not None:
                         node_uv = getattr(node, "uv_map", "") or None
                         if node_uv and ref.uv_map and node_uv != ref.uv_map:
@@ -439,8 +494,10 @@ def texture_plan(a, active_uv=None):
     ch = plan["channels"]
     # A single image holding AO in R, roughness in G and metallic in B is the runtime's own ORM layout: use it as
     # is. Otherwise each channel is extracted from its own image channel (texc channel selection).
-    images = {id(r.image) for r in ch.values() if r is not None}
-    if len(images) == 1 and all(r is not None for r in ch.values()) and \
+    plan["channel_ops"] = {role: {"invert": True} for role, r in ch.items() if r is not None and r.invert}
+    plan["normal_options"] = {"flip_green": True} if plan["normal"] is not None and plan["normal"].flip_green else {}
+    images = {_ptr(r.image) for r in ch.values() if r is not None}
+    if len(images) == 1 and all(r is not None for r in ch.values()) and not plan["channel_ops"] and \
             (ch["ao"].channel, ch["roughness"].channel, ch["metallic"].channel) == ("R", "G", "B"):
         plan["orm"] = ch["roughness"]
         plan["channels"] = {"ao": None, "roughness": None, "metallic": None}

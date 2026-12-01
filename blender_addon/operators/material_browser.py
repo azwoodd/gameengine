@@ -4,6 +4,8 @@ project's materials and the user's own texture libraries; assignment to slots or
 import; variations; replacement; merging duplicates; texture diagnostics (services/material_browser.py)."""
 from pathlib import Path
 
+import os
+
 import bpy
 from bpy.props import EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
 
@@ -140,10 +142,24 @@ def _gltf_output_group():
     return group
 
 
-def build_pbr_nodes(mat, files):
-    """Principled BSDF graph for a PBR set {role: path} that the material analyser reads back exactly: base (sRGB),
-    normal (OpenGL, Non-Color) through a Normal Map node, ARM/ORM split R -> occlusion, G -> roughness,
-    B -> metallic, or separate AO/roughness/metallic maps. Factors 1 (glTF)."""
+CHANNEL_OUTPUT = {"R": "Red", "G": "Green", "B": "Blue"}
+
+
+def _spec(value):
+    """A map spec: a path, or {"path", "channel" (L/R/G/B/A), "invert", "scale"} from the import dialog."""
+    if value is None or isinstance(value, (str, os.PathLike)):
+        return {"path": value, "channel": "L", "invert": False, "scale": 1.0}
+    return {"path": value.get("path"), "channel": value.get("channel", "L"), "invert": bool(value.get("invert")),
+            "scale": float(value.get("scale", 1.0))}
+
+
+def build_pbr_nodes(mat, files, flip_green=False, alpha_from_base=False):
+    """Principled BSDF graph for a texture set {role: path or map spec} that the material analyser reads back
+    exactly (and that the engine compiles to the same values): base (sRGB, its Alpha output to the BSDF Alpha when
+    `alpha_from_base`), normal (Non-Color) through a Normal Map node - DirectX maps (`flip_green`) through
+    Separate Color -> 1 - G -> Combine Color, ARM/ORM split R -> occlusion, G -> roughness, B -> metallic, or
+    separate AO/roughness/metallic maps, each from a chosen channel, optionally inverted (1 - x) and scaled; a gloss
+    map is roughness = 1 - gloss. Factors 1 (glTF). Source files are referenced in place, never converted."""
     if hasattr(mat, "use_nodes"):
         mat.use_nodes = True
     tree = mat.node_tree
@@ -154,13 +170,19 @@ def build_pbr_nodes(mat, files):
     bsdf = nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.location = (200, 0)
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    files = dict(files)
+    if files.get("gloss") and not files.get("roughness"):
+        g = _spec(files.pop("gloss"))
+        g["invert"] = not g["invert"]
+        files["roughness"] = g
+    files.pop("gloss", None)
 
     def image(role, colorspace, y):
-        path = files.get(role)
+        path = _spec(files.get(role))["path"]
         if not path:
             return None
         node = nodes.new("ShaderNodeTexImage")
-        node.location = (-600, y)
+        node.location = (-900, y)
         node.image = bpy.data.images.load(str(path), check_existing=True)
         try:
             node.image.colorspace_settings.name = colorspace
@@ -169,14 +191,50 @@ def build_pbr_nodes(mat, files):
         node.label = role
         return node
 
+    def scalar(role, y):
+        """Output socket for a scalar map: image -> channel -> (1 - x) -> (x * scale)."""
+        node = image(role, "Non-Color", y)
+        if node is None:
+            return None
+        spec = _spec(files.get(role))
+        ch = spec["channel"]
+        if ch == "A":
+            sock = node.outputs["Alpha"]
+        elif ch in CHANNEL_OUTPUT:
+            sep = nodes.new("ShaderNodeSeparateColor")
+            sep.location = (-650, y)
+            links.new(node.outputs["Color"], sep.inputs["Color"])
+            sock = sep.outputs[CHANNEL_OUTPUT[ch]]
+        else:
+            sock = node.outputs["Color"]
+        if spec["invert"]:
+            inv = nodes.new("ShaderNodeMath")
+            inv.operation = "SUBTRACT"
+            inv.label = f"invert {role}"
+            inv.location = (-450, y)
+            inv.inputs[0].default_value = 1.0
+            links.new(sock, inv.inputs[1])
+            sock = inv.outputs[0]
+        if abs(spec["scale"] - 1.0) > 1e-6 and role != "ao":
+            mul = nodes.new("ShaderNodeMath")
+            mul.operation = "MULTIPLY"
+            mul.label = f"{role} multiplier"
+            mul.location = (-250, y)
+            links.new(sock, mul.inputs[0])
+            mul.inputs[1].default_value = spec["scale"]
+            sock = mul.outputs[0]
+        return sock
+
     occlusion = None
     base = image("base", "sRGB", 300)
     if base is not None:
         links.new(base.outputs["Color"], bsdf.inputs["Base Color"])
+        if alpha_from_base:
+            links.new(base.outputs["Alpha"], bsdf.inputs["Alpha"])
     orm = image("orm", "Non-Color", 0)
     if orm is not None:
         sep = nodes.new("ShaderNodeSeparateColor")
-        sep.location = (-300, 0)
+        sep.location = (-650, 0)
         links.new(orm.outputs["Color"], sep.inputs["Color"])
         links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
         links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
@@ -185,12 +243,10 @@ def build_pbr_nodes(mat, files):
         bsdf.inputs["Metallic"].default_value = 0.0 if not files.get("metallic") else 1.0
         bsdf.inputs["Roughness"].default_value = 0.8
         for role, socket, y in (("roughness", "Roughness", -100), ("metallic", "Metallic", -250)):
-            node = image(role, "Non-Color", y)
-            if node is not None:
-                links.new(node.outputs["Color"], bsdf.inputs[socket])
-        ao = image("ao", "Non-Color", -400)
-        if ao is not None:
-            occlusion = ao.outputs["Color"]
+            sock = scalar(role, y)
+            if sock is not None:
+                links.new(sock, bsdf.inputs[socket])
+        occlusion = scalar("ao", -400)
     if occlusion is not None:
         group = nodes.new("ShaderNodeGroup")
         group.node_tree = _gltf_output_group()
@@ -200,7 +256,24 @@ def build_pbr_nodes(mat, files):
     if normal is not None:
         nm = nodes.new("ShaderNodeNormalMap")
         nm.location = (-200, -600)
-        links.new(normal.outputs["Color"], nm.inputs["Color"])
+        colour = normal.outputs["Color"]
+        if flip_green:                     # DirectX (green down) -> OpenGL: R, 1 - G, B
+            sep = nodes.new("ShaderNodeSeparateColor")
+            sep.location = (-650, -600)
+            links.new(colour, sep.inputs["Color"])
+            inv = nodes.new("ShaderNodeMath")
+            inv.operation = "SUBTRACT"
+            inv.label = "DirectX green flip"
+            inv.location = (-450, -650)
+            inv.inputs[0].default_value = 1.0
+            links.new(sep.outputs["Green"], inv.inputs[1])
+            comb = nodes.new("ShaderNodeCombineColor")
+            comb.location = (-350, -600)
+            links.new(sep.outputs["Red"], comb.inputs[0])
+            links.new(inv.outputs[0], comb.inputs[1])
+            links.new(sep.outputs["Blue"], comb.inputs[2])
+            colour = comb.outputs["Color"]
+        links.new(colour, nm.inputs["Color"])
         links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
 
 
@@ -215,7 +288,7 @@ def import_pbr_set(s):
     mat = bpy.data.materials.new(s["name"])
     mat[PBR_SOURCE] = key
     mat.bobbin.library = ""
-    build_pbr_nodes(mat, s["files"])
+    build_pbr_nodes(mat, s["files"], flip_green=s.get("flip_green", False))
     return mat
 
 

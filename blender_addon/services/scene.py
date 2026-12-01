@@ -169,8 +169,8 @@ def library_name_of(mat, names):
 
 
 def _image_source(image, role, problems, mat):
-    """Where the pixels of `image` come from: ("file", path) for a PNG/JPEG on disk, ("packed", bytes, ext) for a
-    packed PNG/JPEG, ("convert", image) for any other format Blender can read (converted to PNG when publishing),
+    """Where the pixels of `image` come from: ("file", path) for a PNG/JPEG/DDS on disk, ("packed", bytes, ext) for a
+    packed PNG/JPEG/DDS, ("convert", image) for any other format Blender can read (converted to PNG when publishing),
     or None with a problem. V1.2 rejected packed images (V1.3 defect A01: imported GLBs pack their textures)."""
     name = getattr(image, "name", "?")
     if image is None:
@@ -192,8 +192,16 @@ def _image_source(image, role, problems, mat):
     if path is None or not path.is_file():
         problems.append(f"material {mat.name}: {role} image file {image.filepath!r} does not exist")
         return None
-    if matlib.image_kind(path) is None:
+    kind = matlib.image_kind(path)
+    if kind is None:
         return ("convert", image)
+    if kind == ".dds":                  # V1.4 Phase T: compiled from the DDS itself (never converted or renamed)
+        from . import texture_naming
+        info = texture_naming.dds_info(path)
+        if not info or not info["supported"]:
+            problems.append(f"material {mat.name}: {role} image {path.name}: "
+                            f"{info['problem'] if info else 'damaged DDS header'}")
+            return None
     return ("file", path)
 
 
@@ -413,6 +421,10 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
         record["emissive"] = round(min(analysis.emissive, 20.0), 6)
     if plan.get("texture_transforms"):   # V1.4: textures with different transforms (e.g. the imported "Floor")
         record["uv_transforms"] = plan["texture_transforms"]
+    if plan.get("channel_ops"):          # V1.4: inverted channels (gloss -> roughness)
+        record["channel_ops"] = plan["channel_ops"]
+    if plan.get("normal_options"):       # V1.4: DirectX normal maps
+        record["normal_options"] = plan["normal_options"]
     notes.extend(analysis.notes)
     return mid, record, False
 
