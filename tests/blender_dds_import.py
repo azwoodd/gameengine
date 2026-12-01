@@ -138,6 +138,25 @@ def main():
             o.name = f"dds_{name}"
             o.data.materials.append(mats[name])
             objs.append(o)
+        # atlas: a 2x2 grid on the road material (64 px texture); the road plane goes into the top-right cell
+        for o in bpy.context.scene.objects:
+            o.select_set(o == objs[0])
+        bpy.context.view_layer.objects.active = objs[0]
+        assert bpy.ops.bobbin.atlas_add_grid.poll()
+        atlas = bpy.context.window_manager.bobbin_atlas
+        atlas.cols, atlas.rows, atlas.padding = 2, 2, 2
+        assert bpy.ops.bobbin.atlas_add_grid() == {"FINISHED"}
+        atlas.region = "cell_0_1"
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        assert bpy.ops.bobbin.atlas_assign() == {"FINISHED"}
+        bpy.ops.object.mode_set(mode="OBJECT")
+        uvs = [tuple(d.uv) for d in objs[0].data.uv_layers.active.data]
+        lo, hi = 0.5 + 2 / 64, 1.0 - 2 / 64
+        assert all(abs(min(c) - lo) < 1e-5 or min(c) >= lo for c in zip(*uvs)), uvs
+        assert abs(min(u for u, _ in uvs) - lo) < 1e-5 and abs(max(v for _, v in uvs) - hi) < 1e-5, uvs
+        ok("atlas: grid regions stored on the material; faces mapped into cell_0_1 with 2 px padding")
+
         for o in bpy.context.scene.objects:
             o.select_set(o in objs)
         bpy.context.view_layer.objects.active = objs[0]
@@ -163,6 +182,20 @@ def main():
         assert compiled["im_road_001"]["textures"]["orm"] and compiled["im_road_001"]["textures"]["normal"]
         ok("published: DDS staged unchanged, gloss(A) -> inverted roughness, DirectX kerb normal flipped, "
            "cut-out sign; revision compiled")
+
+        # the published mesh carries the atlas UVs (the runtime just renders them)
+        asset = next(a for a in manifest["assets"] if a["id"] == objs[0].data["bobbin_asset_id"])
+        data = (world / "source" / asset["glb"]).read_bytes()
+        n = struct.unpack("<I", data[12:16])[0]
+        doc = json.loads(data[20:20 + n])
+        blob = data[20 + n + 8:]
+        acc = doc["accessors"][doc["meshes"][0]["primitives"][0]["attributes"]["TEXCOORD_0"]]
+        view = doc["bufferViews"][acc["bufferView"]]
+        vals = struct.unpack_from(f"<{acc['count'] * 2}f", blob, view.get("byteOffset", 0) + acc.get("byteOffset", 0))
+        us, vs = vals[0::2], vals[1::2]           # glTF v = 1 - Blender v
+        assert abs(min(us) - lo) < 1e-5 and abs(max(us) - hi) < 1e-5, (min(us), max(us))
+        assert abs(min(vs) - (1 - hi)) < 1e-5 and abs(max(vs) - (1 - lo)) < 1e-5, (min(vs), max(vs))
+        ok("published TEXCOORD_0 lies in the atlas cell (the top-right cell in both UV conventions)")
 
         # the compiled ORM object: an enveloped BC7 DDS
         sys.path.insert(0, str(ROOT / "tools" / "assetc"))

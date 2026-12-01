@@ -86,6 +86,31 @@ Mip maps in the source are not reused. `bobbin_texc` decodes the top level and r
 its own filters (normal renormalisation, alpha coverage), so every material is compiled the same way. The
 compiled result is cached by the source's content hash.
 
+## Atlas and trim-sheet regions
+
+Use **WorldBuilder › Project › Atlas Regions** with a mesh selected.
+
+- **Where regions live.** Regions are stored on the material in the `bobbin_atlas_regions` property. Every map of
+  the material (base colour, normal, ORM) shares them.
+- **Defining regions.** There are four ways:
+  - **Add Region:** a pixel rectangle. X and Y are measured from the top-left corner, as image editors show them.
+  - **Add Grid:** equal cells named `cell_<row>_<col>`, with row 0 at the top.
+  - **Add Trim Strips:** full-width horizontal strips, given as their pixel heights from the top. A face mapped
+    to a strip keeps its length along U, so kerbs, copings and mouldings repeat the trim.
+  - **Region from UV Selection:** place a face over the area in the UV Editor, then name it.
+- **Assign Region to Faces** (Edit Mode). The selected faces' UVs are fitted into the chosen region:
+  - **Padding** is the inset in texels on each side. With 4 px, three mip levels stay free of neighbouring
+    regions.
+  - **Rotation:** 0, 90, 180 or 270 degrees.
+  - **Mirror** U or V.
+  - **Keep proportions:** the selection fits without stretching, centred in the region.
+
+  The faces also take the active material.
+- **At runtime.** Nothing changes in the runtime: the published mesh carries the remapped UVs. Faces cannot
+  repeat inside a cell (wrapping would sample the neighbouring cell), except along a trim strip's tiling axis.
+- **Constants.** For maps a set does not have, the constants are the material's own Principled BSDF values
+  (metallic, roughness). The runtime uses them as factors, as glTF does.
+
 ## Limits
 
 - A scan lists at most 4000 files. Open a subfolder for larger libraries.
