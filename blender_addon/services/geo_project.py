@@ -77,14 +77,36 @@ def geo_record(layout, name, spacing_m=1.0, surface="dtm", margin_m=100, today=N
     }
 
 
+def readiness(world_dir):
+    """Problems that must be fixed before chunks can be generated (V1.4: generation is refused until the
+    geographic data is ready, instead of failing inside the worker). Empty for worlds without geo.json."""
+    import json
+    from pathlib import Path
+    root = Path(world_dir)
+    geo_path = root / "geo.json"
+    if not geo_path.is_file():
+        return []
+    problems = []
+    geo = json.loads(geo_path.read_text(encoding="utf-8"))
+    if geo.get("h0_pending"):
+        problems.append("the vertical datum (H0) is not fixed yet: run Acquire Geographic Data")
+    if not (root / "provenance.json").is_file():
+        problems.append("provenance.json is missing: run Acquire Geographic Data (it records licences and coverage)")
+    return problems
+
+
 def acquisition_steps(python, geo_worker, world_dir, calibrate=True):
     """[(title, command)] run one after another by the Acquire Geographic Data task."""
     w = str(world_dir)
-    steps = [("EA LiDAR (DTM + DSM)", [python, "-B", str(geo_worker / "acquire.py"), "ea", "--world", w]),
+    # V1.4: dependencies first (a missing package stops here with the install command, not half-way through a
+    # download); a final validation of the provenance record last.
+    steps = [("dependencies", [python, "-I", str(geo_worker / "deps.py"), "--stage", "acquire"]),
+             ("EA LiDAR (survey discovery, DTM, DSM)", [python, "-B", str(geo_worker / "acquire.py"), "ea", "--world", w]),
              ("Overture Maps vectors", [python, "-B", str(geo_worker / "acquire.py"), "overture", "--world", w]),
              ("vertical datum H0", [python, "-B", str(geo_worker / "h0.py"), "--world", w])]
     if calibrate:
         steps.append(("vector alignment", [python, "-B", str(geo_worker / "calibrate.py"), "--world", w, "--write"]))
     # Licence / attribution / coverage record: generation refuses to run without it (publication gate, AC-23).
     steps.append(("provenance", [python, "-B", str(geo_worker / "provenance.py"), "build", "--world", w]))
+    steps.append(("final validation", [python, "-B", str(geo_worker / "provenance.py"), "validate", "--world", w]))
     return steps

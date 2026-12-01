@@ -44,10 +44,11 @@ def estimate(poly, dtm, dsm):
     return float(np.median(vals) - gmed), gmin, gmed, int(len(vals))
 
 
-def load(world, box_frame, cache_root):
+def load(world, box_frame, cache_root, world_dir=None):
     """DTM and DSM Rasters (authoring frame, heights above H0) covering box_frame (x0, y0, x1, y1)."""
     e0, n0, h0 = world["origin_e"], world["origin_n"], world["h0"]
-    index = json.loads((cache_root / "ea/index.json").read_text(encoding="utf-8"))
+    import geocache
+    index = geocache.ea_index(world_dir, cache_root)
     pad = 4.0
     box = (np.floor(box_frame[0] - pad) + e0, np.floor(box_frame[1] - pad) + n0,
            np.ceil(box_frame[2] + pad) + e0, np.ceil(box_frame[3] + pad) + n0)
@@ -87,7 +88,7 @@ def main(argv=None):
     if polys:
         bounds = np.array([g.bounds for g in polys.values()])
         dtm, dsm = load(world, (bounds[:, 0].min(), bounds[:, 1].min(), bounds[:, 2].max(), bounds[:, 3].max()),
-                        Path(a.cache) if a.cache else ROOT / "data/cache")
+                        Path(a.cache) if a.cache else ROOT / "data/cache", world_dir=a.world)
         for fid, poly in polys.items():
             h, gmin, gmed, n = estimate(poly, dtm, dsm)
             if gmin is None:

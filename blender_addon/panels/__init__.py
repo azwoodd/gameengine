@@ -64,6 +64,7 @@ class BOBBIN_PT_project(_Base, bpy.types.Panel):
         row = layout.row(align=True)
         row.operator("bobbin.check_project", icon="CHECKMARK")
         row.operator("bobbin.check_gis_python", text="GIS Python", icon="SCRIPT")
+        row.operator("bobbin.install_gis_packages", text="", icon="IMPORT")
         row.operator("bobbin.refresh", text="", icon="FILE_REFRESH")
         _task_box(layout)
 

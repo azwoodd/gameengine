@@ -2,7 +2,7 @@
 
     BLENDER_USER_CONFIG=/tmp/wb/config BLENDER_USER_SCRIPTS=/tmp/wb/scripts BLENDER_USER_EXTENSIONS=/tmp/wb/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_worldbuilder.py -- \
-        --zip dist/WorldBuilder_V1.3.zip [--castlefield] [--runtime]
+        --zip dist/WorldBuilder_V1.4.zip [--castlefield] [--runtime]
 
 The test installs the built ZIP into the profile's user_default repository, enables it, points the preferences at
 this repository as the engine and at a temporary world (never worlds/castlefield itself), then:
@@ -33,7 +33,7 @@ from mathutils import Matrix, Quaternion, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.4.zip"
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
 WORLD_ID = "5f1e2d3c-4b5a-4968-8776-655443322110"
 T0 = time.time()

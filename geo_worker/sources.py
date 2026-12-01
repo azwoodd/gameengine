@@ -130,7 +130,8 @@ def load_cached(world_dir, cache_root=None):
     from acquire import acquisition_bounds
     box = acquisition_bounds(world, geo)
     src = Sources(world=world, dtm=None, dsm=None)
-    ea = json.loads((cache_root / "ea/index.json").read_text(encoding="utf-8"))
+    import geocache
+    ea = geocache.ea_index(world_dir, cache_root)  # V1.4: this project's tiles (geo_sources.json), else V1.3 index
     for role in ("dtm", "dsm"):
         tile = ea["products"][role]["tiles"]
         if len(tile) == 1:  # the V1.2 path, unchanged (Castlefield outputs stay byte-identical)
@@ -169,11 +170,13 @@ def load_cached(world_dir, cache_root=None):
         e, n = t.transform(coords[:, 0], coords[:, 1])
         return np.stack([np.asarray(e) - e0 + dx, np.asarray(n) - n0 + dy], axis=1)
 
-    root = cache_root / "overture" / geo["overture_release"]
+    dirs = geocache.overture_dirs(world_dir, geo, cache_root)
     for folder, layer in OVERTURE_LAYERS.items():
-        sel = json.loads((root / folder / "selection.json").read_text(encoding="utf-8"))
+        if folder not in dirs:
+            raise SystemExit(f"Overture {folder} has not been acquired for this world: run Acquire Geographic Data")
+        sel = json.loads((dirs[folder] / "selection.json").read_text(encoding="utf-8"))
         src.inputs[f"overture:{geo['overture_release']}:{folder}"] = sel["features_sha256"]
-        fc = json.loads((root / folder / "features.geojson").read_text(encoding="utf-8"))
+        fc = json.loads((dirs[folder] / "features.geojson").read_text(encoding="utf-8"))
         for f in fc["features"]:
             g = shapely.geometry.shape(f["geometry"])
             if layer == "water" and f["properties"].get("subtype") == "physical":

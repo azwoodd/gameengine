@@ -71,7 +71,8 @@ def main(argv=None):
     geo = json.loads((world_dir / "geo.json").read_text(encoding="utf-8"))
     from acquire import acquisition_bounds
     box = acquisition_bounds(world, geo)
-    index = json.loads((ROOT / "data/cache/ea/index.json").read_text(encoding="utf-8"))
+    import geocache
+    index = geocache.ea_index(world_dir)
     report = {"box_bng": box, "products": {}, "transformation": transformation_report()}
     dtm_min = None
     for role in ("dtm", "dsm"):

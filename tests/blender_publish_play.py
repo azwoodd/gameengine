@@ -2,7 +2,7 @@
 
     BLENDER_USER_CONFIG=/tmp/wb/config BLENDER_USER_SCRIPTS=/tmp/wb/scripts BLENDER_USER_EXTENSIONS=/tmp/wb/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_publish_play.py -- \
-        --zip dist/WorldBuilder_V1.3.zip
+        --zip dist/WorldBuilder_V1.4.zip
 
 Needs the Linux runtime (build/linux/engine/BobbinMill), started headless through the extension's
 "runtime arguments" preference. Checks:
@@ -25,7 +25,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.4.zip"
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
 T0 = time.time()
 

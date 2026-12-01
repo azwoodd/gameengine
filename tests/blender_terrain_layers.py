@@ -2,7 +2,7 @@
 
     BLENDER_USER_CONFIG=/tmp/wt/config BLENDER_USER_SCRIPTS=/tmp/wt/scripts BLENDER_USER_EXTENSIONS=/tmp/wt/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_terrain_layers.py -- \
-        --zip dist/WorldBuilder_V1.3.zip [--keep DIR]
+        --zip dist/WorldBuilder_V1.4.zip [--keep DIR]
 
 Two neighbouring 50 m terrain tiles (a valley: flat floor, soil banks, rock cliff) and an asphalt road strip.
 Paint Terrain Layers on both tiles -> one splat per tile with identical weights along the shared edge, a splat UV
@@ -27,7 +27,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.4.zip"
 KEEP = Path(ARGS[ARGS.index("--keep") + 1]) if "--keep" in ARGS else None
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
 WORLD_ID = "5c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f"

@@ -352,6 +352,9 @@ def start_generation(context, i, j):
         problems.append("engine has no geo_worker/ (set the engine location in the add-on preferences)")
     python = gis_python()
     problems += [m for level, m in paths.gis_python_report(python).items if level == "ERROR"]
+    if root is not None:
+        from . import geo_project
+        problems += geo_project.readiness(root)
     if problems:
         raise PublishError(problems)
     geo = info["geo_worker"]
@@ -382,15 +385,25 @@ def start_generation(context, i, j):
     return tasks.start(task)
 
 
-def start_gis_check(python):
+def start_gis_check(python, engine_dir=None):
     def done(task, job):
-        info = paths.parse_gis_check("\n".join(job.stdout)) if job.state == "done" else None
-        task.note(f"GIS Python OK: {info}" if info else f"GIS Python check failed: {job.tail(3) or job.message}")
-        task.ok = info is not None
+        info = paths.parse_gis_check("\n".join(job.stdout))
+        if info and "packages" in info:          # V1.4 deps.py report
+            for name, p in info["packages"].items():
+                task.note(f"{name} {p.get('version') or '-'} (needs {p['required']}): "
+                          f"{'OK' if p['ok'] else p['problem']}")
+            if info.get("install"):
+                task.note("Missing or too old - use Install GIS Packages, or run: " + info["install"])
+            task.ok = bool(info.get("ok"))
+            task.note(f"GIS Python {info.get('python')}: {'ready' if task.ok else 'NOT ready'}")
+            return True
+        task.note(f"GIS Python OK: {info}" if info and job.state == "done" else
+                  f"GIS Python check failed: {job.tail(3) or job.message}")
+        task.ok = info is not None and job.state == "done"
         return True
     task = tasks.ProcessTask("Check GIS Python",
-                             [lambda t: jobs.ProcessJob("GIS check", paths.gis_python_command(python),
-                                                        env=jobs.child_env(), timeout=60)], on_done=done)
+                             [lambda t: jobs.ProcessJob("GIS check", paths.gis_python_command(python, engine_dir),
+                                                        env=jobs.child_env(), timeout=120)], on_done=done)
     task.ok = False
     return tasks.start(task)
 

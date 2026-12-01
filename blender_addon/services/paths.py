@@ -198,8 +198,12 @@ def world_report(world_dir):
     return report, world
 
 
-def gis_python_command(python):
-    """Command that checks an external GIS Python can run geo_worker (numpy + shapely)."""
+def gis_python_command(python, engine_dir=None):
+    """Command that checks an external GIS Python can run geo_worker. V1.4: geo_worker/deps.py (every package
+    the worker imports, versions and functional probes); the V1.2 numpy + shapely check without an engine."""
+    deps = Path(engine_dir) / "geo_worker" / "deps.py" if engine_dir else None
+    if deps is not None and deps.is_file():
+        return [str(python), "-I", "-W", "ignore", str(deps), "--stage", "all"]
     code = ("import json, sys; import numpy, shapely; "
             "print(json.dumps({'python': sys.version.split()[0], 'numpy': numpy.__version__, "
             "'shapely': shapely.__version__}))")

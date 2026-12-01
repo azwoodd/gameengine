@@ -91,6 +91,10 @@ class ProcessJob:
             return self.state != "pending"
         self._drain()
         now = time.monotonic()
+        last = getattr(self, "last_event", None)
+        if last is not None and now - last > STALL_S:   # V1.4: say how long nothing has arrived (still running)
+            self.message = f"{getattr(self, 'event_message', '')} - no new data for {now - last:.0f} s " \
+                           "(still running; Cancel to stop)"
         if self.timeout and now - self._started > self.timeout and self._cancel_at is None:
             self.message = f"timed out after {self.timeout:.0f} s"
             self.cancel(grace=2.0)
@@ -159,6 +163,34 @@ class ProcessJob:
     def tail(self, n=8):
         lines = list(self.stderr)[-n:] or list(self.stdout)[-n:]
         return "\n".join(lines)
+
+
+STALL_S = 60.0
+
+
+def geo_progress(job, stream, line):
+    """on_line handler for geo_worker progress events ({"progress": {...}} on stderr, V1.4): stage, dataset,
+    counts or bytes against a total (None = unknown, shown as such - not as stalled)."""
+    if stream != "stderr" or not line.startswith('{"progress"'):
+        return
+    ev = json.loads(line)["progress"]
+    job.last_event = time.monotonic()
+    parts = [ev["stage"]]
+    if ev.get("dataset"):
+        parts.append(str(ev["dataset"]))
+    done, total, unit = ev.get("done"), ev.get("total"), ev.get("unit", "")
+    if done is not None:
+        if unit == "bytes":
+            parts.append(f"{done / 1048576:.1f} MB" + (f" of {total / 1048576:.1f} MB" if total else " (size unknown)"))
+        else:
+            parts.append(f"{done}" + (f"/{total}" if total else "") + f" {unit}".rstrip())
+    if ev.get("bytes") is not None:
+        parts.append(f"{ev['bytes'] / 1048576:.1f} MB transferred")
+    if ev.get("message"):
+        parts.append(ev["message"])
+    job.event_message = " - ".join(parts)
+    job.message = job.event_message
+    job.progress = (done / total) if (done is not None and total) else None
 
 
 def revision_progress(job, stream, line):

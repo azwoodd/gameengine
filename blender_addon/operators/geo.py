@@ -4,6 +4,7 @@ Python (geo_worker: EA LiDAR, Overture vectors, H0, alignment calibration) as a 
 the existing Generate Chunk / Load Chunk build and import editable terrain tiles."""
 import json
 from pathlib import Path
+import time
 
 import bpy
 from bpy.props import EnumProperty, FloatProperty, IntProperty, StringProperty
@@ -93,9 +94,32 @@ class BOBBIN_OT_acquire_geo(bpy.types.Operator):
         env = jobs.child_env()
         results = {}
 
+        logs = root / "source" / "worldbuilder" / "logs"
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+
         def done(task, job):
+            # V1.4: every step's complete output is kept (source/worldbuilder/logs/acquire-<time>-<step>.log)
+            try:
+                logs.mkdir(parents=True, exist_ok=True)
+                (logs / f"acquire-{stamp}-{job.title.split(' ')[0]}.log").write_text(
+                    "$ " + " ".join(job.command) + f"\nexit {job.returncode}\n== stdout ==\n" + "\n".join(job.stdout)
+                    + "\n== stderr ==\n" + "\n".join(job.stderr) + "\n", encoding="utf-8", newline="\n")
+            except OSError:
+                pass
+            if job.title == "dependencies":
+                out = job.last_json() or {}
+                if job.state != "done" or not out.get("ok"):
+                    bad = [f"{n} {p.get('problem')}" for n, p in (out.get("packages") or {}).items() if not p.get("ok")]
+                    task.note("GIS Python is missing packages: " + "; ".join(bad or [job.tail(3)]))
+                    if out.get("install"):
+                        task.note("Install them with 'Install GIS Packages' (Project panel) or run: " + out["install"])
+                    return False
+                task.note(f"dependencies OK (Python {out.get('python')}; OSTN15 grid "
+                          f"{'installed' if out.get('ostn15') else 'not installed - Helmert fallback'})")
+                return True
             if job.state != "done":
-                task.note(f"{job.title} failed: {job.tail(4)}")
+                task.note(f"{job.title} failed: {job.tail(4)} (full output in source/worldbuilder/logs; run "
+                          "Acquire Geographic Data again to retry - completed downloads are reused)")
                 return job.title == "vector alignment"  # calibration is optional (no buildings, no overlap)
             out = job.last_json()
             results[job.title] = out
@@ -111,7 +135,8 @@ class BOBBIN_OT_acquire_geo(bpy.types.Operator):
         def finish(task):
             worldinfo.clear_cache()
 
-        factories = [(lambda t, title=title, cmd=cmd: jobs.ProcessJob(title, cmd, env=env, timeout=3600))
+        factories = [(lambda t, title=title, cmd=cmd: jobs.ProcessJob(title, cmd, env=env, timeout=3600,
+                                                                      on_line=jobs.geo_progress))
                      for title, cmd in steps]
         task = tasks.ProcessTask("Acquire geographic data", factories, on_done=done, on_finish=finish)
         tasks.start(task)

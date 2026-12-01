@@ -33,7 +33,8 @@ def build(world_dir):
     world, geo = load_world(world_dir)
     box = acquisition_bounds(world, geo)
     datasets = []
-    ea = json.loads((ROOT / "data/cache/ea/index.json").read_text(encoding="utf-8"))
+    import geocache
+    ea = geocache.ea_index(world_dir)       # V1.4: this project's tiles; V1.3 projects: the shared index
     for role, prod in sorted(ea["products"].items()):
         for t in prod["tiles"]:
             tif = ROOT / t["geotiff"]
@@ -77,8 +78,7 @@ def build(world_dir):
                 "members_sha256": meta,
             })
     release = geo["overture_release"]
-    root = ROOT / "data/cache/overture" / release
-    for d in sorted(root.iterdir()):
+    for d in geocache.overture_dirs(world_dir, geo).values():
         sel = json.loads((d / "selection.json").read_text(encoding="utf-8"))
         fc = json.loads((d / "features.geojson").read_text(encoding="utf-8"))
         lic = {}

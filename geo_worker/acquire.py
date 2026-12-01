@@ -29,6 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from grid import bounds as tile_bounds  # noqa: E402
+import geocache  # noqa: E402
+from geocache import progress  # noqa: E402
 
 EA_SEARCH = "https://environment.data.gov.uk/tiles/collections/survey/search"
 OVERTURE = "https://overturemaps-us-west-2.s3.amazonaws.com"
@@ -109,6 +111,7 @@ def cmd_ea(args):
     cache = ROOT / "data/cache/ea"
     cache.mkdir(parents=True, exist_ok=True)
     s = session()
+    progress("EA survey discovery", message="searching the Defra catalogue for 1 m LiDAR tiles")
     r = request(s, "POST", EA_SEARCH, data=json.dumps(aoi),
                 headers={"Content-Type": "application/geo+json"})
     (cache / "survey_search_aoi.json").write_text(json.dumps(aoi, indent=1) + "\n", encoding="utf-8", newline="\n")
@@ -125,13 +128,30 @@ def cmd_ea(args):
         for x in sorted((x for x in hits if x["year"]["id"] == year), key=lambda x: x["tile"]["id"]):
             name = f"{product}-{year}-1m-{x['tile']['label']}.zip"
             path = cache / name
-            if not path.exists():
+            stage = f"EA {role.upper()} acquisition"
+            if path.exists() and not _zip_ok(path):    # interrupted or damaged earlier download
+                progress(stage, dataset=x["tile"]["label"], message=f"{name} is damaged: downloading it again")
+                path.unlink()
+            fresh = not path.exists()
+            if fresh:
                 with request(s, "GET", x["uri"], stream=True, timeout=900) as resp:
+                    total = int(resp.headers.get("Content-Length") or 0) or None
                     tmp = path.with_suffix(".part")
+                    got, last = 0, 0
                     with open(tmp, "wb") as f:
                         for block in resp.iter_content(1 << 20):
                             f.write(block)
-                    tmp.rename(path)
+                            got += len(block)
+                            if got - last >= (4 << 20):
+                                progress(stage, dataset=x["tile"]["label"], done=got, total=total, unit="bytes")
+                                last = got
+                    if total is not None and got != total:
+                        raise SystemExit(f"{name}: download incomplete ({got} of {total} bytes) - retry")
+                    tmp.replace(path)
+                if not _zip_ok(path):
+                    path.unlink()
+                    raise SystemExit(f"{name}: downloaded archive is damaged - retry")
+            progress(stage, dataset=x["tile"]["label"], message="downloaded" if fresh else "cached")
             out = cache / role
             out.mkdir(exist_ok=True)
             members = {}
@@ -148,12 +168,32 @@ def cmd_ea(args):
             tiles.append({"tile_id": x["tile"]["id"], "tile_label": x["tile"]["label"], "uri": x["uri"],
                           "archive": f"data/cache/ea/{name}", "archive_sha256": sha256_file(path),
                           "archive_bytes": path.stat().st_size, "members": members,
-                          "geotiff": f"data/cache/ea/{role}/{tif[0]}"})
+                          "geotiff": f"data/cache/ea/{role}/{tif[0]}", "bounds_bng": _raster_bounds(out / tif[0])})
         index["products"][role] = {"product": product, "label": hits[0]["product"]["label"],
                                    "year": year, "resolution_m": 1, "tiles": tiles}
-    (cache / "index.json").write_text(json.dumps(index, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+    # V1.4: the tile list belongs to THIS project (geo_sources.json). V1.3 rewrote the shared
+    # data/cache/ea/index.json, so acquiring a second project changed the first project's inputs.
+    problems = geocache.raster_covers(index, box)
+    if problems:
+        raise SystemExit("EA LiDAR does not cover the area: " + "; ".join(problems))
+    geocache.update_sources(args.world, "ea", index)
     print(json.dumps({k: {"year": v["year"], "tiles": [t["tile_label"] for t in v["tiles"]]}
                       for k, v in index["products"].items()}))
+
+
+def _zip_ok(path):
+    try:
+        with zipfile.ZipFile(path) as z:
+            return z.testzip() is None
+    except (zipfile.BadZipFile, OSError):
+        return False
+
+
+def _raster_bounds(tif):
+    import rasterio
+    with rasterio.open(tif) as ds:
+        b = ds.bounds
+        return [b.left, b.bottom, b.right, b.top]
 
 
 # --------------------------------------------------------------------------------------------
@@ -256,25 +296,45 @@ def cmd_overture(args):
     counter = [0]
     root = ROOT / "data/cache/overture" / release
     root.mkdir(parents=True, exist_ok=True)
-    summary = {}
-    for theme_type in geo["overture_types"]:
+    summary, used = {}, {}
+    types = list(geo["overture_types"])
+    for n_type, theme_type in enumerate(types):
         theme, typ = theme_type.split("/")
-        out = root / f"{theme}-{typ}"
-        out.mkdir(exist_ok=True)
-        target = out / "features.geojson"
-        if target.exists() and not args.refresh:
+        base = root / f"{theme}-{typ}"
+        base.mkdir(exist_ok=True)
+        stage = "Overture datasets"
+        # V1.4: reuse an extract only if it covers this project's area (V1.3 reused any extract of the dataset).
+        found = None if args.refresh else geocache.find_extract(base, ll)
+        if found is not None:
+            used[f"{theme}-{typ}"] = geocache.rel(found)
             summary[theme_type] = "cached"
+            progress(stage, dataset=theme_type, done=n_type + 1, total=len(types), unit="datasets",
+                     message=f"reusing an extract that covers the area ({found.name})")
             continue
+        key = geocache.extract_key("overture", release, theme_type, ll)
+        out = base / "extracts" / key
+        k = 1
+        while out.exists():                          # never overwrite an extract another project may use
+            out = base / "extracts" / f"{key}-r{k}"
+            k += 1
+        out.mkdir(parents=True)
+        target = out / "features.geojson"
+        progress(stage, dataset=theme_type, done=n_type, total=len(types), unit="datasets",
+                 message="listing the release files")
         files = s3_list(s, f"release/{release}/theme={theme}/type={typ}/")
-        probe_path = out / "probe.json"
+        out_probe = base
+        probe_path = out_probe / "probe.json"    # coverage independent: shared by every extract
         probe = json.loads(probe_path.read_text(encoding="utf-8")) if probe_path.exists() else {}
         todo = [f for f in files if f["key"] not in probe]
 
         def job(f):
             return f["key"], probe_first_row_group(s, f"{OVERTURE}/{f['key']}", f["size"], counter)
         with concurrent.futures.ThreadPoolExecutor(4) as ex:
-            for key, bb in ex.map(job, todo):
-                probe[key] = bb
+            for n_done, (fkey, bb) in enumerate(ex.map(job, todo), 1):
+                probe[fkey] = bb
+                if n_done % 10 == 0 or n_done == len(todo):
+                    progress(stage, dataset=theme_type, done=n_done, total=len(todo), unit="files probed",
+                             bytes_=counter[0])
         probe_path.write_text(json.dumps(probe, indent=0, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         # Files are spatially clustered but the global order is not a documented curve.  Take every
         # file whose first row group lies within 8 degrees of the target, plus its predecessor (the
@@ -286,8 +346,10 @@ def cmd_overture(args):
             if bb and abs((bb[0] + bb[2]) / 2 - cx) < 8 and abs((bb[1] + bb[3]) / 2 - cy) < 8:
                 cand.update({i, max(i - 1, 0)})
         selected, rows = [], []
-        for i in sorted(cand):
+        for n_cand, i in enumerate(sorted(cand), 1):
             f = files[i]
+            progress(stage, dataset=theme_type, done=n_cand, total=len(cand), unit="candidate files",
+                     bytes_=counter[0])
             pf = pq.ParquetFile(io.BufferedReader(RangeFile(s, f"{OVERTURE}/{f['key']}", f["size"], counter),
                                                   buffer_size=1 << 20))
             md = pf.metadata
@@ -316,12 +378,16 @@ def cmd_overture(args):
               "crs_note": "OGC:CRS84 (WGS84 lon/lat) as published by Overture", "features": feats}
         target.write_text(json.dumps(fc, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
         sel = {"release": release, "theme": theme, "type": typ, "bucket": OVERTURE,
+               "extract_key": out.name, "extractor_version": geocache.EXTRACTOR_VERSION,
                "bbox_wgs84": ll, "bbox_bng": box, "files_listed": len(files), "candidates": sorted(cand),
                "selected": selected, "features": len(feats), "acquired": geo["acquisition_date"],
                "features_sha256": sha256_file(target)}
         (out / "selection.json").write_text(json.dumps(sel, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         summary[theme_type] = len(feats)
-        print(theme_type, len(feats), "features; bytes so far", counter[0], flush=True)
+        used[f"{theme}-{typ}"] = geocache.rel(out)
+        progress(stage, dataset=theme_type, done=n_type + 1, total=len(types), unit="datasets", bytes_=counter[0],
+                 message=f"{len(feats)} features")
+    geocache.update_sources(args.world, "overture", {"release": release, "datasets": used})
     print(json.dumps({"overture": summary, "bytes_downloaded": counter[0]}))
 
 
@@ -375,11 +441,47 @@ def cmd_osm(args):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["ea", "overture", "osm"])
+    p.add_argument("command", choices=["ea", "overture", "osm", "adopt"])
     p.add_argument("--world", default=str(ROOT / "worlds/castlefield"))
     p.add_argument("--refresh", action="store_true", help="re-query even if cached")
     args = p.parse_args(argv)
-    return {"ea": cmd_ea, "overture": cmd_overture, "osm": cmd_osm}[args.command](args)
+    return {"ea": cmd_ea, "overture": cmd_overture, "osm": cmd_osm, "adopt": cmd_adopt}[args.command](args)
+
+
+def cmd_adopt(args):
+    """Record a V1.3 project's current cache in its geo_sources.json (no download), after checking that the EA
+    tiles and every Overture extract cover the project's area. From then on other projects cannot change its
+    inputs. Refuses (nothing written) when anything does not cover the area: re-acquire that project instead."""
+    world, geo = load_world(args.world)
+    box = acquisition_bounds(world, geo)
+    ll = bng_to_wgs84_bbox(box)
+    if geocache.read_sources(args.world):
+        print(json.dumps({"adopted": False, "reason": "geo_sources.json already exists"}))
+        return 0
+    legacy = ROOT / "data/cache/ea/index.json"
+    if not legacy.is_file():
+        raise SystemExit("no V1.3 EA index to adopt: run Acquire Geographic Data")
+    index = json.loads(legacy.read_text(encoding="utf-8"))
+    for prod in index["products"].values():
+        for t in prod["tiles"]:
+            t.setdefault("bounds_bng", _raster_bounds(ROOT / t["geotiff"]))
+    problems = geocache.raster_covers(index, box)
+    used = {}
+    root = ROOT / "data/cache/overture" / geo["overture_release"]
+    for theme_type in geo["overture_types"]:
+        name = theme_type.replace("/", "-")
+        found = geocache.find_extract(root / name, ll)
+        if found is None:
+            problems.append(f"Overture {theme_type}: no cached extract covers the area")
+        else:
+            used[name] = geocache.rel(found)
+    if problems:
+        raise SystemExit("cannot adopt: " + "; ".join(problems) + " - run Acquire Geographic Data for this world")
+    geocache.update_sources(args.world, "ea", index)
+    geocache.update_sources(args.world, "overture", {"release": geo["overture_release"], "datasets": used})
+    print(json.dumps({"adopted": True, "ea_tiles": {k: len(v["tiles"]) for k, v in index["products"].items()},
+                      "overture": used}))
+    return 0
 
 
 if __name__ == "__main__":

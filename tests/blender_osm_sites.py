@@ -3,7 +3,7 @@ railways. Run in a fresh, isolated profile:
 
     BLENDER_USER_CONFIG=/tmp/ws/config BLENDER_USER_SCRIPTS=/tmp/ws/scripts BLENDER_USER_EXTENSIONS=/tmp/ws/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_osm_sites.py -- \
-        --zip dist/WorldBuilder_V1.3.zip --gis-python /path/to/python-with-rasterio-shapely
+        --zip dist/WorldBuilder_V1.4.zip --gis-python /path/to/python-with-rasterio-shapely
 
 A synthetic .osm (written here) in the Castlefield frame: the Merchant's Warehouse footprint without height tags
 (real position; its height must come from the cached EA LiDAR: 14.88 m in the validated chunk), a 12 m tagged
@@ -24,7 +24,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.4.zip"
 GIS = ARGS[ARGS.index("--gis-python") + 1] if "--gis-python" in ARGS else None
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
 T0 = time.time()

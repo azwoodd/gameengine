@@ -3,7 +3,7 @@ Publish Character. Run in a fresh, isolated profile:
 
     BLENDER_USER_CONFIG=/tmp/wc/config BLENDER_USER_SCRIPTS=/tmp/wc/scripts BLENDER_USER_EXTENSIONS=/tmp/wc/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_mocap.py -- \
-        --zip dist/WorldBuilder_V1.3.zip
+        --zip dist/WorldBuilder_V1.4.zip
 
 A CMU-style BVH (the joint layout of the CMU / Bandai / most mocap libraries, with LHipJoint, LowerBack and Neck1
 joints the standard does not have) is written here: a 0.8 m/s walk whose legs swing without regard to the
@@ -25,7 +25,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.4.zip"
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
 WORLD_ID = "8e3f4a5b-6c7d-4e8f-9a0b-1c2d3e4f5a6b"
 T0 = time.time()

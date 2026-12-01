@@ -2,7 +2,7 @@
 
     BLENDER_USER_CONFIG=/tmp/wm/config BLENDER_USER_SCRIPTS=/tmp/wm/scripts BLENDER_USER_EXTENSIONS=/tmp/wm/ext \
     blender --background --factory-startup --python-exit-code 1 --python tests/blender_material_browser.py -- \
-        --zip dist/WorldBuilder_V1.3.zip
+        --zip dist/WorldBuilder_V1.4.zip
 
 A user texture library (synthetic, licence-free PNG sets written here: a Poly Haven-style set with an ARM map and an
 ambientCG-style set with only a DirectX normal map) -> browse/search/category with thumbnails, assign library and
@@ -24,7 +24,7 @@ import bpy
 
 ROOT = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.3.zip"
+ZIP = Path(ARGS[ARGS.index("--zip") + 1]) if "--zip" in ARGS else ROOT / "dist" / "WorldBuilder_V1.4.zip"
 MODULE = "bl_ext.user_default.bobbin_mill_worldbuilder"
 WORLD_ID = "6d2e3f4a-5b6c-4d7e-8f9a-0b1c2d3e4f5a"
 T0 = time.time()
