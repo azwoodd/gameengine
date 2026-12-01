@@ -1,0 +1,55 @@
+{
+ "id": "marking.line",
+ "family": "marking",
+ "kind": "instance",
+ "title": "Road marking line segment",
+ "use": "Painted line laid as a thin decal strip along a road; widths, marks and gaps come from data/road_markings_uk.json (PROVISIONAL until checked against TSM Chapter 5).",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "centre of the line at its start, on the road surface"
+ },
+ "dimensions": {
+  "width": {
+   "value": 0.1,
+   "ref": "marking.table",
+   "fixed": true
+  },
+  "lift": {
+   "value": 0.004,
+   "ref": null,
+   "fixed": true,
+   "note": "height above the surface; artistic"
+  }
+ },
+ "connectors": [],
+ "material_slots": [
+  {
+   "name": "paint",
+   "purpose": "thermoplastic paint with wear mask",
+   "uv": "trim",
+   "texel_density_px_per_m": 512
+  }
+ ],
+ "collision": {
+  "mode": "none"
+ },
+ "lods": [],
+ "transforms": {
+  "stretch": [
+   "y"
+  ],
+  "mirror": false,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "curve",
+  "snap": [
+   "curve"
+  ]
+ },
+ "version": 1
+}

@@ -1,0 +1,160 @@
+{
+ "id": "road.carriageway",
+ "family": "road",
+ "kind": "deformable_section",
+ "title": "Carriageway surface",
+ "use": "Asphalt running surface between the kerb faces. WorldBuilder sweeps it along the road centreline at the width of each road (presets or measured), with crossfall/camber; transitions between widths are generated, never stretched textures.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "on the road centreline at finished surface level (crown)"
+ },
+ "dimensions": {
+  "width": {
+   "value": 6.0,
+   "ref": "carriageway.preset.urban_two_way",
+   "fixed": false,
+   "range": [
+    3.0,
+    12.0
+   ]
+  },
+  "crossfall": {
+   "value": 0.025,
+   "ref": "road.camber_crossfall",
+   "fixed": false,
+   "range": [
+    0.0,
+    0.05
+   ],
+   "note": "fall from the crown to each channel"
+  },
+  "surface_thickness": {
+   "value": 0.1,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.04,
+    0.3
+   ],
+   "note": "visible only at cut edges; artistic"
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    -3.0,
+    -0.07500000000000001
+   ],
+   [
+    0.0,
+    0.0
+   ],
+   [
+    3.0,
+    -0.07500000000000001
+   ]
+  ],
+  "closed": false,
+  "slots": [
+   "asphalt",
+   "asphalt"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "road_end",
+   "compatible": [
+    "road_end",
+    "junction_arm"
+   ]
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "road_end",
+   "compatible": [
+    "road_end",
+    "junction_arm"
+   ],
+   "note": "y = the swept length"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "asphalt",
+   "purpose": "running surface; markings are separate decals",
+   "uv": "world_metres",
+   "metres_per_repeat": 4.0,
+   "texel_density_px_per_m": 512
+  }
+ ],
+ "collision": {
+  "mode": "mesh",
+  "note": "the swept surface itself (one collision surface per span, no overlaps)"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 150
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "x",
+   "y"
+  ],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "curve",
+  "snap": [
+   "curve",
+   "connector"
+  ]
+ },
+ "compatible_with": [
+  "kerb.hb2",
+  "pavement.footway",
+  "marking.line"
+ ],
+ "notes": [
+  "UVs are in world metres: changing the width never changes the asphalt scale.",
+  "Presets 3.0/4.8/5.5/6.0/7.3 m are modelling defaults from the brief, not UK standards (see the register)."
+ ],
+ "version": 1
+}

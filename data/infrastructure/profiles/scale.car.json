@@ -1,0 +1,47 @@
+{
+ "id": "scale.car",
+ "family": "scale",
+ "kind": "rigid_module",
+ "title": "Scale reference: car",
+ "use": "4.2 m hatchback block for road width and clearance checks; never published.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "centre of the footprint on the ground; +Y forward"
+ },
+ "dimensions": {
+  "size": {
+   "value": 4.2,
+   "ref": "scale.car.size",
+   "fixed": true
+  }
+ },
+ "connectors": [],
+ "material_slots": [
+  {
+   "name": "reference",
+   "purpose": "flat colour",
+   "uv": "unique"
+  }
+ ],
+ "collision": {
+  "mode": "none"
+ },
+ "lods": [],
+ "transforms": {
+  "stretch": [],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "point",
+  "align": "terrain",
+  "snap": [
+   "terrain",
+   "road_edge"
+  ]
+ },
+ "version": 1
+}

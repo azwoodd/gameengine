@@ -1,0 +1,143 @@
+{
+ "id": "steel_bridge.girder_span",
+ "family": "steel_bridge",
+ "kind": "assembly",
+ "title": "Steel girder or lattice span",
+ "use": "Plate or lattice girder span on steel columns or masonry abutments (Castlefield steel viaduct type: steel columns tied by lattice girders).",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "deck centreline at rail level above the span start"
+ },
+ "dimensions": {
+  "span": {
+   "value": 41.0,
+   "ref": "viaduct.castlefield_steel.length",
+   "fixed": false,
+   "range": [
+    8.0,
+    80.0
+   ],
+   "note": "330 m / 8 spans ~ 41 m average for the Castlefield steel viaduct"
+  },
+  "girder_depth": {
+   "value": 3.0,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.8,
+    8.0
+   ],
+   "note": "artistic default"
+  },
+  "deck_width": {
+   "value": 8.0,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    4.0,
+    20.0
+   ]
+  },
+  "height": {
+   "value": 17.0,
+   "ref": "viaduct.castlefield_steel.height",
+   "fixed": false,
+   "range": [
+    3.0,
+    40.0
+   ]
+  }
+ },
+ "connectors": [
+  {
+   "name": "span_start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "deck_end",
+   "compatible": [
+    "deck_end",
+    "abutment"
+   ]
+  },
+  {
+   "name": "span_end",
+   "position": [
+    0,
+    41.0,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "deck_end",
+   "compatible": [
+    "deck_end",
+    "abutment"
+   ]
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "steel",
+   "purpose": "painted/rusted riveted steel",
+   "uv": "trim"
+  },
+  {
+   "name": "deck",
+   "purpose": "deck plates or ballast trough",
+   "uv": "world_metres",
+   "metres_per_repeat": 2.0
+  }
+ ],
+ "collision": {
+  "mode": "mesh"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 150
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "y"
+  ],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "parametric",
+  "align": "deck",
+  "snap": [
+   "connector",
+   "rail_alignment"
+  ]
+ },
+ "notes": [
+  "Lattice members are rigid repeated modules along the girder (not stretched)."
+ ],
+ "version": 1
+}

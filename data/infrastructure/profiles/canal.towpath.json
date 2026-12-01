@@ -1,0 +1,125 @@
+{
+ "id": "canal.towpath",
+ "family": "towpath",
+ "kind": "deformable_section",
+ "title": "Towpath",
+ "use": "Path along the canal behind the coping; setts, cobbles or gravel.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "back edge of the coping at its top (x = 0), +X away from the water"
+ },
+ "dimensions": {
+  "width": {
+   "value": 2.0,
+   "ref": "canal.towpath.width",
+   "fixed": false,
+   "range": [
+    1.2,
+    3.5
+   ]
+  },
+  "crossfall": {
+   "value": 0.02,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.0,
+    0.04
+   ],
+   "note": "falls towards the water; artistic"
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    2.0,
+    0.04
+   ]
+  ],
+  "closed": false,
+  "slots": [
+   "setts"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "path_end"
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "path_end"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "setts",
+   "purpose": "granite setts with dirt in joints",
+   "uv": "world_metres",
+   "metres_per_repeat": 1.0
+  }
+ ],
+ "collision": {
+  "mode": "mesh"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 120
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "x",
+   "y"
+  ],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "curve",
+  "snap": [
+   "curve",
+   "connector"
+  ]
+ },
+ "version": 1
+}

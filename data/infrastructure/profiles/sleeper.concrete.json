@@ -1,0 +1,124 @@
+{
+ "id": "sleeper.concrete",
+ "family": "sleeper",
+ "kind": "instance",
+ "title": "Concrete monoblock sleeper (G44-like)",
+ "use": "Repeated along each track at the sleeper spacing and drawn with GPU instancing (one mesh, many transforms) - never thousands of separate meshes.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "centre of the sleeper top surface (x across the track, y along it)"
+ },
+ "dimensions": {
+  "length": {
+   "value": 2.5,
+   "ref": "sleeper.concrete.size",
+   "fixed": true
+  },
+  "width": {
+   "value": 0.285,
+   "ref": "sleeper.concrete.size",
+   "fixed": true
+  },
+  "depth": {
+   "value": 0.21,
+   "ref": "sleeper.concrete.size",
+   "fixed": true
+  },
+  "spacing": {
+   "value": 0.65,
+   "ref": "sleeper.spacing",
+   "fixed": false,
+   "range": [
+    0.6,
+    0.7
+   ]
+  }
+ },
+ "connectors": [
+  {
+   "name": "rail_seat_left",
+   "position": [
+    -0.7535,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_seat"
+  },
+  {
+   "name": "rail_seat_right",
+   "position": [
+    0.7535,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_seat",
+   "note": "x = +/-(gauge/2 + head/2) for 60E2"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "concrete",
+   "purpose": "weathered concrete",
+   "uv": "unique",
+   "texel_density_px_per_m": 512
+  },
+  {
+   "name": "fastening",
+   "purpose": "clips and pads",
+   "uv": "trim"
+  }
+ ],
+ "collision": {
+  "mode": "none"
+ },
+ "lods": [
+  {
+   "ratio": 0.4,
+   "distance_m": 40
+  },
+  {
+   "ratio": 0.1,
+   "distance_m": 120
+  }
+ ],
+ "transforms": {
+  "stretch": [],
+  "mirror": false,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "repeat",
+  "spacing_m": 0.65,
+  "align": "rail",
+  "snap": [
+   "rail_alignment"
+  ]
+ },
+ "notes": [
+  "Dimensions are configurable defaults not yet confirmed against Network Rail drawings (see the register)."
+ ],
+ "version": 1
+}

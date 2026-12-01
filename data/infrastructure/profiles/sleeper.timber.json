@@ -1,0 +1,111 @@
+{
+ "id": "sleeper.timber",
+ "family": "sleeper",
+ "kind": "instance",
+ "title": "Timber sleeper",
+ "use": "Heritage/sidings track; same instancing as concrete sleepers.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "centre of the sleeper top surface"
+ },
+ "dimensions": {
+  "length": {
+   "value": 2.6,
+   "ref": "sleeper.timber.size",
+   "fixed": true
+  },
+  "width": {
+   "value": 0.25,
+   "ref": "sleeper.timber.size",
+   "fixed": true
+  },
+  "depth": {
+   "value": 0.13,
+   "ref": "sleeper.timber.size",
+   "fixed": true
+  },
+  "spacing": {
+   "value": 0.7,
+   "ref": "sleeper.spacing",
+   "fixed": false,
+   "range": [
+    0.6,
+    0.8
+   ]
+  }
+ },
+ "connectors": [
+  {
+   "name": "rail_seat_left",
+   "position": [
+    -0.7535,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_seat"
+  },
+  {
+   "name": "rail_seat_right",
+   "position": [
+    0.7535,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_seat"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "timber",
+   "purpose": "creosoted timber",
+   "uv": "unique",
+   "texel_density_px_per_m": 512
+  }
+ ],
+ "collision": {
+  "mode": "none"
+ },
+ "lods": [
+  {
+   "ratio": 0.4,
+   "distance_m": 40
+  }
+ ],
+ "transforms": {
+  "stretch": [],
+  "mirror": false,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "repeat",
+  "spacing_m": 0.7,
+  "align": "rail",
+  "snap": [
+   "rail_alignment"
+  ]
+ },
+ "version": 1
+}

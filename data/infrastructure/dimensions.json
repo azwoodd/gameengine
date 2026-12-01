@@ -1,0 +1,886 @@
+{
+ "version": 1,
+ "units": "SI (metres unless 'unit' says otherwise)",
+ "categories": {
+  "verified_standard": "a national standard or official guidance value",
+  "manufacturer": "a product dimension from a manufacturer's datasheet",
+  "historical": "a reference for a specific historical structure (not universal)",
+  "measured": "measured from this project's geographic data",
+  "artistic": "an artistic assumption chosen for the game world",
+  "configurable_default": "a starting value the author is expected to adjust"
+ },
+ "statuses": {
+  "verified_by_project": "computed and checked by this project's own tools",
+  "secondary_source": "read from the listed source via search summaries (the primary document was not opened in this session)",
+  "unverified": "not confirmed by any source read in this session - check before relying on it"
+ },
+ "note": "V1.4 session: gov.uk, historicengland.org.uk, nationaltrust.org.uk, networkrail.co.uk and wikipedia.org could not be fetched (network policy); values from them are marked accordingly. Never present 'unverified' or 'configurable_default' values as standards.",
+ "sources": {
+  "marshalls_hb2": {
+   "title": "Marshalls, 125 x 255 Half Battered Kerb datasheet (BS EN 1340:2003)",
+   "url": "https://media.marshalls.co.uk/image/upload/v1523957771/125_x_255_Half_Battered_Kerb_Datasheet.pdf"
+  },
+  "nbs_hb": {
+   "title": "NBS Source, Half battered kerb (HB2 125 x 255 mm, 915 mm)",
+   "url": "https://source.thenbs.com/product/half-battered-kerb/vK64aRxVxFRU4ZSEh36WiM"
+  },
+  "nbs_flags": {
+   "title": "NBS Source, British Standard paving (BS EN 1339)",
+   "url": "https://source.thenbs.com/product/british-standard-paving/2ZhoVCz3m6oS4vTc6GV9pu"
+  },
+  "jdpipes_flags": {
+   "title": "JD Pipes, flag paving size table (BS EN 1339 types)",
+   "url": "https://www.jdpipes.co.uk/products-and-services/landscape-finishing-products/flag-paving"
+  },
+  "ts_dda": {
+   "title": "Transport Scotland, Disability Discrimination Act good practice guide for roads, 4 Design standards",
+   "url": "https://www.transport.gov.scot/publication/disability-discrimination-act-good-practice-guide-for-roads-contents/j11185-06"
+  },
+  "inclusive_mobility": {
+   "title": "DfT, Inclusive Mobility (2021), section 4.1 (not read: host unreachable)",
+   "url": "https://www.gov.uk/government/publications/inclusive-mobility-making-transport-accessible-for-passengers-and-pedestrians"
+  },
+  "surrey_mfs": {
+   "title": "Surrey County Council Healthy Streets 5.4 (citing Manual for Streets)",
+   "url": "https://surreycc.gov.uk/land-planning-and-development/healthy-streets/requirements-and-guidance/section?id=5.4"
+  },
+  "mfs": {
+   "title": "DfT, Manual for Streets (2007), section 7 (not read: host unreachable)",
+   "url": "https://www.gov.uk/government/publications/manual-for-streets"
+  },
+  "tsm5": {
+   "title": "DfT, Traffic Signs Manual Chapter 5 Road Markings (2018) (not read: host unreachable)",
+   "url": "https://www.gov.uk/government/publications/traffic-signs-manual"
+  },
+  "rbkc_markings": {
+   "title": "Royal Borough of Kensington and Chelsea, Part 2 traffic signs and road markings",
+   "url": "https://www.rbkc.gov.uk/media/document/part-2---traffic-signs-and-road-markings"
+  },
+  "bs_rails": {
+   "title": "British Steel, Rail profiles and grades (2026)",
+   "url": "https://www.britishsteel.co.uk/wp-content/uploads/2026/07/Rail-profiles-and-grades-20.07.26-1.pdf"
+  },
+  "am_grooved": {
+   "title": "ArcelorMittal, Grooved rails (59R2 / Ri59N)",
+   "url": "https://rails.arcelormittal.com/wp-content/uploads/2023/10/ArcelorMittal-GROOVED-Rails-EN.pdf"
+  },
+  "orr_metrolink": {
+   "title": "Office of Rail and Road report, Manchester Metrolink track dimensions tables 5.4 / 5.5",
+   "url": "https://www.orr.gov.uk/media/18519/download"
+  },
+  "nr_s102": {
+   "title": "Network Rail RT/CE/S/102 Track construction standards (ballast depths, shoulders, sleeper spacing) (not read)",
+   "url": "https://standards.globalspec.com/std/1414834/rt-ce-s-102-issue-5"
+  },
+  "nr_trk030": {
+   "title": "Network Rail NR/L2/TRK/030 concrete sleepers and bearers (not read)",
+   "url": "https://standards.globalspec.com/std/9992315/nr-l2-trk-030"
+  },
+  "railwaynews": {
+   "title": "railwaynews.net wiki, railway sleepers (650-700 mm, 1430-1540 per km)",
+   "url": "https://railwaynews.net/wiki/what-are-railway-sleepers-railroad-ties-concrete-vs-wood"
+  },
+  "wp_ballast": {
+   "title": "Wikipedia, Track ballast (300 mm depth, 150-450 mm shoulder) - general reference",
+   "url": "https://en.wikipedia.org/wiki/Track_ballast"
+  },
+  "trackwork": {
+   "title": "Trackwork Moll, concrete sleepers (G44, EG47 for Network Rail)",
+   "url": "https://www.trackwork.co.uk/track-materials/concrete-sleepers/"
+  },
+  "wienerberger": {
+   "title": "Wienerberger UK, technical guidance: brick dimensions and tolerances (BS EN 771-1)",
+   "url": "https://www.wienerberger.co.uk/content/dam/wienerberger/united-kingdom/marketing/documents-magazines/technical/brick-technical-guidance-sheets/UK_MKT_DOC_Tech%20Guidance%20Sheet%20Dimensions%20and%20Tolerances.pdf"
+  },
+  "designingbuildings": {
+   "title": "Designing Buildings Wiki, Brick sizes (coordinating size 225 x 112.5 x 75)",
+   "url": "https://www.designingbuildings.co.uk/wiki/Brick_sizes"
+  },
+  "he_1200837": {
+   "title": "Historic England list entry 1200837, Manchester South Junction and Altrincham Railway Viaduct (not read: host unreachable)",
+   "url": "https://historicengland.org.uk/listing/the-list/list-entry/1200837"
+  },
+  "he_1292315": {
+   "title": "Historic England list entry 1292315, Castlefield Railway Viaduct from G-Mex to Dawson Street (not read)",
+   "url": "https://historicengland.org.uk/listing/the-list/list-entry/1292315"
+  },
+  "wp_castlefield": {
+   "title": "Wikipedia, Castlefield Viaduct (8 steel spans, 330 m, height 17 m)",
+   "url": "https://en.wikipedia.org/wiki/Castlefield_Viaduct"
+  },
+  "nt_castlefield": {
+   "title": "National Trust, History of Castlefield Viaduct (330 m steel viaduct, 1892)",
+   "url": "https://www.nationaltrust.org.uk/visit/cheshire-greater-manchester/castlefield-viaduct/history-of-castlefield-viaduct"
+  },
+  "graces": {
+   "title": "Grace's Guide, Castlefield Viaduct (Heenan and Froude; steel columns, lattice girders, riveted collars)",
+   "url": "https://gracesguide.co.uk/Castlefield_Viaduct"
+  },
+  "v14_brief": {
+   "title": "User's V1.4 brief section 20 (historical reference quoted by the user)",
+   "url": null
+  },
+  "project": {
+   "title": "Bobbin Mill project data (worlds/castlefield, geo_worker)",
+   "url": null
+  },
+  "worldbuilder": {
+   "title": "WorldBuilder / geo_worker defaults (artistic or configurable)",
+   "url": null
+  }
+ },
+ "dimensions": [
+  {
+   "key": "kerb.hb2.width",
+   "value": 0.125,
+   "unit": "m",
+   "family": "kerb",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "marshalls_hb2",
+    "nbs_hb"
+   ],
+   "note": "BS EN 1340:2003 half battered kerb (HB2) work size"
+  },
+  {
+   "key": "kerb.hb2.height",
+   "value": 0.255,
+   "unit": "m",
+   "family": "kerb",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "marshalls_hb2",
+    "nbs_hb"
+   ],
+   "note": ""
+  },
+  {
+   "key": "kerb.hb2.length",
+   "value": 0.915,
+   "unit": "m",
+   "family": "kerb",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "marshalls_hb2",
+    "nbs_hb"
+   ],
+   "note": "one retailer lists 914 mm; tolerance +/-3 mm"
+  },
+  {
+   "key": "kerb.hb3.height",
+   "value": 0.15,
+   "unit": "m",
+   "family": "kerb",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "nbs_hb"
+   ],
+   "note": "HB3 125 x 150 mm profile"
+  },
+  {
+   "key": "kerb.upstand",
+   "value": 0.125,
+   "unit": "m",
+   "family": "kerb",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "mfs"
+   ],
+   "note": "typical exposed kerb face; set per street; geo_worker raised pavements use 0.12 m",
+   "range": [
+    0.0,
+    0.18
+   ]
+  },
+  {
+   "key": "kerb.dropped.upstand_max",
+   "value": 0.006,
+   "unit": "m",
+   "family": "kerb",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "ts_dda",
+    "inclusive_mobility"
+   ],
+   "note": "flush dropped kerb tolerance at crossings"
+  },
+  {
+   "key": "footway.width.normal",
+   "value": 2.0,
+   "unit": "m",
+   "family": "pavement",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "ts_dda",
+    "inclusive_mobility"
+   ],
+   "note": "normal minimum: two wheelchair users can pass"
+  },
+  {
+   "key": "footway.width.absolute_min",
+   "value": 1.5,
+   "unit": "m",
+   "family": "pavement",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "ts_dda"
+   ],
+   "note": "constrained locations (bus stops, obstacles)"
+  },
+  {
+   "key": "flag.600x600.size",
+   "value": [
+    0.6,
+    0.6,
+    0.05
+   ],
+   "unit": "m",
+   "family": "pavement",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "nbs_flags",
+    "jdpipes_flags"
+   ],
+   "note": "BS EN 1339 flag, supplier reference B50"
+  },
+  {
+   "key": "flag.450x450.size",
+   "value": [
+    0.45,
+    0.45,
+    0.05
+   ],
+   "unit": "m",
+   "family": "pavement",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "nbs_flags",
+    "jdpipes_flags"
+   ],
+   "note": "listed as a small-element size by some suppliers"
+  },
+  {
+   "key": "carriageway.secondary_street",
+   "value": [
+    4.1,
+    5.5
+   ],
+   "unit": "m",
+   "family": "road",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "surrey_mfs",
+    "mfs"
+   ],
+   "note": "lightly trafficked two-way secondary streets, excluding parking bays"
+  },
+  {
+   "key": "carriageway.preset.service_access",
+   "value": 3.0,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "v14_brief",
+    "mfs"
+   ],
+   "note": "proposed modelling default from the brief; not a universal UK standard"
+  },
+  {
+   "key": "carriageway.preset.narrow_street",
+   "value": 4.8,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "v14_brief",
+    "mfs"
+   ],
+   "note": "proposed modelling default from the brief; not a universal UK standard"
+  },
+  {
+   "key": "carriageway.preset.residential",
+   "value": 5.5,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "v14_brief",
+    "mfs"
+   ],
+   "note": "proposed modelling default from the brief; not a universal UK standard"
+  },
+  {
+   "key": "carriageway.preset.urban_two_way",
+   "value": 6.0,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "v14_brief",
+    "mfs"
+   ],
+   "note": "proposed modelling default from the brief; not a universal UK standard"
+  },
+  {
+   "key": "carriageway.preset.wider_urban",
+   "value": 7.3,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "v14_brief",
+    "mfs"
+   ],
+   "note": "proposed modelling default from the brief; not a universal UK standard"
+  },
+  {
+   "key": "road.camber_crossfall",
+   "value": 0.025,
+   "unit": "ratio",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "2.5 % crossfall default",
+   "range": [
+    0.0,
+    0.05
+   ]
+  },
+  {
+   "key": "marking.yellow_line.width",
+   "value": 0.05,
+   "unit": "m",
+   "family": "marking",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "rbkc_markings",
+    "tsm5"
+   ],
+   "note": "council document: standard 50 mm (100 mm with permission); data/road_markings_uk.json still uses 75 mm - unresolved until TSM Ch.5 is read"
+  },
+  {
+   "key": "marking.table",
+   "value": null,
+   "unit": null,
+   "family": "marking",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "tsm5"
+   ],
+   "note": "every value in data/road_markings_uk.json is PROVISIONAL (see its status field)"
+  },
+  {
+   "key": "rail.gauge.standard",
+   "value": 1.435,
+   "unit": "m",
+   "family": "railway",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "orr_metrolink"
+   ],
+   "note": "between inner running faces; ORR table 5.5 (Metrolink plain ballasted track)"
+  },
+  {
+   "key": "rail.gauge.metrolink_grooved",
+   "value": 1.432,
+   "unit": "m",
+   "family": "tram",
+   "category": "measured",
+   "status": "secondary_source",
+   "sources": [
+    "orr_metrolink"
+   ],
+   "note": "ORR table 5.4: Metrolink grooved (street) track nominal gauge"
+  },
+  {
+   "key": "rail.56e1",
+   "value": {
+    "height": 0.15875,
+    "head": 0.06985,
+    "web": 0.02,
+    "foot": 0.14,
+    "kg_m": 56.3
+   },
+   "unit": "m",
+   "family": "railway",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "bs_rails"
+   ],
+   "note": "BS 113 lb rail"
+  },
+  {
+   "key": "rail.60e2",
+   "value": {
+    "height": 0.172,
+    "head": 0.072,
+    "web": 0.0165,
+    "foot": 0.15,
+    "kg_m": 60.03
+   },
+   "unit": "m",
+   "family": "railway",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "bs_rails"
+   ],
+   "note": "60E1 shares height and foot width"
+  },
+  {
+   "key": "rail.59r2",
+   "value": {
+    "height": 0.18,
+    "foot": 0.18,
+    "head_with_groove": 0.113,
+    "web": 0.012,
+    "kg_m": 58.14
+   },
+   "unit": "m",
+   "family": "tram",
+   "category": "manufacturer",
+   "status": "secondary_source",
+   "sources": [
+    "am_grooved"
+   ],
+   "note": "grooved tram rail Ri59N; column meaning interpreted from a table summary - check the datasheet; Metrolink's actual section not confirmed"
+  },
+  {
+   "key": "sleeper.spacing",
+   "value": 0.65,
+   "unit": "m",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "secondary_source",
+   "sources": [
+    "railwaynews",
+    "nr_s102"
+   ],
+   "note": "mainline 650-700 mm (1430-1540 per km); RT/CE/S/102 governs",
+   "range": [
+    0.6,
+    0.7
+   ]
+  },
+  {
+   "key": "sleeper.concrete.size",
+   "value": [
+    2.5,
+    0.285,
+    0.21
+   ],
+   "unit": "m",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "nr_trk030",
+    "trackwork"
+   ],
+   "note": "G44-like monoblock; length/width/depth not confirmed from Network Rail drawings"
+  },
+  {
+   "key": "sleeper.timber.size",
+   "value": [
+    2.6,
+    0.25,
+    0.13
+   ],
+   "unit": "m",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "common UK softwood/hardwood sleeper size; not confirmed"
+  },
+  {
+   "key": "track.centres",
+   "value": 3.4,
+   "unit": "m",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "nr_s102"
+   ],
+   "note": "double track centre spacing; the 'six foot' is a named interval, not an exact measurement",
+   "range": [
+    3.4,
+    4.5
+   ]
+  },
+  {
+   "key": "ballast.depth_below_sleeper",
+   "value": 0.3,
+   "unit": "m",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "secondary_source",
+   "sources": [
+    "wp_ballast",
+    "nr_s102"
+   ],
+   "note": "general reference value; RT/CE/S/102 not read"
+  },
+  {
+   "key": "ballast.shoulder",
+   "value": 0.3,
+   "unit": "m",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "secondary_source",
+   "sources": [
+    "wp_ballast"
+   ],
+   "note": "general reference 150-450 mm",
+   "range": [
+    0.15,
+    0.45
+   ]
+  },
+  {
+   "key": "rail.inclination",
+   "value": 0.05,
+   "unit": "ratio",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "1:20 rail cant towards the track centre (UK practice; not confirmed)"
+  },
+  {
+   "key": "track.cant.max",
+   "value": 0.15,
+   "unit": "m",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "upper limit for authored cant; check Network Rail track geometry standards"
+  },
+  {
+   "key": "turnout.crossing_angle.1_in_8",
+   "value": 0.125,
+   "unit": "ratio",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "1 in 8 crossing: parameterised turnout option; verify against Network Rail S&C designs"
+  },
+  {
+   "key": "turnout.crossing_angle.1_in_9_25",
+   "value": 0.10810810810810811,
+   "unit": "ratio",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "1 in 9.25 crossing: parameterised turnout option; verify against Network Rail S&C designs"
+  },
+  {
+   "key": "turnout.crossing_angle.1_in_15",
+   "value": 0.06666666666666667,
+   "unit": "ratio",
+   "family": "railway",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "1 in 15 crossing: parameterised turnout option; verify against Network Rail S&C designs"
+  },
+  {
+   "key": "brick.work_size",
+   "value": [
+    0.215,
+    0.1025,
+    0.065
+   ],
+   "unit": "m",
+   "family": "masonry",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "wienerberger",
+    "designingbuildings"
+   ],
+   "note": "UK clay brick (BS EN 771-1 tolerances T2 +/-4/3/2 mm)"
+  },
+  {
+   "key": "brick.joint",
+   "value": 0.01,
+   "unit": "m",
+   "family": "masonry",
+   "category": "verified_standard",
+   "status": "secondary_source",
+   "sources": [
+    "designingbuildings"
+   ],
+   "note": "nominal mortar joint; coordinating size 225 x 112.5 x 75 mm"
+  },
+  {
+   "key": "viaduct.msjar.arches",
+   "value": 224,
+   "unit": "count",
+   "family": "viaduct",
+   "category": "historical",
+   "status": "unverified",
+   "sources": [
+    "v14_brief",
+    "he_1200837"
+   ],
+   "note": "quoted in the brief; Historic England text not read here"
+  },
+  {
+   "key": "viaduct.msjar.arch_span",
+   "value": 9.144,
+   "unit": "m",
+   "family": "viaduct",
+   "category": "historical",
+   "status": "unverified",
+   "sources": [
+    "v14_brief"
+   ],
+   "note": "30 ft average span and height (historical average, not a universal dimension)"
+  },
+  {
+   "key": "viaduct.msjar.width",
+   "value": 8.534,
+   "unit": "m",
+   "family": "viaduct",
+   "category": "historical",
+   "status": "unverified",
+   "sources": [
+    "v14_brief"
+   ],
+   "note": "28 ft width"
+  },
+  {
+   "key": "viaduct.castlefield_steel.length",
+   "value": 330.0,
+   "unit": "m",
+   "family": "steel_bridge",
+   "category": "historical",
+   "status": "secondary_source",
+   "sources": [
+    "wp_castlefield",
+    "nt_castlefield"
+   ],
+   "note": "former GNR steel viaduct, eight spans of similar design, 1892-93, Heenan & Froude; Grade II (1292315)"
+  },
+  {
+   "key": "viaduct.castlefield_steel.height",
+   "value": 17.0,
+   "unit": "m",
+   "family": "steel_bridge",
+   "category": "historical",
+   "status": "secondary_source",
+   "sources": [
+    "wp_castlefield"
+   ],
+   "note": "infobox height"
+  },
+  {
+   "key": "viaduct.castlefield_steel.spans",
+   "value": 8,
+   "unit": "count",
+   "family": "steel_bridge",
+   "category": "historical",
+   "status": "secondary_source",
+   "sources": [
+    "wp_castlefield",
+    "graces"
+   ],
+   "note": "steel columns tied by lattice girders, riveted cylindrical collars"
+  },
+  {
+   "key": "bridge.dsm_deck_heights",
+   "value": null,
+   "unit": null,
+   "family": "bridge",
+   "category": "measured",
+   "status": "secondary_source",
+   "sources": [
+    "project"
+   ],
+   "note": "DSM-derived deck heights are reference only (brief 13): never trusted as surveyed deck levels"
+  },
+  {
+   "key": "canal.water_depth",
+   "value": 1.5,
+   "unit": "m",
+   "family": "canal",
+   "category": "artistic",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "geo_worker water.DEPTH default; LiDAR does not see the bed - author or estimate it"
+  },
+  {
+   "key": "canal.towpath.width",
+   "value": 2.0,
+   "unit": "m",
+   "family": "canal",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "artistic default; measure locally",
+   "range": [
+    1.2,
+    3.5
+   ]
+  },
+  {
+   "key": "canal.coping.size",
+   "value": [
+    0.3,
+    0.15
+   ],
+   "unit": "m",
+   "family": "canal",
+   "category": "artistic",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "stone coping width x height; measure local examples"
+  },
+  {
+   "key": "railing.height",
+   "value": 1.1,
+   "unit": "m",
+   "family": "pedestrian",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "guarding height default; check BS 6180 / Approved Document K for the situation"
+  },
+  {
+   "key": "steps.riser",
+   "value": 0.16,
+   "unit": "m",
+   "family": "pedestrian",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "public stair riser default",
+   "range": [
+    0.15,
+    0.17
+   ]
+  },
+  {
+   "key": "steps.going",
+   "value": 0.3,
+   "unit": "m",
+   "family": "pedestrian",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "public stair going default",
+   "range": [
+    0.28,
+    0.35
+   ]
+  },
+  {
+   "key": "castlefield.h0",
+   "value": 22.0,
+   "unit": "m",
+   "family": "datum",
+   "category": "measured",
+   "status": "verified_by_project",
+   "sources": [
+    "project"
+   ],
+   "note": "world.json h0 from the EA LiDAR DTM (geo_worker/h0.py)"
+  },
+  {
+   "key": "castlefield.vector_alignment",
+   "value": [
+    -0.5,
+    -2.5
+   ],
+   "unit": "m",
+   "family": "datum",
+   "category": "measured",
+   "status": "verified_by_project",
+   "sources": [
+    "project"
+   ],
+   "note": "Overture -> LiDAR building-edge alignment (geo.json)"
+  },
+  {
+   "key": "scale.humanoid.height",
+   "value": 1.75,
+   "unit": "m",
+   "family": "scale",
+   "category": "artistic",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "scale reference figure in the proving ground"
+  },
+  {
+   "key": "scale.car.size",
+   "value": [
+    4.2,
+    1.8,
+    1.5
+   ],
+   "unit": "m",
+   "family": "scale",
+   "category": "artistic",
+   "status": "unverified",
+   "sources": [
+    "worldbuilder"
+   ],
+   "note": "scale reference hatchback (length, width, height)"
+  }
+ ]
+}

@@ -1,0 +1,134 @@
+{
+ "id": "pavement.footway",
+ "family": "pavement",
+ "kind": "deformable_section",
+ "title": "Footway surface",
+ "use": "Pedestrian surface between the kerb back and the building line or verge. Width per side, per street.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "on the kerb top back edge (x = 0, z = 0), +X away from the road"
+ },
+ "dimensions": {
+  "width": {
+   "value": 2.0,
+   "ref": "footway.width.normal",
+   "fixed": false,
+   "range": [
+    1.5,
+    6.0
+   ],
+   "note": "1.5 m absolute minimum in constrained places"
+  },
+  "crossfall": {
+   "value": 0.025,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.0,
+    0.04
+   ],
+   "note": "falls towards the road; artistic default"
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    0.0,
+    0.0
+   ],
+   [
+    2.0,
+    0.05
+   ]
+  ],
+  "closed": false,
+  "slots": [
+   "paving"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "footway_end"
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "footway_end"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "paving",
+   "purpose": "600 x 600 flags, setts or asphalt; joints in the texture",
+   "uv": "world_metres",
+   "metres_per_repeat": 1.2,
+   "texel_density_px_per_m": 512
+  }
+ ],
+ "collision": {
+  "mode": "mesh"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 120
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "x",
+   "y"
+  ],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "curve",
+  "snap": [
+   "road_edge",
+   "curve"
+  ]
+ },
+ "compatible_with": [
+  "kerb.hb2",
+  "pavement.flag_600"
+ ],
+ "notes": [
+  "A paving texture with 600 mm flags repeats every 1.2 m (two flags) at world-metre UVs."
+ ],
+ "version": 1
+}

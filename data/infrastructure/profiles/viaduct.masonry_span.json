@@ -1,0 +1,190 @@
+{
+ "id": "viaduct.masonry_span",
+ "family": "viaduct",
+ "kind": "assembly",
+ "title": "Brick arch viaduct span",
+ "use": "One span of a masonry viaduct: arch ring, barrel, spandrel walls, pier, parapet. WorldBuilder builds spans under a railway or road alignment; span, rise, pier width and height vary per span while bricks keep their size (world-metre UVs, brick courses never stretched).",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "deck centreline at rail/road level above the span start (pier centre); +Y along the alignment"
+ },
+ "dimensions": {
+  "span": {
+   "value": 9.144,
+   "ref": "viaduct.msjar.arch_span",
+   "fixed": false,
+   "range": [
+    3.0,
+    25.0
+   ],
+   "note": "30 ft historical average (MSJ&AR), not a universal dimension"
+  },
+  "rise": {
+   "value": 3.0,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    1.0,
+    12.0
+   ],
+   "note": "artistic default"
+  },
+  "deck_width": {
+   "value": 8.534,
+   "ref": "viaduct.msjar.width",
+   "fixed": false,
+   "range": [
+    4.0,
+    20.0
+   ]
+  },
+  "pier_width": {
+   "value": 2.0,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    1.0,
+    4.0
+   ],
+   "note": "artistic default"
+  },
+  "parapet_height": {
+   "value": 1.1,
+   "ref": "railing.height",
+   "fixed": false,
+   "range": [
+    0.9,
+    1.5
+   ]
+  },
+  "brick": {
+   "value": 0.215,
+   "ref": "brick.work_size",
+   "fixed": true,
+   "note": "215 x 102.5 x 65 mm, 10 mm joints"
+  }
+ },
+ "connectors": [
+  {
+   "name": "span_start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "deck_end",
+   "compatible": [
+    "deck_end",
+    "abutment"
+   ]
+  },
+  {
+   "name": "span_end",
+   "position": [
+    0,
+    9.144,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "deck_end",
+   "compatible": [
+    "deck_end",
+    "abutment"
+   ]
+  },
+  {
+   "name": "pier_base",
+   "position": [
+    0,
+    0,
+    -9.0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "foundation",
+   "note": "z from the terrain under the pier"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "brick",
+   "purpose": "common brick with soot/efflorescence variation",
+   "uv": "world_metres",
+   "metres_per_repeat": 0.9,
+   "texel_density_px_per_m": 1024
+  },
+  {
+   "name": "stone_trim",
+   "purpose": "copings, string courses, impost blocks",
+   "uv": "trim"
+  },
+  {
+   "name": "brick_arch",
+   "purpose": "arch ring headers",
+   "uv": "world_metres",
+   "metres_per_repeat": 0.9
+  }
+ ],
+ "collision": {
+  "mode": "mesh"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 150
+  },
+  {
+   "ratio": 0.2,
+   "distance_m": 500
+  }
+ ],
+ "transforms": {
+  "stretch": [],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "parametric",
+  "align": "deck",
+  "snap": [
+   "connector",
+   "rail_alignment",
+   "terrain"
+  ]
+ },
+ "notes": [
+  "Pier positions are per span: exclusion zones keep piers out of roads, paths and water.",
+  "Never derive the deck level from the DSM alone; it is reference only."
+ ],
+ "version": 1
+}

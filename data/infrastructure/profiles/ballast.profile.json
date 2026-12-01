@@ -1,0 +1,147 @@
+{
+ "id": "ballast.profile",
+ "family": "ballast",
+ "kind": "sweep",
+ "title": "Ballast and track bed (single track)",
+ "use": "Track bed swept along the track centreline; the sleepers sit in it with their tops at z = 0.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "track centreline at sleeper top level"
+ },
+ "dimensions": {
+  "depth_below_sleeper": {
+   "value": 0.3,
+   "ref": "ballast.depth_below_sleeper",
+   "fixed": false,
+   "range": [
+    0.2,
+    0.4
+   ]
+  },
+  "shoulder": {
+   "value": 0.3,
+   "ref": "ballast.shoulder",
+   "fixed": false,
+   "range": [
+    0.15,
+    0.45
+   ]
+  },
+  "side_slope": {
+   "value": 1.5,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    1.0,
+    2.0
+   ],
+   "note": "horizontal per vertical; artistic"
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    -2.315,
+    -0.51
+   ],
+   [
+    -1.55,
+    0.0
+   ],
+   [
+    1.55,
+    0.0
+   ],
+   [
+    2.315,
+    -0.51
+   ]
+  ],
+  "closed": false,
+  "slots": [
+   "ballast",
+   "ballast",
+   "ballast"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "trackbed_end"
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "trackbed_end"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "ballast",
+   "purpose": "crushed stone with oil/dirt between the rails",
+   "uv": "world_metres",
+   "metres_per_repeat": 2.0,
+   "texel_density_px_per_m": 512
+  }
+ ],
+ "collision": {
+  "mode": "mesh"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 150
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "x",
+   "y"
+  ],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "rail",
+  "snap": [
+   "rail_alignment"
+  ]
+ },
+ "notes": [
+  "Double track: two profiles at the track centre spacing, or one widened bed."
+ ],
+ "version": 1
+}

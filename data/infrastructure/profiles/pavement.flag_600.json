@@ -1,0 +1,53 @@
+{
+ "id": "pavement.flag_600",
+ "family": "pavement",
+ "kind": "instance",
+ "title": "Concrete paving flag 600 x 600 x 50 mm",
+ "use": "Individual flag for hero areas (broken, lifted or replaced flags); ordinary footways use the textured surface.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "centre of the top face"
+ },
+ "dimensions": {
+  "size": {
+   "value": 0.6,
+   "ref": "flag.600x600.size",
+   "fixed": true
+  },
+  "thickness": {
+   "value": 0.05,
+   "ref": "flag.600x600.size",
+   "fixed": true
+  }
+ },
+ "connectors": [],
+ "material_slots": [
+  {
+   "name": "concrete",
+   "purpose": "flag top and arrises",
+   "uv": "unique",
+   "texel_density_px_per_m": 1024
+  }
+ ],
+ "collision": {
+  "mode": "none",
+  "note": "the footway surface collides"
+ },
+ "lods": [],
+ "transforms": {
+  "stretch": [],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "point",
+  "align": "terrain",
+  "snap": [
+   "grid"
+  ]
+ },
+ "version": 1
+}

@@ -1,0 +1,191 @@
+{
+ "id": "canal.wall",
+ "family": "canal",
+ "kind": "sweep",
+ "title": "Canal retaining wall with coping",
+ "use": "Wall along a canal bank curve from the authored bed to the coping; terrain is cut and graded against its back face (no LiDAR triangles through the wall).",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "top of the water-side face under the coping (x = 0 water face, +X into the bank, z = 0 coping underside)"
+ },
+ "dimensions": {
+  "height": {
+   "value": 2.5,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.8,
+    6.0
+   ],
+   "note": "from the authored canal bed"
+  },
+  "thickness": {
+   "value": 0.45,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.3,
+    1.0
+   ],
+   "note": "artistic"
+  },
+  "batter": {
+   "value": 0.1,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.0,
+    0.2
+   ],
+   "note": "horizontal per vertical; artistic"
+  },
+  "coping": {
+   "value": 0.3,
+   "ref": "canal.coping.size",
+   "fixed": true
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    -0.25,
+    -2.5
+   ],
+   [
+    0.0,
+    0.0
+   ],
+   [
+    -0.05,
+    0.0
+   ],
+   [
+    -0.05,
+    0.15
+   ],
+   [
+    0.25,
+    0.15
+   ],
+   [
+    0.25,
+    0.0
+   ],
+   [
+    0.45,
+    0.0
+   ],
+   [
+    0.45,
+    -2.5
+   ]
+  ],
+  "closed": false,
+  "slots": [
+   "brick",
+   "stone",
+   "stone",
+   "stone",
+   "stone",
+   "brick",
+   "brick"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "wall_end",
+   "compatible": [
+    "wall_end",
+    "lock"
+   ]
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "wall_end",
+   "compatible": [
+    "wall_end",
+    "lock"
+   ]
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "brick",
+   "purpose": "engineering brick with water staining and moss",
+   "uv": "world_metres",
+   "metres_per_repeat": 0.9
+  },
+  {
+   "name": "stone",
+   "purpose": "coping stones",
+   "uv": "world_metres",
+   "metres_per_repeat": 1.0
+  }
+ ],
+ "collision": {
+  "mode": "mesh"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 120
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "y",
+   "z"
+  ],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "curve",
+  "snap": [
+   "curve",
+   "terrain"
+  ]
+ },
+ "compatible_with": [
+  "canal.towpath"
+ ],
+ "notes": [
+  "Water level is separate from terrain height; the bed below the water is estimated or authored."
+ ],
+ "version": 1
+}

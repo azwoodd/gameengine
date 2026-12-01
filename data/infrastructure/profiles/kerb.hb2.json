@@ -1,0 +1,165 @@
+{
+ "id": "kerb.hb2",
+ "family": "kerb",
+ "kind": "rigid_module",
+ "title": "Half-battered kerb HB2 (125 x 255 x 915 mm)",
+ "use": "Precast concrete kerb unit laid end to end along the road edge. Fixed size: narrowing a road never shrinks it; curves use short units or radius kerbs.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "bottom of the battered face line at carriageway channel level: x = 0 is the kerb face at the channel, +X into the footway, z = 0 the carriageway surface; y from 0 to 0.915"
+ },
+ "dimensions": {
+  "width": {
+   "value": 0.125,
+   "ref": "kerb.hb2.width",
+   "fixed": true
+  },
+  "height": {
+   "value": 0.255,
+   "ref": "kerb.hb2.height",
+   "fixed": true
+  },
+  "length": {
+   "value": 0.915,
+   "ref": "kerb.hb2.length",
+   "fixed": true
+  },
+  "upstand": {
+   "value": 0.125,
+   "ref": "kerb.upstand",
+   "fixed": false,
+   "range": [
+    0.0,
+    0.18
+   ],
+   "note": "set by how deep the unit is bedded, not by scaling it"
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    0.0,
+    -0.13
+   ],
+   [
+    0.0,
+    0.05
+   ],
+   [
+    0.025,
+    0.125
+   ],
+   [
+    0.125,
+    0.125
+   ],
+   [
+    0.125,
+    -0.13
+   ]
+  ],
+  "closed": true,
+  "slots": [
+   "concrete",
+   "concrete",
+   "concrete",
+   "concrete",
+   "concrete"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "kerb_end",
+   "compatible": [
+    "kerb_end"
+   ]
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    0.915,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "kerb_end",
+   "compatible": [
+    "kerb_end"
+   ]
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "concrete",
+   "purpose": "precast concrete with a slight face texture; arrises worn",
+   "uv": "world_metres",
+   "metres_per_repeat": 1.0,
+   "texel_density_px_per_m": 1024
+  }
+ ],
+ "collision": {
+  "mode": "box",
+  "note": "a box per unit is enough; the road surface carries wheel contact"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 40
+  },
+  {
+   "ratio": 0.2,
+   "distance_m": 120
+  }
+ ],
+ "transforms": {
+  "stretch": [],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "repeat",
+  "spacing_m": 0.915,
+  "align": "curve",
+  "snap": [
+   "road_edge",
+   "connector"
+  ]
+ },
+ "compatible_with": [
+  "road.carriageway",
+  "pavement.footway"
+ ],
+ "notes": [
+  "The batter shape here is schematic: take the exact chamfer from the manufacturer's drawing.",
+  "Dropped kerbs at crossings are a separate unit with a flush (<= 6 mm) upstand."
+ ],
+ "version": 1
+}

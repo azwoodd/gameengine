@@ -1,0 +1,46 @@
+{
+ "id": "scale.humanoid",
+ "family": "scale",
+ "kind": "rigid_module",
+ "title": "Scale reference: person",
+ "use": "1.75 m figure placed in templates and the proving ground to judge scale; never published.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "between the feet on the ground"
+ },
+ "dimensions": {
+  "height": {
+   "value": 1.75,
+   "ref": "scale.humanoid.height",
+   "fixed": true
+  }
+ },
+ "connectors": [],
+ "material_slots": [
+  {
+   "name": "reference",
+   "purpose": "flat grey",
+   "uv": "unique"
+  }
+ ],
+ "collision": {
+  "mode": "none"
+ },
+ "lods": [],
+ "transforms": {
+  "stretch": [],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "point",
+  "align": "terrain",
+  "snap": [
+   "terrain"
+  ]
+ },
+ "version": 1
+}

@@ -1,0 +1,215 @@
+{
+ "id": "railway.rail_60e2",
+ "family": "railway",
+ "kind": "sweep",
+ "title": "Running rail 60E2 (cross-section)",
+ "use": "Continuous rail swept along each rail line of a track. WorldBuilder offsets each rail from the track centreline so the gauge (1.435 m between inner running faces) holds through curves.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "centre of the rail foot at the sleeper top (rail seat); +X towards the field side"
+ },
+ "dimensions": {
+  "height": {
+   "value": 0.172,
+   "ref": "rail.60e2",
+   "fixed": true
+  },
+  "head_width": {
+   "value": 0.072,
+   "ref": "rail.60e2",
+   "fixed": true
+  },
+  "foot_width": {
+   "value": 0.15,
+   "ref": "rail.60e2",
+   "fixed": true
+  },
+  "web": {
+   "value": 0.0165,
+   "ref": "rail.60e2",
+   "fixed": true
+  },
+  "gauge": {
+   "value": 1.435,
+   "ref": "rail.gauge.standard",
+   "fixed": true
+  },
+  "inclination": {
+   "value": 0.05,
+   "ref": "rail.inclination",
+   "fixed": false,
+   "range": [
+    0.0,
+    0.05
+   ]
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    -0.075,
+    0
+   ],
+   [
+    0.075,
+    0
+   ],
+   [
+    0.075,
+    0.012
+   ],
+   [
+    0.00825,
+    0.04
+   ],
+   [
+    0.00825,
+    0.13199999999999998
+   ],
+   [
+    0.036,
+    0.142
+   ],
+   [
+    0.036,
+    0.172
+   ],
+   [
+    -0.036,
+    0.172
+   ],
+   [
+    -0.036,
+    0.142
+   ],
+   [
+    -0.00825,
+    0.13199999999999998
+   ],
+   [
+    -0.00825,
+    0.04
+   ],
+   [
+    -0.075,
+    0.012
+   ]
+  ],
+  "closed": true,
+  "slots": [
+   "rail_side",
+   "rail_side",
+   "rail_side",
+   "rail_side",
+   "rail_side",
+   "rail_head",
+   "rail_head",
+   "rail_head",
+   "rail_side",
+   "rail_side",
+   "rail_side",
+   "rail_side"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_end",
+   "compatible": [
+    "rail_end"
+   ]
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_end",
+   "compatible": [
+    "rail_end"
+   ]
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "rail_head",
+   "purpose": "polished running band",
+   "uv": "world_metres",
+   "metres_per_repeat": 2.0
+  },
+  {
+   "name": "rail_side",
+   "purpose": "rusted web and foot",
+   "uv": "world_metres",
+   "metres_per_repeat": 2.0
+  }
+ ],
+ "collision": {
+  "mode": "none",
+  "note": "track bed carries collision; trains follow the graph"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 60
+  },
+  {
+   "ratio": 0.15,
+   "distance_m": 200
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "y"
+  ],
+  "mirror": false,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "rail",
+  "snap": [
+   "rail_alignment"
+  ]
+ },
+ "compatible_with": [
+  "sleeper.concrete",
+  "sleeper.timber",
+  "ballast.profile"
+ ],
+ "notes": [
+  "The section shape is a simplified outline built from the published height, head, web and foot widths; model the real head radii from the profile drawing.",
+  "Rail centre offset from the track centreline = gauge/2 + head width/2 (measured 14 mm below the top in practice)."
+ ],
+ "version": 1
+}

@@ -1,0 +1,152 @@
+{
+ "id": "retaining_wall.gravity",
+ "family": "retaining_wall",
+ "kind": "sweep",
+ "title": "Retaining wall (brick or stone)",
+ "use": "Retains a level change beside roads, railways or buildings; the high side is graded to its top.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "top of the exposed face (x = 0), +X into the retained ground"
+ },
+ "dimensions": {
+  "height": {
+   "value": 2.0,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.5,
+    8.0
+   ]
+  },
+  "thickness": {
+   "value": 0.5,
+   "ref": null,
+   "fixed": false,
+   "range": [
+    0.25,
+    1.5
+   ],
+   "note": "artistic"
+  },
+  "coping": {
+   "value": 0.3,
+   "ref": "canal.coping.size",
+   "fixed": true
+  }
+ },
+ "cross_section": {
+  "points": [
+   [
+    0.0,
+    -2.0
+   ],
+   [
+    0.0,
+    0.0
+   ],
+   [
+    0.5,
+    0.0
+   ],
+   [
+    0.5,
+    -2.0
+   ]
+  ],
+  "closed": false,
+  "slots": [
+   "brick",
+   "stone",
+   "brick"
+  ]
+ },
+ "connectors": [
+  {
+   "name": "start",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "wall_end",
+   "compatible": [
+    "wall_end"
+   ]
+  },
+  {
+   "name": "end",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "wall_end",
+   "compatible": [
+    "wall_end"
+   ]
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "brick",
+   "purpose": "brick or stone facing",
+   "uv": "world_metres",
+   "metres_per_repeat": 0.9
+  },
+  {
+   "name": "stone",
+   "purpose": "coping",
+   "uv": "world_metres",
+   "metres_per_repeat": 1.0
+  }
+ ],
+ "collision": {
+  "mode": "mesh"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 120
+  }
+ ],
+ "transforms": {
+  "stretch": [
+   "y",
+   "z"
+  ],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "along_curve",
+  "align": "curve",
+  "snap": [
+   "curve",
+   "terrain"
+  ]
+ },
+ "version": 1
+}

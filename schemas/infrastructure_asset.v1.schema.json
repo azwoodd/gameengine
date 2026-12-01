@@ -1,0 +1,339 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "V1.4 registered infrastructure asset (stored on the Blender object and in the infrastructure library index): what the user modelled, measured by WorldBuilder, against a component profile.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "asset_id",
+    "name",
+    "profile",
+    "profile_version",
+    "asset_version",
+    "family",
+    "kind",
+    "dimensions",
+    "connectors",
+    "material_slots",
+    "collision",
+    "source"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "asset_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "profile": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 64
+    },
+    "profile_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "asset_version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000
+    },
+    "family": {
+      "enum": [
+        "road",
+        "kerb",
+        "pavement",
+        "marking",
+        "railway",
+        "sleeper",
+        "ballast",
+        "turnout",
+        "tram",
+        "viaduct",
+        "steel_bridge",
+        "concrete_bridge",
+        "canal",
+        "towpath",
+        "retaining_wall",
+        "pedestrian",
+        "street_furniture",
+        "architecture",
+        "scale"
+      ]
+    },
+    "kind": {
+      "enum": [
+        "sweep",
+        "rigid_module",
+        "deformable_section",
+        "assembly",
+        "junction",
+        "instance"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "string",
+        "maxLength": 40
+      }
+    },
+    "favourite": {
+      "type": "boolean"
+    },
+    "dimensions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "size"
+      ],
+      "properties": {
+        "size": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -10000.0,
+            "maximum": 10000.0
+          }
+        },
+        "min": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -10000.0,
+            "maximum": 10000.0
+          }
+        },
+        "max": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "number",
+            "minimum": -10000.0,
+            "maximum": 10000.0
+          }
+        }
+      }
+    },
+    "connectors": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "position",
+          "forward",
+          "up",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "position": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -10000.0,
+              "maximum": 10000.0
+            }
+          },
+          "forward": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -10000.0,
+              "maximum": 10000.0
+            }
+          },
+          "up": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -10000.0,
+              "maximum": 10000.0
+            }
+          },
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "what it joins to, e.g. kerb_end, rail_end, deck_end, wall_end"
+          },
+          "compatible": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 400
+          }
+        }
+      }
+    },
+    "cross_section": {
+      "type": "array",
+      "maxItems": 256,
+      "items": {
+        "type": "array",
+        "minItems": 2,
+        "maxItems": 2,
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "material_slots": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 64
+      }
+    },
+    "collision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "mesh",
+            "box",
+            "convex",
+            "none",
+            "proxy"
+          ]
+        },
+        "proxy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 120
+        }
+      }
+    },
+    "lods": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "maxLength": 120
+      }
+    },
+    "spacing_m": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0.01,
+      "maximum": 1000
+    },
+    "width_range": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "height_range": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number"
+      }
+    },
+    "replaces": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 120
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "blend",
+        "datablock"
+      ],
+      "properties": {
+        "blend": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "datablock": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "type": {
+          "enum": [
+            "object",
+            "collection"
+          ]
+        }
+      }
+    },
+    "thumbnail": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 1024
+    },
+    "registered": {
+      "type": "string",
+      "maxLength": 32
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "problems": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

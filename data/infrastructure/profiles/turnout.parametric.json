@@ -1,0 +1,148 @@
+{
+ "id": "turnout.parametric",
+ "family": "turnout",
+ "kind": "junction",
+ "title": "Turnout (left or right hand)",
+ "use": "Parameterised switch and crossing assembly: stock rails, switch rails, crossing (frog), check rails and long bearers, generated from the hand, crossing angle and gauge. Connects three track ends; the railway graph records the branch.",
+ "frame": {
+  "units": "m",
+  "up": "+Z",
+  "forward": "+Y",
+  "across": "+X",
+  "origin": "switch toe on the track centreline at rail-seat level; +Y towards the heel"
+ },
+ "dimensions": {
+  "crossing_angle": {
+   "value": 0.10810810810810811,
+   "ref": "turnout.crossing_angle.1_in_9_25",
+   "fixed": false,
+   "range": [
+    0.06666666666666667,
+    0.125
+   ],
+   "note": "1 in N; options 1:8, 1:9.25, 1:15 (unverified designs)"
+  },
+  "gauge": {
+   "value": 1.435,
+   "ref": "rail.gauge.standard",
+   "fixed": true
+  },
+  "lead_length": {
+   "value": null,
+   "ref": null,
+   "fixed": false,
+   "note": "computed from the angle and switch radius"
+  }
+ },
+ "connectors": [
+  {
+   "name": "toe",
+   "position": [
+    0,
+    0,
+    0
+   ],
+   "forward": [
+    0,
+    -1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_track_end",
+   "compatible": [
+    "rail_track_end"
+   ]
+  },
+  {
+   "name": "straight_heel",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_track_end",
+   "compatible": [
+    "rail_track_end"
+   ]
+  },
+  {
+   "name": "diverging_heel",
+   "position": [
+    0,
+    1,
+    0
+   ],
+   "forward": [
+    0,
+    1,
+    0
+   ],
+   "up": [
+    0,
+    0,
+    1
+   ],
+   "type": "rail_track_end",
+   "compatible": [
+    "rail_track_end"
+   ],
+   "note": "position and direction from the crossing angle"
+  }
+ ],
+ "material_slots": [
+  {
+   "name": "rail_head",
+   "purpose": "as running rails",
+   "uv": "world_metres",
+   "metres_per_repeat": 2.0
+  },
+  {
+   "name": "rail_side",
+   "purpose": "as running rails",
+   "uv": "world_metres",
+   "metres_per_repeat": 2.0
+  },
+  {
+   "name": "bearer",
+   "purpose": "long concrete bearers",
+   "uv": "unique"
+  }
+ ],
+ "collision": {
+  "mode": "none"
+ },
+ "lods": [
+  {
+   "ratio": 0.5,
+   "distance_m": 80
+  }
+ ],
+ "transforms": {
+  "stretch": [],
+  "mirror": true,
+  "rotate_about_z": true
+ },
+ "placement": {
+  "mode": "parametric",
+  "align": "rail",
+  "snap": [
+   "connector",
+   "rail_alignment"
+  ]
+ },
+ "version": 1
+}
