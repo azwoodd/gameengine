@@ -778,6 +778,7 @@ def bake_vehicle_mesh(context, root, obj, keep_translation):
     source_id = obj.data.get(ASSET) or obj.data.name
     key = f"{source_id}:{[round(x, 5) for row in rel for x in row]}"
     mesh[ASSET] = str(uuid.uuid5(uuid.NAMESPACE_URL, "bobbin-vehicle-part:" + key))
+    mesh["bobbin_derived_id"] = True        # identical parts share this ID on purpose (auto_identity.DERIVED)
     mesh.bobbin.collision = "none"
     mesh.bobbin.cast_shadow = obj.data.bobbin.cast_shadow
     return mesh
@@ -1017,6 +1018,7 @@ def vehicle_template_feature(context, root, parts, engine_dir, source_dir, state
             rot = _vehicle_frame(root, w).to_3x3()
             key = f"{w.data.get(ASSET) or w.data.name}:wheel:{[round(x, 5) for row in rot for x in row]}"
             mesh[ASSET] = str(uuid.uuid5(uuid.NAMESPACE_URL, "bobbin-vehicle-part:" + key))
+            mesh["bobbin_derived_id"] = True    # identical wheels share this ID on purpose (auto_identity.DERIVED)
             wheels.append({"centre": centre, "radius": radius, "width": width, "mesh": mesh})
         asset_ids = {}
         for mesh in [body] + [w["mesh"] for w in wheels]:

@@ -19,6 +19,9 @@ import re
 import uuid
 
 ANCHOR = "bobbin_id_anchor"   # prefix: "bobbin_id_anchor:<kind>" = datablock name when that ID was assigned
+# Datablocks whose ID is derived from their content (e.g. baked vehicle wheels: identical wheels share one asset on
+# purpose) carry this flag and are never "repaired" - two of them with one ID are the same asset, not a copy.
+DERIVED = "bobbin_derived_id"
 SUFFIX = re.compile(r"\.\d{3,}$")
 
 # (bpy.data collection name, custom property key)
@@ -64,6 +67,8 @@ def fix_duplicates(bpy, record=True):
         groups = {}
         for block in getattr(bpy.data, coll):
             if block.library is not None or getattr(block, "override_library", None) is not None:
+                continue
+            if block.get(DERIVED):
                 continue
             value = block.get(key)
             if isinstance(value, str) and value:
