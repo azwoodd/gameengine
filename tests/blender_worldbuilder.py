@@ -275,9 +275,21 @@ def check_diagnostics(addon, objs):
     bpy.context.scene.collection.objects.link(copy)
     copy.scale = (1, 2, 1)
     copy.location = (5000, 5000, 0)
-    text = "\n".join(m for _, m in diagnostics())
-    assert "Identify Copied Placement" in text, text
-    assert "non-uniform scale" in text, text
+    bpy.context.view_layer.update()
+    # V1.4 (brief §5): a copy gets its own placement ID automatically; the original keeps its ID.
+    pid = "bobbin_placement_id"
+    assert copy[pid] != obj[pid], "the copy kept the original's placement ID"
+    # The publish-time check still catches a duplicate the automatic identities did not see (handlers off, e.g. a
+    # script that bypasses them): force one and expect the V1.2 diagnostic.
+    auto = sys.modules[MODULE + ".services.auto_identity"]
+    auto.unregister()
+    try:
+        copy[pid] = obj[pid]
+        text = "\n".join(m for _, m in diagnostics())
+        assert "Identify Copied Placement" in text, text
+        assert "non-uniform scale" in text, text
+    finally:
+        auto.register()
     bpy.data.objects.remove(copy)
     bare = bpy.data.objects.new("no material", bpy.data.meshes.new("bare"))
     bare.data.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
@@ -287,7 +299,8 @@ def check_diagnostics(addon, objs):
     assert "without IDs" in text and "no material slots" in text, text
     bpy.data.objects.remove(bare)
     op("bobbin.validate_materials")
-    ok("diagnostics: copied placement ID, non-uniform scale, missing IDs, missing material; validate materials")
+    ok("diagnostics: copies get new IDs automatically (V1.4); a forced duplicate placement ID, non-uniform scale, "
+       "missing IDs, missing material are still reported; validate materials")
 
 
 def publish(addon, scope="ALL", expect=0, mode="SCENE"):

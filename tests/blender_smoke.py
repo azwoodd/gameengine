@@ -57,6 +57,10 @@ with tempfile.TemporaryDirectory() as tmp:
             o.select_set(True)
             bpy.context.view_layer.objects.active = o
         original_placement = obj["bobbin_placement_id"]
+        # V1.4 assigns IDs to copies automatically; this block exercises the manual recovery tools, which remain
+        # for data the automatic handlers never saw, so run it with the handlers off.
+        from blender_addon.services import auto_identity
+        auto_identity.unregister()
         duplicate = obj.copy()
         bpy.context.collection.objects.link(duplicate)
         select_only(duplicate)
@@ -80,6 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
         obj.data.update()
         variant = obj.data["bobbin_asset_id"]
         assert bpy.ops.bobbin.identify() == {"FINISHED"} and obj.data["bobbin_asset_id"] == variant
+        auto_identity.register()
         assert bpy.ops.export_scene.gltf(filepath=str(glb),use_selection=True,export_yup=True) == {"FINISHED"}
         updated, _ = compile_fixture(manifest)
         assert updated != meshes

@@ -775,6 +775,8 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
     """Build a Snapshot from `scope` objects. Exports changed meshes to GLB (main thread). Returns
     (snapshot, problems, info)."""
     scene = context.scene
+    from . import auto_identity
+    auto_identity.fix_duplicates(bpy)   # V1.4: copies made since the last check get their own IDs first
     names = set(matlib.library_names(engine_dir))
     snap = Snapshot()
     problems, notes = [], []
