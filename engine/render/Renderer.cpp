@@ -63,6 +63,7 @@ struct GpuMaterialImpl {
     RefCntAutoPtr<IShaderResourceBinding> srb;         // main pass (pipeline chosen by alpha mode)
     RefCntAutoPtr<IShaderResourceBinding> shadow_srb;  // alpha-mask shadow pass
     bool water = false;
+    IPipelineState* pso = nullptr;  // V1.3: a material with its own main-pass pipeline (layered terrain)
 };
 GpuMesh::~GpuMesh() = default;
 GpuTexture::~GpuTexture() = default;
@@ -99,11 +100,22 @@ struct FrameCB {
     float light_pos[kMaxPointLights][4];    // xyz camera-relative, w radius
     float light_color[kMaxPointLights][4];  // rgb (intensity included)
     float light_dir[kMaxPointLights][4];    // xyz spot direction, w cos outer angle (-2 = point light)
+    float camera_pos[4];                    // V1.3: camera world position (terrain world-space tiling)
 };
 struct MaterialCB {
     float base_color[4];
     float material[4];
 };
+struct TerrainCB {  // V1.3 ADR-024: MaterialCB followed by the layer factors (shader cbMaterial with TERRAIN=1)
+    float base_color[4];
+    float material[4];
+    float layer_tint[4][4];  // rgb base-colour factor, a roughness factor
+    float layer_tile[4];     // 1 / tile metres
+    float layer_metal[4];    // metallic factor per layer
+    float layer_info[4];     // x = layer count
+};
+static const char* kTerrainLayerVars[12] = {"g_L0Base", "g_L0Normal", "g_L0ORM", "g_L1Base", "g_L1Normal", "g_L1ORM",
+                                            "g_L2Base", "g_L2Normal", "g_L2ORM", "g_L3Base", "g_L3Normal", "g_L3ORM"};
 
 TEXTURE_FORMAT to_diligent(DxgiFormat f) {
     switch (f) {
@@ -150,12 +162,13 @@ struct Renderer::Impl {
 
     RefCntAutoPtr<IPipelineState> pso[3];        // opaque, mask, blend
     RefCntAutoPtr<IPipelineState> pso_shadow, pso_shadow_mask, pso_water, pso_sky, pso_lines, pso_ui;
+    RefCntAutoPtr<IPipelineState> pso_terrain;  // V1.3 ADR-024 (opaque, layered)
     RefCntAutoPtr<IShaderResourceBinding> srb_shadow, srb_sky, srb_lines;
     RefCntAutoPtr<IBuffer> cb_frame, cb_shadow, cb_sky, cb_ui;
     RefCntAutoPtr<IBuffer> instances, line_vb, ui_vb, ui_ib;
     Uint64 ui_vb_size = 0, ui_ib_size = 0;
     RefCntAutoPtr<ITexture> shadow_map;
-    RefCntAutoPtr<ITexture> white, flat_normal;
+    RefCntAutoPtr<ITexture> white, flat_normal, black;
     std::unique_ptr<DurationQueryHelper> gpu_timer;
     GpuStats stats;
 
@@ -182,7 +195,8 @@ struct Renderer::Impl {
 
     bool create_device(SDL_Window* win);
     bool create_pipelines();
-    RefCntAutoPtr<IShader> shader(SHADER_TYPE type, const char* name, const std::string& src, bool alpha_mask = false);
+    RefCntAutoPtr<IShader> shader(SHADER_TYPE type, const char* name, const std::string& src, bool alpha_mask = false,
+                                  bool terrain = false);
     RefCntAutoPtr<ITexture> solid_texture(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a, const char* name);
     void compute_cascades();
     void draw_mesh_pass(Pass pass, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& items);
@@ -333,7 +347,8 @@ bool Renderer::Impl::create_device(SDL_Window* win) {
     return true;
 }
 
-RefCntAutoPtr<IShader> Renderer::Impl::shader(SHADER_TYPE type, const char* name, const std::string& src, bool alpha_mask) {
+RefCntAutoPtr<IShader> Renderer::Impl::shader(SHADER_TYPE type, const char* name, const std::string& src, bool alpha_mask,
+                                              bool terrain) {
     ShaderCreateInfo ci;
     ci.SourceLanguage = SHADER_SOURCE_LANGUAGE_HLSL;
     ci.Desc.ShaderType = type;
@@ -342,8 +357,8 @@ RefCntAutoPtr<IShader> Renderer::Impl::shader(SHADER_TYPE type, const char* name
     ci.EntryPoint = "main";
     ci.Source = src.c_str();
     ci.SourceLength = src.size();
-    ShaderMacro macros[] = {{"ALPHA_MASK", alpha_mask ? "1" : "0"}};
-    ci.Macros = {macros, 1};
+    ShaderMacro macros[] = {{"ALPHA_MASK", alpha_mask ? "1" : "0"}, {"TERRAIN", terrain ? "1" : "0"}};
+    ci.Macros = {macros, 2};
     RefCntAutoPtr<IShader> s;
     RefCntAutoPtr<IDataBlob> errors;
     device->CreateShader(ci, &s, &errors);
@@ -399,6 +414,7 @@ bool Renderer::Impl::create_pipelines() {
         device->CreateBuffer(bd, nullptr, &line_vb);
     }
     white = solid_texture(255, 255, 255, 255, "white");
+    black = solid_texture(0, 0, 0, 255, "black");
     flat_normal = solid_texture(128, 128, 255, 255, "flat normal");
     {
         TextureDesc td;
@@ -418,6 +434,7 @@ bool Renderer::Impl::create_pipelines() {
     auto vs_mesh = shader(SHADER_TYPE_VERTEX, "mesh VS", common + shaders::kMeshVS);
     auto ps_mesh = shader(SHADER_TYPE_PIXEL, "mesh PS", common + shaders::kMeshPS, false);
     auto ps_mask = shader(SHADER_TYPE_PIXEL, "mesh mask PS", common + shaders::kMeshPS, true);
+    auto ps_terrain = shader(SHADER_TYPE_PIXEL, "terrain PS", common + shaders::kMeshPS, false, true);
     auto vs_shadow = shader(SHADER_TYPE_VERTEX, "shadow VS", shaders::kShadowVS);
     auto ps_shadow_mask = shader(SHADER_TYPE_PIXEL, "shadow mask PS", shaders::kShadowMaskPS);
     auto vs_sky = shader(SHADER_TYPE_VERTEX, "sky VS", shaders::kSkyVS);
@@ -506,6 +523,35 @@ bool Renderer::Impl::create_pipelines() {
         pso[p]->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
         pso[p]->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
         pso[p]->GetStaticVariableByName(SHADER_TYPE_PIXEL, "g_Shadow")->Set(shadow_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+    }
+    // V1.3 layered terrain: the opaque mesh pipeline with the TERRAIN pixel shader (splat + 4 world-tiled layers).
+    if (ps_terrain) {
+        std::vector<ShaderResourceVariableDesc> tvars(mesh_vars, mesh_vars + 4);
+        // g_Base holds the splat (clamped, mip 0); the terrain shader never reads g_Normal/g_ORM, so no samplers for them.
+        std::vector<ImmutableSamplerDesc> tsamp{{SHADER_TYPE_PIXEL, "g_Base", linear_clamp}, {SHADER_TYPE_PIXEL, "g_Shadow", cmp}};
+        for (const char* n : kTerrainLayerVars) {
+            tvars.push_back({SHADER_TYPE_PIXEL, n, SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE});
+            tsamp.push_back({SHADER_TYPE_PIXEL, n, aniso});
+        }
+        GraphicsPipelineStateCreateInfo ci;
+        base_pipeline(ci, "terrain layered");
+        ci.GraphicsPipeline.InputLayout = {mesh_layout, 8};
+        ci.GraphicsPipeline.RasterizerDesc.CullMode = CULL_MODE_BACK;
+        ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = True;
+        ci.pVS = vs_mesh;
+        ci.pPS = ps_terrain;
+        ci.PSODesc.ResourceLayout.Variables = tvars.data();
+        ci.PSODesc.ResourceLayout.NumVariables = Uint32(tvars.size());
+        ci.PSODesc.ResourceLayout.ImmutableSamplers = tsamp.data();
+        ci.PSODesc.ResourceLayout.NumImmutableSamplers = Uint32(tsamp.size());
+        device->CreateGraphicsPipelineState(ci, &pso_terrain);
+        if (pso_terrain) {
+            pso_terrain->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
+            pso_terrain->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
+            pso_terrain->GetStaticVariableByName(SHADER_TYPE_PIXEL, "g_Shadow")->Set(shadow_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+        } else {
+            BM_WARN("terrain pipeline unavailable: layered terrain materials draw with their first layer");
+        }
     }
     // Water: same vertex path, analytic surface shading.
     {
@@ -727,6 +773,60 @@ void Renderer::update_material_textures(GpuMaterial& m, std::shared_ptr<GpuTextu
     m.base = std::move(base);
     m.normal = std::move(normal);
     m.orm = std::move(orm);
+}
+
+std::shared_ptr<GpuMaterial> Renderer::create_terrain_material(const MaterialDef& def, const std::vector<const MaterialDef*>& layers) {
+    if (!d_->pso_terrain || layers.empty() || layers.size() > 4)
+        return create_material(layers.empty() ? def : *layers[0], nullptr, nullptr, nullptr);  // fallback: first layer
+    auto out = std::make_shared<GpuMaterial>();
+    out->impl = std::make_unique<GpuMaterialImpl>();
+    out->alpha = AlphaMode::Opaque;
+    out->impl->pso = d_->pso_terrain;
+    TerrainCB cb{};
+    for (int k = 0; k < 4; ++k) cb.base_color[k] = def.base_color[k];
+    cb.material[0] = def.metallic;
+    cb.material[1] = def.roughness;
+    for (std::size_t k = 0; k < layers.size(); ++k) {
+        const auto& l = *layers[k];
+        for (int c = 0; c < 3; ++c) cb.layer_tint[k][c] = l.base_color[c];
+        cb.layer_tint[k][3] = l.roughness;
+        cb.layer_tile[k] = 1.f / std::max(0.05f, k < def.terrain_tile_m.size() ? def.terrain_tile_m[k] : 1.f);
+        cb.layer_metal[k] = l.metallic;
+    }
+    cb.layer_info[0] = float(layers.size());
+    BufferDesc bd;
+    bd.Name = "cbTerrain";
+    bd.Size = sizeof(TerrainCB);
+    bd.Usage = USAGE_IMMUTABLE;
+    bd.BindFlags = BIND_UNIFORM_BUFFER;
+    BufferData data{&cb, sizeof(cb)};
+    d_->device->CreateBuffer(bd, &data, &out->impl->cb);
+    d_->pso_terrain->CreateShaderResourceBinding(&out->impl->srb, true);
+    out->impl->srb->GetVariableByName(SHADER_TYPE_PIXEL, "cbMaterial")->Set(out->impl->cb);
+    update_terrain_textures(*out, nullptr, {});
+    return out;
+}
+
+void Renderer::update_terrain_textures(GpuMaterial& m, std::shared_ptr<GpuTexture> splat,
+                                       const std::array<std::shared_ptr<GpuTexture>, 12>& layers) {
+    if (!m.impl->pso) {  // fallback material (no terrain pipeline): first layer's maps
+        update_material_textures(m, layers[0], layers[1], layers[2]);
+        return;
+    }
+    auto srv = [&](const std::shared_ptr<GpuTexture>& t, ITexture* fallback) {
+        return t ? t->impl->srv : fallback->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE);
+    };
+    // No splat yet: weight 1 on layer 1 (a black splat) rather than white (equal weights everywhere).
+    bind_material_textures(m.impl->srb, splat ? splat->impl->srv : d_->black->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE),
+                           d_->flat_normal->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE),
+                           d_->white->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+    for (int k = 0; k < 12; ++k) {
+        ITexture* fallback = k % 3 == 1 ? d_->flat_normal.RawPtr() : d_->white.RawPtr();
+        if (auto* v = m.impl->srb->GetVariableByName(SHADER_TYPE_PIXEL, kTerrainLayerVars[k]))
+            v->Set(srv(layers[size_t(k)], fallback), SET_SHADER_RESOURCE_FLAG_ALLOW_OVERWRITE);
+    }
+    m.base = std::move(splat);
+    m.extra.assign(layers.begin(), layers.end());
 }
 
 std::shared_ptr<GpuMaterial> Renderer::create_water_material(const float rgba[4]) {
@@ -980,10 +1080,16 @@ void Renderer::Impl::draw_mesh_pass(Pass pass, const std::vector<std::pair<std::
         }
         const GpuMaterial* bound = nullptr;
         const GpuMesh* bound_mesh = nullptr;
+        IPipelineState* current = p;
         for (auto& pd : pending) {
             const auto& di = draws[pd.draw];
             const GpuMaterial* mat = (*di.materials)[std::min<size_t>(di.mesh->material_slots[pd.sub], di.materials->size() - 1)];
             if (mat != bound) {
+                IPipelineState* want = mat->impl->pso ? mat->impl->pso : p;  // V1.3: layered terrain pipeline
+                if (want != current) {
+                    ctx->SetPipelineState(want);
+                    current = want;
+                }
                 ctx->CommitShaderResources(mat->impl->srb, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
                 bound = mat;
             }
@@ -1275,6 +1381,10 @@ void Renderer::end_frame() {
         cb->params[2] = 1.f / float(d.settings.shadow_resolution);
         cb->params[3] = L.fog_density;
         store4(cb->view_forward, normalize(cam.forward), float(cam.position.y));
+        cb->camera_pos[0] = float(cam.position.x);
+        cb->camera_pos[1] = float(cam.position.y);
+        cb->camera_pos[2] = float(cam.position.z);
+        cb->camera_pos[3] = 1.f;
         cb->params2[0] = L.ambient;
         cb->params2[1] = float(L.debug_view);
         cb->params2[2] = float(std::fmod(d.time_s, 1000.0));

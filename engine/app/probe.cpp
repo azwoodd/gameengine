@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
             if (!a.collision.empty()) objects.insert(a.collision);
         }
         for (const auto& m : rev->materials)
-            for (const auto* t : {&m.tex_base, &m.tex_normal, &m.tex_orm})
+            for (const auto* t : {&m.tex_base, &m.tex_normal, &m.tex_orm, &m.tex_splat})
                 if (!t->empty()) objects.insert(*t);
         json failures = json::array();
         std::map<std::string, int> types;

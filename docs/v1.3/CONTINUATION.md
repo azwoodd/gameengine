@@ -18,12 +18,15 @@ TerrainFlow / AssetForge / LAG packages (ideas only, nothing copied): `docs/v1.3
 | A01–A07 external assets | glTF material graph (factors, channels, UV maps, transforms, normal strength), packed/other image extraction, UV bake on export, tangent repair, Prepare Imported Asset + hierarchy collision — Blender 5.3 PASS |
 | §10.1 textured library previews | Principled BSDF with the engine's maps; "Show Library Textures" upgrades V1.2 materials — Blender 5.3 PASS |
 | P01 publish diagnostics | preflight before textures, error subjects → objects, full errors, Select Affected / Copy Report / Log, publish-log.jsonl — Blender 5.3 PASS |
+| M02 layered terrain (ADR-024) | Paint Terrain Layers (grass/soil/gravel/rock from slope, height, roadside; splat per tile, identical shared edges), renderer splat blend with world-space layer UVs; tile seam found and fixed (texc resampling) — Blender 5.3 + lavapipe PASS, D3D NOT RUN |
+| R07 presets, M01 UV tools, G01–G04 geographic project | see DEFECTS.md |
 | R01–R06 roads + terrain | network planning (joints, capped radii, close junctions, spans), transactional rebuild, Repair/Restore Alignment, profile fit, conform over tiles validated against road triangles — Blender 5.3 PASS |
 
 ## Test totals (Linux, last run)
-runtime_tests 425/0 · Python 244 (6 skipped) OK · Castlefield routes 8/8 (V1.2 sim/state hashes identical) ·
+runtime_tests 425/0 · streaming_tests 521/0 · Python 277 (20 skipped) OK · Castlefield routes 8/8 (V1.2 sim/state hashes identical) ·
 traffic+pedestrian drive route PASS (3 configurations) · Blender 5.3.0: worldbuilder, devworld --routes, vehicle --routes,
-character --runtime, roads --runtime, osm --runtime, publish_play, assets (new), road_network (new) — all exit 0.
+character --runtime, roads --runtime, osm --runtime, publish_play, assets, road_network, geo (real data), terrain_layers — all exit 0. Castlefield on Vulkan lavapipe
+(`xvfb-run`, `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, packages `mesa-vulkan-drivers xvfb`) renders.
 
 ## Environment set-up used (Linux container)
 ```bash
@@ -45,12 +48,11 @@ Blender 5.3.0 (the user's version): `https://download.blender.org/release/Blende
 sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` (verified), unpacked at `/opt/blender`.
 
 ## Next (priority order)
-1. UK road presets and markings (§7): residential/narrow/rural/main/dual/one-way/service/alley/cycle/pedestrian,
-   yellow lines, stop/give-way, per-side configuration (TSM Chapter 5 dimensions).
-2. Real-world UV tools (§10.3) using `tile_m` of the starter library; material browser (§10.2).
-3. Layered terrain materials (§11): WorldBuilder weights + renderer layer blend.
-4. Native LiDAR/OSM geographic project workflow (§8, §9) reusing geo_worker; building blockout modes.
-5. Docs: WORLDBUILDER_V1.3.md user guide, WINDOWS_TEST_PLAN.md, MIGRATION.md; packages.
+Done: presets (R07, dimensions provisional), UV tools (M01), layered terrain (M02), geographic project (G01-G04).
+1. Material browser (§10.2).
+2. §9 remainder: DSM-assisted building heights, retaining walls, bridge/railway classification.
+3. Performance investigation (user: 89 vs 176 FPS) and rendering review; Phase F (vehicles, humanoids, mocap).
+4. Docs: refresh WORLDBUILDER_V1.3.md, WINDOWS_TEST_PLAN.md, MIGRATION.md for M02; Engine_V1.3.zip package.
 
 ## Windows verification needed (user's PC)
 See `docs/v1.3/WINDOWS_TEST_PLAN.md` (to be written). Minimum: rebuild engine + native tools (texc is now version 2,

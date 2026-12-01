@@ -1,6 +1,7 @@
 // Forward PBR renderer on Diligent Core. One render submission owner (the main thread), bounded
 // per-frame dynamic uploads, GPU resources released through Diligent's deferred release queues.
 #pragma once
+#include <array>
 #include "assets/Payloads.hpp"
 #include "core/Math.hpp"
 #include "world/Revision.hpp"
@@ -63,6 +64,7 @@ struct GpuMaterial {
     std::unique_ptr<GpuMaterialImpl> impl;
     AlphaMode alpha = AlphaMode::Opaque;
     std::shared_ptr<GpuTexture> base, normal, orm;  // keep alive while bound
+    std::vector<std::shared_ptr<GpuTexture>> extra;  // V1.3: layered terrain layer maps (keep alive while bound)
     ~GpuMaterial();
 };
 
@@ -136,6 +138,12 @@ public:
     void update_material_textures(GpuMaterial& m, std::shared_ptr<GpuTexture> base,
                                   std::shared_ptr<GpuTexture> normal, std::shared_ptr<GpuTexture> orm);
     std::shared_ptr<GpuMaterial> create_water_material(const float rgba[4]);
+    // V1.3 ADR-024: layered terrain (splat + up to 4 layer materials tiled in world metres). Without the terrain
+    // pipeline it falls back to an ordinary material of the first layer.
+    std::shared_ptr<GpuMaterial> create_terrain_material(const MaterialDef& def, const std::vector<const MaterialDef*>& layers);
+    // layers: base, normal, orm of layer 0..3 (nullptr = flat default)
+    void update_terrain_textures(GpuMaterial& m, std::shared_ptr<GpuTexture> splat,
+                                 const std::array<std::shared_ptr<GpuTexture>, 12>& layers);
 
     // Frame: begin -> submit -> end. The caller performs visibility and LOD selection.
     void begin_frame(Camera& camera, const Lighting& lighting, double time_s);

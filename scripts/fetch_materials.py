@@ -29,7 +29,9 @@ def main():
             target.parent.mkdir(parents=True, exist_ok=True)
             for attempt in range(3):
                 try:
-                    with urllib.request.urlopen(url, timeout=120) as r:
+                    # Poly Haven refuses Python's default User-Agent (403); a generic client name is enough.
+                    req = urllib.request.Request(url, headers={"User-Agent": "bobbin-mill-asset-fetch/1.0"})
+                    with urllib.request.urlopen(req, timeout=120) as r:
                         data = r.read(64 << 20)
                     break
                 except OSError as e:

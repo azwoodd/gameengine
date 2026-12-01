@@ -156,6 +156,17 @@
             "minimum": 0,
             "maximum": 10,
             "description": "V1.3 (ADR-022): tangent-space XY scale baked into the compiled normal map (Blender Normal Map Strength); absent = 1"
+          },
+          "terrain": {
+            "type": "object",
+            "description": "V1.3 (ADR-024): layered terrain. Layer materials blended by the splat image (R, G, B = weights of layers 2..4; layer 1 takes the remainder) over the mesh's first UV map; each layer tiles in world metres (tile_m).",
+            "properties": {
+              "layers": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "format": "uuid"}},
+              "tile_m": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "number", "minimum": 0.05, "maximum": 1000}},
+              "splat": {"type": ["string", "null"], "maxLength": 240}
+            },
+            "required": ["layers", "tile_m", "splat"],
+            "additionalProperties": false
           }
         },
         "required": [

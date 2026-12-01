@@ -22,6 +22,11 @@ struct MaterialDef {
     AlphaMode alpha = AlphaMode::Opaque;
     Surface surface = Surface::Default;
     std::string tex_base, tex_normal, tex_orm;  // object digests or empty
+    // V1.3 ADR-024 layered terrain: splat weights + up to 4 layer materials tiled every terrain_tile_m metres.
+    std::string tex_splat;
+    std::vector<std::uint32_t> terrain_layers;  // indices into Revision::materials (never terrain themselves)
+    std::vector<float> terrain_tile_m;
+    bool terrain() const { return !terrain_layers.empty(); }
 };
 
 struct AssetDef {

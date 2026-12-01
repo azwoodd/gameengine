@@ -300,6 +300,7 @@ class BOBBIN_PT_assets(_Base, bpy.types.Panel):
         layout.operator("bobbin.assign_library_material", icon="MATERIAL")
         layout.operator("bobbin.refresh_library_previews", icon="TEXTURE")
         layout.operator("bobbin.fit_uvs", icon="UV")
+        layout.operator("bobbin.paint_terrain_layers", icon="BRUSH_DATA")
         layout.operator("bobbin.validate_materials", icon="CHECKMARK")
         layout.operator("bobbin.delete_from_world", icon="TRASH")
         n = len(context.scene.bobbin_world.deletions)

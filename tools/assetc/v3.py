@@ -30,7 +30,7 @@ SOURCE_LIMIT = 64 << 20          # maximum v2 source manifest / v2 delta packet 
 TOTAL_LIMIT = 8 << 30            # aggregate bytes verified per v3 revision (resource guard, not in the contract)
 VEHICLE_DEFINITION_LIMIT = 64 << 10
 MAX_TRANSACTION_OPERATIONS = 4096
-TEXTURE_ROLES = {"base": SRGB_FORMATS, "normal": {83}, "orm": {98}}
+TEXTURE_ROLES = {"base": SRGB_FORMATS, "normal": {83}, "orm": {98}, "splat": {98}}
 
 
 # ---- JSON Schema subset ---------------------------------------------------------------------------------
@@ -212,6 +212,8 @@ def _compile_material_record(ctx, root, value, payloads):
     record, textures = compile_material(ctx, root, value)
     record["textures"] = {role: store_payload(payloads, textures[role]) if role in textures else None
                           for role in ("base", "normal", "orm")}
+    if "splat" in textures:  # V1.3 ADR-024: only terrain records carry it (older records unchanged)
+        record["textures"]["splat"] = store_payload(payloads, textures["splat"])
     return record
 
 
@@ -378,8 +380,16 @@ def verify_objects(root, index):
         if asset["collision"] is not None:
             require(load(asset["collision"], "collision")[0] == b"COL1", f"asset {key} collision is not COL1")
     for key, material in index["materials"].items():
+        terrain = material.get("terrain")
+        if terrain:
+            require(len(terrain["layers"]) == len(terrain["tile_m"]), f"material {key} terrain: one tile size per layer")
+            for layer in terrain["layers"]:
+                require(layer in index["materials"] and layer != key and not index["materials"][layer].get("terrain"),
+                        f"material {key} terrain layer {layer} is missing or itself a terrain material")
+            require(len(terrain["layers"]) == 1 or material["textures"].get("splat"),
+                    f"material {key} terrain needs a splat texture for several layers")
         for role, allowed in TEXTURE_ROLES.items():
-            ref = material["textures"][role]
+            ref = material["textures"].get(role)
             if ref is not None:
                 magic, info = load(ref, role)
                 require(magic == b"DDS ", f"material {key} {role} texture is not DDS")

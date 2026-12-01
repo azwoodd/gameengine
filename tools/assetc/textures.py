@@ -41,6 +41,8 @@ def compile_texture(ctx, role, maps, settings):
                    "roughness_channel", "metallic_channel", "normal_strength"):
         if option in settings:
             command += ["--" + option.replace("_", "-"), str(settings[option])]
+    if settings.get("wrap") is False:  # V1.3 terrain splat: edge texels must not blend with the opposite edge
+        command.append("--no-wrap")
     with tempfile.TemporaryDirectory(prefix="bobbin-tex-") as tmp:
         out = Path(tmp)/"out.dds"
         ctx.emit("texture", role=role, cache="miss", key=key)
@@ -89,8 +91,19 @@ def compile_material(ctx, root, material):
             if int(channel) != 0:
                 settings[f"{role}_channel"] = int(channel)
         out["orm"] = compile_texture(ctx, "orm", channels, settings)[0]
+    terrain = material.get("terrain")
+    if terrain:  # V1.3 ADR-024: layered terrain - the splat weights compile like ORM data (BC7, linear)
+        layers, tiles = terrain["layers"], terrain["tile_m"]
+        require(1 <= len(layers) <= 4 and len(tiles) == len(layers), "terrain: one tile size per layer (1-4 layers)")
+        require(material["id"] not in layers, "terrain: a terrain material cannot be its own layer")
+        splat = safe(root, terrain["splat"]) if terrain.get("splat") else None
+        require(splat is not None or len(layers) == 1, "terrain: several layers need a splat image")
+        if splat is not None:
+            out["splat"] = compile_texture(ctx, "orm", {"orm": splat}, {"max_size": max(size, 1024), "wrap": False})[0]
     record = {k: material[k] for k in ("name", "base_color", "metallic", "roughness", "alpha", "alpha_cutoff",
                                        "surface")}
+    if terrain:
+        record["terrain"] = {"layers": list(terrain["layers"]), "tile_m": [float(t) for t in terrain["tile_m"]]}
     if material.get("emissive"):  # V1.2 ADR-021: optional, only written when non-zero (older records unchanged)
         record["emissive"] = float(material["emissive"])
     return record, out

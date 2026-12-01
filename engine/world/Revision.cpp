@@ -123,6 +123,7 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
 
     // Materials (v3). v1/v2 assets use one default material.
     std::unordered_map<std::string, std::uint32_t> material_index;
+    std::vector<std::pair<std::uint32_t, std::vector<std::string>>> pending_layers;  // V1.3 terrain references
     if (rev->version == 3) {
         const json& mats = field(j, "materials");
         require(mats.is_object() && mats.size() <= 16384, "materials");
@@ -146,10 +147,34 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             d.tex_base = digest_or_empty(field(t, "base"), "texture");
             d.tex_normal = digest_or_empty(field(t, "normal"), "texture");
             d.tex_orm = digest_or_empty(field(t, "orm"), "texture");
+            if (t.contains("splat")) d.tex_splat = digest_or_empty(t["splat"], "texture");
+            if (m.contains("terrain")) {  // V1.3 ADR-024
+                const json& tr = m["terrain"];
+                require(tr.is_object() && tr.contains("layers") && tr.contains("tile_m"), "terrain");
+                const json& ls = tr["layers"];
+                const json& ts = tr["tile_m"];
+                require(ls.is_array() && ts.is_array() && !ls.empty() && ls.size() <= 4 && ls.size() == ts.size(),
+                        "terrain: 1-4 layers, one tile size each");
+                std::vector<std::string> ids;
+                for (const auto& l : ls) ids.push_back(uuid_of(l, "terrain layer"));
+                for (const auto& tv : ts) d.terrain_tile_m.push_back(float(number(tv, "terrain tile_m", 0.05, 1000)));
+                require(ids.size() == 1 || !d.tex_splat.empty(), "terrain: several layers need a splat texture");
+                pending_layers.push_back({std::uint32_t(rev->materials.size()), std::move(ids)});
+            }
             material_index[d.id] = std::uint32_t(rev->materials.size());
             rev->materials.push_back(std::move(d));
         }
     }
+    for (auto& [index, ids] : pending_layers) {
+        auto& d = rev->materials[index];
+        for (const auto& id : ids) {
+            auto it = material_index.find(id);
+            require(it != material_index.end() && it->second != index, "terrain layer is missing or the material itself");
+            d.terrain_layers.push_back(it->second);
+        }
+    }
+    for (const auto& d : rev->materials)
+        for (auto l : d.terrain_layers) require(!rev->materials[l].terrain(), "terrain layer is itself a terrain material");
     if (rev->materials.empty() || rev->version < 3) {
         MaterialDef fallback;
         fallback.id = "00000000-0000-0000-0000-000000000000";

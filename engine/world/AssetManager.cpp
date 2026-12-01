@@ -4,6 +4,19 @@
 
 namespace bm {
 
+// V1.3 ADR-024: every texture a material binds - its own maps, a terrain material's splat and its layers' maps.
+static std::vector<const std::string*> material_digests(const Revision& r, const MaterialDef& d) {
+    std::vector<const std::string*> out{&d.tex_base, &d.tex_normal, &d.tex_orm, &d.tex_splat};
+    for (auto l : d.terrain_layers) {
+        const auto& m = r.materials[l];
+        out.push_back(&m.tex_base);
+        out.push_back(&m.tex_normal);
+        out.push_back(&m.tex_orm);
+    }
+    return out;
+}
+
+
 const char* load_state_name(LoadState s) {
     switch (s) {
         case LoadState::Unloaded: return "unloaded";
@@ -55,7 +68,7 @@ void AssetManager::set_revision(std::shared_ptr<const Revision> rev) {
     std::unordered_set<std::string> used;
     if (rev_)
         for (const auto& d : rev_->materials)
-            for (const auto* t : {&d.tex_base, &d.tex_normal, &d.tex_orm})
+            for (const auto* t : material_digests(*rev_, d))
                 if (!t->empty()) used.insert(*t);
     for (auto it = textures_.begin(); it != textures_.end();) {
         auto at = it->first.rfind('@');
@@ -340,7 +353,16 @@ CollisionEntry* AssetManager::collision(const std::string& digest) {
 const GpuMaterial* AssetManager::material(std::uint32_t index) {
     if (!renderer_ || index >= materials_.size()) return nullptr;
     auto& m = materials_[index];
-    if (!m.gpu) m.gpu = renderer_->create_material(rev_->materials[index], nullptr, nullptr, nullptr);
+    if (!m.gpu) {
+        const auto& def = rev_->materials[index];
+        if (def.terrain()) {
+            std::vector<const MaterialDef*> layers;
+            for (auto l : def.terrain_layers) layers.push_back(&rev_->materials[l]);
+            m.gpu = renderer_->create_terrain_material(def, layers);
+        } else {
+            m.gpu = renderer_->create_material(def, nullptr, nullptr, nullptr);
+        }
+    }
     return m.gpu.get();
 }
 
@@ -390,7 +412,7 @@ void AssetManager::update_textures(std::uint64_t frame) {
     };
     auto drop_level = [&](const MaterialDef& def, int level) {
         if (level < 0) return;
-        for (const auto* d : {&def.tex_base, &def.tex_normal, &def.tex_orm}) {
+        for (const auto* d : material_digests(*rev_, def)) {
             if (d->empty()) continue;
             auto key = texture_key(*d, std::uint32_t(level));
             auto it = textures_.find(key);
@@ -399,9 +421,9 @@ void AssetManager::update_textures(std::uint64_t frame) {
             bool shared = false;
             for (size_t k = 0; k < materials_.size() && !shared; ++k) {
                 const auto& other = rev_->materials[k];
-                if ((materials_[k].resident_level == level || materials_[k].pending_level == level) &&
-                    (other.tex_base == *d || other.tex_normal == *d || other.tex_orm == *d) && &other != &def)
-                    shared = true;
+                if ((materials_[k].resident_level == level || materials_[k].pending_level == level) && &other != &def)
+                    for (const auto* o : material_digests(*rev_, other))
+                        if (*o == *d) shared = true;
             }
             if (shared) continue;
             retire_texture(it, frame);
@@ -410,7 +432,9 @@ void AssetManager::update_textures(std::uint64_t frame) {
     for (size_t i = 0; i < materials_.size(); ++i) {
         auto& m = materials_[i];
         const auto& def = rev_->materials[i];
-        bool textured = !def.tex_base.empty() || !def.tex_normal.empty() || !def.tex_orm.empty();
+        const auto digests = material_digests(*rev_, def);
+        bool textured = false;
+        for (const auto* d : digests) textured |= !d->empty();
         if (!textured || (!m.gpu && !headless_textures)) {
             m.nearest = 1e9f;
             continue;
@@ -421,7 +445,10 @@ void AssetManager::update_textures(std::uint64_t frame) {
         m.nearest = 1e9f;
         if (want < 0) {
             if (m.resident_level >= 0) {
-                if (renderer_ && m.gpu) renderer_->update_material_textures(*m.gpu, nullptr, nullptr, nullptr);
+                if (renderer_ && m.gpu) {
+                    if (def.terrain()) renderer_->update_terrain_textures(*m.gpu, nullptr, {});
+                    else renderer_->update_material_textures(*m.gpu, nullptr, nullptr, nullptr);
+                }
                 drop_level(def, m.resident_level);
                 m.resident_level = -1;
             }
@@ -440,13 +467,27 @@ void AssetManager::update_textures(std::uint64_t frame) {
             if (m.pending_level >= 0) drop_level(def, m.pending_level);
             m.pending_level = want;
         }
-        bool ready = want_texture(def.tex_base, want) & want_texture(def.tex_normal, want) & want_texture(def.tex_orm, want);
+        bool ready = true;
+        for (const auto* d : digests) ready &= want_texture(*d, want);
         if (ready) {
             auto get = [&](const std::string& d) -> std::shared_ptr<GpuTexture> {
                 if (d.empty()) return nullptr;
                 return textures_[texture_key(d, std::uint32_t(want))].gpu;
             };
-            if (renderer_ && m.gpu) renderer_->update_material_textures(*m.gpu, get(def.tex_base), get(def.tex_normal), get(def.tex_orm));
+            if (renderer_ && m.gpu) {
+                if (def.terrain()) {
+                    std::array<std::shared_ptr<GpuTexture>, 12> layer_tex;
+                    for (std::size_t k = 0; k < def.terrain_layers.size() && k < 4; ++k) {
+                        const auto& l = rev_->materials[def.terrain_layers[k]];
+                        layer_tex[3 * k] = get(l.tex_base);
+                        layer_tex[3 * k + 1] = get(l.tex_normal);
+                        layer_tex[3 * k + 2] = get(l.tex_orm);
+                    }
+                    renderer_->update_terrain_textures(*m.gpu, get(def.tex_splat), layer_tex);
+                } else {
+                    renderer_->update_material_textures(*m.gpu, get(def.tex_base), get(def.tex_normal), get(def.tex_orm));
+                }
+            }
             int old = m.resident_level;
             m.resident_level = want;
             m.pending_level = -1;
@@ -462,7 +503,7 @@ void AssetManager::update_textures(std::uint64_t frame) {
         const auto& def = rev_->materials[i];
         for (int level : {m.resident_level, m.pending_level}) {
             if (level < 0) continue;
-            for (const auto* d : {&def.tex_base, &def.tex_normal, &def.tex_orm})
+            for (const auto* d : material_digests(*rev_, def))
                 if (!d->empty()) referenced.insert(texture_key(*d, std::uint32_t(level)));
         }
     }

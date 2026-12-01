@@ -166,6 +166,11 @@
                   "null"
                 ],
                 "pattern": "^[0-9a-f]{64}$"
+              },
+              "splat": {
+                "type": ["string", "null"],
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "V1.3 (ADR-024): layered-terrain weights (BC7 linear); absent for ordinary materials"
               }
             },
             "required": [
@@ -180,6 +185,16 @@
             "minimum": 0,
             "maximum": 20,
             "description": "V1.2 (ADR-021): glow = base colour x emissive, scaled by the runtime's night factor; absent = 0"
+          },
+          "terrain": {
+            "type": "object",
+            "description": "V1.3 (ADR-024): layered terrain - material UUIDs of this revision blended by textures.splat, each tiling every tile_m world metres",
+            "properties": {
+              "layers": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "format": "uuid"}},
+              "tile_m": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "number", "minimum": 0.05, "maximum": 1000}}
+            },
+            "required": ["layers", "tile_m"],
+            "additionalProperties": false
           }
         },
         "required": [

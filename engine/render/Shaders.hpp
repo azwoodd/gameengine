@@ -22,6 +22,7 @@ cbuffer cbFrame
     float4   g_LightPos[32];    // xyz camera-relative position, w radius (m)
     float4   g_LightColor[32];  // rgb colour x intensity
     float4   g_LightDir[32];    // xyz spot direction, w cos outer angle (< -1: point light)
+    float4   g_CameraPos;       // V1.3: camera world position (runtime axes, m) - world-space terrain tiling
 };
 
 static const float PI = 3.14159265;
@@ -95,6 +96,12 @@ cbuffer cbMaterial
 {
     float4 g_BaseColor;
     float4 g_Material;   // x metallic, y roughness, z alpha cutoff, w emissive (x base colour, lit at night)
+#if TERRAIN
+    float4 g_LayerTint[4];   // V1.3 ADR-024: per layer rgb base-colour factor, a roughness factor
+    float4 g_LayerTile;      // 1 / tile size (m) per layer
+    float4 g_LayerMetal;     // metallic factor per layer
+    float4 g_LayerInfo;      // x = layer count
+#endif
 };
 Texture2D g_Base;
 Texture2D g_Normal;
@@ -102,6 +109,17 @@ Texture2D g_ORM;
 SamplerState g_Base_sampler;
 SamplerState g_Normal_sampler;
 SamplerState g_ORM_sampler;
+#if TERRAIN
+// g_Base/g_Normal/g_ORM hold the splat weights (g_Base) - see Shade(); the layers below tile in world metres.
+Texture2D g_L0Base; Texture2D g_L0Normal; Texture2D g_L0ORM;
+Texture2D g_L1Base; Texture2D g_L1Normal; Texture2D g_L1ORM;
+Texture2D g_L2Base; Texture2D g_L2Normal; Texture2D g_L2ORM;
+Texture2D g_L3Base; Texture2D g_L3Normal; Texture2D g_L3ORM;
+SamplerState g_L0Base_sampler; SamplerState g_L0Normal_sampler; SamplerState g_L0ORM_sampler;
+SamplerState g_L1Base_sampler; SamplerState g_L1Normal_sampler; SamplerState g_L1ORM_sampler;
+SamplerState g_L2Base_sampler; SamplerState g_L2Normal_sampler; SamplerState g_L2ORM_sampler;
+SamplerState g_L3Base_sampler; SamplerState g_L3Normal_sampler; SamplerState g_L3ORM_sampler;
+#endif
 Texture2D g_Shadow;
 SamplerComparisonState g_Shadow_sampler;
 
@@ -158,6 +176,52 @@ float3 F_Schlick(float3 f0, float VoH)
 
 float4 Shade(PSIn i, bool frontFace)
 {
+#if TERRAIN
+    // V1.3 ADR-024 layered terrain: weights from the splat (mesh UV, R/G/B = layers 2..4, layer 1 = the rest),
+    // each layer sampled at world-space UVs (u = x, v = z, metres / tile) so tiles join seamlessly.
+    // Texel centres sit exactly on the tile's edges and corners (uv 0 and 1 -> first/last texel centre) and only
+    // mip 0 is read, so two tiles whose splats were computed at the same edge positions blend identically there.
+    float sw_w, sw_h;
+    g_Base.GetDimensions(sw_w, sw_h);
+    float2 suv = (saturate(i.UV) * (float2(sw_w, sw_h) - 1.0) + 0.5) / float2(sw_w, sw_h);
+    float3 sw = g_Base.SampleLevel(g_Base_sampler, suv, 0).rgb;
+    int layers = (int)g_LayerInfo.x;
+    float4 w = float4(saturate(1.0 - sw.r - sw.g - sw.b), sw.r, sw.g, sw.b);
+    if (layers < 4) w.w = 0.0;
+    if (layers < 3) w.z = 0.0;
+    if (layers < 2) w = float4(1, 0, 0, 0);
+    w /= max(dot(w, 1.0.xxxx), 1e-4);
+    float2 wuv = (i.WPos + g_CameraPos.xyz).xz;
+    float3 albedoSum = 0, ormSum = 0;
+    float2 nxySum = 0;
+    float metalSum = 0;
+    float4 base = float4(0, 0, 0, 1);
+#define TERRAIN_LAYER(k, TB, TN, TO) \
+    if (w[k] > 0.001) { \
+        float2 uvk = wuv * g_LayerTile[k]; \
+        albedoSum += w[k] * TB.Sample(TB##_sampler, uvk).rgb * g_LayerTint[k].rgb; \
+        float3 o = TO.Sample(TO##_sampler, uvk).rgb; \
+        ormSum += w[k] * float3(o.r, o.g * g_LayerTint[k].a, o.b * g_LayerMetal[k]); \
+        nxySum += w[k] * (TN.Sample(TN##_sampler, uvk).rg * 2.0 - 1.0); \
+    }
+    TERRAIN_LAYER(0, g_L0Base, g_L0Normal, g_L0ORM)
+    TERRAIN_LAYER(1, g_L1Base, g_L1Normal, g_L1ORM)
+    TERRAIN_LAYER(2, g_L2Base, g_L2Normal, g_L2ORM)
+    TERRAIN_LAYER(3, g_L3Base, g_L3Normal, g_L3ORM)
+    base.rgb = albedoSum;
+    float ao = ormSum.r;
+    float rough = clamp(ormSum.g, 0.045, 1.0);
+    float metal = saturate(ormSum.b);
+    float2 nxy = nxySum;
+    float3 nt = float3(nxy, sqrt(saturate(1.0 - dot(nxy, nxy))));
+    float3 N = normalize(i.Nrm);
+    if (!frontFace)
+        N = -N;
+    // World-aligned frame matching the world UVs: T along +X; B = cross(N, T) points to decreasing v (-Z).
+    float3 T = normalize(float3(1, 0, 0) - N * N.x);
+    float3 B = cross(N, T);
+    N = normalize(T * nt.x + B * nt.y + N * nt.z);
+#else
     float4 base = g_Base.Sample(g_Base_sampler, i.UV) * g_BaseColor;
 #if ALPHA_MASK
     if (base.a < g_Material.z)
@@ -177,6 +241,7 @@ float4 Shade(PSIn i, bool frontFace)
     // so the +Y (OpenGL/glTF) green channel maps directly onto B, as in the glTF sample viewer.
     float3 B = cross(N, T) * i.Tan.w;
     N = normalize(T * nt.x + B * nt.y + N * nt.z);
+#endif
 
     float3 V = normalize(-i.WPos);
     float3 L = g_SunDir.xyz;

@@ -713,6 +713,126 @@
       "source_resolution": 2048
     },
     {
+      "name": "gravel",
+      "provider": "Poly Haven",
+      "provider_id": "gravel_floor_02",
+      "provider_name": "Gravel Floor 02",
+      "page": "https://polyhaven.com/a/gravel_floor_02",
+      "api_info": "https://api.polyhaven.com/info/gravel_floor_02",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_floor_02/gravel_floor_02_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/gravel_floor_02/gravel_floor_02_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/gravel_floor_02/gravel_floor_02_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Jenelle van Heerden": "Processing",
+        "Dimitrios Savva": "Photography"
+      },
+      "files": {
+        "base": "assets/materials/gravel/gravel_floor_02_diff_2k.jpg",
+        "normal": "assets/materials/gravel/gravel_floor_02_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/gravel/gravel_floor_02_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "27c8953655dd2f289106106bb2c2c4845f77152bf1621b3d7091bd43b5083ffc",
+        "normal": "9ead80def74cfebedcd32ca42f9718fa97a690393b1245885c75acd9d14eb447",
+        "arm": "8c02781ee25054fc83303e45a4bc8e1b1fdf024a4a980dc93e071f27fc3bbe22"
+      },
+      "provider_md5": {
+        "base": "db7865191e53523b2b9eabc85a7f73c3",
+        "normal": "ee91478f957e090e4059ea6273a3e248",
+        "arm": "864559719eba2c5784390aae97f88233"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 2.0,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "soil",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Layered terrain (V1.3 ADR-024): roadside verges, tracks and paths. Physics surface 'soil' (no loose-gravel surface yet).",
+      "acquired": "2026-12-01",
+      "source_resolution": 2048
+    },
+    {
+      "name": "rock",
+      "provider": "Poly Haven",
+      "provider_id": "rock_face_03",
+      "provider_name": "Rock Face 03",
+      "page": "https://polyhaven.com/a/rock_face_03",
+      "api_info": "https://api.polyhaven.com/info/rock_face_03",
+      "download_urls": {
+        "base": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_diff_2k.jpg",
+        "normal": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_face_03/rock_face_03_nor_gl_2k.png",
+        "arm": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_arm_2k.jpg"
+      },
+      "licence": "CC0-1.0",
+      "licence_evidence": "Poly Haven states that all of its assets are CC0 (https://polyhaven.com/license). That page could not be fetched from the acquisition container (proxy refusal), and the Poly Haven public API does not carry a per-asset licence field, so the CC0 status is recorded from the provider's published policy and must be re-confirmed by a reviewer before release.",
+      "authors": {
+        "Dario Barresi": "Photography",
+        "Rico Cilliers": "Processing"
+      },
+      "files": {
+        "base": "assets/materials/rock/rock_face_03_diff_2k.jpg",
+        "normal": "assets/materials/rock/rock_face_03_nor_gl_2k.png",
+        "ao": null,
+        "roughness": null,
+        "metallic": null,
+        "arm": "assets/materials/rock/rock_face_03_arm_2k.jpg"
+      },
+      "sha256": {
+        "base": "644ee79df7ffbf5f6afc330b64dd3f33794bab8820915fe61ffe0c88ecfd7ece",
+        "normal": "53044f276b4f1c3041b91c7d4767bda0d75cb4b2d237f08b64eb4e95ee456a93",
+        "arm": "1921303981d12bccf72dd29d8a8daf823f1d9bb60400b447c64757203c1e2dad"
+      },
+      "provider_md5": {
+        "base": "657add9e8a8dffaeed19bdfc58078b59",
+        "normal": "6f2f635fb9890cb545806dfb4fc9f50a",
+        "arm": "f7999b2d14ebbea91e1a5adfb7beabc3"
+      },
+      "maps": {
+        "base": "base colour, sRGB, 2048x2048 JPEG",
+        "normal": "tangent-space normal, OpenGL/glTF convention (+Y up, Poly Haven nor_gl), PNG",
+        "arm": "packed linear R=ambient occlusion, G=roughness, B=metallic (Poly Haven ARM == runtime ORM order), JPEG"
+      },
+      "tile_m": 2.7,
+      "tile_m_source": "Poly Haven API 'dimensions' (millimetres) of the full texture",
+      "surface": "stone",
+      "runtime_max_size": 1024,
+      "constants": {
+        "base_color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "metallic": 0.0,
+        "roughness": 1.0
+      },
+      "alpha": "opaque",
+      "use": "Layered terrain (V1.3 ADR-024): steep slopes, cuttings and exposed rock.",
+      "acquired": "2026-12-01",
+      "source_resolution": 2048
+    },
+    {
       "name": "glass",
       "provider": null,
       "page": null,

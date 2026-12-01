@@ -617,6 +617,82 @@ static void test_textures() {
                 (unsigned long long)am.stats().texture_retiring_bytes, am.stats().obsolete_results);
 }
 
+// ---------------------------------------------------------------- V1.3 ADR-024: layered terrain materials
+
+static void test_terrain_material() {
+    TestStore store("terrain");
+    RevisionStore rs(store.root);
+    std::string grass = store.put(dds_rgba(4)), rock = store.put(dds_rgba(5)), splat = store.put(dds_rgba(6));
+    std::string mesh = store.put(geo1(1, 3));
+    RevBuilder rb(store, 0x4000);
+    std::string lg = rb.material(grass), lr = rb.material(rock), terr = rb.material({});
+    rb.materials[terr]["textures"]["splat"] = splat;
+    rb.materials[terr]["terrain"] = {{"layers", {lg, lr}}, {"tile_m", {4.0, 8.0}}};
+    rb.place(rb.asset(mesh, {}, terr), 1, -1);
+    auto rev = rb.publish(rs);
+    std::uint32_t ti = 0;
+    for (std::uint32_t i = 0; i < rev->materials.size(); ++i)
+        if (rev->materials[i].terrain()) ti = i;
+    const auto& d = rev->materials[ti];
+    CHECK(d.terrain() && d.terrain_layers.size() == 2 && d.tex_splat == splat);
+    CHECK(rev->materials[d.terrain_layers[0]].tex_base == grass && rev->materials[d.terrain_layers[1]].tex_base == rock);
+    CHECK(d.terrain_tile_m.size() == 2 && d.terrain_tile_m[1] == 8.f);
+
+    // Streaming: binding the terrain material makes its splat AND every layer's textures resident.
+    AssetManager am(rs, nullptr, 2);
+    am.headless_textures = true;
+    am.set_revision(rev);
+    std::uint64_t frame = 0;
+    auto touch = [&] { am.touch_material(ti, 10.f); };
+    am.acquire_material(ti);
+    CHECK(settle(am, frame, [&] { return am.materials()[ti].resident_level == 0; }, 100, touch));
+    for (const auto& t : {grass, rock, splat}) {
+        auto* e = am.texture(t, 0);
+        CHECK(e && e->state == LoadState::Ready);
+    }
+    am.release_material(ti);
+    for (int i = 0; i < 4; ++i) {
+        touch();
+        am.update(++frame, true);
+    }
+    am.set_revision(nullptr);
+
+    // Refusals: a missing layer, a self reference, a layer that is itself terrain, several layers without a splat.
+    auto refused = [&](const std::function<void(RevBuilder&, const std::string&, const std::string&)>& edit, const char* what) {
+        RevBuilder bad(store, 0x5000);
+        std::string a = bad.material(grass), t = bad.material({});
+        bad.materials[t]["textures"]["splat"] = splat;
+        bad.materials[t]["terrain"] = {{"layers", {a}}, {"tile_m", {4.0}}};
+        edit(bad, a, t);
+        bad.place(bad.asset(mesh, {}, t), 1, -1);
+        bool threw = false;
+        try {
+            bad.publish(rs);
+        } catch (const std::exception& e) {
+            threw = true;
+            std::printf("  refused (%s): %s\n", what, e.what());
+        }
+        CHECK(threw);
+    };
+    refused([](RevBuilder& b, const std::string&, const std::string& t) {
+        b.materials[t]["terrain"]["layers"] = {uuid(0x5999)};
+    }, "missing layer");
+    refused([](RevBuilder& b, const std::string&, const std::string& t) {
+        b.materials[t]["terrain"]["layers"] = {t};
+    }, "self");
+    refused([](RevBuilder& b, const std::string& a, const std::string& t) {
+        b.materials[a]["terrain"] = {{"layers", {t}}, {"tile_m", {1.0}}};
+    }, "terrain layer");
+    refused([&grass](RevBuilder& b, const std::string& a, const std::string& t) {
+        std::string c = b.material(grass);
+        b.materials[t]["textures"].erase("splat");
+        b.materials[t]["terrain"] = {{"layers", {a, c}}, {"tile_m", {4.0, 4.0}}};
+    }, "no splat");
+    refused([](RevBuilder& b, const std::string& a, const std::string& t) {
+        b.materials[t]["terrain"] = {{"layers", {a}}, {"tile_m", {4.0, 2.0}}};
+    }, "tile count");
+}
+
 // ---------------------------------------------------------------- B02: failed collision
 
 struct FailWorld {
@@ -1093,7 +1169,8 @@ int main(int argc, char** argv) {
                  {"B05 completed bytes cap + slow integration", test_completed_bytes_cap},
                  {"B05 rapid transitions + corrupt objects + revision replacement", test_world_load},
                  {"B05 shutdown under load", test_shutdown_under_load},
-                 {"B03 preload_collision", test_preload_collision}};
+                 {"B03 preload_collision", test_preload_collision},
+                 {"V1.3 ADR-024 layered terrain material", test_terrain_material}};
     for (auto& t : tests) {
         int before = g_failures;
         std::printf("[%s]\n", t.name);

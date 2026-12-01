@@ -141,6 +141,24 @@ def check_exported_glb(doc):
 
 
 # ---- materials ------------------------------------------------------------------------------------------
+TERRAIN = "bobbin_terrain"     # V1.3 ADR-024: layered terrain material settings (JSON, see terrain_settings)
+SPLAT_UV = "bobbin_splat"      # the UV map a layered terrain material samples its splat with
+
+
+def terrain_settings(mat):
+    """Layered terrain settings of a material made by Paint Terrain Layers, or None:
+    {"layers": [library names], "tile_m": [metres], "splat": path relative to source/, "uv_map": name,
+     "size": [w, h]}."""
+    raw = mat.get(TERRAIN) if mat is not None else None
+    if not raw:
+        return None
+    try:
+        doc = json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) and doc.get("layers") else None
+
+
 def library_name_of(mat, names):
     if mat is None:
         return None
@@ -259,6 +277,9 @@ def analyse_custom_material(mat, work_dir=None):
 def uv_plan(mat, names):
     """(uv map name or None = active render map, transform or None) the material samples. Library materials
     sample the active render UV map without a transform."""
+    terrain = terrain_settings(mat)
+    if terrain:
+        return terrain.get("uv_map") or SPLAT_UV, None
     if mat is None or library_name_of(mat, names):
         return None, None
     _, plan, _ = custom_material_plan(mat)
@@ -273,6 +294,14 @@ def validate_material(mat, names):
     """Problems for one material slot material (library mapping or valid PBR set)."""
     if mat is None:
         return ["empty material slot"]
+    terrain = terrain_settings(mat)
+    if terrain:
+        missing = [n for n in terrain["layers"] if n not in names]
+        if missing:
+            return [f"material {mat.name}: terrain layer(s) {', '.join(missing)} not in the starter library"]
+        if len(terrain["layers"]) > 1 and not terrain.get("splat"):
+            return [f"material {mat.name}: terrain has no splat image (run Paint Terrain Layers again)"]
+        return []
     lib = library_name_of(mat, names)
     if mat.bobbin.library and mat.bobbin.library not in names:
         return [f"material {mat.name}: library material {mat.bobbin.library!r} is not in the starter library"]
@@ -298,8 +327,43 @@ def mesh_material_problems(mesh, names):
     return problems
 
 
-def material_record(mat, names, engine_dir, source_dir, notes):
-    """(material id, source record, is_library)."""
+def terrain_record(mat, terrain, engine_dir, source_dir, notes, extra):
+    """Source record of a layered terrain material (ADR-024). Its layers are starter-library materials whose
+    records are added to `extra` (id -> record) so they are published with it."""
+    layer_ids = []
+    for name in terrain["layers"]:
+        record = matlib.library_record(name, engine_dir, source_dir, notes)
+        extra[record["id"]] = record
+        layer_ids.append(record["id"])
+    splat = None
+    if terrain.get("splat"):
+        path = Path(source_dir) / terrain["splat"]
+        if not path.is_file():
+            raise ValueError(f"material {mat.name}: splat image {terrain['splat']} is missing "
+                             "(run Paint Terrain Layers again)")
+        splat = matlib.stage_texture(path, source_dir)
+    mid = mat.get(MATERIAL_ID)
+    if not valid_uuid(mid):
+        mid = mat[MATERIAL_ID] = new_uuid()
+    first = matlib.library(engine_dir).get(terrain["layers"][0], {})
+    surface = first.get("surface") if first.get("surface") in matlib.SURFACES else "grass"
+    record = matlib.custom_record(mid, mat.name, [1.0, 1.0, 1.0, 1.0], 0.0, 1.0, "opaque", 0.5, surface,
+                                  int(terrain.get("max_size", 1024)), {}, source_dir)
+    tiles = [float(t) for t in terrain.get("tile_m") or []]
+    if len(tiles) != len(layer_ids):
+        tiles = [float(matlib.library(engine_dir).get(n, {}).get("tile_m") or 2.0) for n in terrain["layers"]]
+    record["terrain"] = {"layers": layer_ids, "tile_m": [round(min(max(t, 0.05), 1000.0), 6) for t in tiles],
+                         "splat": splat}
+    return mid, record
+
+
+def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
+    """(material id, source record, is_library). Layered terrain materials add their layers' records to
+    `extra`."""
+    terrain = terrain_settings(mat)
+    if terrain:
+        mid, record = terrain_record(mat, terrain, engine_dir, source_dir, notes, {} if extra is None else extra)
+        return mid, record, False
     lib = library_name_of(mat, names)
     if lib:
         record = matlib.library_record(lib, engine_dir, source_dir, notes)
@@ -747,12 +811,16 @@ def gather(context, scope, engine_dir, source_dir, state, export_dir):
     def material_id_for(mat):
         if mat in material_ids:
             return material_ids[mat]
+        extra = {}
         try:
-            mid, record, is_lib = material_record(mat, names, engine_dir, source_dir, notes)
+            mid, record, is_lib = material_record(mat, names, engine_dir, source_dir, notes, extra)
         except (ValueError, KeyError, OSError) as error:
             problems.append(str(error))
             material_ids[mat] = None
             return None
+        for lid, lrec in extra.items():  # layered terrain: its layer materials (starter library)
+            snap.materials[lid] = lrec
+            snap.library_materials.add(lid)
         snap.materials[mid] = record
         if is_lib:
             snap.library_materials.add(mid)

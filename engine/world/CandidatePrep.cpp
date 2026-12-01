@@ -45,6 +45,7 @@ CandidateResult prepare_candidate(const RevisionStore& store, const std::string&
             add(m.tex_base, "texture");
             add(m.tex_normal, "texture");
             add(m.tex_orm, "texture");
+            add(m.tex_splat, "texture");
         }
         // Collision needed around the player at activation (built now, handed to the asset manager).
         std::set<std::string> near;

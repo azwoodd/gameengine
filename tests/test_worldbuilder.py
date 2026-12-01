@@ -299,8 +299,9 @@ class MaterialTests(unittest.TestCase):
         published = {m["name"]: m for m in json.loads(path.read_text())["materials"]}
         names = S.materials.library_names(ROOT)
         # Library materials added after the Castlefield source was generated (V1.2: foliage, lamp_glow, window_lit)
-        # are not in it; every other library record must match the published one exactly.
-        self.assertLessEqual(set(names) - set(published), {"foliage", "lamp_glow", "window_lit"})
+        # and V1.3: gravel, rock - terrain layers, ADR-024) are not in it; every other library record must match the
+        # published one exactly.
+        self.assertLessEqual(set(names) - set(published), {"foliage", "lamp_glow", "window_lit", "gravel", "rock"})
         for name in names:
             if name in published:
                 self.assertEqual(S.materials.library_record(name, ROOT, None, stage=False), published[name], name)
