@@ -88,47 +88,133 @@ class BOBBIN_OT_create_humanoid_template(bpy.types.Operator):
     starter_clips: bpy.props.BoolProperty(name="Starter clips", default=True)
 
     def execute(self, context):
-        data = bpy.data.armatures.new("bobbin humanoid")
-        arm = bpy.data.objects.new("bobbin humanoid", data)
-        arm.location = context.scene.cursor.location
-        context.collection.objects.link(arm)
-        for o in context.selected_objects:
-            o.select_set(False)
-        arm.select_set(True)
-        context.view_layer.objects.active = arm
-        bpy.ops.object.mode_set(mode="EDIT")
-        heads = {n: Vector(h) for n, _, h in H.STANDARD}
-        children = {}
-        for n, p, _ in H.STANDARD:
-            if p:
-                children.setdefault(p, []).append(n)
-        edit = {}
-        for n, p, h in H.STANDARD:
-            eb = data.edit_bones.new(n)
-            eb.head = heads[n]
-            kids = children.get(n, [])
-            # Vertical bones (legs, spine) keep their tail straight up/down so bone-local X is the hinge axis.
-            if n in ("root",):
-                eb.tail = heads[n] + Vector((0, 0.15, 0))
-            elif len(kids) == 1 and (heads[kids[0]] - heads[n]).length > 0.02:
-                eb.tail = heads[kids[0]]
-            elif n == "head":
-                eb.tail = heads[n] + Vector((0, 0, 0.2))
-            elif n.startswith("ball"):
-                eb.tail = heads[n] + Vector((0, -0.06, 0))
-            elif n.startswith("hand"):
-                eb.tail = heads[n] + (heads[n] - heads[p]).normalized() * 0.15
-            else:
-                eb.tail = heads[n] + Vector((0, 0, 0.1))
-            eb.roll = 0.0
-            if p:
-                eb.parent = edit[p]
-                eb.use_connect = False
-            edit[n] = eb
-        bpy.ops.object.mode_set(mode="OBJECT")
+        arm = build_standard_armature(context, {n: Vector(h) for n, _, h in H.STANDARD}, context.scene.cursor.location)
         clips = _starter_actions(arm) if self.starter_clips else []
         self.report({"INFO"}, f"Standard humanoid added ({len(H.STANDARD)} bones, {len(clips)} starter clips)")
         return {"FINISHED"}
+
+
+def build_standard_armature(context, heads, location, name="bobbin humanoid"):
+    """The standard armature with bone heads at `heads` (armature space), placed at `location`."""
+    data = bpy.data.armatures.new(name)
+    arm = bpy.data.objects.new(name, data)
+    arm.location = location
+    context.collection.objects.link(arm)
+    for o in context.selected_objects:
+        o.select_set(False)
+    arm.select_set(True)
+    context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    children = {}
+    for n, p, _ in H.STANDARD:
+        if p:
+            children.setdefault(p, []).append(n)
+    edit = {}
+    for n, p, h in H.STANDARD:
+        eb = data.edit_bones.new(n)
+        eb.head = heads[n]
+        kids = children.get(n, [])
+        # Vertical bones (legs, spine) keep their tail straight up/down so bone-local X is the hinge axis.
+        if n in ("root",):
+            eb.tail = heads[n] + Vector((0, 0.15, 0))
+        elif len(kids) == 1 and (heads[kids[0]] - heads[n]).length > 0.02:
+            eb.tail = heads[kids[0]]
+        elif n == "head":
+            eb.tail = heads[n] + Vector((0, 0, 0.2))
+        elif n.startswith("ball"):
+            eb.tail = heads[n] + Vector((0, -0.06, 0))
+        elif n.startswith("hand"):
+            eb.tail = heads[n] + (heads[n] - heads[p]).normalized() * 0.15
+        else:
+            eb.tail = heads[n] + Vector((0, 0, 0.1))
+        eb.roll = 0.0
+        if p:
+            eb.parent = edit[p]
+            eb.use_connect = False
+        edit[n] = eb
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return arm
+
+
+class BOBBIN_OT_fit_rig_to_mesh(bpy.types.Operator):
+    """Rig the selected humanoid mesh (facing -Y, metres, T- or A-pose, legs apart): find its joints from its
+    shape, build the standard armature there and bind the mesh with automatic weights. Check the joints and the
+    weights (Weight Paint) before publishing; starter clips are added so Publish Character works at once"""
+    bl_idname = "bobbin.fit_rig_to_mesh"
+    bl_label = "Fit Rig to Mesh"
+    bl_options = {"REGISTER", "UNDO"}
+    starter_clips: bpy.props.BoolProperty(name="Starter clips", default=True)
+
+    def execute(self, context):
+        from ..services import rig_fit
+        mesh_obj = context.active_object
+        if mesh_obj is None or mesh_obj.type != "MESH":
+            self.report({"ERROR"}, "Select the character mesh")
+            return {"CANCELLED"}
+        if mesh_obj.find_armature() is not None:
+            self.report({"ERROR"}, f"{mesh_obj.name} is already rigged ({mesh_obj.find_armature().name})")
+            return {"CANCELLED"}
+        mw = mesh_obj.matrix_world
+        world = [mw @ v.co for v in mesh_obj.data.vertices]
+        if not world:
+            self.report({"ERROR"}, "The mesh has no vertices")
+            return {"CANCELLED"}
+        xs, ys = [v.x for v in world], [v.y for v in world]
+        origin = Vector(((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, min(v.z for v in world)))
+        try:
+            fit = rig_fit.fit_landmarks([tuple(v - origin) for v in world])
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        problems = H.validate_skeleton([{"name": n, "parent": p, "head": fit[n]} for n, p, _ in H.STANDARD])
+        if problems:
+            self.report({"ERROR"}, "fitted joints are not a valid standard rig: " + "; ".join(problems)
+                        + " (is the mesh facing -Y with its left on +X?)")
+            return {"CANCELLED"}
+        if context.object and context.object.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        for o in context.selected_objects:
+            o.select_set(False)
+        arm = build_standard_armature(context, {n: Vector(h) for n, h in fit.items()}, origin,
+                                      name=f"{mesh_obj.name} rig")
+        clips = _starter_actions(arm) if self.starter_clips else []
+        for o in context.selected_objects:
+            o.select_set(False)
+        mesh_obj.select_set(True)
+        arm.select_set(True)
+        context.view_layer.objects.active = arm
+        bpy.ops.object.parent_set(type="ARMATURE_AUTO")
+        filled = fill_missing_weights(mesh_obj, arm)
+        self.report({"WARNING"} if filled else {"INFO"},
+                    f"Rigged {mesh_obj.name}: {len(fit)} joints fitted, automatic weights"
+                    + (f"; {filled} vertices the heat weighting missed were given their nearest bone - check them in "
+                       "Weight Paint" if filled else "") + f"; {len(clips)} starter clips")
+        return {"FINISHED"}
+
+
+def fill_missing_weights(mesh_obj, arm):
+    """Give every vertex without a deform weight its nearest bone (Publish Character needs every vertex
+    weighted; Blender's heat weighting leaves vertices out on non-manifold or overlapping meshes)."""
+    names = [b.name for b in arm.data.bones if b.use_deform]
+    groups = {g.index: g.name for g in mesh_obj.vertex_groups}
+    mw, aw = mesh_obj.matrix_world, arm.matrix_world
+    segs = [(n, aw @ arm.data.bones[n].head_local, aw @ arm.data.bones[n].tail_local) for n in names]
+    filled = 0
+    for v in mesh_obj.data.vertices:
+        if any(groups.get(g.group) in names and g.weight > 1e-6 for g in v.groups):
+            continue
+        p = mw @ v.co
+        best, best_d = None, None
+        for n, a, b in segs:
+            ab = b - a
+            t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.dot(ab), 1e-12)))
+            d = (a + ab * t - p).length
+            if best_d is None or d < best_d:
+                best, best_d = n, d
+        vg = mesh_obj.vertex_groups.get(best) or mesh_obj.vertex_groups.new(name=best)
+        vg.add([v.index], 1.0, "REPLACE")
+        filled += 1
+    return filled
 
 
 class BOBBIN_OT_validate_humanoid(bpy.types.Operator):
@@ -523,5 +609,6 @@ class BOBBIN_OT_publish_character(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (BOBBIN_OT_create_humanoid_template, BOBBIN_OT_validate_humanoid, BOBBIN_OT_map_bone_names,
+classes = (BOBBIN_OT_create_humanoid_template, BOBBIN_OT_fit_rig_to_mesh, BOBBIN_OT_validate_humanoid,
+           BOBBIN_OT_map_bone_names,
            BOBBIN_OT_publish_character, BOBBIN_OT_motion_cleanup)

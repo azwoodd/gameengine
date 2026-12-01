@@ -116,6 +116,7 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         layout.label(text="Player character (standard humanoid):")
         row = layout.row(align=True)
         row.operator("bobbin.create_humanoid_template", text="Humanoid", icon="ARMATURE_DATA")
+        row.operator("bobbin.fit_rig_to_mesh", text="Fit Rig to Mesh", icon="MOD_ARMATURE")
         row.operator("bobbin.map_bone_names", text="Map Names", icon="SORTALPHA")
         row = layout.row(align=True)
         row.operator("bobbin.validate_humanoid", text="Validate", icon="CHECKMARK")

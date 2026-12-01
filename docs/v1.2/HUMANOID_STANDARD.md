@@ -67,6 +67,12 @@ tests/test_humanoid.py `test_t_pose_animation_on_a_pose_rig`). Bones only the ch
 Verified: a 0.85x character plays a 1.4 m/s walk at 1.19 m/s with its own bone lengths
 (`tests/blender_character.py`, `tests/test_humanoid.py` Retarget).
 
+## Automatic rigging (V1.3)
+**Fit Rig to Mesh** (Author panel) rigs a humanoid mesh by itself. The mesh must face -Y, be in metres, and be in a T-
+or A-pose with the legs apart. The tool finds the joints from the mesh's shape, builds the standard armature there,
+binds the mesh with automatic weights, and adds starter clips. Check the joint positions and Weight Paint before
+publishing. Vertices the automatic weighting missed get their nearest bone, and the tool says how many.
+
 ## Motion capture (V1.3)
 The path is: *File › Import › Motion Capture (.bvh)* (or FreeMoCap's output) → **Map Bone Names** (CMU/BVH names) →
 set it as the character's **Animation source** → name its action after a state (walk, run …).

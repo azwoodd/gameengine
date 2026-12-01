@@ -22,15 +22,16 @@ TerrainFlow / AssetForge / LAG packages (ideas only, nothing copied): `docs/v1.3
 | M03 material browser (§10.2) + terrain manual overrides | thumbnails, search, categories, user texture libraries, PBR import, variations, replace, merge duplicates, Check Textures — Blender 5.3 PASS |
 | G03 §9 geographic blockout | LiDAR heights for imported OSM (identical to chunk generation on 64 real buildings), plinth / level platform + retaining walls, entrance step, ground floor height, bridges/tunnels/railways classified — Blender 5.3 PASS |
 | F01 motion capture path | BVH (Blender importer) -> Map Bone Names (CMU) -> animation source -> Motion Clean-up (smooth, foot lock with IK + hip drop, ground, loop) -> Publish Character — Blender 5.3 PASS |
+| F02 automatic rigging | Fit Rig to Mesh (landmarks from the silhouette, standard armature, automatic weights + nearest-bone fill) — Blender 5.3 PASS |
 | Q01 anti-aliasing | 4x MSAA scene passes (`--msaa`, settings) — lavapipe PASS, D3D NOT RUN |
 | P02/P03 performance telemetry | --no-vsync honoured, GPU timing excludes CPU build time, pass timers, state counters, vsync on the HUD, compare_benchmarks.py; 89 vs 176 FPS explained as vsync quantisation pending a Windows measurement — `docs/v1.3/PERFORMANCE.md` |
 | R07 presets, M01 UV tools, G01–G04 geographic project | see DEFECTS.md |
 | R01–R06 roads + terrain | network planning (joints, capped radii, close junctions, spans), transactional rebuild, Repair/Restore Alignment, profile fit, conform over tiles validated against road triangles — Blender 5.3 PASS |
 
 ## Test totals (Linux, last run)
-runtime_tests 425/0 · streaming_tests 521/0 · Python 306 (21 skipped; test_osm_heights needs the GIS Python) OK · Castlefield routes 8/8 (V1.2 sim/state hashes identical) ·
+runtime_tests 425/0 · streaming_tests 521/0 · Python 309 (21 skipped; test_osm_heights needs the GIS Python) OK · Castlefield routes 8/8 (V1.2 sim/state hashes identical) ·
 traffic+pedestrian drive route PASS (3 configurations) · Blender 5.3.0: worldbuilder, devworld --routes, vehicle --routes,
-character --runtime, roads --runtime, osm --runtime, publish_play, assets, road_network, geo (real data), terrain_layers, material_browser, osm_sites (GIS Python), mocap — all exit 0. Castlefield on Vulkan lavapipe
+character --runtime, roads --runtime, osm --runtime, publish_play, assets, road_network, geo (real data), terrain_layers, material_browser, osm_sites (GIS Python), mocap, rig_fit — all exit 0. Castlefield on Vulkan lavapipe
 (`xvfb-run`, `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.json`, packages `mesa-vulkan-drivers xvfb`) renders.
 
 ## Environment set-up used (Linux container)
@@ -55,7 +56,7 @@ sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` (verif
 ## Next (priority order)
 Done: presets (R07, dimensions provisional), UV tools (M01), layered terrain (M02), material browser (M03),
 geographic project (G01-G04).
-1. Phase F remainder: motorcycles/bicycles, automatic rigging assistance, reference human (MPFB2/MakeHuman CC0
+1. Phase F remainder (motorcycles/bicycles exist since V1.2): reference human (MPFB2/MakeHuman CC0
    assets - verify licences), motion database / motion matching (docs/v1.2/MOTION_RESEARCH.md). Rendering: contact
    shadows/AO, exposure review on real GPU captures.
 2. Packages: `release/V1.3/Engine_V1.3.zip` = source archive of the branch head (`git archive`; the user builds with
