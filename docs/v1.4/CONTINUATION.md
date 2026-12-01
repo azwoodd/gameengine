@@ -24,6 +24,7 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | D02 masonry viaducts | docs/v1.4/VIADUCTS.md - Blender 5.3 + lavapipe PASS |
 | D03 canal walls + exact terrain integration | docs/v1.4/CANAL_WALLS.md - Blender 5.3 + lavapipe PASS |
 | D04 road cross-section changes / width transitions | docs/v1.4/ROAD_TRANSITIONS.md - Blender 5.3 + lavapipe PASS (across-road UVs now world metres: migration note) |
+| ID02 content-derived IDs skipped by duplicate repair (vehicle wheels) | found by the release run - Blender 5.3 PASS |
 | D05 proving ground bays on the Phase D tools + canal cut fix | 15 built / 4 placeholder / 4 pending - Blender 5.3 + lavapipe PASS |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
