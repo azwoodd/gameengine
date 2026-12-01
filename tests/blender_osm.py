@@ -91,14 +91,20 @@ def main():
         bpy.context.scene.collection.objects.link(terrain)
         select(terrain)
         op("bobbin.identify")
-        op("bobbin.import_osm", filepath=str(ROOT / "fixtures" / "osm" / "synthetic_block.osm"))
+        # heights="OSM": this test checks tag heights; LiDAR heights are covered by tests/blender_osm_sites.py.
+        op("bobbin.import_osm", filepath=str(ROOT / "fixtures" / "osm" / "synthetic_block.osm"), heights="OSM")
         buildings = [o for o in bpy.data.objects if str(o.get("osm_id", "")).startswith("way/") and o.type == "MESH"]
         roads = [o for o in bpy.data.objects if str(o.get("osm_id", "")).startswith("way/") and o.type == "CURVE"]
         assert len(buildings) == 3 and len(roads) == 2, (len(buildings), len(roads))
         mill = next(o for o in buildings if o.name == "Test Mill")
         zs = [v.co.z for v in mill.data.vertices]
-        assert abs(max(zs) - min(zs) - 15.5) < 1e-4, (min(zs), max(zs))
-        assert abs(mill.location.z - (2.0 + 0.02 * min(v.co.x + mill.location.x for v in mill.data.vertices))) < 0.05, mill.location
+        # V1.3 (brief §9, default "Plinth" site): the 15.5 m shell stands on a level ground floor at the highest
+        # ground under the footprint + the 0.15 m entrance step; a plinth reaches 0.2 m below the lowest ground.
+        xs = [v.co.x + mill.location.x for v in mill.data.vertices if abs(v.co.z) < 1e-6]
+        g_lo, g_hi = 2.0 + 0.02 * min(xs), 2.0 + 0.02 * max(xs)
+        assert abs(max(zs) - 15.5) < 1e-4, max(zs)
+        assert abs(mill.location.z - (g_hi + 0.15)) < 0.02, (mill.location.z, g_hi)
+        assert abs((mill.location.z + min(zs)) - (g_lo - 0.2)) < 0.02, (mill.location.z + min(zs), g_lo)
         # The fixture was drawn in metres (Mill centred 20 m E / 16 m N of its local origin, building 102 at
         # 14 m E / 43 m N): their separation must survive the projection to within a few centimetres.
         other = next(o for o in buildings if o.get("osm_id") == "way/102")

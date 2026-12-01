@@ -824,10 +824,11 @@ class BOBBIN_OT_conform_terrain(bpy.types.Operator):
             self.report({"ERROR"}, "Select the terrain mesh or tiles (not roads)")
             return {"CANCELLED"}
         roads_in, refused = network_inputs(context)
-        if not roads_in:
-            self.report({"ERROR"}, "No roads: build one with Road From Curve first")
+        platforms = site_platforms()
+        if not roads_in and not platforms:
+            self.report({"ERROR"}, "No roads or building platforms: build a road with Road From Curve first")
             return {"CANCELLED"}
-        plan = N.plan(roads_in)
+        plan = N.plan(roads_in) if roads_in else {"junctions": []}
         roads = [roads_in[name] for name in sorted(roads_in)]
         js = [{"x": j["x"], "y": j["y"], "radius": j["radius"], "roads": set(j["roads"])} for j in plan["junctions"]]
         surfaces = []
@@ -850,7 +851,7 @@ class BOBBIN_OT_conform_terrain(bpy.types.Operator):
             worst = 0.0
             left = []
             for attempt in range(self.passes + 1):
-                worst = max(worst, _grade(terrain, roads, surfaces, self.embankment))
+                worst = max(worst, _grade(terrain, roads, surfaces, self.embankment, platforms))
                 left = R.protrusions(_terrain_triangles(terrain), road_tris)
                 if not left or attempt == self.passes:
                     break
@@ -864,7 +865,8 @@ class BOBBIN_OT_conform_terrain(bpy.types.Operator):
         for name, bad in sorted(refused.items())[:5]:
             self.report({"WARNING"}, f"{name}: not graded (road not built: {'; '.join(bad)})")
         self.report({"WARNING"} if total_left else {"INFO"},
-                    f"Graded {len(terrains)} terrain object(s) to {len(roads)} road(s) and {len(js)} junction(s)"
+                    f"Graded {len(terrains)} terrain object(s) to {len(roads)} road(s), {len(js)} junction(s) and "
+                    f"{len(platforms)} building platform(s)"
                     + (f"; {total_left} point(s) still above roads - raise Repair passes or lower Refined spacing"
                        if total_left else "; checked against the road triangles: clear"))
         return {"FINISHED"}
@@ -890,9 +892,28 @@ def _set_attr(mesh, name, values):
     a.data.foreach_set("value", values)
 
 
-def _grade(terrain, roads, surfaces, embankment):
-    """Grade one terrain object non-destructively (R.conform_base) and store the bookkeeping attributes.
-    Returns the largest height change from the surveyed/edited heights."""
+def site_platforms():
+    """Level building platforms (V1.3 sloped sites) of every building in the file, in world coordinates."""
+    out = []
+    for o in bpy.data.objects:
+        raw = o.get("bobbin_platform")
+        if not raw:
+            continue
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            continue
+        mw = o.matrix_world
+        ring = [tuple((mw @ Vector((x, y, 0.0)))[:2]) for x, y in doc.get("ring", [])]
+        if len(ring) >= 3:
+            out.append({"ring": ring, "z": (mw @ Vector((0.0, 0.0, float(doc.get("dz", 0.0))))).z, "name": o.name})
+    return out
+
+
+def _grade(terrain, roads, surfaces, embankment, platforms=()):
+    """Grade one terrain object non-destructively (R.conform_base) and store the bookkeeping attributes:
+    surveyed heights -> building platforms (level, V1.3) -> roads. Returns the largest height change from the
+    surveyed/edited heights."""
     mesh = terrain.data
     mw = terrain.matrix_world
     inv = mw.inverted()
@@ -901,6 +922,9 @@ def _grade(terrain, roads, surfaces, embankment):
     source = _attr(mesh, SOURCE_Z)
     last = _attr(mesh, CONFORM_Z)
     base, new_source = R.conform_base(current, source or [None] * len(current), last or [None] * len(current))
+    if platforms:
+        from ..services import sites as SITE
+        base = SITE.apply_platforms([(w.x, w.y, b) for w, b in zip(world, base)], platforms)
     new_z, worst = R.conform([(w.x, w.y, b) for w, b in zip(world, base)], roads, embankment=embankment, surfaces=surfaces)
     written = []
     for v, w, z in zip(mesh.vertices, world, new_z):

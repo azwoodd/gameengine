@@ -1,0 +1,423 @@
+{
+ "command": "geo_worker/osm_heights.py --world worlds/castlefield (footprints: Overture buildings of the Castlefield chunks, same transform + calibrated offset)",
+ "data": "EA LIDAR Composite 2022 SJ89nw DTM + First Return DSM",
+ "footprints": 69,
+ "estimated": 64,
+ "max_abs_difference_m": 0.0,
+ "rows": [
+  {
+   "overture_id": "03ee76b4-fe8f-4cca-bb13-721275f3d642",
+   "osm_heights_dsm_m": 6.52,
+   "generator_dsm_minus_dtm_m": 6.52,
+   "samples": 137
+  },
+  {
+   "overture_id": "090b4c9d-46ba-4b9c-a246-5d61e7ac7152",
+   "osm_heights_dsm_m": 9.32,
+   "generator_dsm_minus_dtm_m": 9.32,
+   "samples": 60
+  },
+  {
+   "overture_id": "0ce77105-30d9-4a2e-9296-de4fcfb29332",
+   "osm_heights_dsm_m": 10.27,
+   "generator_dsm_minus_dtm_m": 10.27,
+   "samples": 111
+  },
+  {
+   "overture_id": "11dedc49-eee3-4c68-a5a9-e5599aad2496",
+   "osm_heights_dsm_m": 10.28,
+   "generator_dsm_minus_dtm_m": 10.28,
+   "samples": 70
+  },
+  {
+   "overture_id": "1275907b-1d1c-427f-8ca8-535f016cceb7",
+   "osm_heights_dsm_m": 16.96,
+   "generator_dsm_minus_dtm_m": 16.96,
+   "samples": 630
+  },
+  {
+   "overture_id": "13014768-dd52-44de-aa10-599635854b26",
+   "osm_heights_dsm_m": 6.31,
+   "generator_dsm_minus_dtm_m": 6.31,
+   "samples": 20
+  },
+  {
+   "overture_id": "1369387f-8fef-4703-a294-420fc18251e2",
+   "osm_heights_dsm_m": 11.48,
+   "generator_dsm_minus_dtm_m": 11.48,
+   "samples": 1261
+  },
+  {
+   "overture_id": "141b6315-0972-45c3-a264-d74c99ee9c5b",
+   "osm_heights_dsm_m": 8.22,
+   "generator_dsm_minus_dtm_m": 8.22,
+   "samples": 263
+  },
+  {
+   "overture_id": "17dfe2bf-a7f3-475c-8089-7b6071028cff",
+   "osm_heights_dsm_m": 8.0,
+   "generator_dsm_minus_dtm_m": 8.0,
+   "samples": 525
+  },
+  {
+   "overture_id": "18a3f4b0-58b7-44c6-9759-994c93ff59e1",
+   "osm_heights_dsm_m": 8.66,
+   "generator_dsm_minus_dtm_m": 8.66,
+   "samples": 37
+  },
+  {
+   "overture_id": "19e3c1b7-8aeb-488b-8b8c-d33f1fa04127",
+   "osm_heights_dsm_m": 9.04,
+   "generator_dsm_minus_dtm_m": 9.04,
+   "samples": 80
+  },
+  {
+   "overture_id": "1b33032a-5c95-4b7d-8c2f-6416fbadc350",
+   "osm_heights_dsm_m": 7.54,
+   "generator_dsm_minus_dtm_m": 7.54,
+   "samples": 424
+  },
+  {
+   "overture_id": "1d5d0dd2-b32b-465b-b1ba-af3966e2ea22",
+   "osm_heights_dsm_m": null,
+   "generator_dsm_minus_dtm_m": null,
+   "samples": 4
+  },
+  {
+   "overture_id": "1f2eaca7-431a-44f0-a064-184820bbbcaa",
+   "osm_heights_dsm_m": 6.22,
+   "generator_dsm_minus_dtm_m": 6.22,
+   "samples": 25
+  },
+  {
+   "overture_id": "2138a132-b79b-42d2-b93d-bbe52726987a",
+   "osm_heights_dsm_m": 6.33,
+   "generator_dsm_minus_dtm_m": 6.33,
+   "samples": 13
+  },
+  {
+   "overture_id": "2cd5262c-fb28-4ba4-97e8-464eefb15783",
+   "osm_heights_dsm_m": 6.47,
+   "generator_dsm_minus_dtm_m": 6.47,
+   "samples": 18
+  },
+  {
+   "overture_id": "32888688-138a-4521-9177-d2d7526af617",
+   "osm_heights_dsm_m": 15.65,
+   "generator_dsm_minus_dtm_m": 15.65,
+   "samples": 357
+  },
+  {
+   "overture_id": "36dbd773-a5b0-4497-80cb-51373fcf9ca6",
+   "osm_heights_dsm_m": 15.54,
+   "generator_dsm_minus_dtm_m": 15.54,
+   "samples": 498
+  },
+  {
+   "overture_id": "385fc959-5116-43c7-a8b2-90e85eb77562",
+   "osm_heights_dsm_m": 10.73,
+   "generator_dsm_minus_dtm_m": 10.73,
+   "samples": 297
+  },
+  {
+   "overture_id": "3f468c16-ceb2-454e-a035-ca7c6e326cb0",
+   "osm_heights_dsm_m": 6.04,
+   "generator_dsm_minus_dtm_m": 6.04,
+   "samples": 20
+  },
+  {
+   "overture_id": "433fc728-08e2-4b05-a254-85044bcc87c8",
+   "osm_heights_dsm_m": 6.62,
+   "generator_dsm_minus_dtm_m": 6.62,
+   "samples": 8
+  },
+  {
+   "overture_id": "4405def7-de22-4d57-b481-ac026d74fc9e",
+   "osm_heights_dsm_m": 14.26,
+   "generator_dsm_minus_dtm_m": 14.26,
+   "samples": 198
+  },
+  {
+   "overture_id": "450475ac-7ff8-4503-a79a-27ed2d5c2e8d",
+   "osm_heights_dsm_m": 14.05,
+   "generator_dsm_minus_dtm_m": 14.05,
+   "samples": 952
+  },
+  {
+   "overture_id": "45c1fa9c-6db7-4be7-a61b-d5c5e16e8205",
+   "osm_heights_dsm_m": 18.76,
+   "generator_dsm_minus_dtm_m": 18.76,
+   "samples": 833
+  },
+  {
+   "overture_id": "4b3cdfc9-3449-4c51-bc3f-dd46bb3fad71",
+   "osm_heights_dsm_m": 13.02,
+   "generator_dsm_minus_dtm_m": 13.02,
+   "samples": 726
+  },
+  {
+   "overture_id": "4d7462d6-7ad7-4bba-8005-9668b292019a",
+   "osm_heights_dsm_m": 11.71,
+   "generator_dsm_minus_dtm_m": 11.71,
+   "samples": 93
+  },
+  {
+   "overture_id": "4fd3ba4e-3187-4395-9792-404abd8f7df4",
+   "osm_heights_dsm_m": 11.22,
+   "generator_dsm_minus_dtm_m": 11.22,
+   "samples": 484
+  },
+  {
+   "overture_id": "512d1838-7f81-4280-8e0e-94fff8287218",
+   "osm_heights_dsm_m": 13.42,
+   "generator_dsm_minus_dtm_m": 13.42,
+   "samples": 171
+  },
+  {
+   "overture_id": "5942fcb2-7c6c-46eb-9873-49f27cb4b783",
+   "osm_heights_dsm_m": null,
+   "generator_dsm_minus_dtm_m": null,
+   "samples": 7
+  },
+  {
+   "overture_id": "59c7bf76-1bb2-4bd3-8d48-c257a81f5963",
+   "osm_heights_dsm_m": 4.97,
+   "generator_dsm_minus_dtm_m": 4.97,
+   "samples": 196
+  },
+  {
+   "overture_id": "5f4b2a88-1b2f-4ade-aef4-0e7ee174e229",
+   "osm_heights_dsm_m": 10.87,
+   "generator_dsm_minus_dtm_m": 10.87,
+   "samples": 1562
+  },
+  {
+   "overture_id": "6a748fac-c153-435d-9d6a-e1817d4b472d",
+   "osm_heights_dsm_m": 14.25,
+   "generator_dsm_minus_dtm_m": 14.25,
+   "samples": 328
+  },
+  {
+   "overture_id": "76b0f748-3086-489f-a7ff-baa41a47b377",
+   "osm_heights_dsm_m": 5.76,
+   "generator_dsm_minus_dtm_m": 5.76,
+   "samples": 26
+  },
+  {
+   "overture_id": "7ac66b44-60c9-4d3d-beda-64f07572a707",
+   "osm_heights_dsm_m": 10.12,
+   "generator_dsm_minus_dtm_m": 10.12,
+   "samples": 114
+  },
+  {
+   "overture_id": "7d27bff6-2c34-4ac3-aa1a-7d3bf8f6fab3",
+   "osm_heights_dsm_m": null,
+   "generator_dsm_minus_dtm_m": null,
+   "samples": 4
+  },
+  {
+   "overture_id": "7dde8f11-7bb7-4143-bebb-8243d73cf4c1",
+   "osm_heights_dsm_m": 4.46,
+   "generator_dsm_minus_dtm_m": 4.46,
+   "samples": 188
+  },
+  {
+   "overture_id": "88ab87fd-0652-4025-a37a-a01d8311d5e7",
+   "osm_heights_dsm_m": null,
+   "generator_dsm_minus_dtm_m": null,
+   "samples": 2
+  },
+  {
+   "overture_id": "88f0bce7-0f52-47ba-91d9-acf399b60d73",
+   "osm_heights_dsm_m": 10.8,
+   "generator_dsm_minus_dtm_m": 10.8,
+   "samples": 236
+  },
+  {
+   "overture_id": "8da28790-4e82-4022-aeaf-f8ad02c874a0",
+   "osm_heights_dsm_m": 11.43,
+   "generator_dsm_minus_dtm_m": 11.43,
+   "samples": 152
+  },
+  {
+   "overture_id": "901a0d6e-f656-4c99-b974-f5df68f1d0ea",
+   "osm_heights_dsm_m": 9.22,
+   "generator_dsm_minus_dtm_m": 9.22,
+   "samples": 32
+  },
+  {
+   "overture_id": "9a55ef5a-3d96-4da5-9180-c4e49c2c26c9",
+   "osm_heights_dsm_m": 9.25,
+   "generator_dsm_minus_dtm_m": 9.25,
+   "samples": 22
+  },
+  {
+   "overture_id": "9bf55de7-a37e-41df-b68e-50e3af296997",
+   "osm_heights_dsm_m": 0.16,
+   "generator_dsm_minus_dtm_m": 0.16,
+   "samples": 461
+  },
+  {
+   "overture_id": "9c5dc37e-690b-449d-ac12-88a7473d9688",
+   "osm_heights_dsm_m": 12.1,
+   "generator_dsm_minus_dtm_m": 12.1,
+   "samples": 98
+  },
+  {
+   "overture_id": "a320bc55-bea8-4092-9a00-1d1151c16f4f",
+   "osm_heights_dsm_m": 6.1,
+   "generator_dsm_minus_dtm_m": 6.1,
+   "samples": 292
+  },
+  {
+   "overture_id": "acee86d0-849f-4563-8168-13eb5c7b2809",
+   "osm_heights_dsm_m": 8.09,
+   "generator_dsm_minus_dtm_m": 8.09,
+   "samples": 47
+  },
+  {
+   "overture_id": "aec846ef-95d1-4c35-8db8-8b8053764232",
+   "osm_heights_dsm_m": 14.98,
+   "generator_dsm_minus_dtm_m": 14.98,
+   "samples": 938
+  },
+  {
+   "overture_id": "af6d731a-14d0-48b6-8a2a-7cf386939c1b",
+   "osm_heights_dsm_m": 7.48,
+   "generator_dsm_minus_dtm_m": 7.48,
+   "samples": 47
+  },
+  {
+   "overture_id": "b0fa0953-e5a6-47fb-922a-036a91486e5c",
+   "osm_heights_dsm_m": 10.04,
+   "generator_dsm_minus_dtm_m": 10.04,
+   "samples": 21
+  },
+  {
+   "overture_id": "b1238624-5987-4aae-a665-7dbf4f195e08",
+   "osm_heights_dsm_m": 9.1,
+   "generator_dsm_minus_dtm_m": 9.1,
+   "samples": 59
+  },
+  {
+   "overture_id": "b73654fd-2cb9-41fe-8028-2929f0490814",
+   "osm_heights_dsm_m": 10.65,
+   "generator_dsm_minus_dtm_m": 10.65,
+   "samples": 197
+  },
+  {
+   "overture_id": "b91899b6-5c2b-4857-ac7c-980c93c444a0",
+   "osm_heights_dsm_m": 11.48,
+   "generator_dsm_minus_dtm_m": 11.48,
+   "samples": 85
+  },
+  {
+   "overture_id": "ba89ccc6-21cc-4692-967e-015352782932",
+   "osm_heights_dsm_m": 16.04,
+   "generator_dsm_minus_dtm_m": 16.04,
+   "samples": 518
+  },
+  {
+   "overture_id": "bf92e8e5-5ea1-4abc-aa3b-d9e08cc93ab8",
+   "osm_heights_dsm_m": 14.68,
+   "generator_dsm_minus_dtm_m": 14.68,
+   "samples": 425
+  },
+  {
+   "overture_id": "ccd7ab36-7af4-49c9-924f-d0416bc4218d",
+   "osm_heights_dsm_m": 9.98,
+   "generator_dsm_minus_dtm_m": 9.98,
+   "samples": 13
+  },
+  {
+   "overture_id": "ccdf2021-b347-4f8e-b6ea-45492135b272",
+   "osm_heights_dsm_m": 9.05,
+   "generator_dsm_minus_dtm_m": 9.05,
+   "samples": 38
+  },
+  {
+   "overture_id": "d16243cb-96a5-4d2b-ab5b-fbf30c144b04",
+   "osm_heights_dsm_m": 6.85,
+   "generator_dsm_minus_dtm_m": 6.85,
+   "samples": 95
+  },
+  {
+   "overture_id": "d1e893ca-9709-4d0e-b577-eacfb16f226c",
+   "osm_heights_dsm_m": 19.76,
+   "generator_dsm_minus_dtm_m": 19.76,
+   "samples": 2666
+  },
+  {
+   "overture_id": "d935287c-4933-49f2-ac2d-66af79d704f1",
+   "osm_heights_dsm_m": 12.56,
+   "generator_dsm_minus_dtm_m": 12.56,
+   "samples": 103
+  },
+  {
+   "overture_id": "da447685-399c-4a4c-b876-60747bf429ac",
+   "osm_heights_dsm_m": null,
+   "generator_dsm_minus_dtm_m": null,
+   "samples": 7
+  },
+  {
+   "overture_id": "db633f31-9761-4d7f-aeb3-4c197f935995",
+   "osm_heights_dsm_m": 9.23,
+   "generator_dsm_minus_dtm_m": 9.23,
+   "samples": 51
+  },
+  {
+   "overture_id": "dcd6325d-6c11-4940-a558-52b95c79861a",
+   "osm_heights_dsm_m": 13.59,
+   "generator_dsm_minus_dtm_m": 13.59,
+   "samples": 33
+  },
+  {
+   "overture_id": "ddff4197-5c76-4a6b-94be-e7afa50bc4d4",
+   "osm_heights_dsm_m": 11.64,
+   "generator_dsm_minus_dtm_m": 11.64,
+   "samples": 20
+  },
+  {
+   "overture_id": "de5b9c38-a2fd-4de4-8696-8f6582dfd896",
+   "osm_heights_dsm_m": 13.27,
+   "generator_dsm_minus_dtm_m": 13.27,
+   "samples": 444
+  },
+  {
+   "overture_id": "e72ce3a2-bbff-40cb-a981-28c31caade57",
+   "osm_heights_dsm_m": 8.69,
+   "generator_dsm_minus_dtm_m": 8.69,
+   "samples": 28
+  },
+  {
+   "overture_id": "ed83e28d-7e5e-4583-91d3-f67af648f493",
+   "osm_heights_dsm_m": 6.66,
+   "generator_dsm_minus_dtm_m": 6.66,
+   "samples": 8
+  },
+  {
+   "overture_id": "f72ae489-337f-44e1-b114-6ca480116d11",
+   "osm_heights_dsm_m": 14.88,
+   "generator_dsm_minus_dtm_m": 14.88,
+   "samples": 719
+  },
+  {
+   "overture_id": "fb01179a-d21d-455d-9819-0ad507dd5a79",
+   "osm_heights_dsm_m": 7.38,
+   "generator_dsm_minus_dtm_m": 7.38,
+   "samples": 308
+  },
+  {
+   "overture_id": "fcf2d45a-b1ea-45a5-97b5-0ec47e30372f",
+   "osm_heights_dsm_m": 16.2,
+   "generator_dsm_minus_dtm_m": 16.2,
+   "samples": 38
+  },
+  {
+   "overture_id": "ff941631-f143-44c0-96de-7c37c4968267",
+   "osm_heights_dsm_m": 10.36,
+   "generator_dsm_minus_dtm_m": 10.36,
+   "samples": 84
+  }
+ ]
+}

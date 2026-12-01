@@ -131,3 +131,47 @@ class BoundaryClipping(unittest.TestCase):
         self.assertFalse(O.inside_box(square, box))
         self.assertFalse(O.inside_box(square, box, "all"))
         self.assertTrue(O.inside_box([(p[0] - 10, p[1] - 10) for p in square], box))   # centroid (95, 95)
+
+
+class Structures(unittest.TestCase):
+    """V1.3 brief §9: bridges, tunnels and railways are classified, not draped on the terrain."""
+
+    OSM = b"""<?xml version='1.0'?><osm version='0.6'>
+<node id='1' lat='53.4750' lon='-2.2560'/><node id='2' lat='53.4750' lon='-2.2540'/>
+<node id='3' lat='53.4752' lon='-2.2560'/><node id='4' lat='53.4752' lon='-2.2540'/>
+<node id='5' lat='53.4754' lon='-2.2560'/><node id='6' lat='53.4754' lon='-2.2540'/>
+<node id='7' lat='53.4756' lon='-2.2560'/><node id='8' lat='53.4756' lon='-2.2540'/>
+<way id='10'><nd ref='1'/><nd ref='2'/><tag k='highway' v='primary'/><tag k='bridge' v='viaduct'/><tag k='layer' v='1'/></way>
+<way id='11'><nd ref='3'/><nd ref='4'/><tag k='highway' v='residential'/><tag k='tunnel' v='yes'/><tag k='layer' v='-1'/></way>
+<way id='12'><nd ref='5'/><nd ref='6'/><tag k='railway' v='rail'/><tag k='tracks' v='2'/><tag k='bridge' v='yes'/></way>
+<way id='13'><nd ref='7'/><nd ref='8'/><tag k='railway' v='abandoned'/></way>
+<way id='14'><nd ref='7'/><nd ref='8'/><tag k='railway' v='tram'/></way>
+</osm>"""
+
+    def test_classification(self):
+        r = O.parse(self.OSM, 383000, 397500)
+        roads = {x["id"]: x for x in r["roads"]}
+        self.assertEqual((roads["10"]["structure"], roads["10"]["layer"]), ("bridge", 1))
+        self.assertEqual((roads["11"]["structure"], roads["11"]["layer"]), ("tunnel", -1))
+        rails = {x["id"]: x for x in r["railways"]}
+        self.assertEqual(sorted(rails), ["12", "14"])            # abandoned line not imported
+        self.assertEqual((rails["12"]["structure"], rails["12"]["tracks"], rails["12"]["width"]), ("bridge", 2, 7.4))
+        self.assertIsNone(rails["14"]["structure"])
+        self.assertEqual(O.provenance("x.osm", r)["railways"], 2)
+
+    def test_deck_profile_is_straight_between_abutments(self):
+        z = O.deck_profile([(0, 0), (30, 0), (40, 0)], 10.0, 14.0)
+        self.assertEqual(z[0], 10.0)
+        self.assertAlmostEqual(z[1], 13.0)
+        self.assertEqual(z[2], 14.0)
+
+    def test_height_sources(self):
+        self.assertEqual(O.building_height_source({"height": "12"}), (12.0, "height tag"))
+        self.assertEqual(O.building_height_source({"building:levels": "2"})[1], "levels tag")
+        self.assertEqual(O.building_height_source({}), (O.DEFAULT_BUILDING_M, "default"))
+        self.assertEqual(O.estimated_height(9.0, "default", 13.4), (13.4, "LiDAR DSM - DTM", None))
+        self.assertEqual(O.estimated_height(6.5, "levels tag", 7.2)[1], "LiDAR DSM - DTM")
+        h, src, note = O.estimated_height(30.0, "height tag", 12.0)
+        self.assertEqual((h, src), (30.0, "height tag"))
+        self.assertIn("disagrees", note)
+        self.assertEqual(O.estimated_height(9.0, "default", 1.0), (9.0, "default", None))   # trees/sheds: ignored

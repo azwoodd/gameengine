@@ -99,14 +99,66 @@ def _num(text):
     return v if math.isfinite(v) else None
 
 
+RAILWAYS = {"rail", "light_rail", "tram", "subway", "narrow_gauge", "funicular", "monorail", "preserved"}
+BRIDGE_VALUES = {"yes", "viaduct", "aqueduct", "boardwalk", "cantilever", "covered", "movable", "trestle",
+                 "simple_brunnel"}
+TUNNEL_VALUES = {"yes", "building_passage", "culvert", "avalanche_protector"}
+
+
 def building_height(tags):
+    return building_height_source(tags)[0]
+
+
+def building_height_source(tags):
+    """(height m, source): 'height tag', 'levels tag' or 'default' - V1.3 records where a height came from, so
+    LiDAR (DSM - DTM) can replace guesses but never an explicit survey tag."""
     h = _num(tags.get("height"))
     if h is not None and 2.0 <= h <= 600.0:
-        return h
+        return h, "height tag"
     levels = _num(tags.get("building:levels"))
     if levels is not None and 1 <= levels <= 200:
-        return levels * DEFAULT_LEVEL_M + (1.5 if tags.get("roof:shape") not in (None, "flat") else 0.5)
-    return DEFAULT_BUILDING_M
+        return levels * DEFAULT_LEVEL_M + (1.5 if tags.get("roof:shape") not in (None, "flat") else 0.5), "levels tag"
+    return DEFAULT_BUILDING_M, "default"
+
+
+def structure(tags):
+    """('bridge' | 'tunnel' | None, layer int) of a highway or railway way (V1.3, brief §9: grade-separated
+    infrastructure is not draped on the terrain)."""
+    try:
+        layer = int(float((tags.get("layer") or "0").split(";")[0]))
+    except ValueError:
+        layer = 0
+    layer = max(-5, min(5, layer))
+    if (tags.get("bridge") or "").strip().lower() in BRIDGE_VALUES or tags.get("man_made") == "bridge":
+        return "bridge", layer
+    if (tags.get("tunnel") or "").strip().lower() in TUNNEL_VALUES or tags.get("covered") == "yes" and layer < 0:
+        return "tunnel", layer
+    return None, layer
+
+
+def deck_profile(points, z_start, z_end):
+    """Heights along a bridge deck: straight between the abutment heights by arc length (a deck does not follow
+    the ground it spans)."""
+    if len(points) < 2:
+        return [z_start] * len(points)
+    d = [0.0]
+    for a, b in zip(points, points[1:]):
+        d.append(d[-1] + math.dist(a[:2], b[:2]))
+    total = d[-1] or 1.0
+    return [z_start + (z_end - z_start) * s / total for s in d]
+
+
+def estimated_height(osm_height, source, dsm_height, min_dsm=2.5):
+    """(height, source, note): an explicit height tag is kept (a disagreeing DSM is noted); levels-derived and
+    default heights are replaced by the LiDAR estimate when there is one."""
+    if dsm_height is None or dsm_height < min_dsm:
+        return osm_height, source, None
+    if source == "height tag":
+        note = None
+        if abs(osm_height - dsm_height) > max(3.0, 0.35 * dsm_height):
+            note = f"height tag {osm_height:.1f} m disagrees with LiDAR {dsm_height:.1f} m"
+        return osm_height, source, note
+    return round(dsm_height, 2), "LiDAR DSM - DTM", None
 
 
 def parse(data, origin_e, origin_n, include_footways=False):
@@ -128,7 +180,7 @@ def parse(data, origin_e, origin_n, include_footways=False):
         except (TypeError, ValueError):
             continue
         nodes[nd.get("id")] = (round(e - origin_e, 3), round(n - origin_n, 3))
-    buildings, roads, warnings = [], [], []
+    buildings, roads, railways, warnings = [], [], [], []
     for way in root.iter("way"):
         tags = {t.get("k"): t.get("v") for t in way.findall("tag")}
         refs = [nd.get("ref") for nd in way.findall("nd")]
@@ -148,7 +200,8 @@ def parse(data, origin_e, origin_n, include_footways=False):
             if len(buildings) < MAX_BUILDINGS:
                 levels = _num(tags.get("building:levels"))
                 roof_h = _num(tags.get("roof:height"))
-                buildings.append({"id": way.get("id"), "points": ring, "height": round(building_height(tags), 2),
+                height, hsrc = building_height_source(tags)
+                buildings.append({"id": way.get("id"), "points": ring, "height": round(height, 2), "height_source": hsrc,
                                   "name": tags.get("name") or tags.get("addr:housename") or "",
                                   "levels": int(levels) if levels is not None and 1 <= levels <= 200 else None,
                                   "roof": (tags.get("roof:shape") or "flat").strip().lower(),
@@ -156,6 +209,15 @@ def parse(data, origin_e, origin_n, include_footways=False):
                                   "kind": (tags.get("building") or "yes").strip().lower(),
                                   "material": (tags.get("building:material") or "").strip().lower(),
                                   "shop": bool(tags.get("shop") or tags.get("amenity") in ("cafe", "restaurant", "pub", "bank", "pharmacy", "fast_food", "bar"))})
+        elif tags.get("railway") in RAILWAYS:
+            if len(pts) >= 2:
+                kind, layer = structure(tags)
+                tracks = _num(tags.get("tracks"))
+                tracks = int(tracks) if tracks and 1 <= tracks <= 8 else 1
+                railways.append({"id": way.get("id"), "points": pts, "railway": tags["railway"], "tracks": tracks,
+                                 "gauge_mm": _num(tags.get("gauge")) or 1435.0, "structure": kind, "layer": layer,
+                                 "width": round(3.4 + 4.0 * (tracks - 1), 2), "name": tags.get("name") or "",
+                                 "usage": tags.get("usage") or ""})
         elif "highway" in tags:
             hw = tags["highway"]
             if hw in ("footway", "path", "cycleway", "steps", "bridleway", "track") and not include_footways:
@@ -169,11 +231,12 @@ def parse(data, origin_e, origin_n, include_footways=False):
                     or tags.get("junction") == "roundabout"
                 if ow == "-1":
                     pts = pts[::-1]  # oneway=-1: traffic runs against the way's direction
+                kind, layer = structure(tags)
                 roads.append({"id": way.get("id"), "points": pts, "highway": hw, "width": round(min(max(width, 2.0), 30.0), 2),
-                              "name": tags.get("name") or "", "oneway": oneway})
+                              "name": tags.get("name") or "", "oneway": oneway, "structure": kind, "layer": layer})
     xs = [p[0] for p in nodes.values()] or [0.0]
     ys = [p[1] for p in nodes.values()] or [0.0]
-    return {"buildings": buildings, "roads": roads, "bounds": (min(xs), min(ys), max(xs), max(ys)),
+    return {"buildings": buildings, "roads": roads, "railways": railways, "bounds": (min(xs), min(ys), max(xs), max(ys)),
             "sha256": hashlib.sha256(data).hexdigest(), "warnings": warnings[:50]}
 
 
@@ -208,7 +271,8 @@ def provenance(filename, result):
     return {"source": "OpenStreetMap (user export)", "file": filename, "sha256": result["sha256"],
             "licence": "ODbL-1.0", "attribution": "(c) OpenStreetMap contributors",
             "crs": "WGS84 -> EPSG:27700 by OS 7-parameter Helmert + OSGB TM (about 5 m); OSTN15 not applied",
-            "buildings": len(result["buildings"]), "roads": len(result["roads"])}
+            "buildings": len(result["buildings"]), "roads": len(result["roads"]),
+            "railways": len(result.get("railways", []))}
 
 
 # ---- V1.3: boundary handling (brief §9) ------------------------------------------------------------------

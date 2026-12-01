@@ -106,11 +106,12 @@ def roof_plan(ring, shape, height, roof_height=None, params=None):
 
 
 def building(ring, height, levels=None, roof="flat", roof_height=None, windows=True, door=True, params=None,
-             style="residential", shopfront=False, lit_fraction=0.0, seed=0):
+             style="residential", shopfront=False, lit_fraction=0.0, seed=0, ground_floor_m=None):
     """Building shell for a counter-clockwise footprint ring [(x, y)] at z = 0. height: total height incl. roof
     (OSM 'height'); levels: storeys (OSM building:levels) or None to derive from the storey height.
     Returns {"verts": [(x, y, z)], "faces": [(i, ...)], "materials": [slot], "uvs": [[(u, v)] per face corner],
-    "roof": shape built, "eaves": eaves height, "storeys": n}."""
+    "roof": shape built, "eaves": eaves height, "storeys": n}. ground_floor_m (V1.3): height of the ground storey
+    (shopfronts, raised ground floors); the upper storeys share the rest. None = equal storeys (V1.2 output)."""
     p = dict(DEFAULTS, **STYLES.get(style, {}), **(params or {}))
     ring = [tuple(q[:2]) for q in ring]
     if len(ring) < 3:
@@ -121,6 +122,13 @@ def building(ring, height, levels=None, roof="flat", roof_height=None, windows=T
     storeys = int(levels) if levels and levels >= 1 else max(1, int(round(eaves / p["storey"])))
     storeys = max(1, min(storeys, 200))
     fh = eaves / storeys
+    # V1.3: storey boundaries; with ground_floor_m the ground storey has its own height (V1.2: all equal).
+    bounds_z = [f * fh for f in range(storeys + 1)]
+    if ground_floor_m and storeys > 1:
+        gf = min(max(float(ground_floor_m), 2.2), eaves - 2.2 * (storeys - 1))
+        if gf >= 2.2:
+            upper = (eaves - gf) / (storeys - 1)
+            bounds_z = [0.0] + [gf + upper * f for f in range(storeys)]
     verts, faces, mats, uvs = [], [], [], []
     s_off = 0.0  # running distance along the perimeter (continuous wall UVs)
 
@@ -177,8 +185,9 @@ def building(ring, height, levels=None, roof="flat", roof_height=None, windows=T
             centres = [margin + p["bay"] * (k + 0.5) for k in range(bays)]
             door_bay = bays // 2 if i == door_edge else -1
             for f in range(storeys):
-                z0 = f * fh
-                z1 = z0 + fh
+                z0 = bounds_z[f]
+                z1 = bounds_z[f + 1]
+                fh_f = z1 - z0
                 edges_s = [0.0]
                 cols = []
                 shop = shopfront and f == 0
@@ -187,12 +196,12 @@ def building(ring, height, levels=None, roof="flat", roof_height=None, windows=T
                     w = p["door_w"] if is_door else (min(SHOPFRONT["window_w"], p["bay"] - 0.4) if shop else win_w)
                     s0, s1 = c - w / 2, c + w / 2
                     if is_door:
-                        oz0, oz1 = z0, z0 + min(p["door_h"], fh - 0.3)
+                        oz0, oz1 = z0, z0 + min(p["door_h"], fh_f - 0.3)
                     elif shop:
                         oz0 = z0 + SHOPFRONT["sill"]
                         oz1 = min(oz0 + SHOPFRONT["window_h"], z1 - 0.3)
                     else:
-                        oz0 = z0 + min(p["sill"], fh * 0.3)
+                        oz0 = z0 + min(p["sill"], fh_f * 0.3)
                         oz1 = min(oz0 + p["window_h"], z1 - 0.4)
                     mat = DOOR if is_door else GLASS
                     if mat == GLASS and lit_fraction > 0:  # deterministic per window: same building, same lights

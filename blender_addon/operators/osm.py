@@ -18,11 +18,41 @@ from ..services import buildings as BLD
 from ..services import osm as O
 from ..services import roads as R
 from ..services import scene as scenesvc
+from ..services import sites as SITE
 from ..services import world as worldinfo
 from ..services.common import new_uuid, read_json, write_json
 from ..services.identity import ASSET, PLACEMENT
 
 ROAD_WIDTH = "bobbin_road_width"
+PLATFORM = "bobbin_platform"       # on a building: {"ring": [[x, y]] object-local plan, "dz": level below the
+                                   # object origin (the ground floor)} - cut into the terrain by Conform Terrain
+
+
+def lidar_heights(world, buildings, timeout=600):
+    """{osm id: estimate} from geo_worker/osm_heights.py (EA DSM - DTM), or (None, reason) when LiDAR or the GIS
+    Python is not available. Runs in the GIS Python (rasterio), never inside Blender."""
+    import subprocess
+    import tempfile
+    engine = properties.engine_dir()
+    gis = properties.gis_python()
+    script = Path(engine) / "geo_worker" / "osm_heights.py" if engine else None
+    if not script or not script.is_file():
+        return None, "geo_worker/osm_heights.py not found (set the engine location)"
+    if not gis:
+        return None, "no GIS Python set in the add-on preferences"
+    if not (Path(engine) / "data/cache/ea/index.json").is_file():
+        return None, "no EA LiDAR in data/cache (run Acquire Geographic Data)"
+    with tempfile.TemporaryDirectory(prefix="bobbin-osmh-") as tmp:
+        src, out = Path(tmp) / "in.json", Path(tmp) / "out.json"
+        write_json(src, {"footprints": [{"id": b["id"], "points": [list(p) for p in b["points"]]} for b in buildings]})
+        try:
+            proc = subprocess.run([gis, "-B", str(script), "--world", str(world), "--in", str(src), "--out", str(out)],
+                                  capture_output=True, text=True, timeout=timeout)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return None, f"LiDAR heights failed: {error}"
+        if proc.returncode != 0:
+            return None, "LiDAR heights failed: " + (proc.stderr.strip().splitlines() or ["?"])[-1][:200]
+        return read_json(out, {}).get("heights", {}), None
 
 
 class BOBBIN_OT_import_osm(bpy.types.Operator):
@@ -41,6 +71,21 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
     clip: BoolProperty(name="Clip to area", default=True,
                        description="Skip buildings outside the selected terrain (or the project area) and cut roads "
                                    "at its edge (V1.2 placed them off the terrain, floating or buried)")
+    heights: EnumProperty(name="Heights", default="LIDAR", items=[
+        ("LIDAR", "OSM + LiDAR", "Height tags kept; levels-derived and default heights replaced by the EA LiDAR "
+                                 "estimate (DSM - DTM) where the world has LiDAR"),
+        ("OSM", "OSM tags only", "Height tag, else levels x 3 m, else 9 m")])
+    site: EnumProperty(name="Sloping sites", default="PLINTH", items=[
+        ("PLINTH", "Plinth", "Ground floor level at the highest ground + entrance step; walls continue down to the "
+                             "ground (terrain unchanged)"),
+        ("PLATFORM", "Level platform + retaining walls",
+         "Ground floor at the lowest corner + step; a level platform is cut into the selected terrain "
+         "(non-destructive, graded by Conform) with retaining walls where the ground differs by > 0.3 m")])
+    entrance_step: bpy.props.FloatProperty(name="Entrance step (m)", default=SITE.ENTRANCE_STEP, min=0.0, max=2.0)
+    ground_floor: bpy.props.FloatProperty(name="Ground floor height (m)", default=0.0, min=0.0, max=8.0,
+                                          description="Height of the ground storey (shopfronts); 0 = equal storeys")
+    railways: BoolProperty(name="Railways (reference)", default=True,
+                           description="Railway lines as reference curves (not roads: no traffic, not built)")
 
     def invoke(self, context, event):
         context.window_manager.fileselect_add(self)
@@ -101,6 +146,26 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
                 for k, piece in enumerate(pieces):
                     roads.append(dict(r, points=piece, id=r["id"] if len(pieces) == 1 else f"{r['id']}.{k + 1}"))
             result["roads"] = roads
+            rails = []
+            for r in result.get("railways", []):
+                for k, piece in enumerate(O.clip_polyline(r["points"], area)):
+                    rails.append(dict(r, points=piece, id=f"{r['id']}.{k + 1}"))
+            result["railways"] = rails
+        lidar_note = None
+        estimates = {}
+        if self.heights == "LIDAR" and self.detail != "FOOTPRINT" and result["buildings"]:
+            estimates, lidar_note = lidar_heights(world, result["buildings"])
+            estimates = estimates or {}
+        replaced = disagree = 0
+        for b in result["buildings"]:
+            est = estimates.get(str(b["id"])) or {}
+            h, src, note = O.estimated_height(b["height"], b.get("height_source", "default"), est.get("dsm_height"))
+            if src != b.get("height_source"):
+                replaced += 1
+                b["levels"] = None   # storeys follow the measured height
+            if note:
+                disagree += 1
+            b["height"], b["height_source"], b["dsm_height"], b["height_note"] = h, src, est.get("dsm_height"), note
 
         engine = properties.engine_dir()
         roof = scenesvc.ensure_library_material("slate", engine)
@@ -114,6 +179,8 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
         door = scenesvc.ensure_library_material("wood", engine)
         lit = scenesvc.ensure_library_material("window_lit", engine)
         flat_roof = scenesvc.ensure_library_material("concrete", engine)
+        plinth_mat = scenesvc.ensure_library_material("stone", engine)
+        platforms = walls = 0
         ref = None
         if self.detail == "FOOTPRINT":
             ref = bpy.data.collections.new(f"OSM footprints {stem} (reference)")
@@ -129,6 +196,13 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
                 if self.clip:
                     continue
             base = min(z for z, hit in samples if hit) if any(hit for _, hit in samples) else 0.0
+            site = None
+            if self.detail != "FOOTPRINT" and terrain is not None and any(hit for _, hit in samples):
+                try:
+                    site = SITE.site_plan(b["points"], lambda x, y: (lambda z, hit: z if hit else None)(*ground_hit(x, y)),
+                                          self.site, self.entrance_step)
+                except ValueError:
+                    site = None
             if self.detail == "FOOTPRINT":
                 cd = bpy.data.curves.new(f"osm footprint {b['id']}", "CURVE")
                 cd.dimensions = "3D"
@@ -150,7 +224,8 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
                 shell = BLD.building([(x - cx, y - cy) for x, y in b["points"]], b["height"], b.get("levels"),
                                      b.get("roof", "flat"), b.get("roof_height"), windows=self.detail == "DETAILED",
                                      style=style, shopfront=shopfront, lit_fraction=0.35,
-                                     seed=int(hashlib.sha256(str(b["id"]).encode()).hexdigest()[:8], 16))
+                                     seed=int(hashlib.sha256(str(b["id"]).encode()).hexdigest()[:8], 16),
+                                     ground_floor_m=self.ground_floor or None)
             except ValueError:
                 continue
             seed = int(hashlib.sha256(str(b["id"]).encode()).hexdigest()[:8], 16)
@@ -166,6 +241,18 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
                 face.material_index = m
                 for loop, c in zip(face.loops, uv):
                     loop[uvl].uv = c
+            floor_z = site["floor_z"] if site else base
+            if site:   # V1.3: plinth from the ground floor down to below the lowest ground (stone, slot 5)
+                pv, pf, puv = SITE.plinth_faces([(x - cx, y - cy) for x, y in b["points"]], site["plinth_bottom"] - floor_z)
+                pvs = [bm.verts.new(v) for v in pv]
+                for f, uv in zip(pf, puv):
+                    try:
+                        face = bm.faces.new([pvs[i] for i in f])
+                    except ValueError:
+                        continue
+                    face.material_index = 5
+                    for loop, c in zip(face.loops, uv):
+                        loop[uvl].uv = c
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
             bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])  # concave roofs, tangents
             mesh = bpy.data.meshes.new(f"osm building {b['id']}")
@@ -176,29 +263,67 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
             mesh.materials.append(glass)
             mesh.materials.append(door)
             mesh.materials.append(lit)
+            mesh.materials.append(plinth_mat)
             mesh.bobbin.collision = "mesh"
             mesh[ASSET] = new_uuid()
             obj = bpy.data.objects.new(b["name"] or f"osm building {b['id']}", mesh)
-            obj.location = (cx, cy, base)
+            obj.location = (cx, cy, floor_z)
             obj[PLACEMENT] = new_uuid()
             obj["osm_id"] = f"way/{b['id']}"
             obj["osm_roof"] = shell["roof"]
             obj["osm_style"] = style + (" + shopfront" if shopfront else "")
             obj["foundation_m"] = round(max(z for z, _ in samples) - base, 3)  # slope across the footprint
+            obj["osm_height_m"] = b["height"]
+            obj["height_source"] = b.get("height_source", "default")
+            if b.get("dsm_height") is not None:
+                obj["dsm_height_m"] = b["dsm_height"]
+            if b.get("height_note"):
+                obj["height_note"] = b["height_note"]
+            if site:
+                obj["site_mode"] = site["mode"]
+                obj["floor_z"] = round(site["floor_z"], 3)
+                if site["platform"]:
+                    # object-local, so the platform follows the building if it is moved
+                    obj[PLATFORM] = json.dumps({"ring": [[round(x - cx, 3), round(y - cy, 3)] for x, y in site["platform"]],
+                                                "dz": round(site["platform_z"] - floor_z, 3)})
+                    platforms += 1
+                    w = SITE.retaining_walls(site["platform"], site["platform_z"],
+                                             lambda x, y: (lambda z, hit: z if hit else None)(*ground_hit(x, y)))
+                    if w["faces"]:
+                        wall_obj = _wall_object(w, f"retaining wall {b['id']}", plinth_mat)
+                        wall_obj["osm_id"] = f"way/{b['id']}"
+                        wall_obj["retaining_wall_height_m"] = w["max_height_m"]
+                        bcol.objects.link(wall_obj)
+                        walls += 1
             bcol.objects.link(obj)
+        tcol = None
+        bridges = tunnels = 0
         for r in result["roads"]:
-            cd = bpy.data.curves.new(f"osm road {r['id']}", "CURVE")
-            cd.dimensions = "3D"
-            sp = cd.splines.new("POLY")
-            sp.points.add(len(r["points"]) - 1)
-            for p, (x, y) in zip(sp.points, r["points"]):
-                p.co = (x, y, ground(x, y), 1.0)
-            obj = bpy.data.objects.new(r["name"] or f"osm road {r['id']}", cd)
+            obj = _line_curve(r, ground, f"osm road {r['id']}")
             obj[ROAD_WIDTH] = r["width"]
             obj["osm_id"] = f"way/{r['id']}"
             obj["osm_highway"] = r["highway"]
             obj["osm_oneway"] = bool(r.get("oneway", False))
+            if r.get("structure") == "tunnel":   # underground: a reference line, not a road to build or drape
+                if tcol is None:
+                    tcol = bpy.data.collections.new(f"OSM tunnels {stem} (reference)")
+                    context.scene.collection.children.link(tcol)
+                tcol.objects.link(obj)
+                tunnels += 1
+                continue
+            bridges += r.get("structure") == "bridge"
             rcol.objects.link(obj)
+        rails = 0
+        if self.railways and result.get("railways"):
+            lcol = bpy.data.collections.new(f"OSM railways {stem} (reference)")
+            context.scene.collection.children.link(lcol)
+            for r in result["railways"]:
+                obj = _line_curve(r, ground, f"osm railway {r['id']}")
+                for key in ("railway", "tracks", "gauge_mm", "width", "usage"):
+                    obj[f"osm_{key}"] = r[key]
+                obj["osm_id"] = f"way/{r['id']}"
+                lcol.objects.link(obj)
+                rails += 1
         prov_path = Path(world) / "source" / "osm_provenance.json"
         prov = read_json(prov_path, {"imports": []}) or {"imports": []}
         prov["imports"].append(O.provenance(path.name, result))
@@ -206,6 +331,17 @@ class BOBBIN_OT_import_osm(bpy.types.Operator):
         write_json(prov_path, prov)
         for w in result["warnings"][:5]:
             self.report({"WARNING"}, w)
+        if self.heights == "LIDAR" and self.detail != "FOOTPRINT":
+            self.report({"WARNING"} if lidar_note else {"INFO"},
+                        f"Heights: {lidar_note} - OSM tags/defaults used" if lidar_note else
+                        f"Heights: {replaced} building(s) from LiDAR (DSM - DTM), the rest from OSM tags; "
+                        f"{disagree} height tag(s) disagree with LiDAR (see each object's height_note)")
+        if bridges or tunnels or rails:
+            self.report({"INFO"}, f"Structures: {bridges} bridge deck(s) set straight between their ends, {tunnels} "
+                                  f"tunnel(s) and {rails} railway line(s) as reference curves (not built)")
+        if platforms:
+            self.report({"INFO"}, f"Sites: {platforms} level platform(s), {walls} retaining wall object(s); run "
+                                  "Conform Terrain on the terrain to cut the platforms")
         if skipped_b or clipped_r or no_ground:
             self.report({"WARNING"}, f"Area: {skipped_b} building(s) outside skipped, {clipped_r} road(s) cut at the edge, "
                                      f"{no_ground} building(s) without terrain under every corner "
@@ -223,6 +359,10 @@ class BOBBIN_OT_roads_from_selected(bpy.types.Operator):
 
     def execute(self, context):
         curves = [o for o in context.selected_objects if o.type == "CURVE"]
+        reference = [c for c in curves if c.get("osm_structure") == "tunnel" or c.get("osm_railway")]
+        curves = [c for c in curves if c not in reference]
+        if reference:
+            self.report({"WARNING"}, f"{len(reference)} tunnel/railway reference curve(s) skipped (not roads)")
         if not curves:
             self.report({"ERROR"}, "Select road curves (e.g. the 'OSM roads' collection)")
             return {"CANCELLED"}
@@ -244,6 +384,42 @@ class BOBBIN_OT_roads_from_selected(bpy.types.Operator):
         self.report({"INFO"}, f"Built {built} road(s), {report['junctions']} junction(s), {report['joints']} joint(s); "
                               f"{len([c for c in curves if c.name in report['refused']])} refused (Repair Alignment)")
         return {"FINISHED"} if built else {"CANCELLED"}
+
+
+def _line_curve(r, ground, name):
+    """Poly curve for a road/railway way: draped on the ground, except a bridge deck (straight between the ground
+    at its two ends) and a tunnel (straight between its portals). Structure and layer are kept on the object."""
+    cd = bpy.data.curves.new(name, "CURVE")
+    cd.dimensions = "3D"
+    sp = cd.splines.new("POLY")
+    sp.points.add(len(r["points"]) - 1)
+    if r.get("structure") in ("bridge", "tunnel"):
+        zs = O.deck_profile(r["points"], ground(*r["points"][0]), ground(*r["points"][-1]))
+    else:
+        zs = [ground(x, y) for x, y in r["points"]]
+    for p, (x, y), z in zip(sp.points, r["points"], zs):
+        p.co = (x, y, z, 1.0)
+    obj = bpy.data.objects.new(r["name"] or name, cd)
+    obj["osm_structure"] = r.get("structure") or ""
+    obj["osm_layer"] = int(r.get("layer", 0))
+    return obj
+
+
+def _wall_object(w, name, material):
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(w["verts"], [], w["faces"])
+    uv = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:   # box UVs in metres along the wall
+        for li in poly.loop_indices:
+            v = mesh.vertices[mesh.loops[li].vertex_index].co
+            uv.data[li].uv = ((v.x + v.y) if abs(poly.normal.z) < 0.5 else v.x, v.z if abs(poly.normal.z) < 0.5 else v.y)
+    mesh.materials.append(material)
+    mesh.update()
+    mesh.bobbin.collision = "mesh"
+    mesh[ASSET] = new_uuid()
+    obj = bpy.data.objects.new(name, mesh)
+    obj[PLACEMENT] = new_uuid()
+    return obj
 
 
 def _make_terrain(context, bounds, engine, margin=40.0, spacing=4.0, max_cells=300):

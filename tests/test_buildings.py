@@ -152,3 +152,19 @@ class LitWindows(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GroundFloor(unittest.TestCase):
+    """V1.3 brief §9: adjustable ground-floor height."""
+
+    def test_ground_floor_height(self):
+        ring = [(0, 0), (12, 0), (12, 8), (0, 8)]
+        equal = B.building(ring, 9.0, levels=3)
+        tall = B.building(ring, 9.0, levels=3, ground_floor_m=4.2)
+        self.assertEqual(equal, B.building(ring, 9.0, levels=3, ground_floor_m=None))   # V1.2 output unchanged
+        zs = sorted({round(v[2], 3) for v in tall["verts"]})
+        self.assertIn(4.2, zs)                  # first-floor line
+        self.assertIn(6.6, zs)                  # (9 - 4.2) / 2 per upper storey
+        doors = [i for i, m in enumerate(tall["materials"]) if m == B.DOOR]
+        self.assertTrue(doors)
+        self.assertLessEqual(max(tall["verts"][j][2] for i in doors for j in tall["faces"][i]), 4.2)
