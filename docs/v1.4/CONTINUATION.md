@@ -19,12 +19,14 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | N01 import normal/winding diagnostics | Prepare Imported Asset inspects and fixes winding - Blender 5.3 PASS (Phase A complete) |
 | B01 chunk manager / batch / modes / overview / parking / partial publish / expand | docs/v1.4/CHUNK_GUIDE.md - Blender 5.3 PASS on the real cache |
 | B02 project area: location, estimates, availability, map page | Blender 5.3 + Chromium PASS (Phase B complete) |
+| C01-C03 infrastructure foundations | register, profiles, schemas, handbook, templates, registration/browser, proving ground - Blender 5.3 + lavapipe PASS (Phase C complete; primary standards still to read) |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
 ## Next (priority order, brief §32)
 1. **Phase T remainder:** DXT5nm authoring in the dialog (texc already supports `--normal-layout ag`);
    surface variation GPU cost on real hardware (Windows plan).
-3. Phase C: dimension register, asset contract + schema, templates, registration, proving ground, handbook.
+3. Phase C follow-up: verify the register against the primary standards once gov.uk / historicengland.org.uk /
+   networkrail.co.uk are reachable (update data/infrastructure/dimensions.json, run scripts/build_infra_handbook.py).
 4. Phase D: road profiles/transitions, railways + turnouts, viaducts, canal walls, infrastructure terrain.
 5. Phase E/F, deliverables.
 

@@ -666,6 +666,13 @@ class BOBBIN_PT_infrastructure(bpy.types.Panel):
         row = layout.row(align=True)
         row.operator("bobbin.infra_template", icon="FILE_NEW")
         row.operator("bobbin.infra_register", icon="ASSET_MANAGER")
+        row = layout.row(align=True)
+        row.operator("bobbin.proving_ground", icon="OUTLINER_COLLECTION")
+        row.operator("bobbin.proving_validate", icon="CHECKMARK")
+        rep = BOBBIN_OT_proving_validate.last
+        if rep:
+            layout.label(text=f"Report: {rep['summary']['errors']} errors, {rep['summary']['warnings']} warnings",
+                         icon="ERROR" if rep["errors"] else "CHECKMARK")
         problems, warnings = BOBBIN_OT_infra_register.last
         for p in problems[:5]:
             layout.label(text=p[:110], icon="ERROR")
@@ -715,3 +722,55 @@ def register_props():
 def unregister_props():
     if hasattr(bpy.types.WindowManager, "bobbin_infra"):
         del bpy.types.WindowManager.bobbin_infra
+
+
+# ---- proving ground ---------------------------------------------------------------------------------------
+class BOBBIN_OT_proving_ground(bpy.types.Operator):
+    """Build the infrastructure proving ground: test bays (roads with the V1.3 road tools, rail/bridge/canal
+    placeholders from the component profiles, pending bays labelled), scale references and five fixed comparison
+    cameras per bay with the matching engine --camera arguments (text 'proving_ground.json')"""
+    bl_idname = "bobbin.proving_ground"
+    bl_label = "Create Proving Ground"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        from ..services import proving_ground as PG
+        from ..services import scene as scenesvc
+        engine = properties.engine_dir()
+        if not engine:
+            self.report({"ERROR"}, "Set the engine location")
+            return {"CANCELLED"}
+        try:
+            summary = PG.build(context, engine, scenesvc.ensure_library_material)
+        except (ValueError, RuntimeError, KeyError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        counts = {}
+        for b in summary["bays"]:
+            counts[b["status"]] = counts.get(b["status"], 0) + 1
+        self.report({"INFO"}, f"Proving ground: {len(summary['bays'])} bays ({counts}); cameras in "
+                              f"'{PG.CAM_COLLECTION}', engine views in the text 'proving_ground.json'")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_proving_validate(bpy.types.Operator):
+    """Validate the proving ground: dimensions of registered assets, scale, materials, collision and open
+    connectors; writes the text 'Proving Ground Report'. Automated checks never approve artwork"""
+    bl_idname = "bobbin.proving_validate"
+    bl_label = "Validation Report"
+
+    def execute(self, context):
+        from ..services import proving_ground as PG
+        rep = PG.validate(context, properties.engine_dir())
+        text = bpy.data.texts.get("Proving Ground Report") or bpy.data.texts.new("Proving Ground Report")
+        text.clear()
+        text.write(json.dumps(rep, indent=1))
+        BOBBIN_OT_proving_validate.last = rep
+        self.report({"WARNING"} if rep["errors"] else {"INFO"},
+                    f"{rep['summary']['errors']} error(s), {rep['summary']['warnings']} warning(s), "
+                    f"{rep['summary']['open_connectors']} open connector(s) - see 'Proving Ground Report'")
+        return {"FINISHED"}
+
+
+BOBBIN_OT_proving_validate.last = None
+classes = classes + (BOBBIN_OT_proving_ground, BOBBIN_OT_proving_validate)
