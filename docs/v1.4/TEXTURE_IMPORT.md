@@ -57,7 +57,7 @@ with channel *A*.
 | Role | Used by the runtime material | How |
 |---|---|---|
 | Base colour | yes | sRGB. Its alpha is used for cut-outs (*mask*) or blending. |
-| Normal | yes | Tangent space, OpenGL (+Y). DirectX maps are flipped (R, 1 − G, B). Two-channel maps (BC5/ATI2) have Z rebuilt. |
+| Normal | yes | Tangent space, OpenGL (+Y). DirectX maps are flipped (R, 1 − G, B). Two-channel maps have Z rebuilt; see **Normal channels** below. |
 | Roughness, Metallic, AO | yes | Any channel (L, R, G, B or A), optionally inverted. The roughness and metallic multipliers become material factors. |
 | Glossiness | yes | Roughness = 1 − gloss. It is ignored if the set also has a roughness map. |
 | Packed ORM/ARM | yes | R = AO, G = roughness, B = metallic. |
@@ -73,7 +73,7 @@ with channel *A*.
 | DXT1 / BC1 (FourCC or DX10) | opaque colour, 1-bit alpha | yes | yes | alpha shown as "1-bit?" |
 | BC1_SRGB (DX10) | colour | yes | yes | sRGB decoded once |
 | DXT2/DXT3 / BC2 | colour + sharp alpha | yes | yes | |
-| DXT4/DXT5 / BC3 | colour + alpha; DXT5nm normals | yes | yes | DXT5nm (X in A, Y in G): `texc --normal-layout ag`. The import dialog does not yet build the matching node graph. |
+| DXT4/DXT5 / BC3 | colour + alpha; DXT5nm normals | yes | yes | DXT5nm (X in A, Y in G): detected from the data and set to channels **AG**; Blender and the engine both rebuild Z. |
 | ATI1 / BC4 (UNORM/SNORM) | single-channel masks, gloss, height | yes | yes | |
 | ATI2 / BC5 (UNORM/SNORM) | two-channel normals | yes (Z rebuilt) | yes (Z rebuilt) | |
 | BC7 (UNORM/SRGB) | high-quality colour/data | yes | yes | |
@@ -85,6 +85,32 @@ with channel *A*.
 Mip maps in the source are not reused. `bobbin_texc` decodes the top level and rebuilds the mip chain with
 its own filters (normal renormalisation, alpha coverage), so every material is compiled the same way. The
 compiled result is cached by the source's content hash.
+
+## Normal channels
+
+A normal-map row has a **Normal channels** setting:
+
+| Setting | Meaning | Suggested for |
+| --- | --- | --- |
+| **RGB** | A full normal map, with X, Y and Z in red, green and blue. | Everything else, including a BC3 file whose colour carries Z. |
+| **RG (BC5)** | Two channels: X in red, Y in green. Z is rebuilt. | BC5 / ATI2 and RG8 files. |
+| **AG (DXT5nm)** | Two channels: X in alpha, Y in green. Z is rebuilt. | BC3 / DXT5 files whose colour channels are unused (no Z). |
+
+**How a BC3 normal is classified.** It is read from the file's first blocks:
+
+- little blue in the colour endpoints means DXT5nm;
+- strong blue means a plain RGB normal;
+- otherwise the row says it could not tell, and you choose.
+
+**What the setting affects.**
+
+- **Blender.** For RG and AG, Blender rebuilds Z in a `Bobbin Two-Channel Normal (…)` node group, so the preview
+  matches the engine.
+- **Publishing.** The material analyser recognises the group, and publishing writes `normal_options.layout`
+  (`rg` / `ag`). The compiler rebuilds Z the same way.
+- **DirectX maps.** A DirectX convention is applied inside the group too.
+
+The setting is remembered per folder with your other choices.
 
 ## Atlas and trim-sheet regions
 

@@ -47,7 +47,6 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
    networkrail.co.uk are reachable (update data/infrastructure/dimensions.json, run scripts/build_infra_handbook.py).
 3. Phase D remainder: steel / concrete bridge families (proving ground bays still placeholders); a crossover
    tool (services/railway.crossover exists); roundabouts, dropped kerbs, crossings (pending bays).
-4. Phase T remainder: DXT5nm authoring in the dialog (texc already supports `--normal-layout ag`).
 5. Phase E/F remainder: decals, water and lighting work beyond V1.3; characters / vehicles / mocap (Phase F).
 6. Kerb template reference mesh has n-gon caps: publishing it warns "Could not calculate tangents" (harmless; triangulate the caps in build_template).
 

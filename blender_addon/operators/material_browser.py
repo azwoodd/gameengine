@@ -153,7 +153,62 @@ def _spec(value):
             "scale": float(value.get("scale", 1.0))}
 
 
-def build_pbr_nodes(mat, files, flip_green=False, alpha_from_base=False):
+TWO_CHANNEL_GROUP = "Bobbin Two-Channel Normal"
+
+
+def two_channel_normal_group(layout, flip_green):
+    """Node group rebuilding a full normal from a two-channel map (V1.4): X from Red (layout "rg", BC5) or Alpha
+    (layout "ag", DXT5nm), Y from Green (inverted for DirectX), Z = sqrt(1 - x^2 - y^2). Inputs: the image's Color
+    and Alpha; output: an OpenGL normal colour for a Normal Map node. The group records its layout so the
+    material analyser publishes the same reconstruction (normal_options.layout)."""
+    name = f"{TWO_CHANNEL_GROUP} ({layout.upper()}{', DirectX' if flip_green else ''})"
+    tree = bpy.data.node_groups.get(name)
+    if tree is not None:
+        return tree
+    tree = bpy.data.node_groups.new(name, "ShaderNodeTree")
+    tree["bobbin_normal_layout"] = layout
+    tree["bobbin_flip_green"] = bool(flip_green)
+    tree.interface.new_socket("Color", in_out="INPUT", socket_type="NodeSocketColor")
+    tree.interface.new_socket("Alpha", in_out="INPUT", socket_type="NodeSocketFloat")
+    tree.interface.new_socket("Color", in_out="OUTPUT", socket_type="NodeSocketColor")
+    n, l = tree.nodes, tree.links
+    gi, go = n.new("NodeGroupInput"), n.new("NodeGroupOutput")
+    sep = n.new("ShaderNodeSeparateColor")
+    l.new(gi.outputs["Color"], sep.inputs["Color"])
+    x01 = gi.outputs["Alpha"] if layout == "ag" else sep.outputs["Red"]
+    y01 = sep.outputs["Green"]
+    if flip_green:
+        inv = n.new("ShaderNodeMath")
+        inv.operation = "SUBTRACT"
+        inv.inputs[0].default_value = 1.0
+        l.new(y01, inv.inputs[1])
+        y01 = inv.outputs[0]
+
+    def math(op, a, b=None, c=None):
+        m = n.new("ShaderNodeMath")
+        m.operation = op
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                m.inputs[i].default_value = float(v)
+            else:
+                l.new(v, m.inputs[i])
+        return m.outputs[0]
+    x = math("MULTIPLY_ADD", x01, 2.0, -1.0)
+    y = math("MULTIPLY_ADD", y01, 2.0, -1.0)
+    q = math("SUBTRACT", math("SUBTRACT", 1.0, math("MULTIPLY", x, x)), math("MULTIPLY", y, y))
+    z = math("SQRT", math("MAXIMUM", q, 0.0))
+    z01 = math("MULTIPLY_ADD", z, 0.5, 0.5)
+    comb = n.new("ShaderNodeCombineColor")
+    l.new(x01, comb.inputs[0])
+    l.new(y01, comb.inputs[1])
+    l.new(z01, comb.inputs[2])
+    l.new(comb.outputs["Color"], go.inputs["Color"])
+    return tree
+
+
+def build_pbr_nodes(mat, files, flip_green=False, alpha_from_base=False, normal_layout="rgb"):
     """Principled BSDF graph for a texture set {role: path or map spec} that the material analyser reads back
     exactly (and that the engine compiles to the same values): base (sRGB, its Alpha output to the BSDF Alpha when
     `alpha_from_base`), normal (Non-Color) through a Normal Map node - DirectX maps (`flip_green`) through
@@ -257,7 +312,14 @@ def build_pbr_nodes(mat, files, flip_green=False, alpha_from_base=False):
         nm = nodes.new("ShaderNodeNormalMap")
         nm.location = (-200, -600)
         colour = normal.outputs["Color"]
-        if flip_green:                     # DirectX (green down) -> OpenGL: R, 1 - G, B
+        if normal_layout in ("rg", "ag"):  # two-channel normal (BC5 / DXT5nm): Z rebuilt in a recognised group
+            grp = nodes.new("ShaderNodeGroup")
+            grp.node_tree = two_channel_normal_group(normal_layout, flip_green)
+            grp.location = (-450, -600)
+            links.new(normal.outputs["Color"], grp.inputs["Color"])
+            links.new(normal.outputs["Alpha"], grp.inputs["Alpha"])
+            colour = grp.outputs["Color"]
+        elif flip_green:                   # DirectX (green down) -> OpenGL: R, 1 - G, B
             sep = nodes.new("ShaderNodeSeparateColor")
             sep.location = (-650, -600)
             links.new(colour, sep.inputs["Color"])

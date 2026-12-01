@@ -97,9 +97,37 @@ def entries_for(folder, profile="auto", rules=None, recursive=False, limit=LIMIT
                     row["problem"] = info["problem"]
         elif p.suffix.lower() in TN.CONVERT_EXTS:
             row["note"] = (row["note"] + "; " if row["note"] else "") + "converted to PNG when publishing"
+        row["layout"] = suggest_normal_layout(row)
+        if row["layout"] == "bc3":                  # a BC3 normal: look at the data (DXT5nm or a plain RGB normal)
+            try:
+                guess = TN.bc3_normal_layout(p)
+            except OSError:
+                guess = None
+            row["layout"] = guess or "rgb"
+            if guess == "ag":
+                row["note"] = (row["note"] + "; " if row["note"] else "") + "DXT5nm normal (X in alpha, Y in green)"
+            elif guess is None:
+                row["note"] = (row["note"] + "; " if row["note"] else "") + \
+                    "BC3 normal: RGB or DXT5nm could not be told apart - check with View A / B and set the channels"
         rows.append(row)
     rows.sort(key=lambda r: (r["set"].lower(), r["name"].lower()))
     return rows, truncated
+
+
+NORMAL_LAYOUTS = ("rgb", "rg", "ag")
+
+
+def suggest_normal_layout(row):
+    """Normal map channel layout suggested from the file: BC5 / RG8 (two channels) -> "rg" (Z rebuilt); a BC3 file
+    named as a normal map -> decided from its data (DXT5nm "ag": X in alpha, Y in green; or "rgb"); anything else
+    -> "rgb". Only a suggestion:
+    the user can change it per file. "bc3" means: look at the data (scan uses texture_naming.bc3_normal_layout)."""
+    fmt = str(row.get("format", "")).replace("DDS ", "")
+    if row.get("channels") == 2 or fmt in ("BC5", "BC5_SNORM", "RG8"):
+        return "rg"
+    if row.get("role") == "normal" and fmt in ("BC3", "BC3_SRGB"):
+        return "bc3"
+    return "rgb"
 
 
 def colorspace(row):
@@ -107,7 +135,7 @@ def colorspace(row):
 
 
 # ---- remembered mappings -----------------------------------------------------------------------------------
-KEPT = ("role", "include", "channel", "invert", "scale", "convention", "set")
+KEPT = ("role", "include", "channel", "invert", "scale", "convention", "set", "layout")
 
 
 def load_mappings(path):
@@ -131,7 +159,8 @@ def apply_mappings(rows, mappings, folder):
         if not isinstance(m, dict):
             continue
         for k in KEPT:
-            if k in m and (k != "role" or m[k] in TN.ROLES) and (k != "channel" or m[k] in CHANNELS):
+            if k in m and (k != "role" or m[k] in TN.ROLES) and (k != "channel" or m[k] in CHANNELS) and \
+                    (k != "layout" or m[k] in NORMAL_LAYOUTS):
                 r[k] = m[k]
         n += 1
     return n
@@ -159,7 +188,7 @@ def material_specs(rows):
             groups.setdefault(r["set"], []).append(r)
     specs = []
     for name, members in sorted(groups.items(), key=lambda kv: kv[0].lower()):
-        files, problems, notes, flip, alpha = {}, [], [], False, False
+        files, problems, notes, flip, alpha, layout = {}, [], [], False, False, "rgb"
         by_role = {}
         for r in members:
             by_role.setdefault(r["role"], []).append(r)
@@ -191,8 +220,12 @@ def material_specs(rows):
                 files[role] = r["path"]
             if role == "normal":
                 flip = r["convention"] == "DIRECTX"
-                if r["channels"] == 2:
+                layout = r.get("layout", "rgb")
+                if layout in ("rg", "ag"):
+                    notes.append(f"{r['name']}: two-channel normal map ({layout.upper()}) - Z is rebuilt")
+                elif r["channels"] == 2:
                     notes.append(f"{r['name']}: two-channel normal map - Z is rebuilt")
+                    layout = "rg"
             if role == "base" and r["alpha"] == "yes":
                 alpha = True
         if "gloss" in files:
@@ -211,5 +244,6 @@ def material_specs(rows):
             else:
                 continue                                    # only unused maps: nothing to create, nothing wrong
         specs.append({"name": name, "folder": str(Path(members[0]["path"]).parent), "files": files,
-                      "flip_green": flip, "alpha_from_base": alpha, "problems": problems, "notes": notes})
+                      "flip_green": flip, "alpha_from_base": alpha, "problems": problems, "notes": notes,
+                      "normal_layout": layout})
     return specs

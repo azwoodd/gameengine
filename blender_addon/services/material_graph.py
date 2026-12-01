@@ -37,6 +37,7 @@ class TexRef:
         self.image, self.channel, self.uv_map, self.transform, self.node = image, channel, uv_map, transform, node
         self.invert = False        # V1.4: scalar used as 1 - value (a gloss map driving roughness)
         self.flip_green = False    # V1.4: normal map in the DirectX convention (green inverted before Normal Map)
+        self.normal_layout = None  # V1.4: "rg" / "ag" two-channel normal (Z rebuilt), from the import node group
 
     def key(self):
         return (_ptr(self.image), self.uv_map, repr(self.transform))
@@ -209,6 +210,36 @@ def _directx_normal(socket, what, problems):
     ref = _image_ref(img, img_out, "RGB", what, problems)
     if ref is not None:
         ref.flip_green = True
+    return ref
+
+
+def _two_channel_normal(socket, what, problems):
+    """V1.4: the WorldBuilder two-channel normal group (operators/material_browser.two_channel_normal_group) fed by
+    one image's Color (and Alpha) -> TexRef with normal_layout and flip_green. None when the socket is anything
+    else."""
+    node, _ = _from(socket)
+    tree = getattr(node, "node_tree", None) if node.type == "GROUP" else None
+    if tree is None or tree.get("bobbin_normal_layout") not in ("rg", "ag"):
+        return None
+    layout = tree["bobbin_normal_layout"]
+    col = node.inputs.get("Color")
+    if col is None or not _linked(col):
+        problems.append(f"{what}: the two-channel normal group has no image")
+        return None
+    img, img_out = _from(col)
+    if img.type != "TEX_IMAGE":
+        problems.append(f"{what}: the two-channel normal group must be fed directly by an Image Texture")
+        return None
+    if layout == "ag":
+        al = node.inputs.get("Alpha")
+        src = _from(al)[0] if al is not None and _linked(al) else None
+        if src is None or _ptr(src) != _ptr(img):
+            problems.append(f"{what}: an AG (DXT5nm) normal needs the same image's Alpha in the group's Alpha input")
+            return None
+    ref = _image_ref(img, img_out, "RGB", what, problems)
+    if ref is not None:
+        ref.normal_layout = layout
+        ref.flip_green = bool(tree.get("bobbin_flip_green", False))
     return ref
 
 
@@ -410,7 +441,9 @@ def analyse(mat):
                 if colour is None or not _linked(colour):
                     a.notes.append(f"{what} Normal: Normal Map node has no image; ignored")
                 else:
-                    ref = _directx_normal(colour, f"{what} Normal", a.problems)
+                    ref = _two_channel_normal(colour, f"{what} Normal", a.problems)
+                    if ref is None:
+                        ref = _directx_normal(colour, f"{what} Normal", a.problems)
                     if ref is None:
                         _, ref = color_source(colour, f"{what} Normal", a.problems, a.notes)
                     if ref is not None:
@@ -495,7 +528,10 @@ def texture_plan(a, active_uv=None):
     # A single image holding AO in R, roughness in G and metallic in B is the runtime's own ORM layout: use it as
     # is. Otherwise each channel is extracted from its own image channel (texc channel selection).
     plan["channel_ops"] = {role: {"invert": True} for role, r in ch.items() if r is not None and r.invert}
-    plan["normal_options"] = {"flip_green": True} if plan["normal"] is not None and plan["normal"].flip_green else {}
+    nref = plan["normal"]
+    plan["normal_options"] = {"flip_green": True} if nref is not None and nref.flip_green else {}
+    if nref is not None and getattr(nref, "normal_layout", None):
+        plan["normal_options"]["layout"] = nref.normal_layout
     images = {_ptr(r.image) for r in ch.values() if r is not None}
     if len(images) == 1 and all(r is not None for r in ch.values()) and not plan["channel_ops"] and \
             (ch["ao"].channel, ch["roughness"].channel, ch["metallic"].channel) == ("R", "G", "B"):

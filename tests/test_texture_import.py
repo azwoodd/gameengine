@@ -23,6 +23,45 @@ def library(d):
     (d / "readme.txt").write_text("not a texture", encoding="utf-8")
 
 
+class NormalLayouts(unittest.TestCase):
+    """Two-channel normals: BC5 -> RG; a BC3 normal is told apart by its data (DXT5nm: X in alpha, no blue)."""
+
+    def test_layouts_from_the_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ddsgen.write(d / "wall_n.dds", 16, 16, lambda x, y: (128, 128, 250, 255), "DXT5")          # plain RGB
+            ddsgen.write(d / "kerb_n.dds", 16, 16, lambda x, y: (255, 120 + x, 0, 100 + 5 * y), "DXT5")  # DXT5nm
+            ddsgen.write(d / "road_n.dds", 16, 16, lambda x, y: (140, 120, 0, 255), "BC5")
+            ddsgen.write(d / "road.dds", 16, 16, lambda x, y: (90, 90, 90, 255), "DXT1")
+            rows, _ = TI.entries_for(d, "legacy")
+            by = {r["name"]: r for r in rows}
+            self.assertEqual(by["wall_n.dds"]["layout"], "rgb")
+            self.assertEqual(by["kerb_n.dds"]["layout"], "ag")
+            self.assertIn("DXT5nm", by["kerb_n.dds"]["note"])
+            self.assertEqual(by["road_n.dds"]["layout"], "rg")
+            self.assertEqual(by["road.dds"]["layout"], "rgb")
+            specs = {s["name"]: s for s in TI.material_specs(rows)}
+            self.assertEqual(specs["kerb"]["normal_layout"], "ag")
+            self.assertEqual(specs["road"]["normal_layout"], "rg")
+            self.assertEqual(specs["wall"]["normal_layout"], "rgb")
+
+    def test_layout_remembered_and_validated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            ddsgen.write(d / "wall_n.dds", 16, 16, lambda x, y: (128, 128, 250, 255), "DXT5")
+            rows, _ = TI.entries_for(d, "legacy")
+            rows[0]["layout"] = "ag"
+            TI.save_mappings(d / "m.json", rows, d)
+            fresh, _ = TI.entries_for(d, "legacy")
+            TI.apply_mappings(fresh, TI.load_mappings(d / "m.json"), d)
+            self.assertEqual(fresh[0]["layout"], "ag")
+            data = TI.load_mappings(d / "m.json")
+            next(iter(data["folders"].values()))["wall_n.dds"]["layout"] = "xyz"
+            fresh, _ = TI.entries_for(d, "legacy")
+            TI.apply_mappings(fresh, data, d)
+            self.assertEqual(fresh[0]["layout"], "rgb")
+
+
 class Rows(unittest.TestCase):
     def test_rows_and_header_facts(self):
         with tempfile.TemporaryDirectory() as tmp:

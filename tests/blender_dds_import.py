@@ -51,6 +51,9 @@ def make_library(d):
     ddsgen.write(d / "im_road_001_s.dds", 64, 64, lambda x, y: (128, 128, 128, 64), "DXT5")     # gloss 0.25 in A
     ddsgen.write(d / "im_kerb_02.dds", 32, 32, lambda x, y: (150, 150, 140, 255), "DXT5")
     ddsgen.write(d / "im_kerb_02_n.dds", 32, 32, lambda x, y: (enc(0.0), enc(-0.3), enc(0.95), 255), "DXT5")
+    # DXT5nm (BC3, X in alpha, Y in green, colour channels unused): the layout is read from the data
+    ddsgen.write(d / "im_wall_03.dds", 32, 32, lambda x, y: (120, 80, 60, 255), "DXT1")
+    ddsgen.write(d / "im_wall_03_n.dds", 32, 32, lambda x, y: (255, enc(-0.2), 0, enc(0.3)), "DXT5")
     ddsgen.write(d / "sign_arrow.dds", 32, 32, lambda x, y: (250, 250, 250, 255 if x < 16 else 0), "RGBA8")
     ddsgen.write(d / "sky.dds", 16, 16, lambda x, y: (0, 0, 0, 0), "BC6H")
     # orientation probe: top half red, bottom half blue, as DDS and as PNG
@@ -96,12 +99,15 @@ def main():
         state.profile = "legacy"
         assert bpy.ops.bobbin.texture_import_scan(directory=str(lib)) == {"FINISHED"}
         rows = {Path(r.path).name: r for r in state.rows}
-        assert len(rows) == 8, sorted(rows)
+        assert len(rows) == 10, sorted(rows)
         assert rows["im_road_001.dds"].role == "base" and rows["im_road_001.dds"].fmt == "DDS BC1"
         assert rows["im_road_001_n.dds"].role == "normal" and rows["im_road_001_n.dds"].channels == 2
         assert rows["im_road_001_s.dds"].role == "unassigned" and "ambiguous" in rows["im_road_001_s.dds"].note
         assert "BC6H" in rows["sky.dds"].problem
-        ok("legacy folder listed: roles suggested from suffixes, '_s' left unassigned, BC6H named")
+        assert (rows["im_road_001_n.dds"].layout, rows["im_kerb_02_n.dds"].layout, rows["im_wall_03_n.dds"].layout) \
+            == ("rg", "rgb", "ag"), [(n, r.layout) for n, r in rows.items() if r.role == "normal"]
+        ok("legacy folder listed: roles suggested from suffixes, '_s' left unassigned, BC6H named; normal channels "
+           "read from the files (BC5 -> RG, DXT5 RGB normal -> RGB, DXT5nm -> AG)")
 
         # thumbnails are created for drawn rows (lazy): exercise the same call the list uses
         icon = addon.operators.material_browser._preview_icon("tex:" + rows["im_road_001.dds"].path,
@@ -115,7 +121,11 @@ def main():
         rows["probe_ori.dds"].include = False
         assert bpy.ops.bobbin.texture_import_create() == {"FINISHED"}
         mats = {m.name: m for m in bpy.data.materials if m.get("bobbin_pbr_source")}
-        assert sorted(mats) == ["im_kerb_02", "im_road_001", "sign_arrow"], sorted(mats)
+        assert sorted(mats) == ["im_kerb_02", "im_road_001", "im_wall_03", "sign_arrow"], sorted(mats)
+        groups = {n.node_tree.name for n in mats["im_wall_03"].node_tree.nodes if n.type == "GROUP"}
+        assert any(g.startswith("Bobbin Two-Channel Normal (AG") for g in groups), groups
+        groups = {n.node_tree.name for n in mats["im_road_001"].node_tree.nodes if n.type == "GROUP"}
+        assert any(g.startswith("Bobbin Two-Channel Normal (RG") for g in groups), groups
         scenesvc = addon.services.scene
         names = set(addon.services.materials.library_names(str(ROOT)))
         for m in mats.values():
@@ -132,7 +142,7 @@ def main():
         ok("choices remembered per folder (user config) and restored on rescan")
 
         objs = []
-        for i, name in enumerate(("im_road_001", "im_kerb_02", "sign_arrow")):
+        for i, name in enumerate(("im_road_001", "im_kerb_02", "sign_arrow", "im_wall_03")):
             bpy.ops.mesh.primitive_plane_add(size=2, location=(i * 3.0, 0, 0))
             o = bpy.context.active_object
             o.name = f"dds_{name}"
@@ -172,6 +182,8 @@ def main():
         assert road["textures"]["roughness"].endswith(".dds") and road["channels"] == {"roughness": 3}, road
         assert road["channel_ops"] == {"roughness": {"invert": True}}, road
         assert rec["im_kerb_02"]["normal_options"] == {"flip_green": True}, rec["im_kerb_02"]
+        assert rec["im_wall_03"]["normal_options"] == {"layout": "ag"}, rec["im_wall_03"]
+        assert road["normal_options"] == {"layout": "rg"}, road
         assert rec["sign_arrow"]["alpha"] == "mask"
         for r in (road, rec["im_kerb_02"]):
             for rel in r["textures"].values():
@@ -180,7 +192,9 @@ def main():
         rev = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text().strip()).read_bytes())
         compiled = {m["name"]: m for m in rev["materials"].values()}
         assert compiled["im_road_001"]["textures"]["orm"] and compiled["im_road_001"]["textures"]["normal"]
+        assert compiled["im_wall_03"]["textures"]["normal"]
         ok("published: DDS staged unchanged, gloss(A) -> inverted roughness, DirectX kerb normal flipped, "
+           "two-channel normals as layout rg (BC5) / ag (DXT5nm, compiled with Z rebuilt), "
            "cut-out sign; revision compiled")
 
         # the published mesh carries the atlas UVs (the runtime just renders them)

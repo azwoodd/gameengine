@@ -48,6 +48,10 @@ class BobbinTexRow(bpy.types.PropertyGroup):
     invert: BoolProperty(name="Invert", default=False, update=_changed, description="Use 1 - value")
     scale: FloatProperty(name="Multiplier", default=1.0, min=0.0, max=4.0, update=_changed)
     convention: EnumProperty(name="Normal convention", items=CONVENTION_ITEMS, default="OPENGL", update=_changed)
+    layout: EnumProperty(name="Normal channels", default="rgb", update=_changed, items=[
+        ("rgb", "RGB", "A full normal map (X, Y, Z in red, green, blue)"),
+        ("rg", "RG (BC5)", "Two-channel normal: X in red, Y in green; Z is rebuilt"),
+        ("ag", "AG (DXT5nm)", "Two-channel normal: X in alpha, Y in green; Z is rebuilt")])
     fmt: StringProperty()
     width: IntProperty()
     height: IntProperty()
@@ -76,7 +80,7 @@ class BobbinTexImport(bpy.types.PropertyGroup):
 def rows_as_dicts(state):
     return [{"path": r.path, "name": Path(r.path).name, "set": r.set_name, "role": r.role, "include": r.include,
              "channel": r.channel, "invert": r.invert, "scale": r.scale, "convention": r.convention,
-             "channels": r.channels, "alpha": r.alpha, "problem": r.problem, "note": r.note} for r in state.rows]
+             "layout": r.layout, "channels": r.channels, "alpha": r.alpha, "problem": r.problem, "note": r.note} for r in state.rows]
 
 
 def fill(state, rows, truncated):
@@ -87,6 +91,7 @@ def fill(state, rows, truncated):
         r.mips, r.alpha, r.channels, r.note, r.problem = d["mips"], d["alpha"], d["channels"], d["note"], d["problem"]
         r.role, r.include, r.channel, r.invert = d["role"], d["include"], d["channel"], d["invert"]
         r.scale, r.convention = d["scale"], d["convention"]
+        r.layout = d.get("layout", "rgb")
     state.active = 0
     state.truncated = truncated
     state.dirty = False
@@ -190,7 +195,8 @@ def create_materials(specs, replace=False):
             mat[browser.PBR_SOURCE] = key
             mat.bobbin.library = ""
         browser.build_pbr_nodes(mat, spec["files"], flip_green=spec["flip_green"],
-                                alpha_from_base=spec["alpha_from_base"])
+                                alpha_from_base=spec["alpha_from_base"],
+                                normal_layout=spec.get("normal_layout", "rgb"))
         if spec["alpha_from_base"] and mat.bobbin.alpha == "opaque":
             mat.bobbin.alpha = "mask"            # cut-outs (signs, foliage); change to Blend in the material panel
         mat["bobbin_import_notes"] = "\n".join(spec["notes"])[:4000]
@@ -297,6 +303,7 @@ class BOBBIN_PT_texture_import(bpy.types.Panel):
                 row.prop(r, "scale")
             if r.role == "normal":
                 box.prop(r, "convention", expand=True)
+                box.prop(r, "layout", expand=True)
             row = box.row(align=True)
             row.label(text="View:")
             for ch, label in (("COLOR", "RGB"), ("RED", "R"), ("GREEN", "G"), ("BLUE", "B"), ("ALPHA", "A")):

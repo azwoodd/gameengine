@@ -174,5 +174,32 @@ def dds_info(path):
             "supported": supported, "problem": problem}
 
 
+def bc3_normal_layout(path, blocks=64):
+    """"ag" when a BC3 (DXT5) normal map looks like DXT5nm (X in alpha, colour channels unused: little blue), "rgb"
+    when its colour endpoints carry a Z (a normal stored as plain RGB: high blue), None when undecided. Reads only
+    the first `blocks` blocks of the top mip."""
+    with open(path, "rb") as f:
+        head = f.read(148)
+        if len(head) < 128 or head[:4] != b"DDS ":
+            return None
+        start = 148 if head[84:88] == b"DX10" else 128
+        f.seek(start)
+        data = f.read(16 * blocks)
+    blues, alphas = [], []
+    for k in range(len(data) // 16):
+        b = data[16 * k:16 * k + 16]
+        alphas += [b[0], b[1]]
+        for c in struct.unpack_from("<2H", b, 8):      # colour endpoints (RGB 5:6:5)
+            blues.append((c & 0x1F) / 31.0)
+    if not blues:
+        return None
+    mean_blue = sum(blues) / len(blues)
+    if mean_blue > 0.6:
+        return "rgb"
+    if mean_blue < 0.25:
+        return "ag"
+    return None
+
+
 def suggested_colorspace(role):
     return "sRGB" if role in COLOR_ROLES else "Non-Color"
