@@ -169,6 +169,25 @@ def main():
         ok("splat UV map spans [0, 1] per tile (UVMap stays the render map); all grass faces use the terrain "
            "material; preview = splat + 4 layer textures")
 
+        # Manual override: tile A's splat painted by hand (here: a blue (rock) patch written to the file) is kept by
+        # the next run; tile B is regenerated; "Overwrite hand-painted splats" regenerates A.
+        pa = world / "source" / sa["splat"]
+        generated = pa.read_bytes()
+        painted = [bytearray(r) for r in ra]
+        for r in painted[:10]:
+            r[0:30] = bytes((0, 0, 255)) * 10
+        addon_tl = sys.modules[MODULE + ".services.terrain_layers"]
+        pa.write_bytes(addon_tl.png_rgb(wa, ha, [bytes(r) for r in painted]))
+        hand = pa.read_bytes()
+        for o in bpy.context.scene.objects:
+            o.select_set(o.name in ("Terrain A", "Terrain B"))
+        op("bobbin.paint_terrain_layers", texel_m=1.0)
+        assert pa.read_bytes() == hand, "a hand-painted splat was overwritten"
+        op("bobbin.paint_terrain_layers", texel_m=1.0, overwrite_edits=True)
+        assert pa.read_bytes() == generated
+        ok("manual override: hand-painted splat kept by a re-run, regenerated only with 'Overwrite hand-painted "
+           "splats'")
+
         for o in bpy.context.scene.objects:
             o.select_set(o.name in ("Terrain A", "Terrain B", "Road"))
         op("bobbin.identify")

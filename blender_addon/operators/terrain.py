@@ -3,6 +3,7 @@
 terrain tiles, with weights from slope, height and roadside distance written to one splat image per tile
 (services/terrain_layers.py). The engine blends the starter-library textures of the layers, each tiled in world
 metres; neighbouring tiles share identical weights and texture coordinates along their edges."""
+import hashlib
 import json
 from pathlib import Path
 
@@ -145,11 +146,34 @@ def build_terrain_nodes(mat, layers, splat_path, size, engine_dir):
     mat[S.LIBRARY_PREVIEW] = 1
 
 
+def _splat_image(path):
+    target = str(Path(path).resolve())
+    for img in bpy.data.images:
+        if img.filepath and str(Path(bpy.path.abspath(img.filepath)).resolve()) == target:
+            return img
+    return None
+
+
+def hand_painted(mat, path):
+    """True when the tile's splat differs from what Paint Terrain Layers last generated: painted in Blender's
+    Texture Paint mode (saved or not) or edited in another program. Manual overrides are never overwritten
+    silently."""
+    settings = S.terrain_settings(mat) or {}
+    want = settings.get("generated_sha256")
+    img = _splat_image(path)
+    if img is not None and img.is_dirty:
+        return True
+    if not want or not Path(path).is_file():
+        return False
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest() != want
+
+
 class BOBBIN_OT_paint_terrain_layers(bpy.types.Operator):
     """Give the selected terrain tiles a layered material - grass, soil, gravel and rock from the starter library
     - with weights from slope, height and distance to roads, saved as one splat image per tile in the world's
     source folder. Run it on all neighbouring tiles together so their edges match; run it again after editing
-    the terrain or roads"""
+    the terrain or roads. Manual overrides: paint the splat image in Texture Paint mode (UV map bobbin_splat; red =
+    soil, green = gravel, blue = rock, black = grass); hand-painted splats are kept by later runs"""
     bl_idname = "bobbin.paint_terrain_layers"
     bl_label = "Paint Terrain Layers"
     bl_options = {"REGISTER", "UNDO"}
@@ -163,6 +187,9 @@ class BOBBIN_OT_paint_terrain_layers(bpy.types.Operator):
                                 description="Gravel verge width beyond road surfaces (0 = none)")
     use_rock_height: BoolProperty(name="Rock above height", default=False)
     rock_height: FloatProperty(name="Rock height (m)", default=100.0, description="World height in the scene")
+    overwrite_edits: BoolProperty(name="Overwrite hand-painted splats", default=False,
+                                  description="Tiles whose splat image was painted by hand since it was generated are "
+                                              "skipped unless this is on")
     faces: EnumProperty(name="Faces", default="NATURAL", items=[
         ("NATURAL", "Natural ground", "Faces with no material or grass/soil/gravel/rock/stone (roads, paving and "
                                       "buildings keep theirs)"),
@@ -211,14 +238,20 @@ class BOBBIN_OT_paint_terrain_layers(bpy.types.Operator):
                 lines.append(f"{obj.name}: skipped (smaller than 0.5 m in plan)")
                 continue
             mat = self._material(obj)
-            w, h, rows = TL.splat(bounds, heights, roads, rules)
             path = folder / f"{mat[S.MATERIAL_ID]}.png"
-            path.write_bytes(TL.png_rgb(w, h, rows))
+            if not self.overwrite_edits and hand_painted(mat, path):
+                lines.append(f"{obj.name}: splat was painted by hand - kept (tick 'Overwrite hand-painted splats' "
+                             "to regenerate it)")
+                continue
+            w, h, rows = TL.splat(bounds, heights, roads, rules)
+            data = TL.png_rgb(w, h, rows)
+            path.write_bytes(data)
             self._splat_uvs(mesh, world_co, bounds)
             settings = {"layers": list(TL.DEFAULT_LAYERS),
                         "tile_m": [float(library[n].get("tile_m") or 2.0) for n in TL.DEFAULT_LAYERS],
                         "splat": path.relative_to(Path(world) / "source").as_posix(), "uv_map": S.SPLAT_UV,
-                        "size": [w, h], "bounds": list(bounds), "rules": {k: v for k, v in rules.items()}}
+                        "size": [w, h], "bounds": list(bounds), "rules": {k: v for k, v in rules.items()},
+                        "generated_sha256": hashlib.sha256(data).hexdigest()}
             mat[S.TERRAIN] = json.dumps(settings)
             build_terrain_nodes(mat, TL.DEFAULT_LAYERS, path, (w, h), engine)
             assigned = self._assign(obj, mat)

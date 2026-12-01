@@ -1,0 +1,597 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Material browser (V1.3, brief §10.2): thumbnails, search and categories over the starter library, the
+project's materials and the user's own texture libraries; assignment to slots or selected faces; PBR folder
+import; variations; replacement; merging duplicates; texture diagnostics (services/material_browser.py)."""
+from pathlib import Path
+
+import bpy
+from bpy.props import EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
+
+from .. import properties
+from ..services import material_browser as MB
+from ..services import materials as matlib
+from ..services import scene as scenesvc
+
+PBR_SOURCE = "bobbin_pbr_source"     # on a material imported from a texture library: "<folder>|<set name>"
+REPORT_TEXT = "WorldBuilder Texture Report"
+_previews = None
+_user_sets = {"dirs": None, "sets": []}
+_items_cache = []
+
+
+def _preview_icon(key, path):
+    global _previews
+    if _previews is None:
+        from bpy.utils import previews
+        _previews = previews.new()
+    if not path or not Path(path).is_file():
+        return 0
+    if key not in _previews:
+        try:
+            _previews.load(key, str(path), "IMAGE")
+        except (KeyError, RuntimeError):
+            return 0
+    return _previews[key].icon_id
+
+
+def library_dirs():
+    raw = getattr(properties.prefs(), "texture_libraries", "") or ""
+    return [d for d in (properties._abs(p) for p in raw.split(";")) if d]
+
+
+def user_sets(rescan=False):
+    dirs = library_dirs()
+    if rescan or _user_sets["dirs"] != dirs:
+        sets = []
+        for d in dirs:
+            sets += MB.scan_folder(d)
+        _user_sets.update(dirs=dirs, sets=sets)
+    return _user_sets["sets"]
+
+
+def _project_materials():
+    return [m for m in bpy.data.materials if m.library is None and not m.is_grease_pencil
+            and not m.name.startswith("Dots Stroke")]
+
+
+def browser_entries(context):
+    """[(id, label, description, thumbnail path or material)] for the browser's current source/filter."""
+    b = context.window_manager.bobbin_browser
+    engine = properties.engine_dir()
+    if b.source == "LIBRARY":
+        library = matlib.library(engine)
+        items = MB.library_items(library)
+        for i in items:
+            i["id"] = "lib:" + i["name"]
+            i["thumb"] = str(Path(engine) / i["thumbnail"]) if i.get("thumbnail") else None
+    elif b.source == "PROJECT":
+        names = set(matlib.library_names(engine))
+        items = []
+        for m in _project_materials():
+            lib = scenesvc.library_name_of(m, names)
+            items.append({"id": "mat:" + m.name, "name": m.name, "source": "project",
+                          "category": MB.category_of(lib) if lib else "CUSTOM",
+                          "provider": "library " + lib if lib else ("terrain" if m.get(scenesvc.TERRAIN) else "custom"),
+                          "use": f"{m.users} user(s)", "mat": m})
+    else:
+        items = [{"id": f"usr:{k}", "name": s["name"], "source": "texture library", "category": "CUSTOM",
+                  "provider": Path(s["folder"]).name, "use": s["folder"], "thumb": s["files"].get("base")}
+                 for k, s in enumerate(user_sets())]
+    return MB.filter_items(items, b.search, b.category)
+
+
+def _choice_items(self, context):
+    global _items_cache
+    out = []
+    for k, i in enumerate(browser_entries(context)):
+        icon = 0
+        if i.get("mat") is not None:
+            try:
+                i["mat"].preview_ensure()
+                icon = i["mat"].preview.icon_id
+            except (AttributeError, RuntimeError):
+                icon = 0
+        else:
+            icon = _preview_icon(i["id"], i.get("thumb"))
+        desc = f"{i['name']} - {i.get('provider', '')}. {i.get('use', '')}"[:200]
+        out.append((i["id"], i["name"], desc, icon, k))
+    _items_cache = out or [("NONE", "(nothing matches)", "", 0, 0)]
+    return _items_cache
+
+
+class BobbinBrowser(bpy.types.PropertyGroup):
+    source: EnumProperty(name="Source", default="LIBRARY", items=[
+        ("LIBRARY", "Starter library", "Bobbin Mill's measured CC0 materials"),
+        ("PROJECT", "This project", "Materials in this .blend (shared between objects)"),
+        ("USER", "My textures", "PBR sets found in the texture library folders set in the add-on preferences")])
+    category: EnumProperty(name="Category", items=list(MB.CATEGORIES), default="ALL")
+    search: StringProperty(name="Search", default="", options={"TEXTEDIT_UPDATE"},
+                           description="Words that must all appear in the name, provider or description")
+    choice: EnumProperty(name="Material", items=_choice_items)
+
+
+def resolve_choice(context, choice=None):
+    """The Blender material for the browser's choice (library and texture-library sets are created once and
+    reused: one shared definition per material)."""
+    choice = choice or context.window_manager.bobbin_browser.choice
+    engine = properties.engine_dir()
+    if choice.startswith("lib:"):
+        return scenesvc.ensure_library_material(choice[4:], engine)
+    if choice.startswith("mat:"):
+        return bpy.data.materials.get(choice[4:])
+    if choice.startswith("usr:"):
+        sets = user_sets()
+        k = int(choice[4:])
+        return import_pbr_set(sets[k]) if 0 <= k < len(sets) else None
+    return None
+
+
+# ---- PBR import ----------------------------------------------------------------------------------------------
+def _gltf_output_group():
+    """The node group Blender's glTF importer/exporter uses for occlusion ('glTF Material Output', input
+    'Occlusion'); material_graph reads AO from it."""
+    group = bpy.data.node_groups.get("glTF Material Output")
+    if group is None:
+        group = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+        if hasattr(group, "interface"):
+            group.interface.new_socket("Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+        else:
+            group.inputs.new("NodeSocketFloat", "Occlusion")
+    return group
+
+
+def build_pbr_nodes(mat, files):
+    """Principled BSDF graph for a PBR set {role: path} that the material analyser reads back exactly: base (sRGB),
+    normal (OpenGL, Non-Color) through a Normal Map node, ARM/ORM split R -> occlusion, G -> roughness,
+    B -> metallic, or separate AO/roughness/metallic maps. Factors 1 (glTF)."""
+    if hasattr(mat, "use_nodes"):
+        mat.use_nodes = True
+    tree = mat.node_tree
+    tree.nodes.clear()
+    nodes, links = tree.nodes, tree.links
+    out = nodes.new("ShaderNodeOutputMaterial")
+    out.location = (500, 0)
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.location = (200, 0)
+    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+    def image(role, colorspace, y):
+        path = files.get(role)
+        if not path:
+            return None
+        node = nodes.new("ShaderNodeTexImage")
+        node.location = (-600, y)
+        node.image = bpy.data.images.load(str(path), check_existing=True)
+        try:
+            node.image.colorspace_settings.name = colorspace
+        except TypeError:
+            pass
+        node.label = role
+        return node
+
+    occlusion = None
+    base = image("base", "sRGB", 300)
+    if base is not None:
+        links.new(base.outputs["Color"], bsdf.inputs["Base Color"])
+    orm = image("orm", "Non-Color", 0)
+    if orm is not None:
+        sep = nodes.new("ShaderNodeSeparateColor")
+        sep.location = (-300, 0)
+        links.new(orm.outputs["Color"], sep.inputs["Color"])
+        links.new(sep.outputs["Green"], bsdf.inputs["Roughness"])
+        links.new(sep.outputs["Blue"], bsdf.inputs["Metallic"])
+        occlusion = sep.outputs["Red"]
+    else:
+        bsdf.inputs["Metallic"].default_value = 0.0 if not files.get("metallic") else 1.0
+        bsdf.inputs["Roughness"].default_value = 0.8
+        for role, socket, y in (("roughness", "Roughness", -100), ("metallic", "Metallic", -250)):
+            node = image(role, "Non-Color", y)
+            if node is not None:
+                links.new(node.outputs["Color"], bsdf.inputs[socket])
+        ao = image("ao", "Non-Color", -400)
+        if ao is not None:
+            occlusion = ao.outputs["Color"]
+    if occlusion is not None:
+        group = nodes.new("ShaderNodeGroup")
+        group.node_tree = _gltf_output_group()
+        group.location = (200, -450)
+        links.new(occlusion, group.inputs["Occlusion"])
+    normal = image("normal", "Non-Color", -600)
+    if normal is not None:
+        nm = nodes.new("ShaderNodeNormalMap")
+        nm.location = (-200, -600)
+        links.new(normal.outputs["Color"], nm.inputs["Color"])
+        links.new(nm.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def import_pbr_set(s):
+    """One material per texture-library set, reused on later imports (shared definition)."""
+    key = f"{s['folder']}|{s['name']}"
+    for m in bpy.data.materials:
+        if m.get(PBR_SOURCE) == key and m.library is None:
+            return m
+    if s["problems"]:
+        raise ValueError(f"{s['name']}: " + "; ".join(s["problems"]))
+    mat = bpy.data.materials.new(s["name"])
+    mat[PBR_SOURCE] = key
+    mat.bobbin.library = ""
+    build_pbr_nodes(mat, s["files"])
+    return mat
+
+
+class BOBBIN_OT_browser_rescan(bpy.types.Operator):
+    """Scan the texture library folders again (add-on preferences: Texture libraries)"""
+    bl_idname = "bobbin.browser_rescan"
+    bl_label = "Rescan Texture Libraries"
+
+    def execute(self, context):
+        sets = user_sets(rescan=True)
+        bad = sum(1 for s in sets if s["problems"])
+        self.report({"INFO"}, f"{len(sets)} PBR set(s) in {len(library_dirs())} folder(s)"
+                    + (f"; {bad} with problems (see the tooltip / Check Textures)" if bad else ""))
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_browser_assign(bpy.types.Operator):
+    """Assign the material chosen in the browser: to the selected faces (Edit Mode), the active slot, or a new
+    slot of every selected mesh"""
+    bl_idname = "bobbin.browser_assign"
+    bl_label = "Assign"
+    bl_options = {"REGISTER", "UNDO"}
+    mode: EnumProperty(name="Assign to", default="AUTO", items=[
+        ("AUTO", "Auto", "Selected faces in Edit Mode, otherwise the active slot"),
+        ("SLOT", "Active slot", "Replace the material in the active slot"),
+        ("FACES", "Selected faces", "Faces selected in Edit Mode (the material gets its own slot)"),
+        ("NEW_SLOT", "New slot", "Add a slot (the faces keep their material)")])
+
+    def execute(self, context):
+        try:
+            mat = resolve_choice(context)
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        if mat is None:
+            self.report({"ERROR"}, "Choose a material in the browser")
+            return {"CANCELLED"}
+        objs = [o for o in context.selected_objects if o.type == "MESH"]
+        if not objs:
+            self.report({"ERROR"}, "Select mesh objects")
+            return {"CANCELLED"}
+        mode = self.mode
+        was_edit = context.object is not None and context.object.mode == "EDIT"
+        if mode == "AUTO":
+            mode = "FACES" if was_edit else "SLOT"
+        if was_edit:
+            bpy.ops.object.mode_set(mode="OBJECT")
+        faces, seen = 0, set()
+        for obj in objs:
+            mesh = obj.data
+            if mesh in seen:
+                continue
+            seen.add(mesh)
+            if mode == "SLOT" and mesh.materials:
+                mesh.materials[min(obj.active_material_index, len(mesh.materials) - 1)] = mat
+                continue
+            index = next((k for k, m in enumerate(mesh.materials) if m == mat), None)
+            if index is None:
+                mesh.materials.append(mat)
+                index = len(mesh.materials) - 1
+            if mode == "FACES":
+                for p in mesh.polygons:
+                    if p.select:
+                        p.material_index = index
+                        faces += 1
+            elif mode == "SLOT":   # no slots yet: the new slot is the only material
+                for p in mesh.polygons:
+                    p.material_index = index
+        if was_edit:
+            bpy.ops.object.mode_set(mode="EDIT")
+        what = f"{faces} selected face(s)" if mode == "FACES" else f"{len(seen)} mesh(es) ({mode.lower().replace('_', ' ')})"
+        self.report({"INFO"}, f"Assigned {mat.name} to {what}")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_import_pbr_folder(bpy.types.Operator):
+    """Create materials from a folder of PBR texture sets (Poly Haven, ambientCG, Quixel-style names: base/albedo,
+    normal (OpenGL), ARM/ORM or AO/roughness/metallic). Each set becomes one shared material; sets already
+    imported are reused"""
+    bl_idname = "bobbin.import_pbr_folder"
+    bl_label = "Import PBR Folder"
+    bl_options = {"REGISTER", "UNDO"}
+    directory: StringProperty(subtype="DIR_PATH")
+    tile_size: FloatProperty(name="Texture size (m)", default=0.0, min=0.0, max=1000.0,
+                             description="Metres one repeat covers (for Fit Real-World UVs); 0 = set later")
+    max_size: IntProperty(name="Max texture size", default=1024, min=64, max=4096)
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        sets = MB.scan_folder(self.directory)
+        if not sets:
+            self.report({"ERROR"}, f"No PBR sets found in {self.directory} (file names need a role word: "
+                                   "diff/albedo/color, normal/nor_gl, arm/orm, rough, metal, ao)")
+            return {"CANCELLED"}
+        made, refused = [], []
+        for s in sets:
+            try:
+                mat = import_pbr_set(s)
+            except ValueError as error:
+                refused.append(str(error))
+                continue
+            if self.tile_size > 0:
+                mat.bobbin.tile_size = self.tile_size
+            mat.bobbin.max_size = self.max_size
+            made.append(mat.name)
+        for line in refused:
+            self.report({"WARNING"}, line)
+        self.report({"INFO"}, f"{len(made)} material(s): {', '.join(made[:8])}" + ("..." if len(made) > 8 else ""))
+        return {"FINISHED"} if made else {"CANCELLED"}
+
+
+def _principled(mat):
+    from ..services import material_graph as mgraph
+    bsdf, _ = mgraph.find_bsdf(mat.node_tree) if mat.node_tree else (None, None)
+    return bsdf
+
+
+def apply_variation(mat, tint, roughness_scale):
+    """Multiply the base colour by `tint` and roughness by `roughness_scale` with factor nodes the material
+    analyser understands (Mix Multiply / Math Multiply)."""
+    bsdf = _principled(mat)
+    if bsdf is None:
+        raise ValueError(f"{mat.name}: no Principled BSDF to vary")
+    tree = mat.node_tree
+    sock = bsdf.inputs["Base Color"]
+    if any(abs(c - 1.0) > 1e-6 for c in tint):
+        if sock.is_linked:
+            src = sock.links[0].from_node
+            if src.type == "MIX" and getattr(src, "blend_type", "") == "MULTIPLY":
+                colour = [s for s in src.inputs if s.type == "RGBA" and not s.is_linked][0]
+                colour.default_value = [colour.default_value[k] * tint[k] for k in range(3)] + [1.0]
+            else:
+                mix = tree.nodes.new("ShaderNodeMix")
+                mix.data_type, mix.blend_type = "RGBA", "MULTIPLY"
+                mix.inputs["Factor"].default_value = 1.0
+                mix.location = (bsdf.location.x - 200, bsdf.location.y + 250)
+                a, b = [s for s in mix.inputs if s.type == "RGBA"][:2]
+                tree.links.new(sock.links[0].from_socket, a)
+                b.default_value = list(tint) + [1.0]
+                tree.links.new([o for o in mix.outputs if o.type == "RGBA"][0], sock)
+        else:
+            sock.default_value = [sock.default_value[k] * tint[k] for k in range(3)] + [sock.default_value[3]]
+    if abs(roughness_scale - 1.0) > 1e-6:
+        r = bsdf.inputs["Roughness"]
+        if r.is_linked:
+            src = r.links[0].from_node
+            if src.type == "MATH" and src.operation == "MULTIPLY" and not src.inputs[1].is_linked:
+                src.inputs[1].default_value = min(src.inputs[1].default_value * roughness_scale, 1.0)
+            else:
+                m = tree.nodes.new("ShaderNodeMath")
+                m.operation = "MULTIPLY"
+                m.use_clamp = True
+                m.location = (bsdf.location.x - 200, bsdf.location.y - 150)
+                tree.links.new(r.links[0].from_socket, m.inputs[0])
+                m.inputs[1].default_value = roughness_scale
+                tree.links.new(m.outputs["Value"], r)
+        else:
+            r.default_value = min(max(r.default_value * roughness_scale, 0.0), 1.0)
+
+
+class BOBBIN_OT_material_variation(bpy.types.Operator):
+    """Duplicate the active material as an independent custom variation (tint, roughness, texture size); the
+    original and its other users are unchanged"""
+    bl_idname = "bobbin.material_variation"
+    bl_label = "Duplicate as Variation"
+    bl_options = {"REGISTER", "UNDO"}
+    tint: FloatVectorProperty(name="Tint", subtype="COLOR", size=3, default=(1.0, 1.0, 1.0), min=0.0, max=1.0)
+    roughness_scale: FloatProperty(name="Roughness x", default=1.0, min=0.0, max=4.0)
+    tile_scale: FloatProperty(name="Texture size x", default=1.0, min=0.05, max=20.0,
+                              description="Scales the material's real-world texture size (Fit Real-World UVs)")
+    assign: bpy.props.BoolProperty(name="Use it on the active slot", default=True)
+
+    def execute(self, context):
+        obj = context.object
+        mat = obj.active_material if obj else None
+        if mat is None:
+            self.report({"ERROR"}, "The active object has no active material")
+            return {"CANCELLED"}
+        engine = properties.engine_dir()
+        library = matlib.library(engine)
+        lib = scenesvc.library_name_of(mat, set(library))
+        new = mat.copy()
+        new.name = MB.variation_name(mat.name, {m.name for m in bpy.data.materials})
+        for key in (scenesvc.MATERIAL_ID, scenesvc.LIBRARY_PREVIEW, scenesvc.TERRAIN, PBR_SOURCE):
+            if key in new:
+                del new[key]
+        new.bobbin.library = ""
+        base_tile = mat.bobbin.tile_size or (float(library.get(lib, {}).get("tile_m") or 0) if lib else 0.0) or 1.0
+        new.bobbin.tile_size = round(base_tile * self.tile_scale, 4)
+        if lib:
+            new.bobbin.surface = library.get(lib, {}).get("surface", "default") \
+                if library.get(lib, {}).get("surface") in matlib.SURFACES else "default"
+            if not scenesvc._has_image_nodes(new):
+                scenesvc.build_library_nodes(new, lib, engine)
+                new.bobbin.library = ""
+                if scenesvc.LIBRARY_PREVIEW in new:
+                    del new[scenesvc.LIBRARY_PREVIEW]
+        try:
+            apply_variation(new, tuple(self.tint), self.roughness_scale)
+        except ValueError as error:
+            bpy.data.materials.remove(new)
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        problems = scenesvc.validate_material(new, set(library))
+        if problems:
+            self.report({"WARNING"}, "; ".join(problems)[:300])
+        if self.assign:
+            obj.material_slots[obj.active_material_index].material = new
+        self.report({"INFO"}, f"Created {new.name} from {mat.name}")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_replace_material(bpy.types.Operator):
+    """Replace the active material everywhere in this file with the material chosen in the browser"""
+    bl_idname = "bobbin.replace_material"
+    bl_label = "Replace Everywhere"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        old = context.object.active_material if context.object else None
+        try:
+            new = resolve_choice(context)
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        if old is None or new is None or old == new:
+            self.report({"ERROR"}, "Make the material to replace active, and choose a different one in the browser")
+            return {"CANCELLED"}
+        count = 0
+        for mesh in bpy.data.meshes:
+            for k, m in enumerate(mesh.materials):
+                if m == old:
+                    mesh.materials[k] = new
+                    count += 1
+        for obj in bpy.data.objects:   # object-linked slots
+            for slot in obj.material_slots:
+                if slot.link == "OBJECT" and slot.material == old:
+                    slot.material = new
+                    count += 1
+        self.report({"INFO"}, f"Replaced {old.name} with {new.name} in {count} slot(s)")
+        return {"FINISHED"}
+
+
+def material_signature(mat, names):
+    """Same definition = same signature: the library name, or the texture files, channels, UV maps and factors."""
+    if mat.get(scenesvc.TERRAIN):
+        return ("terrain", mat[scenesvc.TERRAIN])
+    lib = scenesvc.library_name_of(mat, names)
+    if lib:
+        return ("lib", lib)
+    if not mat.node_tree:
+        return None
+    analysis, _plan, problems = scenesvc.custom_material_plan(mat)
+    if problems:
+        return None
+    tex = tuple(sorted((role, bpy.path.abspath(getattr(t.image, "filepath", "")) or getattr(t.image, "name", ""),
+                        t.channel, t.uv_map, repr(t.transform)) for role, t in analysis.textures.items()))
+    s = mat.bobbin
+    return ("pbr", tex, tuple(round(c, 4) for c in analysis.base_color), round(analysis.metallic, 4),
+            round(analysis.roughness, 4), round(analysis.normal_strength, 4), round(analysis.emissive, 4),
+            s.alpha, round(s.alpha_cutoff, 4), s.surface, s.max_size, round(s.tile_size, 4))
+
+
+class BOBBIN_OT_merge_duplicate_materials(bpy.types.Operator):
+    """Merge materials that are the same definition under different names (Brick, Brick.001 ...): their users
+    switch to one shared material and the copies are removed"""
+    bl_idname = "bobbin.merge_duplicate_materials"
+    bl_label = "Merge Duplicate Materials"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        names = set(matlib.library_names(properties.engine_dir()))
+        mats = {m.name: m for m in _project_materials()}
+        groups = MB.duplicate_groups([(n, material_signature(m, names), m.users) for n, m in mats.items()])
+        merged = 0
+        for keep, dups in groups:
+            for name in dups:
+                mats[name].user_remap(mats[keep])
+                bpy.data.materials.remove(mats[name])
+                merged += 1
+        self.report({"INFO"}, f"Merged {merged} duplicate material(s) into {len(groups)} shared material(s)"
+                    if merged else "No duplicate materials")
+        return {"FINISHED"}
+
+
+def texture_report(context):
+    """(problems, notes) for every material used by a mesh in the scene."""
+    engine = properties.engine_dir()
+    library = matlib.library(engine)
+    names = set(library) or set(matlib.library_names(engine))
+    used = {}
+    for obj in context.scene.objects:
+        if obj.type == "MESH":
+            for m in obj.data.materials:
+                if m is not None:
+                    used[m.name] = m
+    problems, notes = [], []
+    for name, mat in sorted(used.items()):
+        terrain = scenesvc.terrain_settings(mat)
+        lib = scenesvc.library_name_of(mat, names)
+        if terrain:
+            world = properties.world_dir(context)
+            if terrain.get("splat") and world and not (Path(world) / "source" / terrain["splat"]).is_file():
+                problems.append(f"{name}: splat image {terrain['splat']} missing (run Paint Terrain Layers)")
+            for layer in terrain["layers"]:
+                files = {r: str(Path(engine) / f) for r, f in (library.get(layer, {}).get("files") or {}).items() if f}
+                p, _ = MB.texture_problems(files, label=f"{name} layer {layer}")
+                problems += [x + " (scripts/fetch_materials.py restores starter textures)" for x in p]
+            continue
+        if lib:
+            entry = library.get(lib, {})
+            files = {r: str(Path(engine) / f) for r, f in (entry.get("files") or {}).items() if f}
+            p, n = MB.texture_problems(files, entry.get("runtime_max_size") or 1024, label=name)
+            problems += [x + " (scripts/fetch_materials.py restores starter textures)" for x in p]
+            continue
+        problems += scenesvc.validate_material(mat, names)
+        try:
+            _a, plan, _p = scenesvc.custom_material_plan(mat)
+        except Exception as error:  # noqa: BLE001 - reported, not raised
+            problems.append(f"{name}: {error}")
+            continue
+        files = {}
+        refs = [(r, plan[r]) for r in ("base", "normal", "orm")] + list(plan["channels"].items())
+        for role, ref in refs:
+            if ref is None or ref.image is None:
+                continue
+            if ref.image.packed_file is not None:
+                notes.append(f"{name}: {role} image {ref.image.name} is packed in the .blend (extracted on publish)")
+                continue
+            files[role] = bpy.path.abspath(ref.image.filepath)
+        p, n = MB.texture_problems(files, mat.bobbin.max_size, label=name)
+        problems += p
+        notes += n
+        if not mat.bobbin.tile_size and mat.get(PBR_SOURCE):
+            notes.append(f"{name}: Texture size (m) not set - Fit Real-World UVs will assume 1 m")
+    return list(dict.fromkeys(problems)), list(dict.fromkeys(notes))
+
+
+class BOBBIN_OT_check_textures(bpy.types.Operator):
+    """Check every material used in the scene: texture files present and readable (PNG/JPEG headers), formats,
+    sizes against the Max texture size, starter textures restored, terrain splats - before publishing"""
+    bl_idname = "bobbin.check_textures"
+    bl_label = "Check Textures"
+    last = []
+
+    def execute(self, context):
+        problems, notes = texture_report(context)
+        BOBBIN_OT_check_textures.last = [("ERROR", p) for p in problems] + [("INFO", n) for n in notes]
+        text = bpy.data.texts.get(REPORT_TEXT) or bpy.data.texts.new(REPORT_TEXT)
+        text.clear()
+        text.write("\n".join(f"{lvl}: {msg}" for lvl, msg in BOBBIN_OT_check_textures.last) or "No problems.\n")
+        if problems:
+            self.report({"WARNING"}, f"{len(problems)} texture problem(s), {len(notes)} note(s): see the "
+                                     f"'{REPORT_TEXT}' text")
+        else:
+            self.report({"INFO"}, f"Textures OK ({len(notes)} note(s))")
+        return {"FINISHED"}
+
+
+classes = (BobbinBrowser, BOBBIN_OT_browser_rescan, BOBBIN_OT_browser_assign, BOBBIN_OT_import_pbr_folder,
+           BOBBIN_OT_material_variation, BOBBIN_OT_replace_material, BOBBIN_OT_merge_duplicate_materials,
+           BOBBIN_OT_check_textures)
+
+
+def register_props():
+    bpy.types.WindowManager.bobbin_browser = PointerProperty(type=BobbinBrowser)
+
+
+def unregister_props():
+    global _previews
+    if hasattr(bpy.types.WindowManager, "bobbin_browser"):
+        del bpy.types.WindowManager.bobbin_browser
+    if _previews is not None:
+        from bpy.utils import previews
+        previews.remove(_previews)
+        _previews = None

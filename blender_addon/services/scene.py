@@ -338,6 +338,9 @@ def terrain_record(mat, terrain, engine_dir, source_dir, notes, extra):
     splat = None
     if terrain.get("splat"):
         path = Path(source_dir) / terrain["splat"]
+        for img in bpy.data.images:  # hand-painted in Texture Paint mode and not saved yet: save it first
+            if img.filepath and img.is_dirty and Path(bpy.path.abspath(img.filepath)).resolve() == path.resolve():
+                img.save()
         if not path.is_file():
             raise ValueError(f"material {mat.name}: splat image {terrain['splat']} is missing "
                              "(run Paint Terrain Layers again)")

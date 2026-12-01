@@ -46,17 +46,21 @@ class BobbinPreferences(bpy.types.AddonPreferences):
                          description="Ambient AI cars driving the roads built with Road From Curve (0 = none)")
     pedestrians: IntProperty(name="Pedestrians", default=12, min=0, max=128,
                              description="Ambient people walking the pavements of the roads (0 = none)")
+    texture_libraries: StringProperty(
+        name="Texture libraries", default="",
+        description="Folders of your own PBR texture sets for the Material Browser (separate several with ;)")
 
     def draw(self, context):
         layout = self.layout
-        for name in ("engine_dir", "gis_python", "tools_dir", "cache_dir", "ack_timeout", "offline", "runtime_args", "traffic", "pedestrians"):
+        for name in ("engine_dir", "gis_python", "tools_dir", "cache_dir", "ack_timeout", "offline", "runtime_args", "traffic",
+                     "pedestrians", "texture_libraries"):
             layout.prop(self, name)
         layout.operator("bobbin.check_project", icon="CHECKMARK")
 
 
 class _EnvPreferences:
     """Used when the module is registered outside Blender's add-on system (tests/blender_smoke.py)."""
-    tools_dir = cache_dir = runtime_args = ""
+    tools_dir = cache_dir = runtime_args = texture_libraries = ""
     traffic = 0
     pedestrians = 0
     ack_timeout = 30.0

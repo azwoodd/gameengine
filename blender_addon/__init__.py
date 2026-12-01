@@ -13,12 +13,14 @@ def register():
     properties.register()
     for cls in classes:
         bpy.utils.register_class(cls)
+    operators.material_browser.register_props()
 
 
 def unregister():
     tasks.shutdown()
     from .services import publish
     publish.stop_engine()
+    operators.material_browser.unregister_props()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)
     properties.unregister()

@@ -308,6 +308,58 @@ class BOBBIN_PT_assets(_Base, bpy.types.Panel):
             layout.label(text=f"{n} pending deletion(s), published by the next delta", icon="INFO")
 
 
+class BOBBIN_PT_material_browser(_Base, bpy.types.Panel):
+    bl_label = "Material Browser"
+    bl_parent_id = "BOBBIN_PT_project"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        from ..operators.material_browser import BOBBIN_OT_check_textures, browser_entries
+        layout = self.layout
+        b = context.window_manager.bobbin_browser
+        layout.prop(b, "source", expand=True)
+        row = layout.row(align=True)
+        row.prop(b, "category", text="")
+        row.prop(b, "search", text="", icon="VIEWZOOM")
+        if b.source == "USER":
+            row = layout.row(align=True)
+            row.operator("bobbin.browser_rescan", icon="FILE_REFRESH")
+            row.operator("bobbin.import_pbr_folder", icon="FILE_FOLDER")
+            if not properties.prefs().texture_libraries:
+                layout.label(text="Add your texture folders in the add-on preferences", icon="INFO")
+        layout.template_icon_view(b, "choice", show_labels=True, scale=6.0, scale_popup=5.0)
+        entry = next((e for e in browser_entries(context) if e["id"] == b.choice), None)
+        if entry is not None:
+            box = layout.box()
+            box.label(text=entry["name"], icon="MATERIAL")
+            details = [entry.get("provider", "")]
+            if entry.get("tile_m"):
+                details.append(f"{entry['tile_m']} m repeat")
+            if entry.get("max_size"):
+                details.append(f"max {entry['max_size']} px")
+            if entry.get("licence"):
+                details.append(entry["licence"])
+            box.label(text=" | ".join(d for d in details if d)[:100])
+            if entry.get("use"):
+                box.label(text=entry["use"][:100])
+        row = layout.row(align=True)
+        row.operator("bobbin.browser_assign", icon="CHECKMARK")
+        row.operator("bobbin.replace_material", icon="FILE_REFRESH")
+        mat = context.object.active_material if context.object else None
+        if mat is not None:
+            box = layout.box()
+            box.label(text=f"Active: {mat.name} ({mat.users} user(s))", icon="SHADING_TEXTURE")
+            if not mat.bobbin.library:
+                box.prop(mat.bobbin, "max_size")
+            box.prop(mat.bobbin, "tile_size")
+            box.operator("bobbin.material_variation", icon="DUPLICATE")
+        row = layout.row(align=True)
+        row.operator("bobbin.merge_duplicate_materials", icon="AUTOMERGE_ON")
+        row.operator("bobbin.check_textures", icon="VIEWZOOM")
+        for level, message in BOBBIN_OT_check_textures.last[:8]:
+            layout.label(text=message[:110], icon="ERROR" if level == "ERROR" else "INFO")
+
+
 class BOBBIN_PT_interiors(_Base, bpy.types.Panel):
     bl_label = "Interiors"
     bl_parent_id = "BOBBIN_PT_project"
@@ -448,12 +500,13 @@ class BOBBIN_PT_not_v1(_Base, bpy.types.Panel):
 
     def draw(self, context):
         col = self.layout.column(align=True)
-        for text in ("Terrain sculpt/paint/grade: not available in V1", "Road/rail curve tools: not available yet (model roads as meshes)",
-                     "Navigation meshes and lane graphs: not available in V1", "DDS profile/bake controls: not available in V1",
+        for text in ("Terrain sculpting: use Blender's own sculpt tools (Conform and Paint Terrain Layers handle roads and materials)",
+                     "Railway curve tools: not available yet (roads: Road From Curve)",
+                     "Navigation meshes: not available (traffic lanes come from roads)", "DDS profile/bake controls: not available in V1",
                      "Collision/LOD preview overlays: not available in V1", "Engine spawn-at-cursor: not available in V1",
                      "Chunk lock/unlock editing (use source/overrides.json): not available in V1"):
             col.label(text=text, icon="INFO")
 
 
 classes = (BOBBIN_PT_project, BOBBIN_PT_author, BOBBIN_PT_identity, BOBBIN_PT_world, BOBBIN_PT_chunks, BOBBIN_PT_assets,
-           BOBBIN_PT_interiors, BOBBIN_PT_publish, BOBBIN_PT_revisions, BOBBIN_PT_diagnostics, BOBBIN_PT_not_v1)
+           BOBBIN_PT_material_browser, BOBBIN_PT_interiors, BOBBIN_PT_publish, BOBBIN_PT_revisions, BOBBIN_PT_diagnostics, BOBBIN_PT_not_v1)
