@@ -210,11 +210,20 @@ class BOBBIN_PT_world(_Base, bpy.types.Panel):
             row.operator("bobbin.launch_engine", icon="PLAY")
 
 
+STATE_ICONS = {"not_acquired": "BLANK1", "available": "RADIOBUT_OFF", "generating": "SORTTIME",
+               "generated": "CHECKBOX_DEHLT", "loaded": "CHECKBOX_HLT", "modified": "GREASEPENCIL",
+               "published": "WORLD", "failed": "ERROR", "locked": "LOCKED"}
+GRID_MAX = 14
+
+
 class BOBBIN_PT_chunks(_Base, bpy.types.Panel):
     bl_label = "Geo / Chunks"
     bl_parent_id = "BOBBIN_PT_project"
 
     def draw(self, context):
+        from ..operators import chunk_manager as cmops
+        from ..services import chunk_manager as CM
+        from ..services import large_world as LW
         layout = self.layout
         root, world = _world(context)
         if world is None:
@@ -222,39 +231,145 @@ class BOBBIN_PT_chunks(_Base, bpy.types.Panel):
             return
         s = context.scene.bobbin_world
         try:
-            listing = worldinfo.chunks(root)
+            croot, cworld, geo, problems = cmops.world_context(context)
+            rows, st, batch = cmops.manager_rows(context, croot, cworld, geo, detailed=False)
         except (ValueError, OSError) as error:   # e.g. an unreadable overrides.json: show it, keep the panel
             layout.label(text=str(error)[:120], icon="ERROR")
             layout.operator("bobbin.repair_text_encoding", icon="TOOL_SETTINGS")
-            listing = []
-        box = layout.box()
-        if not listing:
-            box.label(text="No chunks generated yet")
-        for c in listing:
-            row = box.row(align=True)
-            selected = (c["i"], c["j"]) == (s.chunk_i, s.chunk_j)
-            op = row.operator("bobbin.select_chunk", text=f"({c['i']}, {c['j']})",
-                              icon="RADIOBUT_ON" if selected else "RADIOBUT_OFF", depress=selected)
-            op.i, op.j = c["i"], c["j"]
-            row.label(text=f"{worldinfo.chunk_state_label(c)}  {c['placements']} placements",
-                      icon="ERROR" if c.get("error") else "NONE")
-            if c.get("error"):
-                for line in (c["error"][i:i + 90] for i in range(0, min(len(c["error"]), 270), 90)):
-                    box.label(text=line)
+            return
+        listing = worldinfo.chunks(root)
         if any(c.get("error") for c in listing):
-            box.operator("bobbin.repair_text_encoding", icon="TOOL_SETTINGS")
-        row = layout.row(align=True)
+            for c in listing:
+                if c.get("error"):
+                    layout.label(text=f"c_{c['i']}_{c['j']}: {c['error'][:100]}", icon="ERROR")
+            layout.operator("bobbin.repair_text_encoding", icon="TOOL_SETTINGS")
+        sel = set(cmops.selection(context))
+        keys = set(rows) | sel
+        box = layout.box()
+        if not keys:
+            box.label(text="No acquired or generated chunks yet (Acquire Geographic Data)")
+        else:
+            i0, i1 = min(k[0] for k in keys), max(k[0] for k in keys)
+            j0, j1 = min(k[1] for k in keys), max(k[1] for k in keys)
+            if i1 - i0 >= GRID_MAX or j1 - j0 >= GRID_MAX:   # large worlds: centre the grid on the selected chunk
+                ci, cj = s.chunk_i, s.chunk_j
+                i0, i1 = ci - GRID_MAX // 2, ci + GRID_MAX // 2 - 1
+                j0, j1 = cj - GRID_MAX // 2, cj + GRID_MAX // 2 - 1
+                box.label(text=f"Showing I {i0}..{i1}, J {j0}..{j1} around the selected chunk", icon="INFO")
+            for j in range(j1, j0 - 1, -1):          # north at the top
+                row = box.row(align=True)
+                row.label(text=f"{j:>3}")
+                for i in range(i0, i1 + 1):
+                    r = rows.get((i, j))
+                    icon = STATE_ICONS[r["primary"]] if r else "BLANK1"
+                    op = row.operator("bobbin.chunk_pick", text="", icon=icon, depress=(i, j) in sel)
+                    op.i, op.j = i, j
+            box.label(text="Shift-click adds to the selection. North is up, east is right.")
+        legend = layout.column(align=True)
+        legend.scale_y = 0.8
+        for k in ("available", "generated", "loaded", "modified", "published", "failed"):
+            n = sum(1 for r in rows.values() if r["primary"] == k)
+            if n:
+                legend.label(text=f"{CM.STATE_LABELS[k]}: {n}", icon=STATE_ICONS[k])
+        for key in sorted(sel, key=lambda k: (k[1], k[0]))[:4]:
+            r = rows.get(key)
+            flags = ", ".join(CM.STATE_LABELS[f] for f in CM.STATES if r and f in r["flags"]) or "Not acquired"
+            extra = f"  {r['mode']}, {r['placements']} placements" if r and r.get("mode") else ""
+            layout.label(text=f"c_{key[0]}_{key[1]}: {flags}{extra}")
+            if r and r.get("error"):
+                layout.label(text=str(r["error"])[:110], icon="ERROR")
+        if len(sel) > 4:
+            layout.label(text=f"... {len(sel)} chunks selected")
+
+        col = layout.column(align=True)
+        row = col.row(align=True)
+        row.prop(s, "range_i0")
+        row.prop(s, "range_j0")
+        row = col.row(align=True)
+        row.prop(s, "range_i1")
+        row.prop(s, "range_j1")
+        row = col.row(align=True)
+        row.operator("bobbin.chunk_select", text="Rectangle").what = "RECT"
+        row.operator("bobbin.chunk_select", text="Missing").what = "MISSING"
+        row.operator("bobbin.chunk_select", text="Loaded").what = "LOADED"
+        row.operator("bobbin.chunk_select", text="", icon="X").what = "NONE"
+
+        busy = tasks.busy()
+        gen = layout.box()
+        gen.label(text="Generate", icon="WORLD")
+        gen.prop(s, "generation_mode")
+        row = gen.row(align=True)
+        row.enabled = not busy
+        row.operator("bobbin.batch_generate", text="Selected").target = "SELECTION"
+        row.operator("bobbin.batch_generate", text="All Missing").target = "MISSING"
+        op = gen.operator("bobbin.batch_generate", text="Regenerate Selected...", icon="FILE_REFRESH")
+        op.target, op.regenerate = "SELECTION", True
+        text = LW.batch_status_text(batch)
+        if text:
+            gen.label(text=text, icon="SORTTIME" if batch.get("status") == "running" else "INFO")
+        current = tasks.current()
+        row = gen.row(align=True)
+        if isinstance(current, LW.BatchTask) and current.running:
+            row.operator("bobbin.batch_control", text="Pause", icon="PAUSE").action = "PAUSE"
+            row.operator("bobbin.batch_control", text="Cancel", icon="CANCEL").action = "CANCEL"
+        elif batch:
+            if CM.resumable(batch):
+                row.operator("bobbin.batch_control", text="Resume", icon="PLAY").action = "RESUME"
+            if batch.get("failed"):
+                row.operator("bobbin.batch_control", text="Retry Failed", icon="FILE_REFRESH").action = "RETRY"
+            row.operator("bobbin.batch_control", text="Discard", icon="X").action = "DISCARD"
+        if any(c["status"] == "complete" for c in listing):
+            sizes = LW.chunk_disk_sizes(root, [(c["i"], c["j"]) for c in listing if c["status"] == "complete"][:8])
+            missing = len(CM.missing(rows))
+            if missing:
+                sec, nb = CM.estimate(missing, (batch or {}).get("timings"), sizes)
+                gen.label(text=f"{missing} missing chunk(s): {CM.describe_estimate(sec, nb)}")
+
+        load = layout.box()
+        load.label(text="Scene", icon="SCENE_DATA")
+        row = load.row(align=True)
+        row.enabled = not busy
+        row.operator("bobbin.chunks_load", icon="IMPORT")
+        row.operator("bobbin.chunks_unload", icon="EXPORT")
+        row = load.row(align=True)
+        row.enabled = not busy
+        row.operator("bobbin.load_overview", icon="VIEW_ORTHO")
+        row.prop(s, "overview_step", text="Grid m")
+        row = load.row(align=True)
+        row.enabled = not busy
+        row.operator("bobbin.load_references", icon="CURVE_PATH")
+        row.operator("bobbin.check_chunk_edits", icon="VIEWZOOM")
+        cats = sorted({o.get("bobbin_reference_category") for o in bpy.data.objects
+                       if o.get("bobbin_reference_category")})
+        if cats:
+            grid = load.grid_flow(columns=2, align=True)
+            for cat in cats:
+                visible = any(not o.hide_viewport for o in bpy.data.objects
+                              if o.get("bobbin_reference_category") == cat)
+                op = grid.operator("bobbin.reference_visibility", text=cat.replace("_", " "),
+                                   icon="HIDE_OFF" if visible else "HIDE_ON", depress=visible)
+                op.category, op.visible = cat, not visible
+        if st["parked"]:
+            load.label(text=f"{len(st['parked'])} chunk(s) parked with unpublished edits (Load to continue)",
+                       icon="GREASEPENCIL")
+        if st["modified"] - st["parked"]:
+            load.label(text=f"{len(st['modified'] - st['parked'])} loaded chunk(s) with unpublished edits",
+                       icon="GREASEPENCIL")
+
+        exp = layout.box()
+        exp.label(text="Expand World (adds the I/J rectangle above)", icon="FULLSCREEN_ENTER")
+        exp.operator("bobbin.expand_world", icon="ADD")
+
+        sub = layout.column(align=True)
+        sub.enabled = not busy
+        row = sub.row(align=True)
         row.prop(s, "chunk_i")
         row.prop(s, "chunk_j")
-        busy = tasks.busy()
-        col = layout.column(align=True)
-        col.enabled = not busy
-        col.operator("bobbin.generate_chunk", icon="WORLD")
-        row = col.row(align=True)
+        sub.operator("bobbin.generate_chunk", icon="WORLD")
+        row = sub.row(align=True)
         for d, icon in (("NORTH", "TRIA_UP"), ("EAST", "TRIA_RIGHT"), ("SOUTH", "TRIA_DOWN"), ("WEST", "TRIA_LEFT")):
             row.operator("bobbin.generate_adjacent", text=d[0], icon=icon).direction = d
-        col.operator("bobbin.load_chunk", icon="IMPORT")
-        layout.label(text="Regenerate a completed chunk (--force): not available in V1", icon="INFO")
+        sub.operator("bobbin.load_chunk", icon="IMPORT")
 
 
 class BOBBIN_PT_assets(_Base, bpy.types.Panel):

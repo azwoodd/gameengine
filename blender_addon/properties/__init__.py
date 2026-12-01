@@ -116,6 +116,20 @@ class BobbinWorldSettings(bpy.types.PropertyGroup):
     wait_for_ack: BoolProperty(name="Wait for runtime ack", default=True)
     deletions: CollectionProperty(type=BobbinTombstone)
     show_all_revisions: BoolProperty(name="Show revisions off the active chain", default=False)
+    # V1.4 chunk manager (brief §10-§12)
+    chunk_selection: StringProperty(name="Selected chunks", default="",
+                                    description="Chunks selected in the chunk manager: 'i,j;i,j'")
+    generation_mode: EnumProperty(name="Mode", default="full", items=[
+        ("full", "Full procedural", "Detailed procedural buildings, roads, bridges, trees (V1.3 output)"),
+        ("blockout", "Volumetric blockout", "Simple building volumes and road ribbons, plus reference lines"),
+        ("reference", "Reference layout", "Terrain plus reference lines: road/rail centrelines, footprints, water "
+                                          "edges, bridges and tunnels"),
+        ("terrain", "Terrain only", "Measured bare-earth terrain (and water surfaces)")])
+    range_i0: IntProperty(name="I from", default=0)
+    range_j0: IntProperty(name="J from", default=0)
+    range_i1: IntProperty(name="I to", default=0)
+    range_j1: IntProperty(name="J to", default=0)
+    overview_step: FloatProperty(name="Overview grid (m)", default=10.0, min=2.0, max=50.0)
 
 
 class BobbinObjectSettings(bpy.types.PropertyGroup):
@@ -132,7 +146,9 @@ class BobbinObjectSettings(bpy.types.PropertyGroup):
         ("VEHICLE_WHEEL", "Vehicle wheel", "Wheel mesh of the parent vehicle: origin at the wheel centre, axle along X"),
         ("VEHICLE_SEAT", "Vehicle driver seat", "Driver's hip point (the seated pelvis goes here)"),
         ("VEHICLE_EXIT", "Vehicle exit", "Where the driver stands after getting out (on the ground beside a door)"),
-        ("VEHICLE_COM", "Vehicle centre of mass", "Centre of mass of the parent vehicle")])
+        ("VEHICLE_COM", "Vehicle centre of mass", "Centre of mass of the parent vehicle"),
+        ("REFERENCE", "Reference (not published)",
+         "V1.4: overview meshes and reference lines - shown for authoring, never published")])
     animation_source: PointerProperty(name="Animation source", type=bpy.types.Object,
                                       poll=lambda self, obj: obj.type == "ARMATURE",
                                       description="Standard rig whose actions this character plays (retargeted to this "

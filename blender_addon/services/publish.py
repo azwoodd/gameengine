@@ -190,6 +190,24 @@ def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
     index = worldinfo.read_index(root, active) if active != "none" else None
     known = state.known(active) if active != "none" else None
     has_deletions = bool(snap.deletions or snap.feature_deletions)
+    # V1.4 (brief §12): with chunks unloaded or parked, only a delta preserves them - a full snapshot rebuilds every
+    # chunk from the generated source and would drop their published and parked edits.
+    from . import large_world
+    generated = {(c["i"], c["j"]) for c in worldinfo.chunks(str(root)) if c.get("status") == "complete"}
+    loaded = set(large_world.chunk_collections(context.scene))
+    parked = set(large_world.parked_chunks(root))
+    unloaded = sorted(generated - loaded)
+    if parked and index is None:
+        raise PublishError([f"{len(parked)} chunk(s) are parked with unpublished edits "
+                            f"({', '.join(f'c_{i}_{j}' for i, j in sorted(parked)[:6])}): load them before the "
+                            "first publish"])
+    if mode == "FULL" and index is not None and (parked or unloaded):
+        raise PublishError([f"a full snapshot would rebuild the unloaded chunks "
+                            f"({', '.join(f'c_{i}_{j}' for i, j in (sorted(parked) or unloaded)[:6])}) from the "
+                            "generated source and drop their published or parked edits: publish with Auto or "
+                            "Delta (only what the scene holds changes), or load them first"])
+    if mode == "AUTO" and index is not None and index.get("version") == 3 and (parked or unloaded):
+        mode = "DELTA"
     if mode == "AUTO":
         if index is None or index.get("version") != 3:
             mode = "FULL"
@@ -198,7 +216,8 @@ def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
         else:
             mode = "DELTA"
     plan = {"mode": mode, "scope": scope, "expected": active, "root": root, "state": state, "info": info,
-            "prefs": prefs, "notes": gathered["notes"], "exported": gathered["exported"]}
+            "prefs": prefs, "notes": gathered["notes"], "exported": gathered["exported"],
+            "object_names": [o.name for o in objects]}
     if mode == "FULL":
         base_path = source / "manifest.json"
         base = read_json(base_path) if base_path.is_file() else None
@@ -278,6 +297,9 @@ def start_publish(context, plan, on_finish=None):
             state.save()
             task.revision = rev
             _set_last("published", f"{exit_message(0)} {rev[:12]} ({plan['mode'].lower()})", rev, plan.get("summary"))
+            from . import large_world   # V1.4: published objects are no longer "modified"
+            large_world.stamp([bpy.data.objects[n] for n in plan.get("object_names", []) if n in bpy.data.objects])
+            large_world.EDIT_CACHE["modified"] = set()
             record(scene, plan["root"], dict(entry, status="published", exit=0, revision=rev, message=last["message"]))
             task.note(last["message"])
             if plan["prefs"] is not None and getattr(scene.bobbin_world, "wait_for_ack", True):

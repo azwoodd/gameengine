@@ -126,15 +126,22 @@ def main():
         names = [e["name"] for e in entries]
         assert names == ["mossy_planks", "tiles012"], names
         sets = browser.user_sets()
-        assert sets[1]["problems"] and "DirectX" in sets[1]["problems"][0], sets[1]
+        # V1.4 Phase T: a DirectX-only set is no longer refused - it imports with the green flip, and the
+        # analyser reads the flip back (normal_options.flip_green at publish).
+        assert sets[1]["problems"] == [] and sets[1]["flip_green"], sets[1]
         b.choice = next(e["id"] for e in entries if e["name"] == "tiles012")
-        before = len(bpy.data.materials)
-        try:
-            bpy.ops.bobbin.browser_assign(mode="SLOT")
-            raise AssertionError("the DirectX-only set must be refused")
-        except RuntimeError as error:
-            assert "DirectX" in str(error), error
-        assert len(bpy.data.materials) == before   # refused with the reason, nothing created
+        bpy.ops.mesh.primitive_plane_add(size=2, location=(-5, 0, 0))
+        op("bobbin.browser_assign", mode="SLOT")
+        tiles = bpy.context.active_object.data.materials[0]
+        for o in bpy.context.scene.objects:
+            o.select_set(o == cube)
+        bpy.context.view_layer.objects.active = cube
+        assert tiles.name.startswith("tiles012"), tiles.name
+        names_lib = set(addon.services.materials.library_names(str(ROOT)))
+        assert scenesvc.validate_material(tiles, names_lib) == [], scenesvc.validate_material(tiles, names_lib)
+        _, plan, problems = scenesvc.custom_material_plan(tiles)
+        assert problems == [] and plan["normal_options"] == {"flip_green": True}, (problems, plan["normal_options"])
+        ok("DirectX-only set imported with the green flip (V1.4 Phase T; V1.3 refused it)")
         b.choice = next(e["id"] for e in entries if e["name"] == "mossy_planks")
         bpy.ops.mesh.primitive_plane_add(size=4, location=(5, 0, 0))
         plane = bpy.context.active_object
@@ -164,7 +171,7 @@ def main():
         assert scenesvc.validate_material(planks, set(addon.services.materials.library_names(str(ROOT)))) == []
         again = browser.resolve_choice(bpy.context)
         assert again == planks       # one shared definition, not a copy per assignment
-        ok("texture library: 2 sets found (DirectX-only set refused with the reason), mossy_planks imported as one "
+        ok("texture library: 2 sets found (DirectX-only set imported with the flip), mossy_planks imported as one "
            "shared material (base + OpenGL normal + ARM as ORM) and assigned to 2 selected faces")
 
         # Variation of the library rock material.

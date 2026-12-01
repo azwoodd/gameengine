@@ -58,7 +58,9 @@ def _chunk_summary(folder):
     return {"status": doc.get("status", "incomplete"), "chunk": doc.get("chunk"), "world": doc.get("world"),
             "records": len(records), "placements": placements, "features": len(records) - placements,
             "record_ids": {r.get("id") for r in records}, "bounds_bng": doc.get("bounds_bng"),
-            "conflicts": len(conflicts.get("conflicts", [])), "generator": (doc.get("generator") or {}).get("version")}
+            "conflicts": len(conflicts.get("conflicts", [])), "generator": (doc.get("generator") or {}).get("version"),
+            "mode": doc.get("mode", "full"),
+            "references": sum(1 for r in records if r.get("kind") == "reference")}
 
 
 def chunks(world_dir):

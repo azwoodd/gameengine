@@ -90,7 +90,10 @@ class BOBBIN_OT_acquire_geo(bpy.types.Operator):
         if tasks.busy():
             self.report({"ERROR"}, f"'{tasks.current().title}' is still running")
             return {"CANCELLED"}
-        steps = G.acquisition_steps(str(python), info["geo_worker"], root)
+        # V1.4 (expansion): once chunks exist, the vector alignment is fixed - recalibrating would silently shift
+        # newly generated content against the existing chunks. H0 is likewise kept (h0.py writes it only once).
+        has_chunks = any((root / "source" / "chunks").glob("c_*_*/chunk.json")) if root else False
+        steps = G.acquisition_steps(str(python), info["geo_worker"], root, calibrate=not has_chunks)
         env = jobs.child_env()
         results = {}
 
@@ -139,6 +142,8 @@ class BOBBIN_OT_acquire_geo(bpy.types.Operator):
                                                                       on_line=jobs.geo_progress))
                      for title, cmd in steps]
         task = tasks.ProcessTask("Acquire geographic data", factories, on_done=done, on_finish=finish)
+        if has_chunks:
+            task.note("vector alignment kept: the world already has generated chunks")
         tasks.start(task)
         self.report({"INFO"}, "Acquiring LiDAR and vectors in the background (see the task line in the panel)")
         return {"FINISHED"}
