@@ -459,6 +459,8 @@ def castlefield(addon, tmp):
         {"version": 1, "locks": [], "deletions": [], "replacements": [], "additions": []}))
     shutil.copytree(src / "source" / "shared", world / "source" / "shared")
     shutil.copytree(src / "source" / "chunks" / "c_0_0", world / "source" / "chunks" / "c_0_0")
+    # The complete chunk (0,0) references the committed hand-made warehouse assets (V1.1 interior); copy them too.
+    shutil.copytree(src / "source" / "manual", world / "source" / "manual")
     configure(addon, world)
     tasks = addon.services.tasks
     for o in list(bpy.context.scene.objects):

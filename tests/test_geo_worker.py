@@ -289,5 +289,33 @@ class ProvenanceTests(unittest.TestCase):
             Path(f.name).unlink()
 
 
+    def test_repacked_archive_with_identical_members_is_accepted(self):
+        # V1.3: EA re-zips every download (different archive bytes, identical files inside).
+        import hashlib
+        import zipfile
+        from provenance import validate
+        folder = ROOT / "data" if (ROOT / "data").exists() else Path(tempfile.gettempdir())
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            members = {"tile_DTM_1m.tif": b"raster bytes", "tile_DTM_1m.tfw": b"1.0\n"}
+            digests = {k: hashlib.sha256(v).hexdigest() for k, v in members.items()}
+            first, second = Path(tmp) / "a.zip", Path(tmp) / "b.zip"
+            with zipfile.ZipFile(first, "w") as z:
+                for k, v in members.items():
+                    z.writestr(k, v)
+            with zipfile.ZipFile(second, "w", compression=zipfile.ZIP_DEFLATED) as z:   # re-packed differently
+                for k, v in reversed(list(members.items())):
+                    z.writestr(k, v)
+            from acquire import sha256_file
+            p = self.good()
+            rel = lambda q: str(q.relative_to(ROOT)) if q.is_relative_to(ROOT) else str(q)  # noqa: E731
+            p["datasets"][0].update(file=rel(second), sha256=sha256_file(first), members_sha256=digests)
+            self.assertNotEqual(sha256_file(first), sha256_file(second))
+            self.assertFalse(any("digest mismatch" in b for b in validate(p, None, check_files=True)))
+            with zipfile.ZipFile(second, "w") as z:   # a changed member is still refused
+                z.writestr("tile_DTM_1m.tif", b"different raster")
+                z.writestr("tile_DTM_1m.tfw", b"1.0\n")
+            self.assertTrue(any("digest mismatch" in b for b in validate(p, None, check_files=True)))
+
+
 if __name__ == "__main__":
     unittest.main()

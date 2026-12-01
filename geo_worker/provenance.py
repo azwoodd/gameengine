@@ -157,8 +157,27 @@ def validate(prov, required_bounds=None, check_files=True):
             from acquire import sha256_file
             path = ROOT / d["file"]
             if path.exists() and sha256_file(path) != d["sha256"]:
-                bad.append(f"{name}: cached file digest mismatch ({d['file']})")
+                # V1.3: providers re-pack downloads (the EA zips differ byte-wise on every request). The archive is
+                # accepted when every recorded member - the data actually used - still has its recorded digest.
+                if not _members_match(path, d.get("members_sha256")):
+                    bad.append(f"{name}: cached file digest mismatch ({d['file']})")
     return bad
+
+
+def _members_match(archive, members):
+    """True when the archive contains exactly the recorded members with the recorded SHA-256 digests."""
+    import hashlib
+    import zipfile
+    if not members:
+        return False
+    try:
+        with zipfile.ZipFile(archive) as z:
+            names = {Path(i.filename).name: i for i in z.infolist() if not i.is_dir()}
+            if set(names) != set(members):
+                return False
+            return all(hashlib.sha256(z.read(names[n])).hexdigest() == members[n] for n in members)
+    except (OSError, zipfile.BadZipFile):
+        return False
 
 
 def required_contexts(world_dir, chunks=None):
