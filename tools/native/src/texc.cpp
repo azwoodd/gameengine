@@ -31,7 +31,8 @@ using namespace DirectX;
 
 namespace {
 
-constexpr int kVersion = 2;  // V1.3: channel selection, normal strength
+constexpr int kVersion = 3;  // V1.3: channel selection, normal strength. V1.4: DDS sources, normal layouts,
+                             // green flip, channel invert/scale
 constexpr size_t kMaxInputBytes = size_t(256) << 20;
 constexpr size_t kMaxSide = 4096;
 
@@ -44,12 +45,17 @@ struct Args {
     size_t max_size = 1024;
     unsigned threads = 1;
     bool wrap = true, decode_check = false;
+    // V1.4: per-channel operations for ORM sources (gloss -> roughness = invert), normal-map layout / convention.
+    std::map<std::string, bool> invert;    // ao, roughness, metallic
+    std::map<std::string, float> scale;    // ao, roughness, metallic
+    bool normal_flip_green = false;        // DirectX (Y down) normal map -> OpenGL/glTF (Y up)
+    std::string normal_layout = "auto";    // auto (2-channel sources rebuild Z), rgb, rg (rebuild Z), ag (DXT5nm)
 };
 
 struct Picture {  // float RGBA, values in [0,1] as stored in the file
     size_t w = 0, h = 0;
     int bits = 8, channels = 0;
-    std::string path, sha256;
+    std::string path, sha256, format = "png/jpeg";
     std::vector<float> px;
 };
 
@@ -68,16 +74,79 @@ float parse_float(const std::string& s, const char* name) {
     return v;
 }
 
+const char* dxgi_name(DXGI_FORMAT f) {
+    switch (f) {
+        case DXGI_FORMAT_BC1_UNORM: return "BC1"; case DXGI_FORMAT_BC1_UNORM_SRGB: return "BC1_SRGB";
+        case DXGI_FORMAT_BC2_UNORM: return "BC2"; case DXGI_FORMAT_BC2_UNORM_SRGB: return "BC2_SRGB";
+        case DXGI_FORMAT_BC3_UNORM: return "BC3"; case DXGI_FORMAT_BC3_UNORM_SRGB: return "BC3_SRGB";
+        case DXGI_FORMAT_BC4_UNORM: return "BC4"; case DXGI_FORMAT_BC4_SNORM: return "BC4_SNORM";
+        case DXGI_FORMAT_BC5_UNORM: return "BC5"; case DXGI_FORMAT_BC5_SNORM: return "BC5_SNORM";
+        case DXGI_FORMAT_BC6H_UF16: return "BC6H_UF16"; case DXGI_FORMAT_BC6H_SF16: return "BC6H_SF16";
+        case DXGI_FORMAT_BC7_UNORM: return "BC7"; case DXGI_FORMAT_BC7_UNORM_SRGB: return "BC7_SRGB";
+        case DXGI_FORMAT_R8G8B8A8_UNORM: return "RGBA8"; case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: return "RGBA8_SRGB";
+        case DXGI_FORMAT_B8G8R8A8_UNORM: return "BGRA8"; case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: return "BGRA8_SRGB";
+        case DXGI_FORMAT_B8G8R8X8_UNORM: return "BGRX8"; case DXGI_FORMAT_R8G8_UNORM: return "RG8";
+        case DXGI_FORMAT_R8_UNORM: return "R8"; case DXGI_FORMAT_A8_UNORM: return "A8";
+        case DXGI_FORMAT_B5G6R5_UNORM: return "B5G6R5"; case DXGI_FORMAT_R16G16B16A16_UNORM: return "RGBA16";
+        default: return nullptr;
+    }
+}
+
+// V1.4: DDS source textures (BC1-BC5, BC7, uncompressed 8/16-bit; legacy DXT1/3/5, ATI1/ATI2 FourCCs are read by
+// DirectXTex). The top mip is decoded to float with the values AS STORED: sRGB formats are reinterpreted as their
+// linear twins so the base-colour path decodes sRGB itself, exactly as for PNG/JPEG. HDR (BC6H) and unlisted formats
+// are refused with their name - never silently converted.
+Picture load_dds(const std::vector<uint8_t>& file, Picture& p) {
+    TexMetadata md{};
+    ScratchImage loaded;
+    check(LoadFromDDSMemory(file.data(), file.size(), DDS_FLAGS_NONE, &md, loaded), "LoadFromDDSMemory");
+    if (md.dimension != TEX_DIMENSION_TEXTURE2D || md.arraySize != 1 || md.depth != 1 || md.IsCubemap())
+        throw ToolError(kExitInvalid, "DDS cube maps, volumes and arrays are not supported as material textures: " + p.path);
+    const char* name = dxgi_name(md.format);
+    if (!name || md.format == DXGI_FORMAT_BC6H_UF16 || md.format == DXGI_FORMAT_BC6H_SF16)
+        throw ToolError(kExitInvalid, std::string("DDS format ") + (name ? name : std::to_string(int(md.format)).c_str()) +
+                                          " is not supported for material textures (use BC1-BC5, BC7 or 8-bit RGBA): " + p.path);
+    p.format = std::string("DDS ") + name;
+    const Image* top = loaded.GetImage(0, 0, 0);
+    Image src = *top;
+    src.format = MakeLinear(src.format);   // same bytes, no sRGB decode: values as stored
+    ScratchImage flt;
+    if (IsCompressed(src.format)) check(Decompress(src, DXGI_FORMAT_R32G32B32A32_FLOAT, flt), "Decompress");
+    else check(Convert(src, DXGI_FORMAT_R32G32B32A32_FLOAT, TEX_FILTER_DEFAULT, TEX_THRESHOLD_DEFAULT, flt), "Convert");
+    const Image* f = flt.GetImage(0, 0, 0);
+    p.w = f->width;
+    p.h = f->height;
+    if (p.w > kMaxSide * 4 || p.h > kMaxSide * 4) throw ToolError(kExitInvalid, "DDS too large: " + p.path);
+    const bool snorm = md.format == DXGI_FORMAT_BC4_SNORM || md.format == DXGI_FORMAT_BC5_SNORM;
+    switch (md.format) {
+        case DXGI_FORMAT_BC4_UNORM: case DXGI_FORMAT_BC4_SNORM: case DXGI_FORMAT_R8_UNORM: p.channels = 1; break;
+        case DXGI_FORMAT_BC5_UNORM: case DXGI_FORMAT_BC5_SNORM: case DXGI_FORMAT_R8G8_UNORM: p.channels = 2; break;
+        default: p.channels = HasAlpha(md.format) ? 4 : 3;
+    }
+    p.bits = md.format == DXGI_FORMAT_R16G16B16A16_UNORM ? 16 : 8;
+    p.px.resize(p.w * p.h * 4);
+    for (size_t y = 0; y < p.h; ++y) {
+        const float* r = reinterpret_cast<const float*>(f->pixels + y * f->rowPitch);
+        for (size_t x = 0; x < p.w * 4; ++x) {
+            float v = r[x];
+            if (snorm && (x % 4) < 2) v = v * 0.5f + 0.5f;
+            p.px[y * p.w * 4 + x] = std::isfinite(v) ? std::min(std::max(v, 0.f), 1.f) : 0.f;
+        }
+    }
+    return p;
+}
+
 Picture load(const std::string& path) {
     Picture p;
     p.path = path;
     const std::vector<uint8_t> file = read_file(path, kMaxInputBytes);
     p.sha256 = sha256_hex(file.data(), file.size());
     if (file.size() > size_t(INT32_MAX)) throw ToolError(kExitInvalid, "input too large");
+    if (file.size() >= 4 && std::memcmp(file.data(), "DDS ", 4) == 0) return load_dds(file, p);
     const int n = static_cast<int>(file.size());
     int w = 0, h = 0, c = 0;
     if (!stbi_info_from_memory(file.data(), n, &w, &h, &c))
-        throw ToolError(kExitInvalid, "unsupported or corrupt image (PNG/JPEG only): " + path);
+        throw ToolError(kExitInvalid, "unsupported or corrupt image (PNG/JPEG/DDS): " + path);
     p.w = size_t(w);
     p.h = size_t(h);
     p.channels = c;
@@ -95,6 +164,17 @@ Picture load(const std::string& path) {
         stbi_image_free(d);
     }
     return p;
+}
+
+const char* kOrmNames[3] = {"ao", "roughness", "metallic"};
+
+// V1.4: invert (e.g. a gloss map used as roughness) then scale, clamped to [0, 1].
+float channel_op(const Args& a, const std::string& name, float v) {
+    auto inv = a.invert.find(name);
+    if (inv != a.invert.end() && inv->second) v = 1.f - v;
+    auto sc = a.scale.find(name);
+    if (sc != a.scale.end()) v *= sc->second;
+    return std::min(std::max(v, 0.f), 1.f);
 }
 
 float srgb_to_linear(float c) { return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f); }
@@ -252,7 +332,14 @@ int run(const Args& a) {
         Picture& p = inputs[0];
         for (size_t i = 0; i < p.w * p.h; ++i) {
             float* v = &p.px[i * 4];
-            float x = (v[0] * 2 - 1) * a.normal_strength, y = (v[1] * 2 - 1) * a.normal_strength, z = v[2] * 2 - 1;
+            // V1.4 layouts: AG (DXT5nm: X in alpha, Y in green); RG / two-channel sources (BC5, RG8) rebuild Z.
+            const bool ag = a.normal_layout == "ag";
+            float x = (ag ? v[3] : v[0]) * 2 - 1, y = v[1] * 2 - 1, z = v[2] * 2 - 1;
+            if (a.normal_flip_green) y = -y;   // DirectX (Y down) -> OpenGL/glTF (Y up)
+            if (ag || a.normal_layout == "rg" || (a.normal_layout == "auto" && p.channels == 2))
+                z = std::sqrt(std::max(0.f, 1.f - x * x - y * y));
+            x *= a.normal_strength;
+            y *= a.normal_strength;
             const float len = std::sqrt(x * x + y * y + z * z);
             if (len < 1e-6f) { x = 0; y = 0; z = 1; } else { x /= len; y /= len; z /= len; }
             v[0] = x; v[1] = y; v[2] = z; v[3] = 1;
@@ -272,10 +359,12 @@ int run(const Args& a) {
                 const float* r = row(*img, y);
                 for (size_t x = 0; x < tw; ++x) {
                     float* d = &base[(y * tw + x) * 4];
-                    if (names[k] == "orm") { d[0] = r[x * 4]; d[1] = r[x * 4 + 1]; d[2] = r[x * 4 + 2]; }
-                    else {  // one channel of a separate map (default R: greyscale maps)
+                    if (names[k] == "orm") {
+                        for (int c = 0; c < 3; ++c) d[c] = channel_op(a, kOrmNames[c], r[x * 4 + c]);
+                    } else {  // one channel of a separate map (default R: greyscale maps)
                         auto ch = a.channel.find(names[k]);
-                        d[names[k] == "ao" ? 0 : names[k] == "roughness" ? 1 : 2] = r[x * 4 + (ch == a.channel.end() ? 0 : ch->second)];
+                        d[names[k] == "ao" ? 0 : names[k] == "roughness" ? 1 : 2] =
+                            channel_op(a, names[k], r[x * 4 + (ch == a.channel.end() ? 0 : ch->second)]);
                     }
                 }
             }
@@ -416,20 +505,22 @@ int run(const Args& a) {
         check_json += ",\"levels\":" + levels + "}";
     }
 
-    std::string sources = "[";
+    std::string sources = "[", sources_fmt;
     for (size_t k = 0; k < inputs.size(); ++k) {
         char b[96];
         std::snprintf(b, sizeof b, ",\"width\":%zu,\"height\":%zu,\"bits\":%d,\"channels\":%d,\"sha256\":", inputs[k].w,
                       inputs[k].h, inputs[k].bits, inputs[k].channels);
+        sources_fmt += (k ? "," : "") + json_string(inputs[k].format);
         sources += (k ? ",{" : "{") + std::string("\"map\":") + json_string(names[k]) + ",\"path\":" +
                    json_string(inputs[k].path) + b + json_string(inputs[k].sha256) + "}";
     }
     sources += "]";
     std::printf("{\"tool\":\"bobbin_texc\",\"version\":%d,\"role\":%s,\"format\":%d,\"width\":%zu,\"height\":%zu,"
-                "\"mips\":%zu,\"bytes\":%zu,\"sha256\":%s,\"alpha\":%s,\"sources\":%s,\"decode_check\":%s}\n",
+                "\"mips\":%zu,\"bytes\":%zu,\"sha256\":%s,\"alpha\":%s,\"sources\":%s,\"source_formats\":[%s],\"decode_check\":%s}\n",
                 kVersion, json_string(a.role).c_str(), int(fmt), md.width, md.height, md.mipLevels, blob.GetBufferSize(),
                 json_string(sha256_hex(blob.GetBufferPointer(), blob.GetBufferSize())).c_str(),
-                json_string(a.role == "base" ? a.alpha : "none").c_str(), sources.c_str(), check_json.c_str());
+                json_string(a.role == "base" ? a.alpha : "none").c_str(), sources.c_str(), sources_fmt.c_str(),
+                check_json.c_str());
     return 0;
 }
 
@@ -455,6 +546,16 @@ Args parse(int argc, char** argv) {
             if (a.channel.count(name)) throw ToolError(kExitInvalid, "duplicate " + k);
             a.channel[name] = int(parse_float(value(), k.c_str()));
         } else if (k == "--normal-strength") a.normal_strength = parse_float(value(), "--normal-strength");
+        else if (k == "--ao-invert" || k == "--roughness-invert" || k == "--metallic-invert")
+            a.invert[k.substr(2, k.size() - 2 - 7)] = true;
+        else if (k == "--ao-scale" || k == "--roughness-scale" || k == "--metallic-scale")
+            a.scale[k.substr(2, k.size() - 2 - 6)] = parse_float(value(), k.c_str());
+        else if (k == "--normal-flip-green") a.normal_flip_green = true;
+        else if (k == "--normal-layout") {
+            a.normal_layout = value();
+            if (a.normal_layout != "auto" && a.normal_layout != "rgb" && a.normal_layout != "rg" && a.normal_layout != "ag")
+                throw ToolError(kExitInvalid, "--normal-layout must be auto, rgb, rg or ag");
+        }
         else if (k == "--max-size") a.max_size = size_t(parse_float(value(), "--max-size"));
         else if (k == "--threads") a.threads = unsigned(parse_float(value(), "--threads"));
         else if (k == "--no-wrap") a.wrap = false;
