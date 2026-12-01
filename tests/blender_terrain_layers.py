@@ -113,7 +113,7 @@ def main():
         world.mkdir()
         (world / "world.json").write_text(json.dumps({
             "version": 1, "id": WORLD_ID, "crs": "EPSG:27700", "origin_e": 383000, "origin_n": 397500, "h0": 22.0,
-            "chunk_m": 250, "cell_m": 125, "buffer_m": 25}, indent=1))
+            "chunk_m": 250, "cell_m": 125, "buffer_m": 25}, indent=1), encoding="utf-8", newline="\n")
         prefs = bpy.context.preferences.addons[MODULE].preferences
         prefs.engine_dir = str(ROOT)
         prefs.gis_python = shutil.which("python3") or sys.executable
@@ -199,10 +199,10 @@ def main():
         last = addon.services.publish.last
         code = task.exit_code if task.exit_code is not None else (0 if task.state == "done" else None)
         assert code == 0, f"publish failed: {last['message']} | {list(task.log)[-6:]}"
-        active = (world / "store" / "active").read_text().strip()
+        active = (world / "store" / "active").read_text(encoding="utf-8").strip()
         ok(f"publish -> revision {active[:12]}")
 
-        manifest = json.loads((world / "source" / "worldbuilder.manifest.json").read_text())
+        manifest = json.loads((world / "source" / "worldbuilder.manifest.json").read_text(encoding="utf-8"))
         by_id = {m["id"]: m for m in manifest["materials"]}
         terr = [m for m in manifest["materials"] if m.get("terrain")]
         assert len(terr) == 2, [m["name"] for m in manifest["materials"]]

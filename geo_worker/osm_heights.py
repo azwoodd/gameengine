@@ -47,7 +47,7 @@ def estimate(poly, dtm, dsm):
 def load(world, box_frame, cache_root):
     """DTM and DSM Rasters (authoring frame, heights above H0) covering box_frame (x0, y0, x1, y1)."""
     e0, n0, h0 = world["origin_e"], world["origin_n"], world["h0"]
-    index = json.loads((cache_root / "ea/index.json").read_text())
+    index = json.loads((cache_root / "ea/index.json").read_text(encoding="utf-8"))
     pad = 4.0
     box = (np.floor(box_frame[0] - pad) + e0, np.floor(box_frame[1] - pad) + n0,
            np.ceil(box_frame[2] + pad) + e0, np.ceil(box_frame[3] + pad) + n0)
@@ -68,10 +68,10 @@ def main(argv=None):
     p.add_argument("--out", required=True)
     p.add_argument("--cache", default=None)
     a = p.parse_args(argv)
-    world = json.loads((Path(a.world) / "world.json").read_text())
+    world = json.loads((Path(a.world) / "world.json").read_text(encoding="utf-8"))
     if world.get("h0") is None:
         raise SystemExit("world.json h0 is null")
-    feet = json.loads(Path(a.inp).read_text())["footprints"]
+    feet = json.loads(Path(a.inp).read_text(encoding="utf-8"))["footprints"]
     polys = {}
     for f in feet:
         try:
@@ -95,7 +95,7 @@ def main(argv=None):
                 continue
             result["heights"][fid] = {"dsm_height": None if h is None else round(h, 2), "ground_min": round(gmin, 3),
                                       "ground_med": round(gmed, 3), "samples": n}
-    Path(a.out).write_text(json.dumps(result, indent=1))
+    Path(a.out).write_text(json.dumps(result, indent=1), encoding="utf-8", newline="\n")
     print(json.dumps({"footprints": len(feet), "estimated": sum(1 for v in result["heights"].values()
                                                                   if v.get("dsm_height") is not None)}))
 

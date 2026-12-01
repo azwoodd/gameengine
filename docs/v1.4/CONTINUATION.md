@@ -1,0 +1,22 @@
+# Bobbin Mill V1.4 - continuation checkpoint
+
+**Read this first.** Branch `claude/bobbin-v1.4` (from the V1.3 checkpoint `5f63688`, which stays on
+`claude/optimistic-knuth-vaxm98`). Brief: `BRIEF_SUMMARY.md`. Defects: `DEFECTS.md`. Environment set-up and test
+commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GIS packages, Blender 5.3 at
+/opt/blender, lavapipe via `mesa-vulkan-drivers xvfb`).
+
+## Done
+| Item | Result |
+|---|---|
+| U01 UTF-8 text I/O + repair | all pipeline text I/O UTF-8, per-chunk errors, Repair Text Encoding - Linux PASS |
+
+## Next (priority order, brief §32)
+1. Phase A: GIS dependency preflight; acquisition stages/progress/logs; coverage-aware cache; duplication IDs;
+   per-texture UV transforms (Floor fixture); import normal diagnostics.
+2. Phase B: chunk manager + batch generation; generation modes; expand world; overview/selective loading.
+3. Phase C: dimension register, asset contract + schema, templates, registration, proving ground, handbook.
+4. Phase D: road profiles/transitions, railways + turnouts, viaducts, canal walls, infrastructure terrain.
+5. Phase E/F, deliverables.
+
+## Uncommitted work
+None after the latest commit.

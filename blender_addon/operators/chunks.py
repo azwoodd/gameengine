@@ -80,4 +80,28 @@ class BOBBIN_OT_load_chunk(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (BOBBIN_OT_generate_chunk, BOBBIN_OT_generate_adjacent, BOBBIN_OT_load_chunk)
+class BOBBIN_OT_repair_text_encoding(bpy.types.Operator):
+    """Convert project text files that V1.3 wrote in the Windows code page (cp1252) to UTF-8, after checking that
+    the text and JSON values come out exactly the same; the original bytes are kept as *.cp1252.bak. Files that
+    cannot be repaired safely are listed and left untouched"""
+    bl_idname = "bobbin.repair_text_encoding"
+    bl_label = "Repair Text Encoding"
+    bl_options = {"REGISTER"}
+
+    def execute(self, context):
+        from pathlib import Path
+        from ..services import text_repair
+        root = properties.world_dir(context)
+        if not root or not Path(root).is_dir():
+            self.report({"ERROR"}, "Set the world folder first")
+            return {"CANCELLED"}
+        repaired, messages = text_repair.repair_all(Path(root))
+        worldinfo.clear_cache()
+        for m in messages[:20]:
+            self.report({"INFO"} if "->" in m or "removed" in m else {"WARNING"}, m)
+        self.report({"INFO"}, f"Repaired {repaired} file(s); {len(messages) - repaired} left as they were"
+                              if messages else "All project text files are UTF-8")
+        return {"FINISHED"}
+
+
+classes = (BOBBIN_OT_generate_chunk, BOBBIN_OT_generate_adjacent, BOBBIN_OT_load_chunk, BOBBIN_OT_repair_text_encoding)

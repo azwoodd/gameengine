@@ -52,11 +52,11 @@ def make_release(base, routes=MANDATORY, engine=ENGINE):
 
 def write_route(path, steps):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"description": "test", "steps": steps}))
+    path.write_text(json.dumps({"description": "test", "steps": steps}), encoding="utf-8", newline="\n")
 
 
 def summary(out):
-    return json.loads((Path(out) / "summary.json").read_text())
+    return json.loads((Path(out) / "summary.json").read_text(encoding="utf-8"))
 
 
 class RealEngine(unittest.TestCase):
@@ -123,7 +123,7 @@ class RealEngine(unittest.TestCase):
         self.assertIn("mandatory", log)
 
     def test_failing_expectation(self):
-        steps = json.loads((ROUTES / "castlefield_save_load.json").read_text())["steps"]
+        steps = json.loads((ROUTES / "castlefield_save_load.json").read_text(encoding="utf-8"))["steps"]
         steps.append({"t0": 5.1, "action": "expect moved_from_mark_gt 1000000"})
         rd = self.tmp / "routes"
         write_route(rd / "castlefield_save_load.json", steps)
@@ -151,11 +151,11 @@ class SetupErrors(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="run routes "))
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.fake = self.tmp / "fake engine.sh"
-        self.fake.write_text("#!/bin/sh\nexit 0\n")
+        self.fake.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8", newline="\n")
         self.fake.chmod(0o755)
         self.world = self.tmp / "world"
         (self.world / "store").mkdir(parents=True)
-        (self.world / "store" / "active").write_text("x\n")
+        (self.world / "store" / "active").write_text("x\n", encoding="utf-8", newline="\n")
 
     def test_no_root_found(self):
         loose = self.tmp / "loose"
@@ -197,7 +197,7 @@ class SetupErrors(unittest.TestCase):
         for code_in, expect_status in ((5, "ERROR"), (0, "ERROR"), (10, "ERROR"), (1, "ERROR")):
             # 0/10 without a report are ERROR too: a report is required for PASS/FAIL.
             eng = self.tmp / f"engine {code_in}.sh"
-            eng.write_text(f"#!/bin/sh\nexit {code_in}\n")
+            eng.write_text(f"#!/bin/sh\nexit {code_in}\n", encoding="utf-8", newline="\n")
             eng.chmod(0o755)
             out = self.tmp / f"out{code_in}"
             code, log = run(RUNNER, "--routes-dir", rd, "--pattern", "castlefield_save_load", "--allow-partial",
@@ -215,7 +215,7 @@ class SetupErrors(unittest.TestCase):
         eng = self.tmp / "liar.sh"
         eng.write_text('#!/bin/sh\nwhile [ $# -gt 1 ]; do [ "$1" = --report ] && R="$2"; shift; done\n'
                        'printf \'{"state_hash":"0","script_results":[{"t":0,"check":"x","pass":false,"detail":{}}]}\' '
-                       '> "$R.json"\nexit 0\n')
+                       '> "$R.json"\nexit 0\n', encoding="utf-8", newline="\n")
         eng.chmod(0o755)
         out = self.tmp / "out"
         code, log = run(RUNNER, "--routes-dir", rd, "--pattern", "castlefield_save_load", "--allow-partial",

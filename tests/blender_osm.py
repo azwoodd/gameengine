@@ -52,7 +52,7 @@ def refused_block(fixture):
         w = Path(t) / "fictional"
         saved = bpy.context.scene.bobbin_world.world_dir
         op("bobbin.new_world", directory=str(w))
-        (w / "store" / "active").write_text("0" * 64)  # stands in for a published revision
+        (w / "store" / "active").write_text("0" * 64, encoding="utf-8", newline="\n")  # stands in for a published revision
         try:
             r = bpy.ops.bobbin.osm_block(filepath=str(fixture))
         except RuntimeError:
@@ -71,7 +71,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="wb-osm-") as tmp:
         world = Path(tmp) / "osm world"
         op("bobbin.new_world", directory=str(world), origin_e=383000.0, origin_n=397500.0)
-        doc = json.loads((world / "world.json").read_text())
+        doc = json.loads((world / "world.json").read_text(encoding="utf-8"))
         assert (doc["origin_e"], doc["origin_n"]) == (383000.0, 397500.0)
         bm = bmesh.new()
         n, step = 76, 4.0
@@ -110,7 +110,7 @@ def main():
         other = next(o for o in buildings if o.get("osm_id") == "way/102")
         dx, dy = other.location.x - mill.location.x, other.location.y - mill.location.y
         assert abs(dx - (-6.0)) < 0.2 and abs(dy - 27.0) < 0.2, (dx, dy)
-        prov = json.loads((world / "source" / "osm_provenance.json").read_text())
+        prov = json.loads((world / "source" / "osm_provenance.json").read_text(encoding="utf-8"))
         assert prov["imports"][0]["licence"] == "ODbL-1.0" and prov["imports"][0]["buildings"] == 3
         ok(f"Import OSM: 3 buildings (heights from tags, on the terrain), 2 road curves, ODbL provenance recorded")
         select(*roads)
@@ -168,7 +168,7 @@ def main():
         op("bobbin.create_spawn")
         op("bobbin.publish", scope="ALL")
         addon.services.tasks.run_until_idle(900)
-        idx = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text().strip()).read_bytes())
+        idx = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text(encoding="utf-8").strip()).read_bytes())
         assert len(idx["placements"]) >= 3 + 2 * 4 + 1, len(idx["placements"])
         ok(f"published: {len(idx['placements'])} placements")
         if "--runtime" in ARGS:
@@ -176,10 +176,10 @@ def main():
             route = Path(tmp) / "walk.json"
             route.write_text(json.dumps({"description": "walk in an OSM-imported block", "steps": [
                 {"t0": 1.5, "action": "expect grounded"}, {"t0": 1.6, "action": "mark a"},
-                {"t0": 1.6, "t1": 4.0, "move_y": 1.0}, {"t0": 4.1, "action": "expect moved_from_mark_gt 3.0"}]}))
+                {"t0": 1.6, "t1": 4.0, "move_y": 1.0}, {"t0": 4.1, "action": "expect moved_from_mark_gt 3.0"}]}), encoding="utf-8", newline="\n")
             run = subprocess.run([str(engine), "--world", str(world), "--headless", "--script", str(route), "--duration", "4.5",
                                   "--report", str(Path(tmp) / "walk")], capture_output=True, text=True, timeout=300)
-            rep = json.loads((Path(tmp) / "walk.json").read_text())
+            rep = json.loads((Path(tmp) / "walk.json").read_text(encoding="utf-8"))
             failed = [r for r in rep["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (failed, run.stdout[-1000:])
             ok("runtime: walked in the imported block")
@@ -196,7 +196,7 @@ def main():
         op("bobbin.new_world", directory=str(block))
         fixture = ROOT / "fixtures" / "osm" / "synthetic_block.osm"
         op("bobbin.osm_block", filepath=str(fixture))
-        doc = json.loads((block / "world.json").read_text())
+        doc = json.loads((block / "world.json").read_text(encoding="utf-8"))
         e, n = addon.services.osm.centre_bng(fixture.read_bytes())
         assert (doc["origin_e"], doc["origin_n"]) == (e, n) and e % 10 == 0 and 380000 < e < 386000, doc
         terrain = bpy.data.objects.get("terrain")
@@ -226,8 +226,8 @@ def main():
             proc = addon.services.publish.engine["proc"]
             assert proc is not None, addon.services.publish.last
             assert proc.wait(timeout=120) == 0
-            ack = json.loads((block / "store" / "runtime_ack.json").read_text())
-            assert ack["state"] == "active" and ack["revision"] == (block / "store" / "active").read_text().strip(), ack
+            ack = json.loads((block / "store" / "runtime_ack.json").read_text(encoding="utf-8"))
+            assert ack["state"] == "active" and ack["revision"] == (block / "store" / "active").read_text(encoding="utf-8").strip(), ack
             if "--keep" in ARGS:
                 kb = Path(ARGS[ARGS.index("--keep") + 1] + "_block")
                 shutil.rmtree(kb, ignore_errors=True)
@@ -236,18 +236,18 @@ def main():
             route = Path(tmp) / "walk_route.json"  # (the first walk's report overwrote walk.json)
             route.write_text(json.dumps({"description": "walk from the generated spawn", "steps": [
                 {"t0": 1.5, "action": "expect grounded"}, {"t0": 1.6, "action": "mark a"},
-                {"t0": 1.6, "t1": 4.0, "move_y": 1.0}, {"t0": 4.1, "action": "expect moved_from_mark_gt 3.0"}]}))
+                {"t0": 1.6, "t1": 4.0, "move_y": 1.0}, {"t0": 4.1, "action": "expect moved_from_mark_gt 3.0"}]}), encoding="utf-8", newline="\n")
             run = subprocess.run([str(engine), "--world", str(block), "--headless", "--script", str(route), "--duration", "4.5",
                                   "--report", str(Path(tmp) / "walk_block")], capture_output=True, text=True, timeout=300)
             assert (Path(tmp) / "walk_block.json").is_file(), (run.returncode, run.stdout[-1500:], run.stderr[-1500:])
-            rep = json.loads((Path(tmp) / "walk_block.json").read_text())
+            rep = json.loads((Path(tmp) / "walk_block.json").read_text(encoding="utf-8"))
             failed = [r for r in rep["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (failed, run.stdout[-1000:])
             assert "vehicle 'hatchback' ready" in run.stdout, run.stdout[-800:]
             ok("Publish & Play on the block: engine started headless and acknowledged the revision; the player spawns "
                "grounded on the pavement and walks; the parked car is ready")
             # Traffic: the road curves are published as road features; AI cars drive their lanes.
-            active_digest = (block / "store" / "active").read_text().strip()
+            active_digest = (block / "store" / "active").read_text(encoding="utf-8").strip()
             idx = json.loads((block / "store" / "revisions" / active_digest).read_bytes())
             roads_f = idx["features"]["roads"]
             assert len(roads_f) == 2 and all(r["lanes"] == 2 and len(r["points_m"]) > 10 for r in roads_f), roads_f[:1]
@@ -255,12 +255,12 @@ def main():
             troute.write_text(json.dumps({"description": "traffic on the OSM block", "steps": [
                 {"t0": 8, "action": "expect traffic_gt 1"}, {"t0": 20, "action": "expect traffic_moving_gt 0"},
                 {"t0": 30, "action": "expect traffic_on_lanes"},
-                {"t0": 10, "action": "expect pedestrians_gt 4"}, {"t0": 30, "action": "expect pedestrians_moving_gt 3"}]}))
+                {"t0": 10, "action": "expect pedestrians_gt 4"}, {"t0": 30, "action": "expect pedestrians_moving_gt 3"}]}), encoding="utf-8", newline="\n")
             run = subprocess.run([str(engine), "--world", str(block), "--headless", "--virtual-fps", "60", "--duration", "31",
                                   "--traffic", "6", "--pedestrians", "8", "--script", str(troute),
                                   "--report", str(Path(tmp) / "traffic_rep")],
                                  capture_output=True, text=True, timeout=300)
-            rep = json.loads((Path(tmp) / "traffic_rep.json").read_text())
+            rep = json.loads((Path(tmp) / "traffic_rep.json").read_text(encoding="utf-8"))
             failed = [r for r in rep["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (failed, run.stdout[-1500:])
             tr = rep["final"]["traffic"]

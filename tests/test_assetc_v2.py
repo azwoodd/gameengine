@@ -401,12 +401,12 @@ class LODGeneration(unittest.TestCase):
         sys.path.insert(0, str(ROOT/"tests"))
         from test_revision_v3 import make_inputs, source_document
         make_inputs(self.dir)
-        (self.dir/"world.json").write_text(json.dumps(source_document()))
+        (self.dir/"world.json").write_text(json.dumps(source_document()), encoding="utf-8", newline="\n")
         cmd = [sys.executable, "-B", str(ROOT/"tools/assetc/assetc.py"), "compile-v2", str(self.dir/"world.json"),
                str(self.dir/"out"), "--cache-dir", str(self.dir/"cache")]
         run = subprocess.run(cmd, capture_output=True, timeout=600)
         self.assertEqual(run.returncode, 0, run.stdout)
-        index = json.loads((self.dir/"out/index.json").read_text())
+        index = json.loads((self.dir/"out/index.json").read_text(encoding="utf-8"))
         self.assertEqual(index["version"], 3)
         from assetc import unwrap
         for path in (self.dir/"out/objects").iterdir():
@@ -421,7 +421,7 @@ class LODGeneration(unittest.TestCase):
 class Coordinates(unittest.TestCase):
     def test_placement_basis_and_cells_match_golden_table(self):
         from v3 import compile_feature
-        for line in (GOLDEN/"coordinates.tsv").read_text().splitlines():
+        for line in (GOLDEN/"coordinates.tsv").read_text(encoding="utf-8").splitlines():
             x, y, z, rx, ry, rz, e, n = map(float, line.split())
             placement = compile_placement({"id": "x", "asset": "y", "position_m": [x, y, z],
                                            "rotation_xyzw": [0, 0, 0, 1], "scale": 1}, 125)
@@ -439,8 +439,8 @@ class Coordinates(unittest.TestCase):
             self.assertEqual(water["exits_m"], [[rx, ry, rz]])
 
     def test_golden_placements_unchanged(self):
-        expected = json.loads((GOLDEN/"expected.json").read_text())["placements"]
-        source = json.loads((GOLDEN/"source.json").read_text())
+        expected = json.loads((GOLDEN/"expected.json").read_text(encoding="utf-8"))["placements"]
+        source = json.loads((GOLDEN/"source.json").read_text(encoding="utf-8"))
         self.assertEqual([compile_placement(p, source["cell_m"]) for p in source["placements"]], expected)
 
 

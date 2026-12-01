@@ -47,7 +47,7 @@ class TextureCompiler(unittest.TestCase):
 
     @unittest.skipUnless((MATERIALS/"brick").is_dir(), "starter materials not acquired")
     def test_real_material_round_trip(self):
-        brick = json.loads((ROOT/"assets/starter_materials.json").read_text())["materials"][0]
+        brick = json.loads((ROOT/"assets/starter_materials.json").read_text(encoding="utf-8"))["materials"][0]
         self.assertEqual(brick["name"], "brick")
         files = {k: ROOT/v for k, v in brick["files"].items() if v}
         base = self.compile("--role", "base", "--base", files["base"], "--max-size", 1024)

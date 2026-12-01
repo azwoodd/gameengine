@@ -78,8 +78,8 @@ def main():
         cf = ROOT / "worlds" / "castlefield"
         shutil.copy(cf / "world.json", world / "world.json")   # same frame and H0 as the validated chunk
         shutil.copy(cf / "geo.json", world / "geo.json")       # same calibrated vector offset
-        info = json.loads((world / "world.json").read_text())
-        shift = json.loads((world / "geo.json").read_text())["vector_alignment_offset_m"]
+        info = json.loads((world / "world.json").read_text(encoding="utf-8"))
+        shift = json.loads((world / "geo.json").read_text(encoding="utf-8"))["vector_alignment_offset_m"]
         prefs = bpy.context.preferences.addons[MODULE].preferences
         prefs.engine_dir = str(ROOT)
         prefs.gis_python = GIS
@@ -124,7 +124,7 @@ def main():
             refs = [node(*latlon(x, y)) for x in (120, 140, 160, 180, 200)]
             way(wid, refs, tags)
         osm = tmp / "sites.osm"
-        osm.write_text("<?xml version='1.0'?><osm version='0.6'>" + "".join(nodes) + "".join(ways) + "</osm>")
+        osm.write_text("<?xml version='1.0'?><osm version='0.6'>" + "".join(nodes) + "".join(ways) + "</osm>", encoding="utf-8", newline="\n")
 
         t = terrain()
         for o in bpy.context.scene.objects:
@@ -195,7 +195,7 @@ def main():
         last = addon.services.publish.last
         code = task.exit_code if task.exit_code is not None else (0 if task.state == "done" else None)
         assert code == 0, f"publish failed: {last['message']} | {list(task.log)[-6:]}"
-        rev = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text().strip()).read_bytes())
+        rev = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text(encoding="utf-8").strip()).read_bytes())
         ids = {o["bobbin_placement_id"] for o in walls}
         assert ids <= {p["id"] for p in rev["placements"]}
         ok(f"publish: buildings, plinths and retaining walls compiled ({len(rev['placements'])} placements)")

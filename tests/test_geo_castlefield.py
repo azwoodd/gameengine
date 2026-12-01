@@ -40,14 +40,14 @@ class CastlefieldCacheTests(unittest.TestCase):
 
     def test_provenance_gate(self):
         from provenance import validate, required_contexts
-        prov = json.loads((WORLD / "provenance.json").read_text())
+        prov = json.loads((WORLD / "provenance.json").read_text(encoding="utf-8"))
         self.assertEqual(validate(prov, required_contexts(WORLD)), [])
         keys = {d["key"] for d in prov["datasets"]}
         self.assertTrue({"ea_dtm", "ea_dsm"} <= keys)
 
     def test_h0_fixed_from_dtm(self):
         import numpy as np
-        world = json.loads((WORLD / "world.json").read_text())
+        world = json.loads((WORLD / "world.json").read_text(encoding="utf-8"))
         src = self.plans.src
         h0 = world["h0"]
         # min DTM over the two buffered contexts (authoring frame: x -25..525, y -25..275)
@@ -70,7 +70,7 @@ class CastlefieldCacheTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as td:
                 root = Path(td) / "source"
                 root.mkdir()
-                (root / "overrides.json").write_text((WORLD / "source/overrides.json").read_text())
+                (root / "overrides.json").write_text((WORLD / "source/overrides.json").read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
                 for c in ((0, 0), (1, 0)):
                     run_chunk(WORLD, self.plans, self.present, c, out_root=root)
                 fresh = digest_tree(root / "chunks")

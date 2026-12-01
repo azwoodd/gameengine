@@ -71,11 +71,11 @@ def sources(drop=()):
 def world_dir(tmp):
     d = Path(tmp)
     (d / "source").mkdir(parents=True, exist_ok=True)
-    (d / "world.json").write_text(json.dumps(WORLD))
-    (d / "geo.json").write_text(json.dumps(GEO))
+    (d / "world.json").write_text(json.dumps(WORLD), encoding="utf-8", newline="\n")
+    (d / "geo.json").write_text(json.dumps(GEO), encoding="utf-8", newline="\n")
     if not (d / "source/overrides.json").exists():
         (d / "source/overrides.json").write_text(json.dumps(
-            {"version": 1, "locks": [], "deletions": [], "replacements": [], "additions": []}))
+            {"version": 1, "locks": [], "deletions": [], "replacements": [], "additions": []}), encoding="utf-8", newline="\n")
     return d
 
 

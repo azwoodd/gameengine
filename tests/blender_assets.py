@@ -269,7 +269,7 @@ def install():
 def diagnostics(addon, world, tmp):
     """§14: a compile failure names the material, maps it to the Blender object, keeps the previous revision and
     is written to the persistent publish log with the full compiler output."""
-    before = (world / "store" / "active").read_text().strip()
+    before = (world / "store" / "active").read_text(encoding="utf-8").strip()
     bpy.ops.mesh.primitive_plane_add(size=2, location=(5, 5, 0))
     plane = bpy.context.active_object
     plane.name = "broken texture plane"
@@ -293,7 +293,7 @@ def diagnostics(addon, world, tmp):
     tasks.run_until_idle(900)
     last = addon.services.publish.last
     assert last["status"] == "failed", last
-    assert (world / "store" / "active").read_text().strip() == before, "the previous revision must stay active"
+    assert (world / "store" / "active").read_text(encoding="utf-8").strip() == before, "the previous revision must stay active"
     assert "BrokenMat" in last["message"] and "material" in last["message"], last["message"]
     assert last["objects"] == [plane.name] and last["materials"] == ["BrokenMat"], (last["objects"], last["materials"])
     entry = last["entry"]
@@ -374,7 +374,7 @@ def main():
         world.mkdir()
         (world / "world.json").write_text(json.dumps({
             "version": 1, "id": WORLD_ID, "crs": "EPSG:27700", "origin_e": 383000, "origin_n": 397500, "h0": 22.0,
-            "chunk_m": 250, "cell_m": 125, "buffer_m": 25}, indent=1))
+            "chunk_m": 250, "cell_m": 125, "buffer_m": 25}, indent=1), encoding="utf-8", newline="\n")
         prefs = bpy.context.preferences.addons[MODULE].preferences
         prefs.engine_dir = str(ROOT)
         prefs.gis_python = shutil.which("python3") or sys.executable
@@ -423,10 +423,10 @@ def main():
         last = addon.services.publish.last
         code = task.exit_code if task.exit_code is not None else (0 if task.state == "done" else None)
         assert code == 0, f"publish failed: {last['message']} | {list(task.log)[-6:]}"
-        active = (world / "store" / "active").read_text().strip()
+        active = (world / "store" / "active").read_text(encoding="utf-8").strip()
         ok(f"publish -> revision {active[:12]}")
 
-        manifest = json.loads((world / "source" / "worldbuilder.manifest.json").read_text())
+        manifest = json.loads((world / "source" / "worldbuilder.manifest.json").read_text(encoding="utf-8"))
         record = next(m for m in manifest["materials"] if m["name"] == "Brickwall")
         assert record["metallic"] == 0.0 and abs(record["roughness"] - 0.8) < 1e-6, record
         assert record["channels"] == {"roughness": 1, "metallic": 2}, record
@@ -465,7 +465,7 @@ def main():
         task = addon.services.tasks.current()
         addon.services.tasks.run_until_idle(900)
         assert addon.services.publish.last["status"] == "published", addon.services.publish.last
-        rev = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text().strip()).read_bytes())
+        rev = json.loads((world / "store" / "revisions" / (world / "store" / "active").read_text(encoding="utf-8").strip()).read_bytes())
         ids = {o["bobbin_placement_id"] for o in prepared}
         assert ids <= {p["id"] for p in rev["placements"]}, "prepared parts must be published"
         ok("prepared hierarchy published (3 placements)")

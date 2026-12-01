@@ -80,8 +80,8 @@ def main():
         op("bobbin.validate_humanoid")
         op("bobbin.publish_character")
         pkg = world / "characters" / "player"
-        doc = json.loads((pkg / "character.json").read_text())
-        clips = {c["state"]: json.loads((pkg / c["file"]).read_text()) for c in doc["clips"]}
+        doc = json.loads((pkg / "character.json").read_text(encoding="utf-8"))
+        clips = {c["state"]: json.loads((pkg / c["file"]).read_text(encoding="utf-8")) for c in doc["clips"]}
         assert set(clips) >= {"idle", "walk", "run", "seated"}, clips.keys()
         ok(f"template validated and published: {len(doc['skeleton']['joints'])} joints, clips {sorted(clips)}")
 
@@ -181,7 +181,7 @@ def main():
         op("bobbin.publish_character")
         skm = (pkg / "body.skm").read_bytes()
         assert skm[:4] == b"SKM1" and len(skm) > 1000, len(skm)
-        cdoc = json.loads((pkg / "character.json").read_text())
+        cdoc = json.loads((pkg / "character.json").read_text(encoding="utf-8"))
         base_tex = cdoc["materials"][0]["base"]
         assert (pkg / base_tex).read_bytes()[:4] == b"DDS ", base_tex
         import struct
@@ -221,8 +221,8 @@ def main():
         op("bobbin.validate_humanoid")
         body.modifiers["Armature"].object = None   # the skinned body belongs to the first rig
         op("bobbin.publish_character")
-        sdoc = json.loads((pkg / "character.json").read_text())
-        swalk = json.loads((pkg / "clips" / "walk.json").read_text())
+        sdoc = json.loads((pkg / "character.json").read_text(encoding="utf-8"))
+        swalk = json.loads((pkg / "clips" / "walk.json").read_text(encoding="utf-8"))
         sorder = [j["name"] for j in sdoc["skeleton"]["joints"]]
         srest = dict(zip(sorder, H.forward_kinematics(sdoc["skeleton"], [j["t"] + j["r"] + j["s"] for j in sdoc["skeleton"]["joints"]])))
         q = (len(swalk["samples"]) - 1) // 4
@@ -305,16 +305,16 @@ def main():
                 {"t0": 0.0, "action": "yaw 0"}, {"t0": 1.0, "action": "expect event character 'player' loaded"},
                 {"t0": 1.1, "action": "mark w"}, {"t0": 1.1, "t1": 4.0, "move_y": 1.0},
                 {"t0": 3.5, "action": "expect state walk"}, {"t0": 4.1, "action": "expect moved_from_mark_gt 3.0"},
-                {"t0": 4.2, "t1": 6.5, "move_y": 1.0, "sprint": True}, {"t0": 6.0, "action": "expect state run"}]}))
+                {"t0": 4.2, "t1": 6.5, "move_y": 1.0, "sprint": True}, {"t0": 6.0, "action": "expect state run"}]}), encoding="utf-8", newline="\n")
             run = subprocess.run([str(engine), "--world", str(world), "--headless", "--script", str(route), "--duration", "7",
                                   "--report", str(out / "character_walk")], capture_output=True, text=True, timeout=300)
-            report = json.loads((out / "character_walk.json").read_text())
+            report = json.loads((out / "character_walk.json").read_text(encoding="utf-8"))
             failed = [r for r in report["script_results"] if r.get("pass") is False]
             events = [e["text"] for e in report["events"] if "character" in e["text"] or "skinned" in e["text"]]
             assert any("skinned mesh: 176 vertices" in e or "skinned mesh:" in e for e in events), events
             assert run.returncode == 0 and not failed, (run.returncode, failed, events, run.stdout[-1500:])
             ok(f"runtime loaded the published character (+ skinned mesh) and walked/ran with it: {'; '.join(events)}")
-            (out / "world_path.txt").write_text(str(world))
+            (out / "world_path.txt").write_text(str(world), encoding="utf-8", newline="\n")
         if "--keep" in ARGS:
             import shutil
             keep = Path(ARGS[ARGS.index("--keep") + 1])

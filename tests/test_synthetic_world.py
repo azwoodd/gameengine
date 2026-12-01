@@ -32,7 +32,7 @@ class SyntheticWorldTest(unittest.TestCase):
         cls.b = Path(cls.tmp.name) / "b"
         cls.report = sw.generate(cls.a)
         sw.generate(cls.b)
-        cls.manifest = json.loads((cls.a / "source/manifest.json").read_text())
+        cls.manifest = json.loads((cls.a / "source/manifest.json").read_text(encoding="utf-8"))
 
     @classmethod
     def tearDownClass(cls):
@@ -47,13 +47,13 @@ class SyntheticWorldTest(unittest.TestCase):
     def test_schema_and_world(self):
         import v3
         v3.check(self.manifest, v3.SOURCE_SCHEMA)
-        world = json.loads((self.a / "world.json").read_text())
+        world = json.loads((self.a / "world.json").read_text(encoding="utf-8"))
         self.assertEqual(world["id"], self.manifest["id"])
         self.assertEqual(world["crs"], "EPSG:27700")
         self.assertEqual(world["cell_m"], 125)
         self.assertEqual(self.manifest["cell_m"], 125)
         self.assertTrue(self.report["synthetic"])
-        self.assertNotEqual(world["id"], json.loads((ROOT / "worlds/castlefield/world.json").read_text())["id"])
+        self.assertNotEqual(world["id"], json.loads((ROOT / "worlds/castlefield/world.json").read_text(encoding="utf-8"))["id"])
 
     def test_counts(self):
         m, r = self.manifest, self.report

@@ -55,7 +55,7 @@ def _link_or_copy(src, dst):
 
 def materials(source_dir):
     starter_path = ROOT / "assets/starter_materials.json"
-    starter = {m["name"]: m for m in json.loads(starter_path.read_text())["materials"]} if starter_path.exists() else {}
+    starter = {m["name"]: m for m in json.loads(starter_path.read_text(encoding="utf-8"))["materials"]} if starter_path.exists() else {}
     out, notes = [], []
     for name in MATERIALS:
         m = starter.get(name)
@@ -94,16 +94,16 @@ def materials(source_dir):
 def assemble(world_dir):
     world_dir = Path(world_dir)
     from provenance import validate, required_contexts
-    bad = validate(json.loads((world_dir / "provenance.json").read_text()), required_contexts(world_dir))
+    bad = validate(json.loads((world_dir / "provenance.json").read_text(encoding="utf-8")), required_contexts(world_dir))
     if bad:
         raise SystemExit("publication refused by provenance gate:\n  " + "\n  ".join(bad))
-    world = json.loads((world_dir / "world.json").read_text())
+    world = json.loads((world_dir / "world.json").read_text(encoding="utf-8"))
     src_dir = world_dir / "source"
     mats, notes = materials(src_dir)
     mat_ids = {m["name"]: m["id"] for m in mats}
-    shared = {a["id"]: a for a in json.loads((src_dir / "shared/assets.json").read_text())["assets"]} \
+    shared = {a["id"]: a for a in json.loads((src_dir / "shared/assets.json").read_text(encoding="utf-8"))["assets"]} \
         if (src_dir / "shared/assets.json").exists() else {}
-    overrides = json.loads((src_dir / "overrides.json").read_text()) if (src_dir / "overrides.json").exists() else {}
+    overrides = json.loads((src_dir / "overrides.json").read_text(encoding="utf-8")) if (src_dir / "overrides.json").exists() else {}
     deleted = {d["id"] for d in overrides.get("deletions", [])}
     assets, placements, collections = {}, [], {}
     feats = {k: [] for k in ("spawns", "water", "interiors", "doors", "vehicles", "roads")}
@@ -112,7 +112,7 @@ def assemble(world_dir):
         doc_path = d / "chunk.json"
         if not doc_path.exists():
             continue
-        doc = json.loads(doc_path.read_text())
+        doc = json.loads(doc_path.read_text(encoding="utf-8"))
         if doc.get("status") != "complete" or doc.get("world") != world["id"]:
             continue
         i, j = doc["chunk"]
@@ -173,7 +173,7 @@ def assemble(world_dir):
                 "placements": sorted(placements, key=lambda p: p["id"]),
                 "collections": dict(sorted(collections.items())),
                 "features": {k: sorted(v, key=lambda f: f["id"]) for k, v in feats.items()}}
-    (src_dir / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n")
+    (src_dir / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return {"chunks": chunks, "materials": len(mats), "assets": len(assets), "placements": len(placements),
             "collections": len(collections), "features": {k: len(v) for k, v in feats.items()},
             "texture_notes": notes}

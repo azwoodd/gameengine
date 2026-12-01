@@ -19,14 +19,14 @@ from geo_worker.grid import bounds
 class Geometry(unittest.TestCase):
     def test_mesh(self):
         points,indices = read_mesh(G/"wedge.glb")
-        human = json.loads((G/"geometry.json").read_text())
+        human = json.loads((G/"geometry.json").read_text(encoding="utf-8"))
         self.assertEqual([list(p) for p in points],human["points"])
         self.assertEqual(indices,human["indices"])
         self.assertEqual([list(map(min,zip(*points))),list(map(max,zip(*points)))],human["bounds"])
 
     def test_expected(self):
         assets,placements=compile_fixture(G/"source.json")
-        expected=json.loads((G/"expected.json").read_text())
+        expected=json.loads((G/"expected.json").read_text(encoding="utf-8"))
         self.assertEqual(placements,expected["placements"])
         self.assertEqual(len(assets),1)
         for key,mesh in assets.items():
@@ -47,7 +47,7 @@ class Geometry(unittest.TestCase):
             self.assertEqual(cell(p,125),[e,e])
 
     def test_grid_seam(self):
-        world=json.loads((ROOT/"sample_worlds/castlefield.world.json").read_text())
+        world=json.loads((ROOT/"sample_worlds/castlefield.world.json").read_text(encoding="utf-8"))
         first, east=[bounds(world,i,0) for i in [0,1]]
         self.assertEqual(first["context"],[382975,397475,383275,397775])
         self.assertEqual(east["bounds"],[383250,397500,383500,397750])
@@ -86,11 +86,11 @@ class Geometry(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)
             shutil.copy(G/"wedge.glb",p)
-            for case in json.loads((G/"invalid.json").read_text()):
-                src=json.loads((G/"source.json").read_text())
+            for case in json.loads((G/"invalid.json").read_text(encoding="utf-8")):
+                src=json.loads((G/"source.json").read_text(encoding="utf-8"))
                 group,i,k=case["field"].split(".")
                 src[group][int(i)][k]=case["value"]
-                (p/"source.json").write_text(json.dumps(src))
+                (p/"source.json").write_text(json.dumps(src), encoding="utf-8", newline="\n")
                 with self.subTest(case=case), self.assertRaisesRegex(ValueError,case["error"]):
                     compile_fixture(p/"source.json")
 
@@ -117,11 +117,11 @@ class Revision(unittest.TestCase):
             store=root/"store"
             shutil.copy(G/"wedge.glb",root)
             source=root/"source.json"
-            src=json.loads((G/"source.json").read_text())
-            source.write_text(json.dumps(src))
+            src=json.loads((G/"source.json").read_text(encoding="utf-8"))
+            source.write_text(json.dumps(src), encoding="utf-8", newline="\n")
             a=change(store,"none",source)
             src["placements"][0]["position_m"][0]+=150
-            source.write_text(json.dumps(src))
+            source.write_text(json.dumps(src), encoding="utf-8", newline="\n")
             b=change(store,a,source)
             self.assertNotEqual(a,b)
             self.assertEqual(len(list((store/"objects").iterdir())),1)
@@ -130,7 +130,7 @@ class Revision(unittest.TestCase):
             self.assertEqual(current(store),b)
             self.assertEqual(change(store,b,rollback=a),a)
             src["assets"][0]["glb"]="../missing"
-            source.write_text(json.dumps(src))
+            source.write_text(json.dumps(src), encoding="utf-8", newline="\n")
             with self.assertRaises(ValueError):
                 change(store,a,source)
             self.assertEqual(current(store),a)

@@ -31,7 +31,11 @@ class ProcessJob:
         self.title = title
         self.command = [str(c) for c in command]
         self.cwd = cwd
-        self.env = env
+        # V1.4: Python workers write UTF-8 to their pipes and default to UTF-8 for files they open, whatever the
+        # Windows code page (V1.3 defect U01: chunk.json written as cp1252 blanked the Geo / Chunks panel).
+        self.env = dict(env if env is not None else os.environ)
+        self.env["PYTHONUTF8"] = "1"
+        self.env["PYTHONIOENCODING"] = "utf-8"
         self.cancel_file = Path(cancel_file) if cancel_file else None
         self.timeout = timeout
         self.on_line = on_line
@@ -126,7 +130,7 @@ class ProcessJob:
         if self.cancel_file is not None:
             try:
                 self.cancel_file.parent.mkdir(parents=True, exist_ok=True)
-                self.cancel_file.write_text("cancel\n")
+                self.cancel_file.write_text("cancel\n", encoding="utf-8", newline="\n")
             except OSError:
                 grace = 0.0
         else:

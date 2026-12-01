@@ -44,8 +44,15 @@ def overrides(world_dir):
 
 
 def _chunk_summary(folder):
-    doc = read_json(folder / "chunk.json") or {}
-    conflicts = read_json(folder / "conflicts.json") or {}
+    """Counts and status of one chunk. An unreadable chunk (bad encoding, malformed JSON) is reported as
+    status "unreadable" with the error, so one bad file never hides the other chunks (V1.4 defect U01)."""
+    try:
+        doc = read_json(folder / "chunk.json") or {}
+        conflicts = read_json(folder / "conflicts.json") or {}
+    except (ValueError, OSError) as error:   # TextEncodingError and json.JSONDecodeError are ValueErrors
+        return {"status": "unreadable", "error": str(error)[:400], "chunk": None, "world": None, "records": 0,
+                "placements": 0, "features": 0, "record_ids": set(), "bounds_bng": None, "conflicts": 0,
+                "generator": None}
     records = doc.get("records", [])
     placements = sum(1 for r in records if "placement" in r)
     return {"status": doc.get("status", "incomplete"), "chunk": doc.get("chunk"), "world": doc.get("world"),

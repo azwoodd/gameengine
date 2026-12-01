@@ -68,12 +68,24 @@ def sha256_file(path):
     return h.hexdigest()
 
 
+class TextEncodingError(ValueError):
+    """A project text file is not UTF-8 (V1.4 defect U01). Message names the file and the byte offset."""
+
+
 def read_json(path, default=None):
+    """JSON from a UTF-8 file (a UTF-8 byte-order mark, as Windows PowerShell 5 writes, is accepted). A file
+    that is not UTF-8 raises TextEncodingError naming it - never decoded with a guessed code page."""
     try:
         with open(path, "rb") as f:
-            return json.loads(f.read().decode("utf8"))
+            data = f.read()
     except FileNotFoundError:
         return default
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise TextEncodingError(f"{path}: not UTF-8 (byte 0x{data[error.start]:02x} at offset {error.start}) - "
+                                "use Repair Text Encoding") from error
+    return json.loads(text)
 
 
 def atomic_write(path, data):

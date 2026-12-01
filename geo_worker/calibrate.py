@@ -52,15 +52,15 @@ def main(argv=None):
     args = p.parse_args(argv)
     from sources import load_cached
     geo_path = Path(args.world) / "geo.json"
-    geo = json.loads(geo_path.read_text())
+    geo = json.loads(geo_path.read_text(encoding="utf-8"))
     saved = geo.pop("vector_alignment_offset_m", None)
-    geo_path.write_text(json.dumps(geo, indent=2) + "\n")
+    geo_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8", newline="\n")
     try:
         src = load_cached(args.world)
     finally:
         if saved is not None:
             geo["vector_alignment_offset_m"] = saved
-            geo_path.write_text(json.dumps(geo, indent=2) + "\n")
+            geo_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8", newline="\n")
     feet = [f.geom for f in src.of("building") if not f.props.get("is_underground")]
     (best, dx, dy), zero = iou_search(feet, src.dtm, src.dsm)
     evidence = {"method": "grid search maximising IoU(building footprints, DSM-DTM>3 m) over the acquisition "
@@ -70,7 +70,7 @@ def main(argv=None):
     if args.write:
         geo["vector_alignment_offset_m"] = [dx, dy]
         geo["vector_alignment_evidence"] = evidence
-        geo_path.write_text(json.dumps(geo, indent=2) + "\n")
+        geo_path.write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

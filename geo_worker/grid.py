@@ -31,4 +31,4 @@ if __name__ == "__main__":
     p.add_argument("north", type=int)
     args = p.parse_args()
     world = Path(__file__).resolve().parents[1]/"sample_worlds/castlefield.world.json"
-    print(json.dumps(bounds(json.loads(world.read_text()),args.east,args.north)))
+    print(json.dumps(bounds(json.loads(world.read_text(encoding="utf-8")),args.east,args.north)))

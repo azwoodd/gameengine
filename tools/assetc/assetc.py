@@ -223,7 +223,7 @@ def compile_fixture(path, *, src=None):
     if src is None:
         src = json.loads(bounded(path), object_pairs_hook=distinct)
     schema = Path(__file__).resolve().parents[2]/"schemas/source.schema.json"
-    shape(src,json.loads(schema.read_text()))
+    shape(src,json.loads(schema.read_text(encoding="utf-8")))
     ids = set()
     for entry in [src,*src["assets"],*src["placements"]]:
         require(entry["id"] not in ids,"duplicate id")

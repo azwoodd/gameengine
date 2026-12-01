@@ -49,7 +49,7 @@ def play(addon):
 
 def active(world):
     path = Path(world) / "store" / "active"
-    return path.read_text().strip() if path.is_file() else None
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else None
 
 
 def wait_ack(world, revision, timeout=60.0):
@@ -57,13 +57,13 @@ def wait_ack(world, revision, timeout=60.0):
     end = time.time() + timeout
     while time.time() < end:
         try:
-            ack = json.loads(path.read_text())
+            ack = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             ack = {}
         if ack.get("revision") == revision and ack.get("state") in ("active", "rejected"):
             return ack
         time.sleep(0.2)
-    raise AssertionError(f"no runtime ack for {revision[:12]} within {timeout} s (last: {path.read_text() if path.is_file() else 'none'})")
+    raise AssertionError(f"no runtime ack for {revision[:12]} within {timeout} s (last: {path.read_text(encoding="utf-8") if path.is_file() else 'none'})")
 
 
 def wait_exit(publish, timeout=60.0):

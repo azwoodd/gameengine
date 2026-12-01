@@ -65,10 +65,10 @@ class Frames(unittest.TestCase):
 
 class Clips(unittest.TestCase):
     def test_fixture_walk_is_in_place_with_measured_speed(self):
-        walk = json.loads((ROOT / "fixtures/character/standard/clips/walk.json").read_text())
+        walk = json.loads((ROOT / "fixtures/character/standard/clips/walk.json").read_text(encoding="utf-8"))
         self.assertEqual(walk["motion_source"], "pelvis")
         self.assertAlmostEqual(walk["root_speed_mps"], 1.4, places=3)
-        doc = json.loads((ROOT / "fixtures/character/standard/character.json").read_text())
+        doc = json.loads((ROOT / "fixtures/character/standard/character.json").read_text(encoding="utf-8"))
         sk = doc["skeleton"]
         first = H.forward_kinematics(sk, walk["samples"][0])
         last = H.forward_kinematics(sk, walk["samples"][-1])
@@ -87,7 +87,7 @@ class Clips(unittest.TestCase):
             subprocess.run([sys.executable, "-B", str(ROOT / "tools/character/make_fixture.py"), tmp], check=True,
                            capture_output=True)
             for rel in ("character.json", "golden_fk.json", "clips/walk.json", "clips/seated.json", "golden_skin.json"):
-                self.assertEqual((Path(tmp) / rel).read_text(), (ROOT / "fixtures/character/standard" / rel).read_text(), rel)
+                self.assertEqual((Path(tmp) / rel).read_text(encoding="utf-8"), (ROOT / "fixtures/character/standard" / rel).read_text(encoding="utf-8"), rel)
             self.assertEqual((Path(tmp) / "body.skm").read_bytes(), (ROOT / "fixtures/character/standard/body.skm").read_bytes())
 
 

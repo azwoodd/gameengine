@@ -38,7 +38,7 @@ class GridTests(unittest.TestCase):
 
     def test_castlefield_windows(self):
         from grid import bounds
-        world = json.loads((ROOT / "worlds/castlefield/world.json").read_text())
+        world = json.loads((ROOT / "worlds/castlefield/world.json").read_text(encoding="utf-8"))
         self.assertEqual(world["id"], "b0682fd8-4ac7-4461-a097-a3cda8af455f")
         self.assertEqual(bounds(world, 0, 0)["context"], [382975, 397475, 383275, 397775])
         self.assertEqual(bounds(world, 1, 0)["bounds"], [383250, 397500, 383500, 397750])
@@ -232,7 +232,7 @@ class GenerationTests(unittest.TestCase):
                                  "feature_list": "spawns",
                                  "feature": {"id": "11111111-2222-4333-8444-555555555555",
                                              "position_m": [300.0, 100.0, 2.0], "yaw_deg": 90.0}}]}
-            (wd / "source/overrides.json").write_text(json.dumps(ov))
+            (wd / "source/overrides.json").write_text(json.dumps(ov), encoding="utf-8", newline="\n")
             old_glb = (wd / "source" / locked["asset"]["glb"]).read_bytes()
             # the locked building's source disappears upstream
             src = synthetic.sources(drop={"bldg-straddle"})

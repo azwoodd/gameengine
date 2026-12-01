@@ -64,7 +64,7 @@ def refused(_op, **kwargs):
 
 def active(world):
     path = Path(world) / "store" / "active"
-    return path.read_text().strip() if path.is_file() else "none"
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else "none"
 
 
 def index(world, digest):
@@ -92,7 +92,7 @@ def publish(addon, expect=0):
 
 
 def feature_ops(world):
-    packet = json.loads((Path(world) / "source" / "worldbuilder.delta.json").read_text())
+    packet = json.loads((Path(world) / "source" / "worldbuilder.delta.json").read_text(encoding="utf-8"))
     return [(o["kind"], o.get("list")) for o in packet["operations"]]
 
 
@@ -108,7 +108,7 @@ def main():
         world = Path(tmp) / "dev test world"
         busy = Path(tmp) / "busy"
         busy.mkdir()
-        (busy / "notes.txt").write_text("x")
+        (busy / "notes.txt").write_text("x", encoding="utf-8", newline="\n")
         assert refused("bobbin.new_world", directory=str(busy)) != ""
         op("bobbin.new_world", directory=str(world))
         assert (world / "world.json").is_file() and (world / "store").is_dir()
@@ -136,7 +136,7 @@ def main():
         water.rotation_euler.x = 0.0
         bad = Path(tmp) / "bad_car.json"
         bad.write_text(json.dumps({"version": 1, "mass_kg": 1200, "wheels": [{"position": [0.7, 0.5, -1.2], "drive": True},
-                                                                          {"position": [-0.7, 0.5, -1.2], "drive": True}]}))
+                                                                          {"position": [-0.7, 0.5, -1.2], "drive": True}]}), encoding="utf-8", newline="\n")
         car.bobbin.vehicle_definition = str(bad)
         try:
             op("bobbin.publish", scope="ALL")
@@ -226,7 +226,7 @@ def main():
                     {"t0": 11.6, "action": "expect vehicle_speed_lt 0.5"},
                     {"t0": 12.2, "interact": True},
                     {"t0": 12.5, "action": "expect possession on_foot"},
-                    {"t0": 14.0, "action": "expect grounded"}]}))
+                    {"t0": 14.0, "action": "expect grounded"}]}), encoding="utf-8", newline="\n")
             cmd = [sys.executable, "-I", str(ROOT / "scripts" / "run_routes.py"), "--engine", str(engine), "--world", str(world),
                    "--routes-dir", str(bike_dir), "--pattern", "devworld_*", "--allow-partial",
                    "--out", str(out_dir / "bike"), "--timeout", "300"]

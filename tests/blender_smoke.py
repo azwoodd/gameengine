@@ -13,7 +13,7 @@ import blender_addon
 
 with tempfile.TemporaryDirectory() as tmp:
     bpy.ops.object.select_all(action="DESELECT")
-    geom = json.loads((root/"fixtures/golden/geometry.json").read_text())
+    geom = json.loads((root/"fixtures/golden/geometry.json").read_text(encoding="utf-8"))
     mesh = bpy.data.meshes.new("wedge")
     faces = [geom["indices"][i:i+3] for i in range(0,12,3)]
     mesh.from_pydata([(x,-z,y) for x,y,z in geom["points"]],[],faces)
@@ -35,10 +35,10 @@ with tempfile.TemporaryDirectory() as tmp:
         assert bpy.ops.export_scene.gltf(filepath=str(glb),use_selection=True,export_yup=True) == {"FINISHED"}
         points, indices = read_mesh(glb)
         assert set(points) == {tuple(p) for p in geom["points"]} and len(indices)==12
-        source = json.loads((root/"fixtures/golden/source.json").read_text())
+        source = json.loads((root/"fixtures/golden/source.json").read_text(encoding="utf-8"))
         source["assets"][0]["glb"] = glb.name
         manifest = Path(tmp)/"source.json"
-        manifest.write_text(json.dumps(source))
+        manifest.write_text(json.dumps(source), encoding="utf-8", newline="\n")
         meshes, placements = compile_fixture(manifest)
         assert len(meshes) == 1 and len(placements) == 2
         probe = root/"build/windows/bobbin.exe"

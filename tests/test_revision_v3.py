@@ -60,7 +60,7 @@ def make_inputs(root):
     bp, bn, buv, bi = grid(2, 1.0)
     write_glb(root/"meshes/slab.glb", [dict(positions=bp, normals=bn, uv=buv, indices=bi)])
     (root/"vehicles/hatchback.json").write_text(json.dumps({"name": "hatchback", "mass_kg": 1100,
-                                                            "wheels": [[0.8, 0.3, 1.2], [-0.8, 0.3, 1.2]]}))
+                                                            "wheels": [[0.8, 0.3, 1.2], [-0.8, 0.3, 1.2]]}), encoding="utf-8", newline="\n")
 
 
 def source_document():
@@ -84,7 +84,7 @@ def source_document():
          "rotation_xyzw": [0, 0, 0.7071067811865476, 0.7071067811865476], "scale": 1},
         {"id": P3, "asset": ASSET_BOX, "position_m": [130, -5, 0], "rotation_xyzw": [0, 0, 0, 1], "scale": 2},
     ]
-    interior = json.loads((GOLDEN/"interior.json").read_text())
+    interior = json.loads((GOLDEN/"interior.json").read_text(encoding="utf-8"))
     interior = {"id": INTERIOR, "shell": P3,
                 "rooms": [dict(r, id=k) for r, k in zip(interior["rooms"], (ROOM_A, ROOM_B))],
                 "portals": [dict(interior["portals"][0], id=PORTAL_OUT, b=ROOM_A, door=DOOR),
@@ -118,7 +118,7 @@ class RevisionV3(unittest.TestCase):
         make_inputs(self.root)
         self.doc = source_document()
         self.src = self.root/"world.json"
-        self.src.write_text(json.dumps(self.doc))
+        self.src.write_text(json.dumps(self.doc), encoding="utf-8", newline="\n")
         self.packet = self.root/"packet.json"
         self.start = self.publish(source=self.src)
         self.head = self.start
@@ -128,14 +128,14 @@ class RevisionV3(unittest.TestCase):
         return self.change(self.store, expected, **kw)
 
     def delta(self, kind, **fields):
-        self.packet.write_text(json.dumps(dict(version=2, world=WORLD, kind=kind, **fields)))
+        self.packet.write_text(json.dumps(dict(version=2, world=WORLD, kind=kind, **fields)), encoding="utf-8", newline="\n")
         self.head = self.change(self.store, self.head, delta=self.packet, cache=self.cache)
         return self.verify(self.store, self.head)
 
     def _move_packet(self):
         path = self.root/"move.json"
         path.write_text(json.dumps({"version": 2, "world": WORLD, "kind": "placement",
-                                    "value": dict(self.doc["placements"][1], position_m=[7, 7, 7])}))
+                                    "value": dict(self.doc["placements"][1], position_m=[7, 7, 7])}), encoding="utf-8", newline="\n")
         return path
 
     def objects(self):
@@ -185,7 +185,7 @@ class RevisionV3(unittest.TestCase):
         # A full snapshot with identical inputs hits the compile cache and stores nothing new.
         events = []
         self.doc["placements"][0]["position_m"] = [301, 20, 2]
-        self.src.write_text(json.dumps(self.doc))
+        self.src.write_text(json.dumps(self.doc), encoding="utf-8", newline="\n")
         self.head = self.change(self.store, self.head, self.src, cache=self.cache, progress=events.append)
         selected = [e for e in events if e["event"] == "selected"][0]
         self.assertEqual(selected["texture_compiles"], 0)
@@ -258,7 +258,7 @@ class RevisionV3(unittest.TestCase):
             self.change(self.store, self.start, delta=self.packet, cache=self.cache)
         self.assertEqual(self.current(self.store), self.head)
         cancel = self.root/"cancel"
-        cancel.write_text("stop")
+        cancel.write_text("stop", encoding="utf-8", newline="\n")
         with self.assertRaises(Cancelled):
             self.change(self.store, self.head, self.src, cancel=cancel, cache=self.cache)
         self.assertEqual(self.current(self.store), self.head)
@@ -273,7 +273,7 @@ class RevisionV3(unittest.TestCase):
             result = real(root, rev)
             calls.append(rev)
             if len(calls) == 2:  # 1: prior, 2: the new revision
-                cancel.write_text("late")
+                cancel.write_text("late", encoding="utf-8", newline="\n")
             return result
         with mock.patch.object(revision, "verify", verify_then_cancel), self.assertRaises(Cancelled):
             self.change(self.store, self.head, delta=self.packet.__class__(self._move_packet()), cancel=cancel,
@@ -284,7 +284,7 @@ class RevisionV3(unittest.TestCase):
         # A missing or failing native tool is a compile failure; nothing is selected.
         broken = copy.deepcopy(self.doc)
         broken["assets"][0]["lod"]["ratios"] = [0.4]
-        self.src.write_text(json.dumps(broken))
+        self.src.write_text(json.dumps(broken), encoding="utf-8", newline="\n")
         with self.assertRaises(CompileError):
             self.change(self.store, self.head, self.src, tools=self.root/"no-tools", cache=self.root/"cold")
         self.assertEqual(self.current(self.store), self.head)
@@ -294,25 +294,25 @@ class RevisionV3(unittest.TestCase):
             subset = copy.deepcopy(self.doc)
             if drop == "materials":
                 subset["materials"].append(dict(subset["materials"][1], id=MAT_NEW))
-                self.src.write_text(json.dumps(subset))
+                self.src.write_text(json.dumps(subset), encoding="utf-8", newline="\n")
                 self.head = self.change(self.store, self.head, self.src, cache=self.cache)
                 subset["materials"].pop()
             elif drop == "features":
                 subset["features"]["spawns"] = []
             else:
                 subset["collections"] = {}
-            self.src.write_text(json.dumps(subset))
+            self.src.write_text(json.dumps(subset), encoding="utf-8", newline="\n")
             with self.subTest(drop=drop), self.assertRaisesRegex(ValueError, "explicit deletion"):
                 self.change(self.store, self.head, self.src, cache=self.cache)
         # Version-1 sources and packets cannot be applied to a version-3 store.
         shutil.copy(GOLDEN/"wedge.glb", self.root)
-        legacy = json.loads((GOLDEN/"source.json").read_text())
+        legacy = json.loads((GOLDEN/"source.json").read_text(encoding="utf-8"))
         legacy["id"] = WORLD
-        (self.root/"legacy.json").write_text(json.dumps(legacy))
+        (self.root/"legacy.json").write_text(json.dumps(legacy), encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ValueError, "version 3"):
             self.change(self.store, self.head, self.root/"legacy.json")
         self.packet.write_text(json.dumps({"version": 1, "world": WORLD, "kind": "delete", "type": "placement",
-                                           "id": P1}))
+                                           "id": P1}), encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ValueError, "version-2 delta"):
             self.change(self.store, self.head, delta=self.packet)
 
@@ -371,18 +371,18 @@ class RevisionV3(unittest.TestCase):
             return subprocess.run([sys.executable, "-B", str(script), str(self.store), *map(str, args),
                                    "--cache-dir", str(self.cache)], capture_output=True, timeout=600)
         self.packet.write_text(json.dumps({"version": 2, "world": WORLD, "kind": "placement",
-                                           "value": dict(self.doc["placements"][0], position_m=[5, 5, 5])}))
+                                           "value": dict(self.doc["placements"][0], position_m=[5, 5, 5])}), encoding="utf-8", newline="\n")
         self.assertEqual(run("not-a-digest", "--delta", self.packet).returncode, 1)  # invalid input
         stale = run("none", "--delta", self.packet)
         self.assertEqual(stale.returncode, 4, stale.stdout)
         cancel = self.root/"cancel"
-        cancel.write_text("x")
+        cancel.write_text("x", encoding="utf-8", newline="\n")
         cancelled = run(self.start, "--delta", self.packet, "--cancel-file", cancel)
         self.assertEqual(cancelled.returncode, 5, cancelled.stdout)
         cancel.unlink()
         broken = copy.deepcopy(self.doc)
         broken["assets"][1]["lod"] = {"ratios": [0.3], "max_error": 0.01}
-        self.src.write_text(json.dumps(broken))
+        self.src.write_text(json.dumps(broken), encoding="utf-8", newline="\n")
         missing = subprocess.run([sys.executable, "-B", str(script), str(self.store), self.start, "--source",
                                   str(self.src), "--tools-dir", str(self.root/"none"), "--cache-dir",
                                   str(self.root/"cold")], capture_output=True, timeout=600)
@@ -404,7 +404,7 @@ class MigrationV2toV3(unittest.TestCase):
             shutil.copy(GOLDEN/"source.json", root)
             v2 = change(store, "none", root/"source.json")
             self.assertEqual(verify(store, v2)["version"], 2)
-            legacy = json.loads((GOLDEN/"source.json").read_text())
+            legacy = json.loads((GOLDEN/"source.json").read_text(encoding="utf-8"))
             mat = uid(500)
             doc = {"version": 2, "id": legacy["id"], "cell_m": legacy["cell_m"],
                    "materials": [{"id": mat, "name": "plain", "base_color": [1, 1, 1, 1], "metallic": 0,
@@ -413,7 +413,7 @@ class MigrationV2toV3(unittest.TestCase):
                    "assets": [{"id": a["id"], "glb": a["glb"], "materials": [mat], "collision": "box",
                                "lod": None, "cast_shadow": True} for a in legacy["assets"]],
                    "placements": legacy["placements"], "collections": {}, "features": {}}
-            (root/"world.json").write_text(json.dumps(doc))
+            (root/"world.json").write_text(json.dumps(doc), encoding="utf-8", newline="\n")
             v3 = change(store, v2, root/"world.json", cache=root/"cache")
             index = verify(store, v3)
             self.assertEqual(index["version"], 3)

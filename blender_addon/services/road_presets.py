@@ -66,7 +66,7 @@ def load_table(engine_dir=None):
     if engine_dir:
         path = Path(engine_dir) / "data" / "road_markings_uk.json"
         try:
-            doc = json.loads(path.read_text())
+            doc = json.loads(path.read_text(encoding="utf-8"))
             for k, v in doc.get("lines", {}).items():
                 lines.setdefault(k, {}).update(v)
             status = doc.get("status", status)

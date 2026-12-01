@@ -75,7 +75,7 @@ def main():
         world.mkdir()
         (world / "world.json").write_text(json.dumps({
             "version": 1, "id": "9f4a5b6c-7d8e-4f9a-8b1c-2d3e4f5a6b7c", "crs": "EPSG:27700", "origin_e": 383000,
-            "origin_n": 397500, "h0": 22.0, "chunk_m": 250, "cell_m": 125, "buffer_m": 25}))
+            "origin_n": 397500, "h0": 22.0, "chunk_m": 250, "cell_m": 125, "buffer_m": 25}), encoding="utf-8", newline="\n")
         bpy.context.preferences.addons[MODULE].preferences.engine_dir = str(ROOT)
         bpy.context.scene.bobbin_world.world_dir = str(world)
         for o in list(bpy.data.objects):
@@ -119,7 +119,7 @@ def main():
         bpy.context.view_layer.objects.active = arm
         op("bobbin.publish_character")
         folder = world / "characters" / "player"
-        doc = json.loads((folder / "character.json").read_text())
+        doc = json.loads((folder / "character.json").read_text(encoding="utf-8"))
         assert (folder / "body.skm").is_file() and {c["state"] for c in doc["clips"]} >= {"idle", "walk", "run"}
         ok(f"Publish Character: {len(doc['skeleton']['joints'])} joints, clips "
            f"{sorted(c['state'] for c in doc['clips'])}, skinned mesh {(folder / 'body.skm').stat().st_size} bytes")

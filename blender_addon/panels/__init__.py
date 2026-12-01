@@ -220,7 +220,12 @@ class BOBBIN_PT_chunks(_Base, bpy.types.Panel):
             layout.label(text="No world project", icon="ERROR")
             return
         s = context.scene.bobbin_world
-        listing = worldinfo.chunks(root)
+        try:
+            listing = worldinfo.chunks(root)
+        except (ValueError, OSError) as error:   # e.g. an unreadable overrides.json: show it, keep the panel
+            layout.label(text=str(error)[:120], icon="ERROR")
+            layout.operator("bobbin.repair_text_encoding", icon="TOOL_SETTINGS")
+            listing = []
         box = layout.box()
         if not listing:
             box.label(text="No chunks generated yet")
@@ -230,7 +235,13 @@ class BOBBIN_PT_chunks(_Base, bpy.types.Panel):
             op = row.operator("bobbin.select_chunk", text=f"({c['i']}, {c['j']})",
                               icon="RADIOBUT_ON" if selected else "RADIOBUT_OFF", depress=selected)
             op.i, op.j = c["i"], c["j"]
-            row.label(text=f"{worldinfo.chunk_state_label(c)}  {c['placements']} placements")
+            row.label(text=f"{worldinfo.chunk_state_label(c)}  {c['placements']} placements",
+                      icon="ERROR" if c.get("error") else "NONE")
+            if c.get("error"):
+                for line in (c["error"][i:i + 90] for i in range(0, min(len(c["error"]), 270), 90)):
+                    box.label(text=line)
+        if any(c.get("error") for c in listing):
+            box.operator("bobbin.repair_text_encoding", icon="TOOL_SETTINGS")
         row = layout.row(align=True)
         row.prop(s, "chunk_i")
         row.prop(s, "chunk_j")

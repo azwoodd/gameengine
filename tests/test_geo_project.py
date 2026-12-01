@@ -21,11 +21,11 @@ class GeoProject(unittest.TestCase):
         self.assertEqual(layout["chunks"], [[0, 0], [1, 0]])
         self.assertEqual(layout["tiles"], 8)
         world = G.world_record(layout, "b0682fd8-4ac7-4461-a097-a3cda8af455f")
-        castlefield = json.loads((ROOT / "worlds/castlefield/world.json").read_text())
+        castlefield = json.loads((ROOT / "worlds/castlefield/world.json").read_text(encoding="utf-8"))
         for key in ("crs", "origin_e", "origin_n", "chunk_m", "cell_m", "buffer_m"):
             self.assertEqual(world[key], castlefield[key], key)
         geo = G.geo_record(layout, "Manchester", today=datetime.date(2026, 11, 30))
-        cf = json.loads((ROOT / "worlds/castlefield/geo.json").read_text())
+        cf = json.loads((ROOT / "worlds/castlefield/geo.json").read_text(encoding="utf-8"))
         for key in ("acquire_chunks", "acquire_margin_m", "ea_products", "overture_release", "overture_types",
                     "terrain_spacing_m", "driving_side"):
             self.assertEqual(geo[key], cf[key], key)
@@ -50,7 +50,7 @@ class GeoProject(unittest.TestCase):
             import jsonschema
         except ImportError:
             self.skipTest("jsonschema not installed")
-        schema = json.loads((ROOT / "schemas/world.schema.json").read_text())
+        schema = json.loads((ROOT / "schemas/world.schema.json").read_text(encoding="utf-8"))
         jsonschema.validate(G.world_record(G.plan_area(383000, 397500, 383500, 397750)), schema)
 
 

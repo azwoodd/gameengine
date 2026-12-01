@@ -78,8 +78,8 @@ def main():
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--record", action="store_true")
     args = ap.parse_args()
-    pins = json.loads(PINS.read_text())
-    lock = json.loads(LOCK.read_text()) if LOCK.exists() else {"version": 1, "entries": []}
+    pins = json.loads(PINS.read_text(encoding="utf-8"))
+    lock = json.loads(LOCK.read_text(encoding="utf-8")) if LOCK.exists() else {"version": 1, "entries": []}
     locked = {e["name"]: e for e in lock["entries"]}
     for entry in pins["entries"]:
         if args.only and entry["name"] not in args.only:
@@ -101,9 +101,9 @@ def main():
         locked[entry["name"]] = result
         print(f"ok {entry['name']} {result['resolved']} submodules={len(result['submodules'])}")
     if args.record:
-        PINS.write_text(json.dumps(pins, indent=2) + "\n")
+        PINS.write_text(json.dumps(pins, indent=2) + "\n", encoding="utf-8", newline="\n")
     lock["entries"] = [locked[e["name"]] for e in pins["entries"] if e["name"] in locked]
-    LOCK.write_text(json.dumps(lock, indent=2) + "\n")
+    LOCK.write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8", newline="\n")
 
 if __name__ == "__main__":
     main()

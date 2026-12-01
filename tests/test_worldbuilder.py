@@ -88,7 +88,7 @@ class CommonTests(unittest.TestCase):
 
     @unittest.skipUnless((CASTLEFIELD / "source" / "manifest.json").is_file(), "castlefield manifest absent")
     def test_chunk_collection_ids_match_castlefield(self):
-        manifest = json.loads((CASTLEFIELD / "source" / "manifest.json").read_text())
+        manifest = json.loads((CASTLEFIELD / "source" / "manifest.json").read_text(encoding="utf-8"))
         expected = {S.common.chunk_collection_id(manifest["id"], i, j) for i, j in ((0, 0), (1, 0))}
         self.assertEqual(set(manifest["collections"]), expected)
 
@@ -135,10 +135,10 @@ class PathTests(unittest.TestCase):
             self.assertFalse(report.ok)
             Path(tmp, "world.json").write_text(json.dumps({"version": 1, "id": WORLD_ID, "crs": "EPSG:27700",
                                                            "origin_e": 0, "origin_n": 0, "h0": 0.0, "chunk_m": 250,
-                                                           "cell_m": 125, "buffer_m": 25}))
+                                                           "cell_m": 125, "buffer_m": 25}), encoding="utf-8", newline="\n")
             report, world = S.paths.world_report(tmp)
             self.assertTrue(report.ok, report.lines())
-            Path(tmp, "world.json").write_text(json.dumps({"version": 1, "id": "nope"}))
+            Path(tmp, "world.json").write_text(json.dumps({"version": 1, "id": "nope"}), encoding="utf-8", newline="\n")
             report, _ = S.paths.world_report(tmp)
             self.assertFalse(report.ok)
 
@@ -257,7 +257,7 @@ class ManifestTests(unittest.TestCase):
 
 class InteriorTests(unittest.TestCase):
     def golden(self):
-        doc = json.loads((ROOT / "fixtures/golden/interior.json").read_text())
+        doc = json.loads((ROOT / "fixtures/golden/interior.json").read_text(encoding="utf-8"))
         interior = {k: doc[k] for k in ("id", "shell", "rooms", "portals")}
         door = {"id": "c3f17fdb-d51c-4dd2-8500-000000000016", "placement": "c3f17fdb-d51c-4dd2-8500-000000000017",
                 "hinge_local_m": [0, 0, 1], "open_deg": 90, "portal": "c3f17fdb-d51c-4dd2-8500-000000000013", "open": False}
@@ -296,7 +296,7 @@ class MaterialTests(unittest.TestCase):
         path = CASTLEFIELD / "source" / "manifest.json"
         if not path.is_file():
             self.skipTest("castlefield manifest absent")
-        published = {m["name"]: m for m in json.loads(path.read_text())["materials"]}
+        published = {m["name"]: m for m in json.loads(path.read_text(encoding="utf-8"))["materials"]}
         names = S.materials.library_names(ROOT)
         # Library materials added after the Castlefield source was generated (V1.2: foliage, lamp_glow, window_lit)
         # and V1.3: gravel, rock - terrain layers, ADR-024) are not in it; every other library record must match the
@@ -375,7 +375,7 @@ class SchemaTests(unittest.TestCase):
 
     @unittest.skipUnless((CASTLEFIELD / "source" / "manifest.json").is_file(), "castlefield manifest absent")
     def test_castlefield_manifest_passes_preflight(self):
-        manifest = json.loads((CASTLEFIELD / "source" / "manifest.json").read_text())
+        manifest = json.loads((CASTLEFIELD / "source" / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(S.schema.check_source_v2(manifest), [])
 
 

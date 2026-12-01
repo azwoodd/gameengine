@@ -31,7 +31,7 @@ class HotReload(unittest.TestCase):
             shutil.copytree(ROOT / "fixtures/character/standard", world / "characters" / "player")
             p.communicate(timeout=300)
             self.assertEqual(p.returncode, 0)
-            events = [e["text"] for e in json.loads(Path(str(report) + ".json").read_text())["events"]]
+            events = [e["text"] for e in json.loads(Path(str(report) + ".json").read_text(encoding="utf-8"))["events"]]
             self.assertIn("character package changed; reloading", events)
             self.assertTrue(any(e.startswith("character 'player' loaded: 23 joints") for e in events), events)
             self.assertTrue(any(e.startswith("skinned mesh: 176 vertices") for e in events), events)

@@ -122,15 +122,15 @@ def load_cached(world_dir, cache_root=None):
 
     world_dir = Path(world_dir)
     cache_root = Path(cache_root or ROOT / "data/cache")
-    world = json.loads((world_dir / "world.json").read_text())
-    geo = json.loads((world_dir / "geo.json").read_text())
+    world = json.loads((world_dir / "world.json").read_text(encoding="utf-8"))
+    geo = json.loads((world_dir / "geo.json").read_text(encoding="utf-8"))
     if world["h0"] is None:
         raise SystemExit("world.json h0 is null: a validated fixed vertical datum is required")
     e0, n0, h0 = world["origin_e"], world["origin_n"], world["h0"]
     from acquire import acquisition_bounds
     box = acquisition_bounds(world, geo)
     src = Sources(world=world, dtm=None, dsm=None)
-    ea = json.loads((cache_root / "ea/index.json").read_text())
+    ea = json.loads((cache_root / "ea/index.json").read_text(encoding="utf-8"))
     for role in ("dtm", "dsm"):
         tile = ea["products"][role]["tiles"]
         if len(tile) == 1:  # the V1.2 path, unchanged (Castlefield outputs stay byte-identical)
@@ -171,9 +171,9 @@ def load_cached(world_dir, cache_root=None):
 
     root = cache_root / "overture" / geo["overture_release"]
     for folder, layer in OVERTURE_LAYERS.items():
-        sel = json.loads((root / folder / "selection.json").read_text())
+        sel = json.loads((root / folder / "selection.json").read_text(encoding="utf-8"))
         src.inputs[f"overture:{geo['overture_release']}:{folder}"] = sel["features_sha256"]
-        fc = json.loads((root / folder / "features.geojson").read_text())
+        fc = json.loads((root / folder / "features.geojson").read_text(encoding="utf-8"))
         for f in fc["features"]:
             g = shapely.geometry.shape(f["geometry"])
             if layer == "water" and f["properties"].get("subtype") == "physical":

@@ -8,13 +8,13 @@ G = Path(__file__).resolve().parents[1]/"fixtures/golden"
 
 class FixtureSemantics(unittest.TestCase):
     def test_common_coordinate_rows(self):
-        for line in (G/"coordinates.tsv").read_text().splitlines():
+        for line in (G/"coordinates.tsv").read_text(encoding="utf-8").splitlines():
             x,y,z,rx,ry,rz,e,n=map(float,line.split())
             self.assertEqual(basis([x,y,z]),[rx,ry,rz])
             self.assertEqual(cell([rx,ry,rz],125),[e,n])
 
     def test_room_cycle_window_and_door(self):
-        fixture=json.loads((G/"interior.json").read_text())
+        fixture=json.loads((G/"interior.json").read_text(encoding="utf-8"))
         first,second=[r["id"] for r in fixture["rooms"]]
         endpoints={first,second,"outside"}
         def reachable(kind,closed):

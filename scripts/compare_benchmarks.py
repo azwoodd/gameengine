@@ -67,9 +67,9 @@ def main(argv=None):
     p.add_argument("after")
     p.add_argument("--force", action="store_true")
     a = p.parse_args(argv)
-    with open(a.before) as f:
+    with open(a.before, encoding="utf-8") as f:
         before = json.load(f)
-    with open(a.after) as f:
+    with open(a.after, encoding="utf-8") as f:
         after = json.load(f)
     print(compare(before, after, a.force))
 

@@ -64,16 +64,16 @@ class AuditData(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)
             (p/"wedge.glb").write_bytes((G/"wedge.glb").read_bytes())
-            s=json.loads((G/"source.json").read_text())
+            s=json.loads((G/"source.json").read_text(encoding="utf-8"))
             for field,value in [("position_m",[1e308,0,0]),("rotation_xyzw",[0,0,0,0]),("scale",math.inf)]:
                 source=json.loads(json.dumps(s))
                 source["placements"][0][field]=value
-                (p/"source.json").write_text(json.dumps(source))
+                (p/"source.json").write_text(json.dumps(source), encoding="utf-8", newline="\n")
                 with self.assertRaises(ValueError):
                     compile_fixture(p/"source.json")
 
     def test_grid(self):
-        w=json.loads((ROOT/"sample_worlds/castlefield.world.json").read_text())
+        w=json.loads((ROOT/"sample_worlds/castlefield.world.json").read_text(encoding="utf-8"))
         for k,v in [("chunk_m",0),("cell_m",0),("chunk_m",251),("buffer_m",-1),("h0",math.nan)]:
             with self.assertRaises(ValueError):
                 bounds({**w,k:v},0,0)

@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel.OpenProcess.restype = wintypes.HANDLE
-    handle = kernel.OpenProcess(0x100000, False, int(pidfile.read_text()))
+    handle = kernel.OpenProcess(0x100000, False, int(pidfile.read_text(encoding="utf-8")))
     if handle:
         kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
         kernel.CloseHandle.argtypes = [wintypes.HANDLE]

@@ -58,7 +58,7 @@ class WorldProjectTests(unittest.TestCase):
             folder = Path(tmp) / "my world"
             doc = A.create_world_project(folder)
             self.assertTrue((folder / "store").is_dir() and (folder / "source" / "vehicles").is_dir())
-            schema = json.loads((ROOT / "schemas" / "world.schema.json").read_text())
+            schema = json.loads((ROOT / "schemas" / "world.schema.json").read_text(encoding="utf-8"))
             self.assertEqual(sorted(doc), sorted(schema["required"]))
             self.assertEqual(S.schema.errors(doc, schema), [])
             self.assertTrue(S.common.valid_uuid(doc["id"]))
@@ -66,7 +66,7 @@ class WorldProjectTests(unittest.TestCase):
                 A.create_world_project(folder)
             busy = Path(tmp) / "busy"
             busy.mkdir()
-            (busy / "a.txt").write_text("x")
+            (busy / "a.txt").write_text("x", encoding="utf-8", newline="\n")
             with self.assertRaises(ValueError):
                 A.create_world_project(busy)
 
@@ -120,7 +120,7 @@ class VehicleTests(unittest.TestCase):
             self.assertEqual(A.compile_vehicle(rec, source)["position_m"], [6.0, 0.02, 2.0])
 
     def test_definition_checks_match_runtime_requirements(self):
-        good = json.loads((ROOT / "data/vehicles/hatchback.json").read_text())
+        good = json.loads((ROOT / "data/vehicles/hatchback.json").read_text(encoding="utf-8"))
         self.assertEqual(A.check_vehicle_definition(good), [])
         bad = json.loads(json.dumps(good))
         bad["wheels"][0], bad["wheels"][1] = bad["wheels"][1], bad["wheels"][0]
@@ -180,7 +180,7 @@ class VehicleTemplateFitTests(unittest.TestCase):
     """fit_vehicle_definition: template parts (runtime vehicle frame) -> definition."""
 
     def setUp(self):
-        self.base = json.loads((ROOT / "data/vehicles/hatchback.json").read_text())
+        self.base = json.loads((ROOT / "data/vehicles/hatchback.json").read_text(encoding="utf-8"))
         R = 0.33
         self.wheels = [{"centre": [x, R, z], "radius": R, "width": 0.22, "asset": f"{'L' if x < 0 else 'R'}" + "0" * 35}
                        for z in (1.3, -1.35) for x in (0.8, -0.8)]  # deliberately unordered (rear first, right first)
@@ -206,7 +206,7 @@ class VehicleTemplateFitTests(unittest.TestCase):
 
     def test_motorcycle_template(self):
         import json as _json
-        bike = _json.loads((ROOT / "data" / "vehicles" / "motorbike.json").read_text())
+        bike = _json.loads((ROOT / "data" / "vehicles" / "motorbike.json").read_text(encoding="utf-8"))
         bounds = ([-0.25, 0.3, -1.0], [0.25, 1.2, 1.0])
         wheels = [{"centre": [0.02, 0.31, 0.76], "radius": 0.31, "width": 0.12, "asset": "W" + "0" * 35},
                   {"centre": [-0.01, 0.31, -0.74], "radius": 0.31, "width": 0.12, "asset": "W" + "0" * 35}]

@@ -65,7 +65,7 @@ def publish(addon, expect_error=None):
 
 def active(world):
     p = Path(world) / "store" / "active"
-    return p.read_text().strip() if p.is_file() else "none"
+    return p.read_text(encoding="utf-8").strip() if p.is_file() else "none"
 
 
 def index(world):
@@ -157,7 +157,7 @@ def main():
         publish(addon)
         idx = index(world)
         v = idx["features"]["vehicles"][0]["definition"]
-        base = json.loads((ROOT / "data/vehicles/hatchback.json").read_text())
+        base = json.loads((ROOT / "data/vehicles/hatchback.json").read_text(encoding="utf-8"))
         assert abs(v["tyres"]["radius"] - base["tyres"]["radius"]) < 1e-3, v["tyres"]
         for got, want in zip(v["wheels"], base["wheels"]):  # template reproduces the base hatchback layout
             assert all(abs(a - b) < 0.02 for a, b in zip(got["position"], want["position"])), (got, want)
@@ -187,7 +187,7 @@ def main():
         assert v["body"]["offset"][1] - v["body"]["half_extents"][1] > 0.1, v["body"]  # bottom stays at clearance
         assert len(set(v["visual"]["wheels"])) == 2, v["visual"]["wheels"]  # left and right (flipped) orientations
         ok(f"imported body (cm, 4.3 m) and Z-axle wheel fitted: body {length:.2f} m long, tyre r {v['tyres']['radius']:.3f} m")
-        packet = json.loads((world / "source" / "worldbuilder.delta.json").read_text())
+        packet = json.loads((world / "source" / "worldbuilder.delta.json").read_text(encoding="utf-8"))
         kinds = sorted({(o["kind"], o.get("list")) for o in packet["operations"]})
         assert ("feature", "vehicles") in kinds and ("placement", None) not in kinds, kinds
         ok(f"republish is a delta: {kinds}")
@@ -226,10 +226,10 @@ def main():
                 {"t0": 2.1, "action": "to_vehicle"}, {"t0": 2.5, "interact": True},
                 {"t0": 2.7, "action": "expect possession driving"}, {"t0": 2.8, "action": "mark d"},
                 {"t0": 2.8, "t1": 5.8, "throttle": 1.0}, {"t0": 5.9, "action": "expect moved_from_mark_gt 8.0"},
-                {"t0": 6.0, "action": "expect vehicle_upright_gt 0.95"}]}))
+                {"t0": 6.0, "action": "expect vehicle_upright_gt 0.95"}]}), encoding="utf-8", newline="\n")
             run = subprocess.run([str(engine), "--world", str(world), "--headless", "--script", str(route), "--duration", "8",
                                   "--report", str(out / "vehicle_template_drive")], capture_output=True, text=True, timeout=300)
-            report = json.loads((out / "vehicle_template_drive.json").read_text())
+            report = json.loads((out / "vehicle_template_drive.json").read_text(encoding="utf-8"))
             failed = [r for r in report["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (run.returncode, failed, run.stdout[-1500:])
             vis = report["final"]["vehicle"]
@@ -251,7 +251,7 @@ def main():
                 bpy.context.view_layer.update()
                 last = publish(addon)
                 assert last["status"] == "active", last
-                packet = json.loads((world / "source" / "worldbuilder.delta.json").read_text())
+                packet = json.loads((world / "source" / "worldbuilder.delta.json").read_text(encoding="utf-8"))
                 log("hot delta: " + str(sorted({(o["kind"], o.get("list")) for o in packet["operations"]})))
                 logfile = world / "worldbuilder-engine.log"
                 if "--keep" in ARGS:
@@ -260,9 +260,9 @@ def main():
                     shutil.rmtree(keep, ignore_errors=True)
                     shutil.copytree(world, keep)
                 deadline = time.time() + 20
-                while time.time() < deadline and "updated from the new revision" not in logfile.read_text(errors="replace"):
+                while time.time() < deadline and "updated from the new revision" not in logfile.read_text(errors="replace", encoding="utf-8"):
                     time.sleep(0.5)
-                assert "updated from the new revision" in logfile.read_text(errors="replace"), logfile.read_text()[-2000:]
+                assert "updated from the new revision" in logfile.read_text(errors="replace", encoding="utf-8"), logfile.read_text(encoding="utf-8")[-2000:]
                 ok("engine running: republished template rebuilt the vehicle in place")
             finally:
                 op("bobbin.stop_engine")

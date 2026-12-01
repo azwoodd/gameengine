@@ -28,7 +28,7 @@ class Publishing(unittest.TestCase):
         self.src = self.root/"source.json"
         self.packet = self.root/"packet.json"
         shutil.copy(GOLDEN/"wedge.glb",self.root)
-        s = json.loads((GOLDEN/"source.json").read_text())
+        s = json.loads((GOLDEN/"source.json").read_text(encoding="utf-8"))
         self.world = s["id"]
         self.asset_a = s["assets"][0]["id"]
         self.asset_b = uid(101)
@@ -37,15 +37,15 @@ class Publishing(unittest.TestCase):
         self.p = dict(s["placements"][0],id=uid(102),asset=self.asset_b)
         s["placements"].append(self.p)
         self.source = s
-        self.src.write_text(json.dumps(s))
+        self.src.write_text(json.dumps(s), encoding="utf-8", newline="\n")
         self.group_a,self.group_b = uid(103),uid(104)
         groups = self.root/"groups.json"
-        groups.write_text(json.dumps({self.group_a:[self.a],self.group_b:[self.b,self.p["id"]]}))
+        groups.write_text(json.dumps({self.group_a:[self.a],self.group_b:[self.b,self.p["id"]]}), encoding="utf-8", newline="\n")
         self.start = self.change(self.store,"none",self.src,collections=groups)
         self.head = self.start
 
     def delta(self,kind,**fields):
-        self.packet.write_text(json.dumps(dict(version=1,world=self.world,kind=kind,**fields)))
+        self.packet.write_text(json.dumps(dict(version=1,world=self.world,kind=kind,**fields)), encoding="utf-8", newline="\n")
         self.head = self.change(self.store,self.head,delta=self.packet)
         return self.verify(self.store,self.head)
 
@@ -94,7 +94,7 @@ class Publishing(unittest.TestCase):
             self.assertEqual(self.current(self.store),self.start)
         subset = copy.deepcopy(self.source)
         subset["placements"].pop()
-        self.src.write_text(json.dumps(subset))
+        self.src.write_text(json.dumps(subset), encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ValueError,"explicit deletion"):
             self.change(self.store,self.start,self.src)
         self.assertEqual(self.current(self.store),self.start)

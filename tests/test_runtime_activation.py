@@ -62,12 +62,12 @@ def build_source(root, box_x=4.0, textured=False, seed=0):
         "collections": {},
         "features": {"spawns": [{"id": SPAWN, "position_m": [0, 0, 0.5], "yaw_deg": 0}]},
     }
-    (root / "manifest.json").write_text(json.dumps(manifest))
+    (root / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8", newline="\n")
     return root / "manifest.json"
 
 
 def publish(store, src, expected=None):
-    expected = expected or ((store / "active").read_text().strip() if (store / "active").exists() else "none")
+    expected = expected or ((store / "active").read_text(encoding="utf-8").strip() if (store / "active").exists() else "none")
     out = subprocess.run([PY, "-B", str(ROOT / "tools/assetc/revision.py"), str(store), expected, "--source", str(src)],
                          capture_output=True, text=True, timeout=300)
     assert out.returncode == 0, out.stdout + out.stderr
@@ -80,7 +80,7 @@ def envelope(payload):
 
 def write_active(store, digest):
     tmp = store / "active.tmp"
-    tmp.write_text(digest + "\n")
+    tmp.write_text(digest + "\n", encoding="utf-8", newline="\n")
     os.replace(tmp, store / "active")
 
 
@@ -111,7 +111,7 @@ class Engine:
         else:
             cmd = ["xvfb-run", "-a", "-s", "-screen 0 640x480x24", *cmd, "--width", "320", "--height", "180", "--no-vsync"]
         env = dict(os.environ, SDL_VIDEO_DRIVER="x11", LP_NUM_THREADS="2")
-        self.log = open(Path(world) / "engine.log", "w")
+        self.log = open(Path(world) / "engine.log", "w", encoding="utf-8")
         self.proc = subprocess.Popen(cmd, stdout=self.log, stderr=subprocess.STDOUT, env=env)
         self.store = Path(world) / "store"
 
@@ -121,7 +121,7 @@ class Engine:
             if self.proc.poll() is not None:
                 raise AssertionError(f"engine exited with {self.proc.returncode}")
             try:
-                a = json.loads((self.store / "runtime_ack.json").read_text())
+                a = json.loads((self.store / "runtime_ack.json").read_text(encoding="utf-8"))
                 if a["revision"] == digest:
                     return a
             except (OSError, ValueError):
@@ -130,7 +130,7 @@ class Engine:
         raise AssertionError(f"no acknowledgement for {digest[:12]}")
 
     def status(self):
-        return json.loads((self.store / "runtime_status.json").read_text())
+        return json.loads((self.store / "runtime_status.json").read_text(encoding="utf-8"))
 
     def stop(self):
         self.proc.terminate()
@@ -222,13 +222,13 @@ class SettingsPersistence(unittest.TestCase):
 
     def run_script(self, world, settings, steps, extra=()):
         script = world / "script.json"
-        script.write_text(json.dumps({"steps": steps}))
+        script.write_text(json.dumps({"steps": steps}), encoding="utf-8", newline="\n")
         report = world / "report"
         out = subprocess.run([str(ENGINE), "--headless", "--world", str(world), "--data", str(ROOT / "data"), "--settings",
                               str(settings), "--script", str(script), "--virtual-fps", "60", "--duration",
                               str(max(s["t0"] for s in steps) + 0.5), "--report", str(report), *extra],
                              capture_output=True, text=True, timeout=300)
-        r = json.loads((world / "report.json").read_text())
+        r = json.loads((world / "report.json").read_text(encoding="utf-8"))
         return out.returncode, r
 
     def test_settings_roundtrip_and_save_game(self):
@@ -240,7 +240,7 @@ class SettingsPersistence(unittest.TestCase):
                                                       {"t0": 1.1, "action": "setting invert_y 1"},
                                                       {"t0": 1.2, "action": "setting fov_deg 75"}])
             self.assertEqual(rc, 0)
-            saved = json.loads(settings.read_text())
+            saved = json.loads(settings.read_text(encoding="utf-8"))
             self.assertAlmostEqual(saved["mouse_sensitivity"], 0.005, places=6)
             # New process: values are loaded and applied.
             rc, r = self.run_script(world, settings, [{"t0": 1.0, "action": "expect setting mouse_sensitivity 0.005"},
@@ -253,11 +253,11 @@ class SettingsPersistence(unittest.TestCase):
                                                       {"t0": 2.2, "action": "load s.json"},
                                                       {"t0": 2.4, "action": "expect setting invert_y 1"}])
             self.assertEqual(rc, 0, r["script_results"])
-            self.assertTrue(json.loads(settings.read_text())["invert_y"])
+            self.assertTrue(json.loads(settings.read_text(encoding="utf-8"))["invert_y"])
             # Malformed and unsupported files fall back to defaults and the engine still runs.
             for text in ["{not json", json.dumps({"version": 99, "invert_y": True}),
                          json.dumps({"version": 1, "fov_deg": 1e9, "mouse_sensitivity": "fast"})]:
-                settings.write_text(text)
+                settings.write_text(text, encoding="utf-8", newline="\n")
                 rc, r = self.run_script(world, settings, [{"t0": 1.0, "action": "expect setting invert_y 0"}])
                 self.assertEqual(rc, 0, (text, r["script_results"]))
             # Out-of-range values are clamped (fov 1e9 -> 100), not rejected.
@@ -291,7 +291,7 @@ class TextureRetention(unittest.TestCase):
                     samples.append({"revisions": n, **{k: st.get(k) for k in st if k.startswith(("texture", "textures"))}})
                 print("\nB04 texture cache after N material revisions:", json.dumps(samples, indent=1))
                 (ROOT / "docs/evidence/v1.1").mkdir(parents=True, exist_ok=True)
-                (ROOT / "docs/evidence/v1.1/b04-texture-retention.json").write_text(json.dumps(samples, indent=2))
+                (ROOT / "docs/evidence/v1.1/b04-texture-retention.json").write_text(json.dumps(samples, indent=2), encoding="utf-8", newline="\n")
                 for s in samples:
                     self.assertLessEqual(s["textures_ready"], 4, s)   # one material: a few mip levels at most
                     self.assertLessEqual(s["texture_bytes"], 64 * 1024, s)

@@ -33,7 +33,7 @@ def build(world_dir):
     world, geo = load_world(world_dir)
     box = acquisition_bounds(world, geo)
     datasets = []
-    ea = json.loads((ROOT / "data/cache/ea/index.json").read_text())
+    ea = json.loads((ROOT / "data/cache/ea/index.json").read_text(encoding="utf-8"))
     for role, prod in sorted(ea["products"].items()):
         for t in prod["tiles"]:
             tif = ROOT / t["geotiff"]
@@ -49,7 +49,7 @@ def build(world_dir):
             xml = next((tif.parent / m for m in t["members"] if m.endswith(".tif.xml")), None)
             credit = "Environment Agency copyright and/or database right."
             if xml and xml.exists():
-                m = re.search(r"<idCredit>([^<]*)</idCredit>", xml.read_text(errors="replace"))
+                m = re.search(r"<idCredit>([^<]*)</idCredit>", xml.read_text(errors="replace", encoding="utf-8"))
                 if m:
                     credit = m.group(1).strip()
             datasets.append({
@@ -79,8 +79,8 @@ def build(world_dir):
     release = geo["overture_release"]
     root = ROOT / "data/cache/overture" / release
     for d in sorted(root.iterdir()):
-        sel = json.loads((d / "selection.json").read_text())
-        fc = json.loads((d / "features.geojson").read_text())
+        sel = json.loads((d / "selection.json").read_text(encoding="utf-8"))
+        fc = json.loads((d / "features.geojson").read_text(encoding="utf-8"))
         lic = {}
         for f in fc["features"]:
             for s in f["properties"].get("sources") or []:
@@ -117,7 +117,7 @@ def build(world_dir):
     osm = ROOT / "data/cache/osm/attempt.json"
     unavailable = []
     if osm.exists():
-        a = json.loads(osm.read_text())
+        a = json.loads(osm.read_text(encoding="utf-8"))
         if a.get("status") != "ok":
             unavailable.append({"provider": "OpenStreetMap via Overpass", "url": a["url"], "status": a["status"],
                                 "error": a.get("error"), "attempted": a.get("attempted"),
@@ -127,7 +127,7 @@ def build(world_dir):
             "acquisition_chunks": geo["acquire_chunks"], "datasets": datasets, "unavailable": unavailable,
             "notes": ["No dataset here is an exact survey of buildings or roads; generated geometry is an estimate "
                       "(see per-record confidence in chunk.json)."]}
-    (Path(world_dir) / "provenance.json").write_text(json.dumps(prov, indent=1, ensure_ascii=False) + "\n")
+    (Path(world_dir) / "provenance.json").write_text(json.dumps(prov, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     return prov
 
 
@@ -198,7 +198,7 @@ def main(argv=None):
         print(json.dumps({"datasets": len(prov["datasets"]), "unavailable": len(prov["unavailable"])}))
         return 0
     path = Path(a.file) if a.file else Path(a.world) / "provenance.json"
-    prov = json.loads(path.read_text())
+    prov = json.loads(path.read_text(encoding="utf-8"))
     bad = validate(prov, required_contexts(a.world))
     print(json.dumps({"publishable": not bad, "reasons": bad}, indent=1))
     return 1 if bad else 0

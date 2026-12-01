@@ -55,7 +55,7 @@ def main():
         world = Path(tmp) / "manchester"
         op("bobbin.new_geo_project", directory=str(world), name="Manchester", min_e=383000, min_n=397500,
            max_e=383500, max_n=397750)
-        geo = json.loads((world / "geo.json").read_text())
+        geo = json.loads((world / "geo.json").read_text(encoding="utf-8"))
         assert geo["acquire_chunks"] == [[0, 0], [1, 0]] and geo["h0_pending"]
         ok("New Geographic Project: origin 383000 E 397500 N, 2 chunks, H0 pending")
 
@@ -63,8 +63,8 @@ def main():
         task = tasks.current()
         tasks.run_until_idle(3600)
         assert task.state == "done", list(task.log)
-        world_doc = json.loads((world / "world.json").read_text())
-        geo = json.loads((world / "geo.json").read_text())
+        world_doc = json.loads((world / "world.json").read_text(encoding="utf-8"))
+        geo = json.loads((world / "geo.json").read_text(encoding="utf-8"))
         assert world_doc["h0"] == 22.0 and not geo["h0_pending"], (world_doc["h0"], geo.get("h0_reason"))
         t = geo["transformation"]
         assert t["available"] and (t["ostn15"] or t["fallback"]), t

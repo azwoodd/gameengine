@@ -25,7 +25,7 @@ class ParentConflict(ValueError):
     """The active revision is not the expected parent, or another writer holds the lock (exit code 4)."""
 
 
-SOURCE_PROPERTIES = json.loads((Path(__file__).resolve().parents[2]/"schemas/source.schema.json").read_text())["properties"]
+SOURCE_PROPERTIES = json.loads((Path(__file__).resolve().parents[2]/"schemas/source.schema.json").read_text(encoding="utf-8"))["properties"]
 
 def no_reparse(path):
     """The store is private. Reject existing links, including unrecognised Windows reparse tags."""

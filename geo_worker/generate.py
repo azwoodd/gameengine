@@ -72,7 +72,7 @@ class Plans:
 
 def load_materials():
     p = ROOT / "assets/starter_materials.json"
-    return MaterialTable(json.loads(p.read_text()) if p.exists() else None), p.exists()
+    return MaterialTable(json.loads(p.read_text(encoding="utf-8")) if p.exists() else None), p.exists()
 
 
 def _write_glb(out_dir, rel_name, data):
@@ -446,7 +446,7 @@ def load_overrides(world_dir):
     p = Path(world_dir) / "source/overrides.json"
     if not p.exists():
         return {"version": 1, "locks": [], "deletions": [], "replacements": [], "additions": []}
-    o = json.loads(p.read_text())
+    o = json.loads(p.read_text(encoding="utf-8"))
     if o.get("version") != 1:
         raise SystemExit("overrides.json: unsupported version")
     for k in ("locks", "deletions", "replacements", "additions"):
@@ -564,7 +564,7 @@ def setup(world_dir, offline):
     prov_path = Path(world_dir) / "provenance.json"
     if not prov_path.exists():
         raise SystemExit("provenance.json missing: run geo_worker/provenance.py build")
-    bad = validate(json.loads(prov_path.read_text()), required_contexts(world_dir), check_files=offline)
+    bad = validate(json.loads(prov_path.read_text(encoding="utf-8")), required_contexts(world_dir), check_files=offline)
     if bad:
         raise SystemExit("publication refused by provenance gate:\n  " + "\n  ".join(bad))
     from sources import load_cached
@@ -586,7 +586,7 @@ def write_shared(out_root, mt):
             "cast_shadow": True, "sha256": sha256_bytes(data),
             "note": "original low-poly broadleaf tree (bobbin-mill geo_worker), 8 m nominal; collision none "
                     "(V1: trunks are not solid)"}
-    (out_root / "shared/assets.json").write_text(json.dumps({"version": 1, "assets": [meta]}, indent=1) + "\n")
+    (out_root / "shared/assets.json").write_text(json.dumps({"version": 1, "assets": [meta]}, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None):
@@ -595,7 +595,7 @@ def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None):
     final = out_root / f"chunks/c_{i}_{j}"
     prev = None
     if (final / "chunk.json").exists():
-        doc = json.loads((final / "chunk.json").read_text())
+        doc = json.loads((final / "chunk.json").read_text(encoding="utf-8"))
         if doc.get("status") == "complete" and not force:
             raise SystemExit(f"chunk ({i},{j}) is complete; refusing to overwrite without --force")
         prev = {r["id"]: r for r in doc["records"]}
@@ -610,7 +610,7 @@ def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None):
     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         p = out_root / f"chunks/c_{i + dx}_{j + dy}/chunk.json"
         if p.exists():
-            neighbours[(i + dx, j + dy)] = json.loads(p.read_text())
+            neighbours[(i + dx, j + dy)] = json.loads(p.read_text(encoding="utf-8"))
     overrides = load_overrides(world_dir) if out_root == Path(world_dir) / "source" else \
         load_overrides(out_root.parent)
     records, conflicts, applied = apply_overrides(records, overrides, chunk, plans.chunk_m, prev, final, tmp,
@@ -628,8 +628,8 @@ def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None):
            "inputs": dict(sorted(plans.src.inputs.items())),
            "vector_alignment_offset_m": plans.geo.get("vector_alignment_offset_m"),
            "overrides_applied": applied, "report": report, "records": records}
-    (tmp / "chunk.json").write_text(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
-    (tmp / "conflicts.json").write_text(json.dumps({"chunk": [i, j], "conflicts": conflicts}, indent=1) + "\n")
+    (tmp / "chunk.json").write_text(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+    (tmp / "conflicts.json").write_text(json.dumps({"chunk": [i, j], "conflicts": conflicts}, indent=1) + "\n", encoding="utf-8", newline="\n")
     old = out_root / f"chunks/.c_{i}_{j}.old"
     if old.exists():
         shutil.rmtree(old)
@@ -663,7 +663,7 @@ def order_test(world_dir, a, b, offline=True):
             for c in order:
                 run_chunk(world_dir, plans, present, c, out_root=root)
             results[label] = tree_digest(root)
-            docs = {tuple(c): json.loads((root / f"chunks/c_{c[0]}_{c[1]}/chunk.json").read_text()) for c in (a, b)}
+            docs = {tuple(c): json.loads((root / f"chunks/c_{c[0]}_{c[1]}/chunk.json").read_text(encoding="utf-8")) for c in (a, b)}
             results[label + "_docs"] = docs
     ab, ba = results["AB"], results["BA"]
     same_files = ab == ba

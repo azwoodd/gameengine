@@ -120,7 +120,7 @@ def write_bvh(path):
         for n in order:
             vals += rot[n]
         lines.append(" ".join(f"{v:.5f}" for v in vals))
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 def main():
@@ -135,7 +135,7 @@ def main():
         world.mkdir()
         (world / "world.json").write_text(json.dumps({
             "version": 1, "id": WORLD_ID, "crs": "EPSG:27700", "origin_e": 383000, "origin_n": 397500, "h0": 22.0,
-            "chunk_m": 250, "cell_m": 125, "buffer_m": 25}))
+            "chunk_m": 250, "cell_m": 125, "buffer_m": 25}), encoding="utf-8", newline="\n")
         prefs = bpy.context.preferences.addons[MODULE].preferences
         prefs.engine_dir = str(ROOT)
         bpy.context.scene.bobbin_world.world_dir = str(world)
@@ -177,7 +177,7 @@ def main():
             for o in bpy.context.scene.objects:
                 o.select_set(o == tpl)
             info = addon.operators.character.publish_character(bpy.context, tpl, world / "characters" / "player")
-            return info, json.loads((world / "characters" / "player" / "clips" / "walk.json").read_text())
+            return info, json.loads((world / "characters" / "player" / "clips" / "walk.json").read_text(encoding="utf-8"))
 
         raw_info, raw_clip = publish()
         assert raw_info["cleanup"] == {}, raw_info["cleanup"]

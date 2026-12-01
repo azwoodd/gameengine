@@ -117,10 +117,10 @@ def main():
         for f in ("world.json", "provenance.json", "geo.json", "README.md"):
             if (wsrc / f).exists():
                 copy(wsrc / f, stage / "worlds" / world / f)
-        active = (wsrc / "store/active").read_text().strip()
+        active = (wsrc / "store/active").read_text(encoding="utf-8").strip()
         copy(wsrc / "store/active", stage / "worlds" / world / "store/active")
         # Only the active revision chain and the objects it references.
-        index = json.loads((wsrc / "store/revisions" / active).read_text())
+        index = json.loads((wsrc / "store/revisions" / active).read_text(encoding="utf-8"))
         copy(wsrc / "store/revisions" / active, stage / "worlds" / world / "store/revisions" / active)
         objects = set()
         for a in index["assets"].values():
@@ -180,12 +180,12 @@ def main():
     for p in sorted(stage.rglob("*")):
         if p.is_file():
             files.append({"path": p.relative_to(stage).as_posix(), "bytes": p.stat().st_size, "sha256": sha256(p)})
-    status = json.loads((ROOT / "release_kit/status.json").read_text()) if (ROOT / "release_kit/status.json").exists() else {}
+    status = json.loads((ROOT / "release_kit/status.json").read_text(encoding="utf-8")) if (ROOT / "release_kit/status.json").exists() else {}
     manifest = {"product": "Bobbin Mill", "version": f"{args.version}.0-preview", "commit": commit,
                 "built_with": "x86_64-w64-mingw32 GCC 13 (posix), static; Diligent Vulkan backend",
-                "worlds": {w: (ROOT / "worlds" / w / "store/active").read_text().strip() for w in ("castlefield", "synthetic")},
+                "worlds": {w: (ROOT / "worlds" / w / "store/active").read_text(encoding="utf-8").strip() for w in ("castlefield", "synthetic")},
                 "status": status, "files": files}
-    (stage / "release_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    (stage / "release_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     engine_zip = out / f"Engine_V{args.version}.zip"
     if engine_zip.exists():
@@ -204,7 +204,7 @@ def main():
         if bad:
             sys.exit(f"corrupt member {bad}")
     sums = [f"{sha256(p)}  {p.name}" for p in sorted(out.glob("*.zip"))]
-    (out / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n")
+    (out / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="utf-8", newline="\n")
     shutil.rmtree(out / "stage")
     print("\n".join(sums))
     print(f"files in Engine archive: {len(files)}; commit {commit}")

@@ -46,8 +46,8 @@ def sha256_file(path):
 
 def load_world(world_dir):
     world_dir = Path(world_dir)
-    world = json.loads((world_dir / "world.json").read_text())
-    geo = json.loads((world_dir / "geo.json").read_text())
+    world = json.loads((world_dir / "world.json").read_text(encoding="utf-8"))
+    geo = json.loads((world_dir / "geo.json").read_text(encoding="utf-8"))
     return world, geo
 
 
@@ -111,7 +111,7 @@ def cmd_ea(args):
     s = session()
     r = request(s, "POST", EA_SEARCH, data=json.dumps(aoi),
                 headers={"Content-Type": "application/geo+json"})
-    (cache / "survey_search_aoi.json").write_text(json.dumps(aoi, indent=1) + "\n")
+    (cache / "survey_search_aoi.json").write_text(json.dumps(aoi, indent=1) + "\n", encoding="utf-8", newline="\n")
     (cache / "survey_search_response.json").write_bytes(r.content)
     results = r.json()["results"]
     index = {"search_url": EA_SEARCH, "search_method": "POST application/geo+json (WGS84 AOI)",
@@ -151,7 +151,7 @@ def cmd_ea(args):
                           "geotiff": f"data/cache/ea/{role}/{tif[0]}"})
         index["products"][role] = {"product": product, "label": hits[0]["product"]["label"],
                                    "year": year, "resolution_m": 1, "tiles": tiles}
-    (cache / "index.json").write_text(json.dumps(index, indent=1, sort_keys=True) + "\n")
+    (cache / "index.json").write_text(json.dumps(index, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({k: {"year": v["year"], "tiles": [t["tile_label"] for t in v["tiles"]]}
                       for k, v in index["products"].items()}))
 
@@ -267,7 +267,7 @@ def cmd_overture(args):
             continue
         files = s3_list(s, f"release/{release}/theme={theme}/type={typ}/")
         probe_path = out / "probe.json"
-        probe = json.loads(probe_path.read_text()) if probe_path.exists() else {}
+        probe = json.loads(probe_path.read_text(encoding="utf-8")) if probe_path.exists() else {}
         todo = [f for f in files if f["key"] not in probe]
 
         def job(f):
@@ -275,7 +275,7 @@ def cmd_overture(args):
         with concurrent.futures.ThreadPoolExecutor(4) as ex:
             for key, bb in ex.map(job, todo):
                 probe[key] = bb
-        probe_path.write_text(json.dumps(probe, indent=0, sort_keys=True) + "\n")
+        probe_path.write_text(json.dumps(probe, indent=0, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         # Files are spatially clustered but the global order is not a documented curve.  Take every
         # file whose first row group lies within 8 degrees of the target, plus its predecessor (the
         # target may lie in the tail of the previous file); then confirm with exact footer stats.
@@ -314,12 +314,12 @@ def cmd_overture(args):
                           "properties": _jsonable(rec)})
         fc = {"type": "FeatureCollection", "name": f"overture-{release}-{theme}-{typ}",
               "crs_note": "OGC:CRS84 (WGS84 lon/lat) as published by Overture", "features": feats}
-        target.write_text(json.dumps(fc, sort_keys=True, separators=(",", ":")) + "\n")
+        target.write_text(json.dumps(fc, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n")
         sel = {"release": release, "theme": theme, "type": typ, "bucket": OVERTURE,
                "bbox_wgs84": ll, "bbox_bng": box, "files_listed": len(files), "candidates": sorted(cand),
                "selected": selected, "features": len(feats), "acquired": geo["acquisition_date"],
                "features_sha256": sha256_file(target)}
-        (out / "selection.json").write_text(json.dumps(sel, indent=1, sort_keys=True) + "\n")
+        (out / "selection.json").write_text(json.dumps(sel, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
         summary[theme_type] = len(feats)
         print(theme_type, len(feats), "features; bytes so far", counter[0], flush=True)
     print(json.dumps({"overture": summary, "bytes_downloaded": counter[0]}))
@@ -368,7 +368,7 @@ def cmd_osm(args):
         log.update(status="ok", sha256=sha256_file(cache / "overpass.json"), bytes=len(r.content))
     except Exception as e:
         log.update(status="failed", error=f"{type(e).__name__}: {e}"[:500])
-    (cache / "attempt.json").write_text(json.dumps(log, indent=1) + "\n")
+    (cache / "attempt.json").write_text(json.dumps(log, indent=1) + "\n", encoding="utf-8", newline="\n")
     print(json.dumps({k: log[k] for k in ("status",) if k in log} | {"error": log.get("error")}))
     return 0 if log["status"] == "ok" else 2
 

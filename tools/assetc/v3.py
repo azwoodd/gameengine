@@ -21,8 +21,8 @@ from payloads import SRGB_FORMATS, validate_col1, validate_dds, validate_msh2
 from toolchain import CompileError, Context
 
 REPO = Path(__file__).resolve().parents[2]
-SOURCE_SCHEMA = json.loads((REPO/"schemas/source.v2.schema.json").read_text())
-REVISION_SCHEMA = json.loads((REPO/"schemas/revision.v3.schema.json").read_text())
+SOURCE_SCHEMA = json.loads((REPO/"schemas/source.v2.schema.json").read_text(encoding="utf-8"))
+REVISION_SCHEMA = json.loads((REPO/"schemas/revision.v3.schema.json").read_text(encoding="utf-8"))
 FEATURE_LISTS = ("spawns", "water", "interiors", "doors", "vehicles", "roads")
 OBJECT_LIMIT = 64 << 20          # maximum object (envelope payload) size, version 3
 INDEX_LIMIT = 64 << 20           # maximum v3 revision index size

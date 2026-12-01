@@ -70,7 +70,7 @@ def main():
     ap.add_argument("--by-state", action="store_true", help="also summarise each movement state separately")
     args = ap.parse_args()
     for path in args.trace:
-        with open(path, newline="") as f:
+        with open(path, newline="", encoding="utf-8") as f:
             rows = [r for r in csv.DictReader(f) if args.t0 <= float(r["sim_t"]) <= args.t1]
         summarise(rows, path)
         if args.by_state:

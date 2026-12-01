@@ -45,7 +45,7 @@ def main():
     ap.add_argument("--threads", type=int, default=2)
     ap.add_argument("--tools-dir", type=Path)
     args = ap.parse_args()
-    manifest = json.loads((REPO/"assets/starter_materials.json").read_text())
+    manifest = json.loads((REPO/"assets/starter_materials.json").read_text(encoding="utf-8"))
     wanted = {n for n in args.only.split(",") if n}
     args.out.mkdir(parents=True, exist_ok=True)
     tool = find_tool("bobbin_texc", args.tools_dir)
@@ -80,7 +80,7 @@ def main():
                   f"sha256 {report['sha256'][:16]}", flush=True)
             report.pop("sources", None)
             results.append(dict(report, material=material["name"], file=target.name, ok=ok))
-    (args.out/"report.json").write_text(json.dumps({"quality": args.quality, "textures": results}, indent=1))
+    (args.out/"report.json").write_text(json.dumps({"quality": args.quality, "textures": results}, indent=1), encoding="utf-8", newline="\n")
     print(f"{len(results)} textures, {failures} failures")
     return 1 if failures else 0
 

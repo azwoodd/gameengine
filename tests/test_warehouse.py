@@ -49,8 +49,8 @@ def tri_box_overlap(tri, lo, hi):
 class WarehouseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.manifest = json.loads((SRC / "manifest.json").read_text())
-        cls.overrides = json.loads((SRC / "overrides.json").read_text())
+        cls.manifest = json.loads((SRC / "manifest.json").read_text(encoding="utf-8"))
+        cls.overrides = json.loads((SRC / "overrides.json").read_text(encoding="utf-8"))
         cls.ids = wh.ids()
         f = cls.manifest["features"]
         cls.interior = next((i for i in f["interiors"] if i["id"] == cls.ids["interior"]), None)
@@ -206,7 +206,7 @@ class WarehouseTest(unittest.TestCase):
         """The finished floor is no lower than the generated terrain inside the footprint (+ step <= 0.2 m)."""
         terr = []
         for d in sorted(SRC.glob("chunks/c_*/chunk.json")):
-            for r in json.loads(d.read_text())["records"]:
+            for r in json.loads(d.read_text(encoding="utf-8"))["records"]:
                 if r.get("kind") == "terrain":
                     terr.append(r)
         ox, oy, oz = wh.ORIGIN

@@ -81,7 +81,7 @@ def record(scene, root, entry, problems=(), subject=None):
 def _addon_version():
     try:
         import tomllib
-        return tomllib.loads((Path(__file__).resolve().parents[1] / "blender_manifest.toml").read_text())["version"]
+        return tomllib.loads((Path(__file__).resolve().parents[1] / "blender_manifest.toml").read_text(encoding="utf-8"))["version"]
     except Exception:  # noqa: BLE001 - informational only
         return "?"
 

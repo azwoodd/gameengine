@@ -190,10 +190,10 @@ def main():
                                                    {"t0": 2.7, "action": "expect possession driving"}, {"t0": 2.8, "action": "mark r"},
                                                    {"t0": 2.8, "t1": 6.5, "throttle": 0.8},
                                                    {"t0": 6.6, "action": "expect moved_from_mark_gt 15.0"},
-                                                   {"t0": 6.6, "action": "expect vehicle_upright_gt 0.95"}]}))
+                                                   {"t0": 6.6, "action": "expect vehicle_upright_gt 0.95"}]}), encoding="utf-8", newline="\n")
             run = subprocess.run([str(engine), "--world", str(world), "--headless", "--script", str(route), "--duration", "7",
                                   "--report", str(out / "road_drive")], capture_output=True, text=True, timeout=300)
-            rep = json.loads((out / "road_drive.json").read_text())
+            rep = json.loads((out / "road_drive.json").read_text(encoding="utf-8"))
             failed = [r for r in rep["script_results"] if r.get("pass") is False]
             assert run.returncode == 0 and not failed, (failed, run.stdout[-1500:])
             ok(f"runtime: drove {[r for r in rep['script_results'] if 'distance' in r.get('detail', {})][0]['detail']['distance']:.1f} m along the road, upright")

@@ -16,7 +16,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", nargs="*")
     args = ap.parse_args()
-    manifest = json.loads((ROOT / "assets/starter_materials.json").read_text())
+    manifest = json.loads((ROOT / "assets/starter_materials.json").read_text(encoding="utf-8"))
     bad = 0
     for m in manifest["materials"]:
         if args.only and m["name"] not in args.only:

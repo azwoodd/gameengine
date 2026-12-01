@@ -67,11 +67,11 @@ def main(argv=None):
     p.add_argument("--force", action="store_true", help="reset H0 even if the world is not pending")
     a = p.parse_args(argv)
     world_dir = Path(a.world)
-    world = json.loads((world_dir / "world.json").read_text())
-    geo = json.loads((world_dir / "geo.json").read_text())
+    world = json.loads((world_dir / "world.json").read_text(encoding="utf-8"))
+    geo = json.loads((world_dir / "geo.json").read_text(encoding="utf-8"))
     from acquire import acquisition_bounds
     box = acquisition_bounds(world, geo)
-    index = json.loads((ROOT / "data/cache/ea/index.json").read_text())
+    index = json.loads((ROOT / "data/cache/ea/index.json").read_text(encoding="utf-8"))
     report = {"box_bng": box, "products": {}, "transformation": transformation_report()}
     dtm_min = None
     for role in ("dtm", "dsm"):
@@ -99,12 +99,12 @@ def main(argv=None):
     report["h0_candidate"] = h0
     if geo.get("h0_pending") or a.force:
         world["h0"] = h0
-        (world_dir / "world.json").write_text(json.dumps(world, indent=2) + "\n")
+        (world_dir / "world.json").write_text(json.dumps(world, indent=2) + "\n", encoding="utf-8", newline="\n")
         geo["h0_pending"] = False
         geo["h0_reason"] = (f"Minimum of the EA DTM {report['products']['dtm']['year']} over the acquisition area: "
                             f"{dtm_min} m ODN, rounded down to 0.5 m -> H0 = {h0} m (geo_worker/h0.py)")
         geo["transformation"] = report["transformation"]
-        (world_dir / "geo.json").write_text(json.dumps(geo, indent=2) + "\n")
+        (world_dir / "geo.json").write_text(json.dumps(geo, indent=2) + "\n", encoding="utf-8", newline="\n")
         report["h0_written"] = h0
     else:
         report["h0_kept"] = world["h0"]

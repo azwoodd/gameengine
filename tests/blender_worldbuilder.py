@@ -80,7 +80,7 @@ def objects_in_store(world):
 
 def active(world):
     path = Path(world) / "store" / "active"
-    return path.read_text().strip() if path.is_file() else "none"
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else "none"
 
 
 def index(world, digest):
@@ -124,7 +124,7 @@ def make_world(tmp):
     world.mkdir()
     (world / "world.json").write_text(json.dumps({
         "version": 1, "id": WORLD_ID, "crs": "EPSG:27700", "origin_e": 383000, "origin_n": 397500, "h0": 22.0,
-        "chunk_m": 250, "cell_m": 125, "buffer_m": 25}, indent=1))
+        "chunk_m": 250, "cell_m": 125, "buffer_m": 25}, indent=1), encoding="utf-8", newline="\n")
     return world
 
 
@@ -198,7 +198,7 @@ def build_scene(addon, tmp):
         room.name = f"room {k + 1}"
         room.matrix_world = shell.matrix_world @ Matrix.LocRotScale(Vector(centre), None, Vector((2, 2, 1.5)))
         rooms.append(room)
-    golden = json.loads((ROOT / "fixtures/golden/interior.json").read_text())
+    golden = json.loads((ROOT / "fixtures/golden/interior.json").read_text(encoding="utf-8"))
     portals = []
     for k, gp in enumerate(golden["portals"]):
         select(shell)
@@ -230,7 +230,7 @@ def build_scene(addon, tmp):
 def check_interiors(addon, objs, world):
     op("bobbin.validate_interiors")
     op("bobbin.export_interiors")
-    doc = json.loads((Path(world) / "source/worldbuilder/interiors.json").read_text())
+    doc = json.loads((Path(world) / "source/worldbuilder/interiors.json").read_text(encoding="utf-8"))
     assert doc["problems"] == [], doc["problems"]
     (interior,), (door,) = doc["interiors"], doc["doors"]
     golden = objs["golden"]
@@ -339,7 +339,7 @@ def core(addon, tmp):
     objs["other"].rotation_euler.z = math.radians(45)
     task, last = publish(addon)
     rev2 = active(world)
-    packet = json.loads((world / "source/worldbuilder.delta.json").read_text())
+    packet = json.loads((world / "source/worldbuilder.delta.json").read_text(encoding="utf-8"))
     kinds = [o["kind"] for o in packet["operations"]]
     assert task.plan["mode"] == "DELTA" and kinds == ["placement"], kinds
     assert objects_in_store(world) == objects1, "transform-only publish stored new objects"
@@ -365,9 +365,9 @@ def core(addon, tmp):
     image_path.write_bytes(good)
 
     # 3b. Collection scope with a stale expected parent is refused (exit 4) without changing anything.
-    (world / "store" / "active").write_text(rev1 + "\n")
+    (world / "store" / "active").write_text(rev1 + "\n", encoding="utf-8", newline="\n")
     plan = addon.services.publish.prepare_publish(bpy.context, "ALL", None, "DELTA")
-    (world / "store" / "active").write_text(rev2 + "\n")
+    (world / "store" / "active").write_text(rev2 + "\n", encoding="utf-8", newline="\n")
     addon.services.publish.start_publish(bpy.context, plan)
     run_tasks(addon)
     assert tasks.history()[0].exit_code == 4 and active(world) == rev2, addon.services.publish.last
@@ -386,7 +386,7 @@ def core(addon, tmp):
     # 5. Publish the pending sphere change for real (collection scope delta).
     task, last = publish(addon, scope="COLLECTION")
     rev3 = active(world)
-    kinds = sorted({o["kind"] for o in json.loads((world / "source/worldbuilder.delta.json").read_text())["operations"]})
+    kinds = sorted({o["kind"] for o in json.loads((world / "source/worldbuilder.delta.json").read_text(encoding="utf-8"))["operations"]})
     assert kinds == ["placement"], kinds
     ok(f"collection publish -> {rev3[:12]}")
 
@@ -456,7 +456,7 @@ def castlefield(addon, tmp):
         shutil.copy2(src / name, world / name)
     # Empty overrides: the test exercises generation, not the working tree's in-progress manual additions.
     (world / "source" / "overrides.json").write_text(json.dumps(
-        {"version": 1, "locks": [], "deletions": [], "replacements": [], "additions": []}))
+        {"version": 1, "locks": [], "deletions": [], "replacements": [], "additions": []}), encoding="utf-8", newline="\n")
     shutil.copytree(src / "source" / "shared", world / "source" / "shared")
     shutil.copytree(src / "source" / "chunks" / "c_0_0", world / "source" / "chunks" / "c_0_0")
     # The complete chunk (0,0) references the committed hand-made warehouse assets (V1.1 interior); copy them too.
@@ -512,7 +512,7 @@ def castlefield(addon, tmp):
     run_tasks(addon, 1800)
     assert task.state == "done", list(task.log)
     counts = task.counts
-    doc = json.loads((world / "source/chunks/c_0_0/chunk.json").read_text())
+    doc = json.loads((world / "source/chunks/c_0_0/chunk.json").read_text(encoding="utf-8"))
     placements = {r["placement"]["id"]: r for r in doc["records"] if "placement" in r}
     objs = {o["bobbin_placement_id"]: o for o in bpy.context.scene.objects if o.get("bobbin_placement_id")}
     assert set(objs) == set(placements), (len(objs), len(placements))
@@ -545,7 +545,7 @@ def castlefield(addon, tmp):
     diagnostics()
     task, last = publish(addon, scope="COLLECTION")
     rev = active(world)
-    packet = json.loads((world / "source/worldbuilder.delta.json").read_text())
+    packet = json.loads((world / "source/worldbuilder.delta.json").read_text(encoding="utf-8"))
     kinds = {}
     for o in packet["operations"]:
         kinds[o["kind"]] = kinds.get(o["kind"], 0) + 1
@@ -562,7 +562,7 @@ def castlefield(addon, tmp):
     # Second publish now knows the revision's sources: a further move is a single placement operation.
     building.location.y += 1.0
     publish(addon, scope="COLLECTION")
-    packet = json.loads((world / "source/worldbuilder.delta.json").read_text())
+    packet = json.loads((world / "source/worldbuilder.delta.json").read_text(encoding="utf-8"))
     assert [o["kind"] for o in packet["operations"]] == ["placement"], [o["kind"] for o in packet["operations"]]
     assert objects_in_store(world) == objects0
     ok("castlefield copy: second transform-only publish -> exactly one placement operation, 0 new objects")

@@ -108,7 +108,7 @@ class Diagnostics(unittest.TestCase):
 
 class Browse(unittest.TestCase):
     def test_library_categories_and_search(self):
-        library = {e["name"]: e for e in json.loads((ROOT / "assets/starter_materials.json").read_text())["materials"]}
+        library = {e["name"]: e for e in json.loads((ROOT / "assets/starter_materials.json").read_text(encoding="utf-8"))["materials"]}
         items = MB.library_items(library)
         cats = {i["name"]: i["category"] for i in items}
         self.assertEqual(cats["brick"], "BUILDING")

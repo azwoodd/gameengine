@@ -56,7 +56,7 @@ class Assurance(unittest.TestCase):
                 self.assertEqual(second.returncode,125,second.stdout)
                 self.assertIn("project lock",second.stdout)
                 handle=guard.checked(guard.api("OpenProcess",guard.H,guard.D,guard.W.BOOL,guard.D)(
-                    0x100000,False,int(pidfile.read_text())))
+                    0x100000,False,int(pidfile.read_text(encoding="utf-8"))))
                 try:
                     self.assertEqual(first.wait(timeout=8),0)
                     self.assertEqual(guard.wait(handle,0),0)
