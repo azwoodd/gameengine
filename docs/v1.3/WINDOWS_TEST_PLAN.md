@@ -106,3 +106,13 @@ WorldBuilder 1.2 in Blender, install 1.3 from disk, set Engine location to the V
    retaining walls* on the selected terrain, then *Conform Terrain*.
    * Expect buildings standing on level platforms with retaining walls on slopes, LiDAR heights on untagged
      buildings (`height_source`), and bridges and railways in their own collections.
+
+## 11. Characters: automatic rigging and motion capture (F01, F02) in Blender 5.3
+1. Import a humanoid model (facing -Y, metres, T- or A-pose, legs apart), select it, then *Fit Rig to Mesh*.
+   * Check the joints and Weight Paint, then *Publish Character* and walk with it in the engine.
+   * The tool has only been tried on a synthetic block figure: tell us where the joints land on your model.
+2. *File › Import › Motion Capture (.bvh)* (a CMU-style BVH, or FreeMoCap output exported as BVH), then
+   *Map Bone Names*.
+   * Set the imported rig as your character's *Animation source* and name its action `walk`.
+   * Click the clean-up button next to the action (*Motion Clean-up*), then *Publish Character*.
+   * The report lists foot plants and sliding before/after. In the engine, the feet should no longer skate.
