@@ -207,15 +207,15 @@ def build(context, curve, params):
                 if ib <= ia:
                     continue
                 piece = line[ia:ib + 1]
-                ss = R.lengths(piece)
-                keep = [q for q, sv in zip(piece, ss) if not in_cut(s_centre[a] + sv)]
-                if len(keep) < 2:
-                    continue
-                sect = [(x * (1 if ri == 1 else -1), z) for x, z in section]
-                v, f, uv = R.sweep(keep, sect if ri == 1 else list(reversed(sect)), closed, uv_repeat=2.0)
-                _mesh_object(coll, existing, f"t{ti}/rail{ri}/{si}", rid, f"{curve.name} rail {ti}.{ri}.{si}", v, f,
-                             uv, rail_mat, "none", True)
-                report["rails"] += 1
+                # V1.4: clipped exactly at the turnout zone boundaries (a short plain stretch between two zones,
+                # e.g. a crossover link, keeps its rails even when no sample point falls inside it)
+                for run_i, keep in enumerate(_outside(piece, s_centre[a], cuts)):
+                    sect = [(x * (1 if ri == 1 else -1), z) for x, z in section]
+                    v, f, uv = R.sweep(keep, sect if ri == 1 else list(reversed(sect)), closed, uv_repeat=2.0)
+                    key = f"t{ti}/rail{ri}/{si}" + (f".{run_i}" if run_i else "")
+                    _mesh_object(coll, existing, key, rid, f"{curve.name} rail {ti}.{ri}.{si}", v, f, uv, rail_mat,
+                                 "none", True)
+                    report["rails"] += 1
             report["segments"] += 1
         for k, (pos, yaw, along) in enumerate(R.sleeper_frames(t["centre"], p["spacing"])):
             if in_cut(along):
@@ -236,6 +236,52 @@ def build(context, curve, params):
     report["validation"] = R.validate(pts, p)
     write_graph(context)
     return report
+
+
+def _station_of(line, p):
+    """Station (m along `line`) of the plan projection of point p onto it."""
+    best, s0 = (math.inf, 0.0), 0.0
+    for a, b in zip(line, line[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L2 = dx * dx + dy * dy
+        L = math.sqrt(L2)
+        t = 0.0 if L2 < 1e-12 else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2))
+        d = math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t)
+        if d < best[0]:
+            best = (d, s0 + t * L)
+        s0 += L
+    return best[1]
+
+
+def _outside(line, s0, cuts, min_len=0.05):
+    """Runs of the polyline `line` (starting at station s0) outside every cut interval, with the boundary points
+    interpolated exactly. Runs shorter than min_len are dropped."""
+    ss = [s0 + v for v in R.lengths(line)]
+    marks = sorted({c for a, b in cuts for c in (a, b) if ss[0] < c < ss[-1]})
+    pts, st = [], []                                    # the line with points inserted at every cut boundary
+    for i in range(len(line)):
+        if i:
+            for c in marks:
+                if ss[i - 1] < c < ss[i]:
+                    t = (c - ss[i - 1]) / (ss[i] - ss[i - 1])
+                    pts.append(tuple(line[i - 1][k] + (line[i][k] - line[i - 1][k]) * t for k in range(3)))
+                    st.append(c)
+        pts.append(tuple(line[i]))
+        st.append(ss[i])
+    runs, cur = [], []
+    for i in range(len(pts) - 1):
+        mid = (st[i] + st[i + 1]) / 2
+        if any(a <= mid <= b for a, b in cuts):
+            if len(cur) >= 2:
+                runs.append(cur)
+            cur = []
+            continue
+        if not cur:
+            cur = [pts[i]]
+        cur.append(pts[i + 1])
+    if len(cur) >= 2:
+        runs.append(cur)
+    return [r for r in runs if R.lengths(r)[-1] >= min_len]
 
 
 def _retire(context, leftovers):
@@ -408,6 +454,136 @@ def _clip(line, s0, s1):
     return out
 
 
+def make_turnout(context, curve, at_req, hand, n, radius, branch_len=40.0, link=None, reverse=False,
+                 branch=None, div_limit=None):
+    """Add a turnout on the single-track railway `curve`, toe at `at_req` metres along it. hand: which side the
+    branch leaves to, seen along the direction of travel through the turnout. reverse=True: the turnout faces the
+    other way (toe at at_req, travel towards the curve's start) - a trailing turnout, e.g. the second half of a
+    crossover. link: the diverging centreline in world space (default: the standard lead + `branch_len` straight);
+    branch: an existing railway object to use as the branch (e.g. a crossover link) instead of creating one.
+    div_limit: the turnout's rails on the diverging route stop this far along it (a crossover's two turnouts
+    meet at the middle of the link instead of overlapping). Returns a summary dict; raises ValueError."""
+    params = json.loads(curve[PARAMS])
+    if params.get("tracks", 1) != 1:
+        raise ValueError("Turnouts are placed on single-track alignments (use one alignment per track)")
+    pts = R.resample(curve_points(curve), 0.5)
+    if reverse:
+        pts = pts[::-1]
+    s = R.lengths(pts)
+    L = s[-1]
+    at_local = L - at_req if reverse else at_req
+    if not 0 <= at_local < L - 5:
+        raise ValueError(f"the toe must be at least 5 m before the end of {curve.name} in the turnout's direction")
+    k = min(range(len(pts)), key=lambda i: abs(s[i] - at_local))
+    if abs(s[k] - at_local) > 1e-3:                     # put the toe exactly where it was asked for
+        i = max(0, min(len(pts) - 2, next((j for j in range(len(s) - 1) if s[j + 1] >= at_local), len(s) - 2)))
+        t = (at_local - s[i]) / max(1e-9, s[i + 1] - s[i])
+        pts.insert(i + 1, tuple(pts[i][c] + (pts[i + 1][c] - pts[i][c]) * t for c in range(3)))
+        s = R.lengths(pts)
+        k = i + 1
+    toe = pts[k]
+    at_local = s[k]
+    at = L - at_local if reverse else at_local          # in the curve's own direction
+    tx, ty = R.plan_tangents(pts)[k]
+    yaw = math.atan2(-tx, ty)
+    cy, sy = math.cos(yaw), math.sin(yaw)
+
+    def world(p):
+        return (toe[0] + p[0] * cy - p[1] * sy, toe[1] + p[0] * sy + p[1] * cy, toe[2] + p[2])
+    if link is None:
+        geo = R.turnout(n, radius, hand, 0.5, straight_m=branch_len)
+        link = [world(p) for p in geo["diverging"]]
+    div = R.resample(link, 0.5)                         # even spacing along lead and tail
+    if branch is None:
+        cu = bpy.data.curves.new(f"{curve.name} branch", "CURVE")
+        cu.dimensions = "3D"
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(div) - 1)
+        for q, co in zip(sp.points, div):
+            q.co = (*co, 1.0)
+        branch = bpy.data.objects.new(f"{curve.name} branch", cu)
+        context.scene.collection.objects.link(branch)
+        bparams = dict(params, cuts=[], turnouts=[])
+    else:
+        bparams = json.loads(branch[PARAMS])
+    # turnout zone: toe .. a little past the crossing nose
+    gauge, head = params.get("gauge", 1.435), _rail_section(params)[2]
+    straight_centre = pts[k:]
+    sl, sr = _rail_lines(straight_centre, gauge, head)
+    dl, dr = _rail_lines(div, gauge, head)
+    inner_s, inner_d = (sl, dr) if hand == "left" else (sr, dl)
+    outer_s, outer_d = (sr, dl) if hand == "left" else (sl, dr)
+    hit = _intersection(inner_s, inner_d)
+    if hit is None:
+        raise ValueError("the branch does not cross the straight rails (branch too short)")
+    nose, s_is, s_id = hit
+    zone_end = s_is + 4.0
+    div_end = s_id + 4.0 if div_limit is None else min(s_id + 4.0, div_limit)
+    # parent and branch keep plain track outside the zone
+    params["cuts"] = params.get("cuts", []) + [[at - zone_end, at] if reverse else [at, at + zone_end]]
+    build(context, curve, params)
+    Lb = R.lengths(R.resample(curve_points(branch), 0.5))[-1]
+    branch_reversed = branch.get("bobbin_turnout_of") is not None and \
+        math.dist(curve_points(branch)[-1][:2], toe[:2]) < math.dist(curve_points(branch)[0][:2], toe[:2])
+    bcut = [Lb - div_end, Lb] if branch_reversed else [0.0, div_end]
+    bparams["cuts"] = bparams.get("cuts", []) + [bcut]
+    build(context, branch, bparams)
+    rid = curve[RAIL_ID]
+    coll = _collection(context, rid, curve.name)
+    existing = {}
+    section, closed, _ = _rail_section(params)
+    rail_mat = _library_material("metal")
+    tid = f"turnout/{at:.1f}"
+    gap = 0.08                                        # flangeway gap before the nose (visual)
+    pieces = {"stock_straight": _clip(outer_s, 0, zone_end), "stock_diverging": _clip(outer_d, 0, div_end),
+              "inner_straight_switch": _clip(inner_s, 0, s_is - gap),
+              "inner_diverging_switch": _clip(inner_d, 0, min(s_id - gap, div_end)),
+              "nose_straight": _clip(inner_s, s_is, zone_end), "nose_diverging": _clip(inner_d, s_id, div_end)}
+    cr = R.rail_offset(gauge, head) - 0.044 - head           # check rails 44 mm flangeway inside the stock rails
+    for name, src, sign in (("check_straight", straight_centre, -1 if hand == "left" else 1),
+                            ("check_diverging", div, 1 if hand == "left" else -1)):
+        line = R.offset(src, sign * cr)
+        s_line = R.lengths(line)
+        centre_s = s_is if name == "check_straight" else s_id
+        hi = centre_s + 2.5 if name == "check_straight" else min(centre_s + 2.5, div_end)
+        pieces[name] = [p for p, sv in zip(line, s_line) if centre_s - 2.5 <= sv <= hi]
+    made = 0
+    for name, line in pieces.items():
+        if len(line) < 2:
+            continue
+        v, f, uv = R.sweep(line, section, closed, uv_repeat=2.0)
+        _mesh_object(coll, existing, f"{tid}/{name}", rid, f"{curve.name} turnout {name}", v, f, uv, rail_mat,
+                     "none", True)
+        made += 1
+    # long bearers across both routes every sleeper spacing through the zone
+    spacing = params.get("spacing", 0.65)
+    k_b = 0
+    d = spacing / 2
+    side = -1.0 if hand == "left" else 1.0
+    while d < zone_end:
+        c = pts[min(len(pts) - 1, k + int(round(d / 0.5)))]
+        lateral = R.plan_distance(c, div) if d > 1 else 0.0
+        length = 2.6 + math.ceil(lateral / 0.5) * 0.5        # bearer lengths in 0.5 m steps: shared meshes
+        o = bpy.data.objects.new(f"{curve.name} bearer {k_b}", _bearer_mesh(length))
+        shift = side * (length - 2.6) / 2
+        o.location = (c[0] + shift * cy, c[1] + shift * sy, c[2])
+        o.rotation_euler = (0, 0, yaw)
+        o[PLACEMENT] = stable(rid, tid, "bearer", k_b)
+        o[PART] = f"{rid}|{tid}/bearer/{k_b}"
+        coll.objects.link(o)
+        k_b += 1
+        d += spacing
+    params["turnouts"] = params.get("turnouts", []) + [{"at": at, "branch": None}]
+    branch[PARAMS] = json.dumps(bparams, sort_keys=True)
+    if branch.get("bobbin_turnout_of") is None:
+        branch["bobbin_turnout_of"] = rid
+    params["turnouts"][-1]["branch"] = branch[RAIL_ID]
+    curve[PARAMS] = json.dumps(params, sort_keys=True)
+    write_graph(context)
+    return {"at": at, "made": made, "bearers": k_b, "nose_m": s_is, "branch": branch, "zone_m": zone_end,
+            "angle": math.atan(1.0 / n)}
+
+
 class BOBBIN_OT_railway_turnout(bpy.types.Operator):
     """Add a turnout on the active railway (single track) at a distance from its start: the diverging track gets
     its own alignment, the turnout zone its own rails (stock rails continuous, inner rails stopping at the crossing
@@ -427,104 +603,87 @@ class BOBBIN_OT_railway_turnout(bpy.types.Operator):
         if curve is None or not curve.get(PARAMS):
             self.report({"ERROR"}, "Make a railway alignment (Railway From Curve) the active object")
             return {"CANCELLED"}
-        params = json.loads(curve[PARAMS])
-        if params.get("tracks", 1) != 1:
-            self.report({"ERROR"}, "Turnouts are placed on single-track alignments (use one alignment per track)")
+        try:
+            r = make_turnout(context, curve, self.at, self.hand, self.n, self.radius, self.branch)
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
-        pts = R.resample(curve_points(curve), 0.5)
-        s = R.lengths(pts)
-        if not 0 <= self.at < s[-1] - 5:
-            self.report({"ERROR"}, f"the toe must be within the first {s[-1] - 5:.0f} m")
+        self.report({"INFO"}, f"turnout 1 in {self.n:g} {self.hand} at {r['at']:.1f} m: {r['made']} rail pieces, "
+                              f"{r['bearers']} bearers; crossing nose {r['nose_m']:.1f} m from the toe")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_railway_crossover(bpy.types.Operator):
+    """Add a single crossover between two parallel single-track railways: a facing turnout on the active track
+    and a trailing turnout on the other, joined by one link track (stock, switch, nose and check rails and long
+    bearers in both turnout zones). Both tracks are split where the link joins them, so the railway graph connects
+    them for future train movement"""
+    bl_idname = "bobbin.railway_crossover"
+    bl_label = "Add Crossover"
+    bl_options = {"REGISTER", "UNDO"}
+    at: FloatProperty(name="First toe at (m along the active track)", default=20.0, min=0.0)
+    n: FloatProperty(name="Crossing 1 in", default=9.25, min=6.0, max=30.0,
+                     description="Unverified configurable options 8 / 9.25 / 15 (see the dimension register)")
+    radius: FloatProperty(name="Lead radius (m)", default=245.0, min=80.0, max=2000.0)
+
+    def execute(self, context):
+        a = context.active_object
+        others = [o for o in context.selected_objects if o is not a and o.get(PARAMS) and o.get(RAIL_ID)]
+        if a is None or not a.get(PARAMS) or len(others) != 1:
+            self.report({"ERROR"}, "Select two single-track railways (Railway From Curve); the active one gets the "
+                                   "facing turnout")
             return {"CANCELLED"}
-        k = min(range(len(pts)), key=lambda i: abs(s[i] - self.at))
-        toe = pts[k]
-        at = s[k]                                       # the toe sits on this sample: record its exact distance
-        tx, ty = R.plan_tangents(pts)[k]
-        geo = R.turnout(self.n, self.radius, self.hand, 0.5, straight_m=self.branch)
+        b = others[0]
+        pa = R.resample(curve_points(a), 0.5)
+        sa = R.lengths(pa)
+        k = min(range(len(pa)), key=lambda i: abs(sa[i] - self.at))
+        toe, (tx, ty) = pa[k], R.plan_tangents(pa)[k]
+        pb = R.resample(curve_points(b), 0.5)
+        tb = R.plan_tangents(pb)
+        j = min(range(len(pb)), key=lambda i: math.dist(pb[i][:2], toe[:2]))
+        if abs(tx * tb[j][0] + ty * tb[j][1]) < 0.995:
+            self.report({"ERROR"}, f"{a.name} and {b.name} are not parallel at {sa[k]:.0f} m (a crossover joins "
+                                   "parallel tracks)")
+            return {"CANCELLED"}
+        centres = R.plan_distance(toe, pb)
+        side = (pb[j][0] - toe[0]) * -ty + (pb[j][1] - toe[1]) * tx      # + = the other track is on the left
+        try:
+            geo = R.crossover(self.n, self.radius, centres, 0.5)
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
         yaw = math.atan2(-tx, ty)
         cy, sy = math.cos(yaw), math.sin(yaw)
-
-        def world(p):
-            return (toe[0] + p[0] * cy - p[1] * sy, toe[1] + p[0] * sy + p[1] * cy, toe[2] + p[2])
-        div = R.resample([world(p) for p in geo["diverging"]], 0.5)     # even spacing along lead and tail
-        cu = bpy.data.curves.new(f"{curve.name} branch", "CURVE")
-        cu.dimensions = "3D"
-        sp = cu.splines.new("POLY")
-        sp.points.add(len(div) - 1)
-        for q, co in zip(sp.points, div):
-            q.co = (*co, 1.0)
-        branch = bpy.data.objects.new(f"{curve.name} branch", cu)
-        context.scene.collection.objects.link(branch)
-        # turnout zone: toe .. a little past the crossing nose
-        gauge, head = params.get("gauge", 1.435), _rail_section(params)[2]
-        straight_centre = pts[k:]
-        sl, sr = _rail_lines(straight_centre, gauge, head)
-        dl, dr = _rail_lines(div, gauge, head)
-        inner_s, inner_d = (sl, dr) if self.hand == "left" else (sr, dl)
-        outer_s, outer_d = (sr, dl) if self.hand == "left" else (sl, dr)
-        hit = _intersection(inner_s, inner_d)
-        if hit is None:
-            self.report({"ERROR"}, "the branch does not cross the straight rails (branch too short)")
+        sgn = 1.0 if side > 0 else -1.0
+        local = [(sgn * (x - centres / 2), y, z) for x, y, z in geo["link"]]   # from this track (x=0) to the other
+        link = [(toe[0] + x * cy - y * sy, toe[1] + x * sy + y * cy, toe[2]) for x, y, _ in local]
+        # heights: follow each track's rail level across (linear from one track to the other)
+        end_b = min(pb, key=lambda q: math.dist(q[:2], link[-1][:2]))
+        link = [(x, y, toe[2] + (end_b[2] - toe[2]) * t / max(1, len(link) - 1)) for t, (x, y, _) in enumerate(link)]
+        try:
+            half = R.lengths(R.resample(link, 0.5))[-1] / 2
+            r1 = make_turnout(context, a, sa[k], "left" if side > 0 else "right", self.n, self.radius, link=link,
+                              div_limit=half)
+            # the trailing turnout on the other track: toe where the link joins it, facing back towards the first
+            sb = R.lengths(pb)
+            jb = min(range(len(pb)), key=lambda i: math.dist(pb[i][:2], link[-1][:2]))
+            at_b = _station_of(pb, link[-1])            # exactly where the link joins (not the nearest sample)
+            same_dir = (tx * tb[jb][0] + ty * tb[jb][1]) > 0
+            back = list(reversed(link))
+            t_travel = (-tb[jb][0], -tb[jb][1]) if same_dir else tb[jb]
+            d_link = (back[3][0] - back[0][0], back[3][1] - back[0][1])
+            hand_b = "left" if t_travel[0] * d_link[1] - t_travel[1] * d_link[0] > 0 else "right"
+            r2 = make_turnout(context, b, at_b, hand_b, self.n, self.radius, link=back, reverse=same_dir,
+                              branch=r1["branch"], div_limit=half)
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
             return {"CANCELLED"}
-        nose, s_is, s_id = hit
-        zone_end = s_is + 4.0
-        # parent and branch keep plain track outside the zone; the branch starts after the zone
-        params["cuts"] = params.get("cuts", []) + [[at, at + zone_end]]
-        build(context, curve, params)
-        bparams = dict(params, cuts=[[0.0, s_id + 4.0]])
-        build(context, branch, bparams)
-        rid = curve[RAIL_ID]
-        coll = _collection(context, rid, curve.name)
-        existing = {}
-        section, closed, _ = _rail_section(params)
-        rail_mat = _library_material("metal")
-        tid = f"turnout/{at:.1f}"
-        gap = 0.08                                        # flangeway gap before the nose (visual)
-        pieces = {"stock_straight": _clip(outer_s, 0, zone_end), "stock_diverging": _clip(outer_d, 0, s_id + 4.0),
-                  "inner_straight_switch": _clip(inner_s, 0, s_is - gap),
-                  "inner_diverging_switch": _clip(inner_d, 0, s_id - gap),
-                  "nose_straight": _clip(inner_s, s_is, zone_end), "nose_diverging": _clip(inner_d, s_id, s_id + 4.0)}
-        cr = R.rail_offset(gauge, head) - 0.044 - head           # check rails 44 mm flangeway inside the stock rails
-        for name, src, sign in (("check_straight", straight_centre, -1 if self.hand == "left" else 1),
-                                ("check_diverging", div, 1 if self.hand == "left" else -1)):
-            line = R.offset(src, sign * cr)
-            s_line = R.lengths(line)
-            centre_s = s_is if name == "check_straight" else s_id
-            pieces[name] = [p for p, sv in zip(line, s_line) if centre_s - 2.5 <= sv <= centre_s + 2.5]
-        made = 0
-        for name, line in pieces.items():
-            if len(line) < 2:
-                continue
-            v, f, uv = R.sweep(line, section, closed, uv_repeat=2.0)
-            _mesh_object(coll, existing, f"{tid}/{name}", rid, f"{curve.name} turnout {name}", v, f, uv, rail_mat,
-                         "none", True)
-            made += 1
-        # long bearers across both routes every sleeper spacing through the zone
-        spacing = params.get("spacing", 0.65)
-        k_b = 0
-        d = spacing / 2
-        side = -1.0 if self.hand == "left" else 1.0
-        while d < zone_end:
-            c = pts[min(len(pts) - 1, k + int(round(d / 0.5)))]
-            lateral = R.plan_distance(c, div) if d > 1 else 0.0
-            length = 2.6 + math.ceil(lateral / 0.5) * 0.5        # bearer lengths in 0.5 m steps: shared meshes
-            o = bpy.data.objects.new(f"{curve.name} bearer {k_b}", _bearer_mesh(length))
-            shift = side * (length - 2.6) / 2
-            o.location = (c[0] + shift * cy, c[1] + shift * sy, c[2])
-            o.rotation_euler = (0, 0, yaw)
-            o[PLACEMENT] = stable(rid, tid, "bearer", k_b)
-            o[PART] = f"{rid}|{tid}/bearer/{k_b}"
-            coll.objects.link(o)
-            k_b += 1
-            d += spacing
-        params["turnouts"] = params.get("turnouts", []) + [{"at": at, "branch": None}]
-        branch[PARAMS] = json.dumps(bparams, sort_keys=True)
-        branch["bobbin_turnout_of"] = rid
-        params["turnouts"][-1]["branch"] = branch[RAIL_ID]
-        curve[PARAMS] = json.dumps(params, sort_keys=True)
-        write_graph(context)
-        self.report({"INFO"}, f"turnout 1 in {self.n:g} {self.hand} at {at:.1f} m: {made} rail pieces, "
-                              f"{k_b} bearers; crossing nose {s_is:.1f} m from the toe")
+        link_obj = r1["branch"]
+        link_obj["bobbin_crossover"] = json.dumps({"from": a[RAIL_ID], "to": b[RAIL_ID]})
+        link_obj.name = f"{a.name} crossover {b.name}"
+        self.report({"INFO"}, f"crossover 1 in {self.n:g} across {centres:.2f} m track centres: toes at "
+                              f"{r1['at']:.1f} m on {a.name} and {r2['at']:.1f} m on {b.name}; link "
+                              f"{R.lengths(link)[-1]:.1f} m")
         return {"FINISHED"}
 
 
@@ -546,4 +705,5 @@ def _bearer_mesh(length=2.6):
     return mesh
 
 
-classes = (BOBBIN_OT_railway_from_curve, BOBBIN_OT_railway_rebuild, BOBBIN_OT_railway_turnout)
+classes = (BOBBIN_OT_railway_from_curve, BOBBIN_OT_railway_rebuild, BOBBIN_OT_railway_turnout,
+           BOBBIN_OT_railway_crossover)

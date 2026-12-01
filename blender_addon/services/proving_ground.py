@@ -47,7 +47,7 @@ BAYS = [
     ("rail_curved", "Curved railway (R 300 m)", 0, 2, "rail", "built"),
     ("rail_double", "Double-track railway", 1, 2, "rail", "built"),
     ("turnout", "Turnout", 2, 2, "rail", "built"),
-    ("crossover", "Crossover", 3, 2, "rail", "pending"),
+    ("crossover", "Crossover", 3, 2, "rail", "built"),
     ("viaduct_brick", "Brick viaduct", 4, 2, "structure", "built"),
     ("bridge_steel", "Steel bridge", 5, 2, "structure", "placeholder"),
     ("bridge_over_road", "Bridge over road", 0, 3, "structure", "placeholder"),
@@ -311,6 +311,15 @@ def build(context, engine_dir, ensure_material):
                 c[PLACEMENT] = new_uuid()
                 coll.objects.link(c)
                 content.append(c)
+        elif key == "crossover":                      # V1.4 Add Crossover between two parallel tracks
+            before = {x.name for x in bpy.data.objects}
+            tr = []
+            for x in (-1.7, 1.7):
+                c = _curve(f"PG {key} {x:+.1f}", [(o.x + x, o.y - 30, 0.0), (o.x + x, o.y + 30, 0.0)], coll)
+                _run(context, c, [c], bpy.ops.bobbin.railway_from_curve, tracks=1, rail_profile="railway.rail_60e2")
+                tr.append(c)
+            _run(context, tr[0], tr, bpy.ops.bobbin.railway_crossover, at=1.0)
+            content += _collect_new(before)
         elif kind == "rail" and status == "built":    # V1.4 Railway From Curve (and Add Turnout)
             tracks = 2 if key == "rail_double" else 1
             if key == "rail_curved":

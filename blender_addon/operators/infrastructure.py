@@ -687,6 +687,7 @@ class BOBBIN_PT_infrastructure(bpy.types.Panel):
         row.operator("bobbin.railway_from_curve", icon="MOD_ARRAY")
         row.operator("bobbin.railway_rebuild", icon="FILE_REFRESH")
         rail.operator("bobbin.railway_turnout", icon="SPLIT_HORIZONTAL")
+        rail.operator("bobbin.railway_crossover", icon="ARROW_LEFTRIGHT")
         st = layout.box()
         st.label(text="Structures (active = alignment; also select what it crosses)", icon="MOD_BUILD")
         row = st.row(align=True)
