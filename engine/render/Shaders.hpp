@@ -101,8 +101,15 @@ cbuffer cbMaterial
     float4 g_LayerTile;      // 1 / tile size (m) per layer
     float4 g_LayerMetal;     // metallic factor per layer
     float4 g_LayerInfo;      // x = layer count
+#else
+    // V1.4: per-texture UV transforms, 2x3 affine rows in glTF UV space (identity unless the material's textures
+    // have different transforms - KHR_texture_transform-style, e.g. imported glTF/Blender materials).
+    float4 g_UVBase[2];
+    float4 g_UVNormal[2];
+    float4 g_UVORM[2];
 #endif
 };
+#define UVX(R, uv) float2(dot(R[0].xyz, float3(uv, 1.0)), dot(R[1].xyz, float3(uv, 1.0)))
 Texture2D g_Base;
 Texture2D g_Normal;
 Texture2D g_ORM;
@@ -222,16 +229,16 @@ float4 Shade(PSIn i, bool frontFace)
     float3 B = cross(N, T);
     N = normalize(T * nt.x + B * nt.y + N * nt.z);
 #else
-    float4 base = g_Base.Sample(g_Base_sampler, i.UV) * g_BaseColor;
+    float4 base = g_Base.Sample(g_Base_sampler, UVX(g_UVBase, i.UV)) * g_BaseColor;
 #if ALPHA_MASK
     if (base.a < g_Material.z)
         discard;
 #endif
-    float3 orm = g_ORM.Sample(g_ORM_sampler, i.UV).rgb;
+    float3 orm = g_ORM.Sample(g_ORM_sampler, UVX(g_UVORM, i.UV)).rgb;
     float ao = orm.r;
     float rough = clamp(orm.g * g_Material.y, 0.045, 1.0);
     float metal = saturate(orm.b * g_Material.x);
-    float2 nxy = g_Normal.Sample(g_Normal_sampler, i.UV).rg * 2.0 - 1.0;
+    float2 nxy = g_Normal.Sample(g_Normal_sampler, UVX(g_UVNormal, i.UV)).rg * 2.0 - 1.0;
     float3 nt = float3(nxy, sqrt(saturate(1.0 - dot(nxy, nxy))));
     float3 N = normalize(i.Nrm);
     if (!frontFace)
@@ -338,6 +345,7 @@ cbuffer cbMaterial
 {
     float4 g_BaseColor;
     float4 g_Material;
+    float4 g_UVBase[2];    // V1.4: same layout as the mesh shader's cbMaterial
 };
 Texture2D g_Base;
 SamplerState g_Base_sampler;
@@ -348,7 +356,8 @@ struct PSIn
 };
 void main(in PSIn i)
 {
-    if (g_Base.Sample(g_Base_sampler, i.UV).a * g_BaseColor.a < g_Material.z)
+    float2 uv = float2(dot(g_UVBase[0].xyz, float3(i.UV, 1.0)), dot(g_UVBase[1].xyz, float3(i.UV, 1.0)));
+    if (g_Base.Sample(g_Base_sampler, uv).a * g_BaseColor.a < g_Material.z)
         discard;
 }
 )";

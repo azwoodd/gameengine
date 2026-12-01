@@ -319,11 +319,25 @@ def mesh_material_problems(mesh, names):
         indices = array("i", [0]) * len(mesh.polygons)
         mesh.polygons.foreach_get("material_index", indices)
         used = set(indices)
+    active = next((l.name for l in mesh.uv_layers if l.active_render), mesh.uv_layers[0].name if mesh.uv_layers else None)
     for k, mat in enumerate(mesh.materials):
         if k not in used and mat is None:
             continue
         for p in validate_material(mat, names):
             problems.append(f"mesh {mesh.name} slot {k}: {p}")
+        # V1.4: an implicit UV reference (the active render map) is treated as the material's explicit map; that
+        # holds only on meshes whose active render map IS that map.
+        if mat is not None and not library_name_of(mat, names) and not terrain_settings(mat) and mat.node_tree:
+            try:
+                analysis = mgraph.analyse(mat)
+            except Exception:  # noqa: BLE001 - analyse problems are reported by validate_material
+                continue
+            explicit = {r.uv_map for r in analysis.textures.values() if r.uv_map}
+            implicit = any(r.uv_map is None for r in analysis.textures.values())
+            if implicit and len(explicit) == 1 and active not in explicit:
+                problems.append(f"mesh {mesh.name} slot {k}: material {mat.name} samples UV map "
+                                f"{next(iter(explicit))!r} and the active map {active!r} - make "
+                                f"{next(iter(explicit))!r} the active render map or point every texture at one map")
     return problems
 
 
@@ -397,6 +411,8 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
         record["normal_strength"] = round(min(max(analysis.normal_strength, 0.0), 10.0), 6)
     if analysis.emissive > 0:
         record["emissive"] = round(min(analysis.emissive, 20.0), 6)
+    if plan.get("texture_transforms"):   # V1.4: textures with different transforms (e.g. the imported "Floor")
+        record["uv_transforms"] = plan["texture_transforms"]
     notes.extend(analysis.notes)
     return mid, record, False
 

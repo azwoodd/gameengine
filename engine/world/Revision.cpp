@@ -148,6 +148,23 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             d.tex_normal = digest_or_empty(field(t, "normal"), "texture");
             d.tex_orm = digest_or_empty(field(t, "orm"), "texture");
             if (t.contains("splat")) d.tex_splat = digest_or_empty(t["splat"], "texture");
+            if (m.contains("uv_transforms")) {  // V1.4: per-texture UV transforms (base, normal, orm)
+                const json& ux = m["uv_transforms"];
+                require(ux.is_object() && ux.size() <= 3, "uv_transforms");
+                const char* roles[3] = {"base", "normal", "orm"};
+                for (const auto& [role, mat] : ux.items()) {
+                    int slot = -1;
+                    for (int r = 0; r < 3; ++r)
+                        if (role == roles[r]) slot = r;
+                    require(slot >= 0, "uv_transforms: unknown texture role");
+                    require(mat.is_array() && mat.size() == 2 && mat[0].is_array() && mat[0].size() == 3 &&
+                                mat[1].is_array() && mat[1].size() == 3,
+                            "uv_transforms: 2x3 matrix expected");
+                    for (int r = 0; r < 2; ++r)
+                        for (int c = 0; c < 3; ++c)
+                            d.uv_xform[slot][r * 3 + c] = float(number(mat[r][c], "uv_transforms value", -1e4, 1e4));
+                }
+            }
             if (m.contains("terrain")) {  // V1.3 ADR-024
                 const json& tr = m["terrain"];
                 require(tr.is_object() && tr.contains("layers") && tr.contains("tile_m"), "terrain");

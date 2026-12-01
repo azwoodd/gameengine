@@ -157,6 +157,16 @@
             "maximum": 10,
             "description": "V1.3 (ADR-022): tangent-space XY scale baked into the compiled normal map (Blender Normal Map Strength); absent = 1"
           },
+          "uv_transforms": {
+            "type": "object",
+            "description": "V1.4: per-texture UV transform, used only when a material's textures have different transforms (otherwise the transform is baked into TEXCOORD_0). Each is a 2x3 affine [[a, b, c], [d, e, f]] in glTF UV space (v down): u' = a u + b v + c, v' = d u + e v + f",
+            "properties": {
+              "base": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -10000, "maximum": 10000}}},
+              "normal": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -10000, "maximum": 10000}}},
+              "orm": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -10000, "maximum": 10000}}}
+            },
+            "additionalProperties": false
+          },
           "terrain": {
             "type": "object",
             "description": "V1.3 (ADR-024): layered terrain. Layer materials blended by the splat image (R, G, B = weights of layers 2..4; layer 1 takes the remainder) over the mesh's first UV map; each layer tiles in world metres (tile_m).",

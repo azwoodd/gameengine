@@ -392,29 +392,50 @@ def analyse(mat):
 
 
 # ---- what the runtime can represent ---------------------------------------------------------------------
-def texture_plan(a):
+def texture_plan(a, active_uv=None):
     """Map an Analysis onto the runtime material layout.
 
     Returns (plan, problems). plan = {"base": TexRef|None, "normal": TexRef|None, "orm": TexRef|None,
     "channels": {"ao": TexRef|None, "roughness": TexRef|None, "metallic": TexRef|None}, "uv_map": name|None,
-    "transform": dict|None}. The runtime samples every texture of a material with one UV set and no transform,
-    so the textures must agree on both; the exporter then bakes that UV map (and transform) into TEXCOORD_0.
+    "transform": dict|None, "texture_transforms": {role: 2x3 matrix}}.
+
+    The runtime samples every texture of a material from one UV set (TEXCOORD_0). V1.4:
+      * an implicit UV reference (the mesh's active render map) and an explicit reference to that same map are the
+        same layer (V1.3 refused the imported "Floor" material for this); `active_uv` names the active map when
+        known, otherwise the single explicit name is assumed and checked per mesh when exporting;
+      * when every texture has the same transform it is baked into the UVs (V1.3 behaviour, caches unchanged);
+      * when transforms differ, each runtime texture (base, normal, ORM) gets its own transform, applied by the
+        shader (`uv_transforms` in the material record, glTF UV space). Channels packed into one ORM texture must
+        share a transform; genuinely different UV layers must be baked (reported, never silently dropped).
     """
     problems = []
     refs = dict(a.textures)
-    uv_maps = {r.uv_map for r in refs.values()}
-    transforms = {repr(r.transform) for r in refs.values()}
+    explicit = {r.uv_map for r in refs.values() if r.uv_map}
+    canon = {}
+    for role, r in refs.items():
+        canon[role] = r.uv_map or active_uv or (next(iter(explicit)) if len(explicit) == 1 else None)
+    uv_maps = set(canon.values())
     if len(uv_maps) > 1:
         names = ", ".join(sorted(str(u) if u else "(active)" for u in uv_maps))
         problems.append(f"textures use different UV maps ({names}); the runtime samples one UV map per material - "
-                        "bake them to one UV map")
-    if len(transforms) > 1:
-        problems.append("textures use different texture transforms (Mapping nodes); the runtime applies one "
-                        "transform per material, baked into the UVs")
+                        "bake them to one UV map (Bake Material)")
+    transforms = {repr(r.transform) for r in refs.values()}
     plan = {"base": refs.get("base"), "normal": refs.get("normal"), "orm": None,
             "channels": {"ao": refs.get("occlusion"), "roughness": refs.get("roughness"), "metallic": refs.get("metallic")},
             "uv_map": next(iter(uv_maps)) if len(uv_maps) == 1 else None,
-            "transform": next((r.transform for r in refs.values()), None) if len(transforms) == 1 else None}
+            "transform": next((r.transform for r in refs.values()), None) if len(transforms) == 1 else None,
+            "texture_transforms": {}}
+    if len(transforms) > 1:
+        chans = [r for r in plan["channels"].values() if r is not None]
+        if len({repr(r.transform) for r in chans}) > 1:
+            problems.append("the AO/roughness/metallic maps use different texture transforms; they are packed into "
+                            "one ORM texture, which has one transform - bake them (Bake Material)")
+        for role, r in (("base", plan["base"]), ("normal", plan["normal"]), ("orm", chans[0] if chans else None)):
+            if r is not None and r.transform:
+                plan["texture_transforms"][role] = gltf_matrix(r.transform)
+                if role == "normal" and abs(r.transform.get("rotation", 0.0)) > 1e-6:
+                    a.notes.append("normal map texture rotation: the tangent frame is not rotated with it "
+                                   "(small shading error on rotated normal maps)")
     ch = plan["channels"]
     # A single image holding AO in R, roughness in G and metallic in B is the runtime's own ORM layout: use it as
     # is. Otherwise each channel is extracted from its own image channel (texc channel selection).
@@ -427,6 +448,16 @@ def texture_plan(a):
         if ref is not None and ref.channel not in ("R", "G", "B", "A"):
             problems.append(f"{role}: channel {ref.channel} cannot be extracted")
     return plan, problems
+
+
+def gltf_matrix(transform):
+    """2x3 affine [[a, b, c], [d, e, f]] in glTF/runtime UV space (v down: v_gltf = 1 - v_blender) that samples
+    what the Blender Mapping node `transform` samples: u' = a u + b v + c, v' = d u + e v + f."""
+    def flip(p):
+        return (p[0], 1.0 - p[1])
+    pts = [flip(q) for q in mapping_apply([flip(p) for p in ((0.0, 0.0), (1.0, 0.0), (0.0, 1.0))], transform)]
+    (x0, y0), (x1, y1), (x2, y2) = pts
+    return [[round(x1 - x0, 9), round(x2 - x0, 9), round(x0, 9)], [round(y1 - y0, 9), round(y2 - y0, 9), round(y0, 9)]]
 
 
 def mapping_apply(uv, transform):

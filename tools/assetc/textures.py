@@ -104,6 +104,8 @@ def compile_material(ctx, root, material):
                                        "surface")}
     if terrain:
         record["terrain"] = {"layers": list(terrain["layers"]), "tile_m": [float(t) for t in terrain["tile_m"]]}
+    if material.get("uv_transforms"):  # V1.4: per-texture UV transforms (only when the textures' transforms differ)
+        record["uv_transforms"] = {k: [[float(x) for x in row] for row in m] for k, m in material["uv_transforms"].items()}
     if material.get("emissive"):  # V1.2 ADR-021: optional, only written when non-zero (older records unchanged)
         record["emissive"] = float(material["emissive"])
     return record, out

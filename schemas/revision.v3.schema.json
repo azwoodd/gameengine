@@ -186,6 +186,16 @@
             "maximum": 20,
             "description": "V1.2 (ADR-021): glow = base colour x emissive, scaled by the runtime's night factor; absent = 0"
           },
+          "uv_transforms": {
+            "type": "object",
+            "description": "V1.4: per-texture UV transform, used only when a material's textures have different transforms (otherwise the transform is baked into TEXCOORD_0). Each is a 2x3 affine [[a, b, c], [d, e, f]] in glTF UV space (v down): u' = a u + b v + c, v' = d u + e v + f",
+            "properties": {
+              "base": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -10000, "maximum": 10000}}},
+              "normal": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -10000, "maximum": 10000}}},
+              "orm": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "number", "minimum": -10000, "maximum": 10000}}}
+            },
+            "additionalProperties": false
+          },
           "terrain": {
             "type": "object",
             "description": "V1.3 (ADR-024): layered terrain - material UUIDs of this revision blended by textures.splat, each tiling every tile_m world metres",

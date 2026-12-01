@@ -80,6 +80,30 @@ streams and plays.
   * large-world benchmarks.
 * F: architecture, characters, vehicles, mocap.
 
+**Phase T (added by the user mid-session, 2026-12-01): DDS textures and advanced material import.**
+* **The problem:** a DDS road texture library with GTA-style names (`im_road_001.dds`, `_n`, `_s`) is refused by
+  Import PBR Folder.
+* **Required:**
+  * DDS as a source format throughout:
+    * preview, thumbnails, header inspection (size, BC format, mips, alpha);
+    * compile: reuse compatible data, or recompress inside the cache;
+    * source files never overwritten or duplicated.
+  * Naming profiles: standard PBR, legacy game-style (`_d/_n/_s`, unsuffixed = base; `_s` never assumed to mean
+    roughness), and custom.
+  * An interactive import dialog: thumbnails, format, role per file, colour space, alpha, normal orientation,
+    include/exclude, remembered mappings, single-texture materials.
+  * A packed channel editor: R/G/B/A views, invert, gloss to roughness, multipliers, constants, green flip,
+    two-channel normals.
+  * Atlas / trim-sheet regions assigned to faces: shared across maps, padding, rotation/mirror, saved definitions.
+  * The material workflow end to end.
+  * Road surface variation: macro colour/roughness, detail normals, wear, dampness, decals, deterministic across
+    chunks.
+  * Blender/engine preview consistency.
+  * Bounded resources: lazy thumbnails, no whole-library loads.
+  * Synthetic DDS fixtures (no proprietary textures).
+* **Research note:** Sollumz (GPL-3 FiveM/GTA V add-on) previews DDS in Blender and uses DirectXTex for export.
+  Ideas only, no code copied. Bobbin Mill's `bobbin_texc` already links DirectXTex.
+
 **Acceptance criteria (§33):** recorded PASS / PARTIAL / BLOCKED / NOT IMPLEMENTED in `ACCEPTANCE.md`.
 
 **Deliverables (§34):**

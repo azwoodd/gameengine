@@ -243,3 +243,57 @@ class LayoutTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FloorFixture(unittest.TestCase):
+    """V1.4 brief §6: the user's imported "Floor" material (Object_12 / Object_8.001): base colour through an
+    explicit UVMap + Mapping (scale 2.4887924, offset -1.4887923), roughness = G of a metallic-roughness image on
+    the implicit active UV map with no transform. V1.3 refused it; the workaround dropped the roughness texture."""
+
+    MAPPING = {"type": "POINT", "location": (0.0, -1.4887923), "rotation": 0.0, "scale": (2.4887924, 2.4887924)}
+
+    def analysis(self):
+        a = MG.Analysis()
+        a.textures["base"] = MG.TexRef("base.png", "RGB", uv_map="UVMap", transform=dict(self.MAPPING))
+        a.textures["roughness"] = MG.TexRef("mr.png", "G", uv_map=None, transform=None)
+        a.textures["metallic"] = MG.TexRef("mr.png", "B", uv_map=None, transform=None)
+        return a
+
+    def test_gltf_matrix_of_the_floor_mapping(self):
+        m = MG.gltf_matrix(self.MAPPING)
+        # in glTF UV space (v down) the Blender offset cancels against the v flip: a pure 2.4887924 scale
+        self.assertAlmostEqual(m[0][0], 2.4887924, places=6)
+        self.assertAlmostEqual(m[1][1], 2.4887924, places=6)
+        self.assertAlmostEqual(m[0][2], 0.0, places=6)
+        self.assertAlmostEqual(m[1][2], 0.0, places=6)
+        self.assertEqual((m[0][1], m[1][0]), (0.0, 0.0))
+        # same sample point as Blender: for a glTF uv, map to Blender, apply the node, map back
+        for u, v in ((0.1, 0.2), (0.7, 0.9)):
+            bu, bv = MG.mapping_apply([(u, 1 - v)], self.MAPPING)[0]
+            self.assertAlmostEqual(m[0][0] * u + m[0][1] * v + m[0][2], bu, places=6)
+            self.assertAlmostEqual(m[1][0] * u + m[1][1] * v + m[1][2], 1 - bv, places=6)
+
+    def test_plan_keeps_the_roughness_texture(self):
+        plan, problems = MG.texture_plan(self.analysis())
+        self.assertEqual(problems, [])
+        self.assertEqual(plan["uv_map"], "UVMap")                  # implicit == the explicit map
+        self.assertIsNone(plan["transform"])                        # nothing baked: transforms differ
+        self.assertEqual(sorted(plan["texture_transforms"]), ["base"])
+        self.assertEqual(plan["channels"]["roughness"].channel, "G")
+
+    def test_genuinely_different_maps_and_split_orm_transforms_are_reported(self):
+        a = self.analysis()
+        a.textures["roughness"].uv_map = "UVMap.001"
+        self.assertTrue(any("different UV maps" in p for p in MG.texture_plan(a)[1]))
+        a = self.analysis()
+        a.textures["roughness"].transform = {"type": "POINT", "location": (0.5, 0), "rotation": 0, "scale": (1, 1)}
+        self.assertTrue(any("ORM" in p for p in MG.texture_plan(a)[1]))
+
+    def test_shared_transform_still_bakes(self):
+        a = self.analysis()
+        a.textures["roughness"].transform = dict(self.MAPPING)
+        a.textures["metallic"].transform = dict(self.MAPPING)
+        plan, problems = MG.texture_plan(a)
+        self.assertEqual(problems, [])
+        self.assertEqual(plan["transform"], self.MAPPING)
+        self.assertEqual(plan["texture_transforms"], {})

@@ -27,6 +27,9 @@ struct MaterialDef {
     std::vector<std::uint32_t> terrain_layers;  // indices into Revision::materials (never terrain themselves)
     std::vector<float> terrain_tile_m;
     bool terrain() const { return !terrain_layers.empty(); }
+    // V1.4: per-texture UV transforms (base, normal, orm): rows {a, b, c, d, e, f}: u' = a u + b v + c,
+    // v' = d u + e v + f in glTF UV space. Identity unless the revision gives `uv_transforms`.
+    float uv_xform[3][6] = {{1, 0, 0, 0, 1, 0}, {1, 0, 0, 0, 1, 0}, {1, 0, 0, 0, 1, 0}};
 };
 
 struct AssetDef {
