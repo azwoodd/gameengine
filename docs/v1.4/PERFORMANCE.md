@@ -61,7 +61,39 @@ streaming stalls. Resident data is 2.32 MB of geometry and 0.48 MB of textures, 
 
 ## 3. Large-world scaling
 
-PENDING_SCALING
+The world is the synthetic 1 km × 1 km benchmark world: 16 chunks of 250 m (64 cells), 4 628 placements of 211
+assets. The largest single asset has 1 600 placements. It was regenerated with `tools/synth/synthetic_world.py`
+into a temporary folder and published with `tools/assetc/revision.py`.
+
+Three views, from one street to the whole kilometre (2.2 s each, 67 frames):
+
+| View | Camera | Draws | Triangles | Material changes | Meshes resident | Resident geometry | Peak working set | Streaming stalls |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Low, over one street | `550 16 -300 0 -5` | 485 | 1.61 M | 23.8 | 208 | 54.7 MB | 817 MB | 0 |
+| Elevated, about a quarter of the world | `500 130 -250 0 -30` | 651 | 1.69 M | 23.8 | 200 | 52.6 MB | 791 MB | 0 |
+| Overview, all 16 chunks | `500 710 200 0 -45` | 605 | 1.54 M | 12.0 | 110 | 27.8 MB | 693 MB | 0 |
+
+Images: `docs/evidence/v1.4/bench_synth_{low,elevated,overview}_lavapipe.png`.
+
+**What this shows.**
+
+- **Bounded cost.** Going from one street to the whole kilometre does not multiply the work. Draws stay between 485
+  and 651 for 4 628 placements, and triangles stay between 1.5 and 1.7 M. Shared assets are drawn instanced, and
+  streaming keeps what is resident around the camera.
+- **Overview.** In the overview, distant content is held at reduced detail: 110 meshes are resident instead of
+  208, with half the resident geometry.
+- **No stalls.** No view had a streaming stall.
+
+**What this does not show.**
+
+- **Frame times.** The frame times on lavapipe are 2.5–8 s and are software rasterisation. They say nothing about
+  the user's GPU.
+- **36-chunk Castlefield.** The 36-chunk Castlefield area could not be measured here. Only 2 of its chunks are in
+  the repository; the full cache is on the user's PC. Measure it there with the same `--report` runs (see
+  `WINDOWS_PLAN.md` § 5).
+
+An earlier attempt with the camera at 1.7 m was discarded, because the camera was below the synthetic world's hills,
+which are about 10 m high. Its numbers are not used.
 
 ## Controlled measurement on your PC
 
