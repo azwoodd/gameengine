@@ -105,3 +105,83 @@ def extent(points):
     lo = [min(p[k] for p in points) for k in range(3)]
     hi = [max(p[k] for p in points) for k in range(3)]
     return math.dist(lo, hi)
+
+
+# ---- V1.4: normal and winding diagnostics -------------------------------------------------------------------
+DEGENERATE_AREA_M2 = 1e-10
+FLIPPED_NORMALS_FRACTION = 0.05      # custom normals opposing their face on more than this share of corners
+
+
+def _face_area_normal(coords, poly):
+    """(area, unit normal or None) of a polygon by Newell's method."""
+    nx = ny = nz = 0.0
+    for i, a in enumerate(poly):
+        x0, y0, z0 = coords[a]
+        x1, y1, z1 = coords[poly[(i + 1) % len(poly)]]
+        nx += (y0 - y1) * (z0 + z1)
+        ny += (z0 - z1) * (x0 + x1)
+        nz += (x0 - x1) * (y0 + y1)
+    length = math.sqrt(nx * nx + ny * ny + nz * nz)
+    return length / 2.0, ((nx / length, ny / length, nz / length) if length > 0 else None)
+
+
+def winding_report(coords, polys):
+    """Topology facts for one mesh: coords [(x, y, z)], polys [[vertex index, ...]] (Blender order = counter-
+    clockwise seen from the front). Returns {"faces", "degenerate", "open_edges", "nonmanifold_edges",
+    "inconsistent_edges", "closed", "signed_volume", "inside_out"}.
+
+    An interior edge whose two faces traverse it in the same direction means the faces disagree about which side is
+    the front (one of them is flipped). A closed, consistently wound mesh with negative signed volume is inside out:
+    every face points inwards (common after a mirrored export)."""
+    edges = {}
+    degenerate = 0
+    volume = 0.0
+    for poly in polys:
+        if len(poly) < 3:
+            degenerate += 1
+            continue
+        area, _ = _face_area_normal(coords, poly)
+        if area <= DEGENERATE_AREA_M2:
+            degenerate += 1
+        for i, a in enumerate(poly):
+            b = poly[(i + 1) % len(poly)]
+            if a == b:
+                continue
+            key = (a, b) if a < b else (b, a)
+            edges.setdefault(key, []).append(1 if a < b else -1)
+        # signed volume: fan triangles against the origin
+        p0 = coords[poly[0]]
+        for i in range(1, len(poly) - 1):
+            p1, p2 = coords[poly[i]], coords[poly[i + 1]]
+            volume += (p0[0] * (p1[1] * p2[2] - p1[2] * p2[1]) - p0[1] * (p1[0] * p2[2] - p1[2] * p2[0])
+                       + p0[2] * (p1[0] * p2[1] - p1[1] * p2[0])) / 6.0
+    open_edges = sum(1 for d in edges.values() if len(d) == 1)
+    nonmanifold = sum(1 for d in edges.values() if len(d) > 2)
+    inconsistent = sum(1 for d in edges.values() if len(d) == 2 and d[0] == d[1])
+    closed = bool(edges) and open_edges == 0 and nonmanifold == 0
+    return {"faces": len(polys), "degenerate": degenerate, "open_edges": open_edges,
+            "nonmanifold_edges": nonmanifold, "inconsistent_edges": inconsistent, "closed": closed,
+            "signed_volume": volume, "inside_out": closed and inconsistent == 0 and volume < 0}
+
+
+def normal_findings(name, report, flipped_corner_fraction=0.0, has_custom_normals=False):
+    """(fixable, warnings) messages for one mesh from winding_report() and the custom-normal check. `fixable` are
+    corrected by Prepare (recalculate outside); warnings need the author's judgement."""
+    fixable, warnings = [], []
+    if report["inconsistent_edges"]:
+        fixable.append(f"{name}: {report['inconsistent_edges']} edge(s) between faces wound in opposite directions "
+                       "(some faces are flipped) -> normals recalculated consistently")
+    if report["inside_out"]:
+        fixable.append(f"{name}: closed mesh is inside out (negative volume {report['signed_volume']:.3g} m3: every "
+                       "face points inwards) -> normals recalculated outwards")
+    if report["degenerate"]:
+        warnings.append(f"{name}: {report['degenerate']} zero-area face(s) (no normal; shading and collision may "
+                        "show artefacts) - Merge by Distance / Delete Loose in Edit Mode")
+    if report["nonmanifold_edges"]:
+        warnings.append(f"{name}: {report['nonmanifold_edges']} edge(s) shared by more than two faces "
+                        "(winding cannot be checked there)")
+    if has_custom_normals and flipped_corner_fraction > FLIPPED_NORMALS_FRACTION:
+        warnings.append(f"{name}: {flipped_corner_fraction:.0%} of custom (split) normals point away from their "
+                        "face - the mesh will look dark or inside out; clear them (Mesh Data > Normals > Clear "
+                        "Custom Split Normals) or re-export with correct normals")
+    return fixable, warnings

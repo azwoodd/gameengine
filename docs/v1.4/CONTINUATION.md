@@ -16,12 +16,12 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | T01 texc v3 DDS sources | DDS decode, layouts, green flip, invert/scale - Linux PASS |
 | T03 atlas / trim-sheet regions | Atlas Regions panel, services/atlas.py - Blender 5.3 PASS |
 | T04 road surface variation | world-space procedural variation, derived library records - lavapipe + Blender 5.3 PASS |
+| N01 import normal/winding diagnostics | Prepare Imported Asset inspects and fixes winding - Blender 5.3 PASS (Phase A complete) |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
 ## Next (priority order, brief §32)
 1. **Phase T remainder:** DXT5nm authoring in the dialog (texc already supports `--normal-layout ag`);
    surface variation GPU cost on real hardware (Windows plan).
-2. Phase A remainder: imported normal/winding diagnostics in Prepare Imported Asset.
 2. Phase B: chunk manager + batch generation; generation modes; expand world; overview/selective loading.
 3. Phase C: dimension register, asset contract + schema, templates, registration, proving ground, handbook.
 4. Phase D: road profiles/transitions, railways + turnouts, viaducts, canal walls, infrastructure terrain.

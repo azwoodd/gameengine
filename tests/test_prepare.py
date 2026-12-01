@@ -42,5 +42,48 @@ class PrepareRules(unittest.TestCase):
         self.assertEqual(P.triangle_count([3, 4, 5]), 6)
 
 
+CUBE_V = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)]
+CUBE_F = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]]   # outward (CCW)
+
+
+class NormalDiagnostics(unittest.TestCase):
+    def test_outward_cube_is_clean(self):
+        r = P.winding_report(CUBE_V, CUBE_F)
+        self.assertTrue(r["closed"])
+        self.assertAlmostEqual(r["signed_volume"], 1.0)
+        self.assertEqual((r["inconsistent_edges"], r["inside_out"], r["degenerate"]), (0, False, 0))
+        self.assertEqual(P.normal_findings("cube", r), ([], []))
+
+    def test_inside_out_cube(self):
+        r = P.winding_report(CUBE_V, [list(reversed(f)) for f in CUBE_F])
+        self.assertTrue(r["inside_out"])
+        self.assertAlmostEqual(r["signed_volume"], -1.0)
+        fix, warn = P.normal_findings("cube", r)
+        self.assertTrue(any("inside out" in f for f in fix))
+        self.assertEqual(warn, [])
+
+    def test_one_flipped_face(self):
+        faces = [list(f) for f in CUBE_F]
+        faces[2].reverse()
+        r = P.winding_report(CUBE_V, faces)
+        self.assertEqual(r["inconsistent_edges"], 4)
+        self.assertFalse(r["inside_out"])                # inconsistent first; orientation is decided after fixing
+        fix, _ = P.normal_findings("cube", r)
+        self.assertTrue(any("opposite directions" in f for f in fix))
+
+    def test_open_mesh_degenerate_and_nonmanifold(self):
+        v = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (2, 0, 0), (0.5, 0.5, 1), (3, 0, 0)]
+        faces = [[0, 1, 2, 3], [1, 4, 2], [1, 2, 5], [4, 4, 6], [0, 6, 3]]   # [4,4,6] is degenerate
+        r = P.winding_report(v, faces)
+        self.assertFalse(r["closed"])
+        self.assertEqual(r["nonmanifold_edges"], 1)        # edge 1-2 has three faces
+        self.assertEqual(r["degenerate"], 1)
+        fix, warn = P.normal_findings("plane", r, flipped_corner_fraction=0.4, has_custom_normals=True)
+        self.assertEqual(len(warn), 3)
+        self.assertTrue(any("custom (split) normals" in w for w in warn))
+        _, warn = P.normal_findings("plane", r, flipped_corner_fraction=0.4, has_custom_normals=False)
+        self.assertEqual(len(warn), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

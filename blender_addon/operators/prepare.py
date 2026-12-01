@@ -49,6 +49,49 @@ def mesh_stats(obj):
     return P.triangle_count(sizes), (dims.x, dims.y, dims.z)
 
 
+NORMAL_CHECK_FACES = 300000   # meshes above this are not checked face by face (Python cost); reported as skipped
+
+
+def normal_check(mesh):
+    """(winding report or None when skipped, fraction of custom normals opposing their face)."""
+    if len(mesh.polygons) > NORMAL_CHECK_FACES:
+        return None, 0.0
+    coords = [tuple(v.co) for v in mesh.vertices]
+    polys = [list(p.vertices) for p in mesh.polygons]
+    report = P.winding_report(coords, polys)
+    flipped = 0.0
+    if mesh.has_custom_normals and len(mesh.loops):
+        corner = getattr(mesh, "corner_normals", None)        # Blender 4.1+
+        if corner is not None:
+            bad = 0
+            for poly in mesh.polygons:
+                n = poly.normal
+                for li in poly.loop_indices:
+                    if corner[li].vector.dot(n) < 0.0:
+                        bad += 1
+            flipped = bad / len(mesh.loops)
+    return report, flipped
+
+
+def normal_findings(o):
+    report, flipped = normal_check(o.data)
+    if report is None:
+        return [], [f"{o.name}: {len(o.data.polygons)} faces - normal/winding check skipped (above "
+                    f"{NORMAL_CHECK_FACES}); check Face Orientation in the viewport overlays"]
+    return P.normal_findings(o.name, report, flipped, o.data.has_custom_normals)
+
+
+def fix_normals(mesh):
+    """Recalculate face normals consistently and outwards (bmesh), keeping everything else."""
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+
+
 def inspect(context, report=None):
     report = report or P.Report()
     objs = hierarchy(context)
@@ -61,7 +104,7 @@ def inspect(context, report=None):
             kind = "mirrored" if P.mirrored(s) else "non-uniform" if min(s) > 0 else "zero"
             report.changes.append(f"{o.name}: {kind} scale {tuple(round(v, 4) for v in s)} -> baked into the mesh"
                                   if o.type == "MESH" else f"{o.name}: {kind} scale on a {o.type.lower()} -> normalised")
-    seen = set()
+    seen, checked = set(), set()
     for o in meshes:
         if PLACEMENT not in o or ASSET not in o.data:
             report.changes.append(f"{o.name}: missing IDs -> assigned")
@@ -76,6 +119,11 @@ def inspect(context, report=None):
                 report.warnings += analysis.notes
         if not o.data.materials:
             report.problems.append(f"mesh {o.data.name}: no material slots")
+        if o.data.name not in checked:              # V1.4: normals and winding, once per mesh datablock
+            checked.add(o.data.name)
+            fixable, warnings = normal_findings(o)
+            report.changes += fixable
+            report.warnings += warnings
     points = [o.matrix_world @ v.co for o in meshes for v in o.data.vertices[:: max(1, len(o.data.vertices) // 64)]]
     advice = P.scale_advice(P.extent([tuple(p) for p in points]))
     if advice:
@@ -117,7 +165,8 @@ def _bake_scale(objs, report):
 
 class BOBBIN_OT_prepare_imported(bpy.types.Operator):
     """Prepare an imported model (select its root or its meshes): bake mirrored/non-uniform scale into the meshes
-    with correct normals, assign IDs, check every material (packed textures, glTF factors, UV maps), choose
+    with correct normals, fix flipped or inside-out faces, report degenerate faces and flipped custom normals,
+    assign IDs, check every material (packed textures, glTF factors, UV maps), choose
     collision for each part and LODs for dense meshes. Inspect reports without changing anything"""
     bl_idname = "bobbin.prepare_imported"
     bl_label = "Prepare Imported Asset"
@@ -126,6 +175,9 @@ class BOBBIN_OT_prepare_imported(bpy.types.Operator):
     set_collision: BoolProperty(name="Choose collision", default=True,
                                 description="Triangle mesh for structure, none for small or decorative parts")
     enable_lods: BoolProperty(name="LODs for dense meshes", default=True)
+    fix_normals: BoolProperty(name="Fix normals", default=True,
+                              description="Recalculate faces wound inconsistently and inside-out closed meshes "
+                                          "outwards (custom normals and open meshes are only reported)")
 
     def execute(self, context):
         objs = hierarchy(context)
@@ -137,7 +189,16 @@ class BOBBIN_OT_prepare_imported(bpy.types.Operator):
             report = P.Report()
             report.meshes = len(world_meshes(objs))
             _bake_scale(objs, report)
+            fixed = set()
             for o in world_meshes(objs):
+                if self.fix_normals and o.data.name not in fixed:   # V1.4: consistent, outward winding
+                    fixed.add(o.data.name)
+                    fixable, _ = normal_findings(o)
+                    if fixable:
+                        fix_normals(o.data)
+                        report.changes += fixable
+                        still, _ = normal_findings(o)
+                        report.warnings += [f"after recalculation: {m}" for m in still]
                 if PLACEMENT not in o:
                     o[PLACEMENT] = str(uuid.uuid4())
                 if ASSET not in o.data:
