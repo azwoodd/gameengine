@@ -33,7 +33,17 @@ RADIUS_CAP_FACTOR = 2.5       # junction radius at most this x the widest half f
 
 
 def p_of(params):
-    return dict(DEFAULTS, **(params or {}))
+    """Parameters for network planning. A road whose cross-section changes along it (V1.4 `sections`) is planned
+    with its widest section (junction footprints and radii are conservative); the geometry itself follows the
+    section at each station."""
+    p = dict(DEFAULTS, **(params or {}))
+    secs = p.get("sections") or []
+    if secs:
+        for k in ("width", "pavement"):
+            p[k] = max([float(p[k])] + [float(x[k]) for x in secs if k in x])
+        p["pavement"] = max([p["pavement"]] + [float(x[k]) for x in secs for k in ("pavement_left", "pavement_right")
+                                               if k in x] + [float(p.get(k, 0.0)) for k in ("pavement_left", "pavement_right")])
+    return p
 
 
 def half_footprint(params):
@@ -335,7 +345,10 @@ def plan(roads, merge=MERGE_M):
                     continue  # this side of the junction has no road (a road ending inside it)
                 p, t = point_at(pts, sl, cut)
                 d = t if side > 0 else (-t[0], -t[1])
-                arms_by_j[id(j)].append({"road": road, "s": cut, "p": p, "d": d, "params": prm})
+                # "raw"/"forward" (V1.4): the road's own parameters, so the layout can use the cross-section in
+                # force at the cut (roads.junction_layout) rather than the road's widest section
+                arms_by_j[id(j)].append({"road": road, "s": cut, "p": p, "d": d, "params": prm,
+                                         "raw": roads[road][1], "forward": side > 0})
         kept = sum(b - a for a, b in pieces)
         if L > 20 and kept < 0.3 * L:
             warnings.append(f"{road}: junctions cover {100 - 100 * kept / L:.0f} % of its {L:.0f} m")

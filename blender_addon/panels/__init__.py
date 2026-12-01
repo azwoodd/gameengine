@@ -100,6 +100,8 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         row.operator("bobbin.rebuild_roads", text="Rebuild All", icon="FILE_REFRESH")
         row = layout.row(align=True)
         row.operator("bobbin.add_marking_range", text="Marking Range", icon="IPO_LINEAR")
+        row.operator("bobbin.road_section", text="Cross-Section Change", icon="MOD_LENGTH")
+        row.operator("bobbin.road_edge_curves", text="Edge Curves", icon="CURVE_BEZCURVE")
         row = layout.row(align=True)
         row.operator("bobbin.repair_alignment", icon="MOD_SMOOTH")
         row.operator("bobbin.restore_alignment", text="Restore", icon="LOOP_BACK")

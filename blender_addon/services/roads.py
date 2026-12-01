@@ -16,6 +16,95 @@ DEFAULTS = {"width": 7.3, "crossfall": 0.025, "kerb": 0.125, "pavement": 2.0, "p
 LIMITS = {"gradient_warn": 0.10, "gradient_max": 0.20, "radius_warn": 15.0}
 
 
+# ---- V1.4 cross-section changes along a road (brief §17: width transitions without distortion) ----------------
+# params["sections"] = [{"s": station m, "taper": m, "width"|"pavement_left"|"pavement_right"|"kerb":
+# value, "lanes": n}, ...]: from station s the road changes to these values over `taper` metres (smoothstep, so the
+# kerb line is an S-shaped taper, not a kink). Kerbs keep their height and section; they are moved, never scaled.
+SECTION_FIELDS = ("width", "pavement_left", "pavement_right", "kerb")
+TAPER_DEFAULT = 15.0          # configurable modelling default (not a verified standard)
+MIN_WIDTH = 2.5
+
+
+def _with_sides(p):
+    p = dict(p)
+    p["pavement_left"] = float(p.get("pavement_left", p["pavement"]))
+    p["pavement_right"] = float(p.get("pavement_right", p["pavement"]))
+    return p
+
+
+def sections(params):
+    return sorted((dict(x) for x in (params or {}).get("sections") or []), key=lambda x: float(x["s"]))
+
+
+def section_at(params, s):
+    """Road parameters in force at station s (metres along the resampled road). Without sections: the road's own
+    parameters (pavement_left / pavement_right default to `pavement`). `pavement` becomes the wider side."""
+    p = _with_sides(dict(DEFAULTS, **(params or {})))
+    full = {k: float(p[k]) for k in SECTION_FIELDS}
+    lanes = p.get("lanes")
+    out = dict(full)
+    for sec in sections(p):
+        s0 = float(sec["s"])
+        if s <= s0:
+            break
+        L = float(sec.get("taper", p.get("taper", TAPER_DEFAULT)))
+        nxt = {k: float(sec.get(k, full[k])) for k in SECTION_FIELDS}
+        f = 1.0 if L <= 1e-9 else min(1.0, (s - s0) / L)
+        f = f * f * (3 - 2 * f)
+        out = {k: full[k] + (nxt[k] - full[k]) * f for k in SECTION_FIELDS}
+        if "lanes" in sec:                       # lane lines change once the taper has made room for them
+            lanes = sec["lanes"] if f >= 1.0 else min(int(lanes if lanes is not None else 2), int(sec["lanes"]))
+        full = nxt
+    q = dict(p, **out)
+    q["pavement"] = max(q["pavement_left"], q["pavement_right"])
+    if lanes is not None:
+        q["lanes"] = lanes
+    q.pop("sections", None)
+    return q
+
+
+def envelope(params):
+    """The widest cross-section a road reaches anywhere (fillet radius, bend checks, junction footprints)."""
+    p = _with_sides(dict(DEFAULTS, **(params or {})))
+    for sec in sections(p):
+        for k in SECTION_FIELDS:
+            if k in sec:
+                p[k] = max(float(p[k]), float(sec[k]))
+    p["pavement"] = max(p["pavement_left"], p["pavement_right"])
+    p.pop("sections", None)
+    return p
+
+
+def section_problems(params, length=None):
+    """Sections that cannot be built: overlapping tapers, a station off the road, impossible widths."""
+    out = []
+    p = dict(DEFAULTS, **(params or {}))
+    prev_end = -math.inf
+    for sec in sections(p):
+        s0 = float(sec["s"])
+        L = float(sec.get("taper", p.get("taper", TAPER_DEFAULT)))
+        if L < 0:
+            out.append(f"section at {s0:g} m: negative taper length")
+        if s0 < prev_end - 1e-6:
+            out.append(f"section at {s0:g} m starts inside the previous taper (ends at {prev_end:g} m)")
+        if length is not None and (s0 < 0 or s0 + L > length + 1e-6):
+            out.append(f"section at {s0:g} m (+{L:g} m taper) is off the road (0-{length:.1f} m)")
+        if float(sec.get("width", MIN_WIDTH)) < MIN_WIDTH:
+            out.append(f"section at {s0:g} m: carriageway narrower than {MIN_WIDTH} m")
+        for k in ("pavement_left", "pavement_right", "kerb"):
+            if float(sec.get(k, 0.0)) < 0:
+                out.append(f"section at {s0:g} m: negative {k.replace('_', ' ')}")
+        prev_end = s0 + max(L, 0.0)
+    return out
+
+
+def stations(points):
+    s = [0.0]
+    for a, b in zip(points, points[1:]):
+        s.append(s[-1] + math.dist(a[:2], b[:2]))
+    return s
+
+
 def resample(points, step):
     """Polyline (x, y, z) resampled at ~`step` metres along its plan length; ends kept."""
     if len(points) < 2:
@@ -57,12 +146,13 @@ def profile(params):
     w = params["width"] / 2
     fall = params["crossfall"] * w
     k = params["kerb"]
-    pw = params["pavement"]
-    pf = params["pavement_fall"] * pw
+    pl = float(params.get("pavement_left", params["pavement"]))
+    pr = float(params.get("pavement_right", params["pavement"]))
+    pfl, pfr = params["pavement_fall"] * pl, params["pavement_fall"] * pr
     edge = -fall
     return {"road": [(w, edge), (0.0, 0.0), (-w, edge)],
-            "pavement_left": [(w + pw, edge + k + pf), (w, edge + k)],
-            "pavement_right": [(-w, edge + k), (-w - pw, edge + k + pf)]}
+            "pavement_left": [(w + pl, edge + k + pfl), (w, edge + k)],
+            "pavement_right": [(-w, edge + k), (-w - pr, edge + k + pfr)]}
 
 
 def analyse(points):
@@ -83,6 +173,7 @@ def analyse(points):
 
 def problems(points, params):
     out = []
+    params = envelope(params)
     a = analyse(points)
     if a["max_gradient"] > LIMITS["gradient_max"]:
         out.append(f"gradient {a['max_gradient'] * 100:.1f} % exceeds {LIMITS['gradient_max'] * 100:.0f} % (cars cannot climb it)")
@@ -93,6 +184,7 @@ def problems(points, params):
 
 def warnings(points, params):
     out = []
+    params = envelope(params)
     a = analyse(points)
     if LIMITS["gradient_warn"] < a["max_gradient"] <= LIMITS["gradient_max"]:
         out.append(f"steep: {a['max_gradient'] * 100:.1f} % gradient")
@@ -101,56 +193,94 @@ def warnings(points, params):
     return out
 
 
-def build_strip(points, section, thickness, uv_scale=4.0, keep=None, normals=None):
+def build_strip(points, section, thickness, uv_scale=4.0, keep=None, normals=None, rows=None):
     """Extruded strip: section = [(offset, dz)] left->right. Returns (vertices, quads, uvs per quad corner).
     Top surface, the two side faces and the bottom are generated (closed for collision). keep[i] False drops
     segment i (between points i and i+1), e.g. inside a junction; every remaining run is capped.
     normals (V1.3): {point index: (nx, ny)} replaces the left normal there - a mitred joint between two roads
-    (the vector may be longer than 1 so the road keeps its width across the mitre)."""
+    (the vector may be longer than 1 so the road keeps its width across the mitre).
+    rows (V1.4): a section per point (same point count each) for cross-sections that change along the road; a
+    segment whose rows both have no width is dropped. UVs are in world metres (uv_scale metres per repeat) both
+    along and across - V1.3 stretched one repeat across the whole section - so widening or narrowing never
+    stretches the material: across-road u is the lateral offset, vertical faces use the height."""
     fr = frames(points)
     for i, n in (normals or {}).items():
         k = i % len(fr)
         fr[k] = (fr[k][0], fr[k][1], tuple(n))
+    rows_sec = rows if rows is not None else [section] * len(fr)
     verts, faces, uvs = [], [], []
-    m = len(section)
+    m = len(rows_sec[0])
     along = 0.0
-    rows = []
+    out_rows = []
     for i, (p, t, n) in enumerate(fr):
         if i:
             along += math.dist(fr[i - 1][0][:2], p[:2])
+        sec = rows_sec[i]
+        ring = list(sec) + [(off, dz - thickness) for off, dz in reversed(sec)]
         row = []
-        for off, dz in section:
+        for off, dz in ring:
             row.append(len(verts))
             verts.append((p[0] + n[0] * off, p[1] + n[1] * off, p[2] + dz))
-        for off, dz in reversed(section):
-            row.append(len(verts))
-            verts.append((p[0] + n[0] * off, p[1] + n[1] * off, p[2] + dz - thickness))
-        rows.append((row, along))
-    keep = keep if keep is not None else [True] * (len(rows) - 1)
-    ring = 2 * m
-    for i, ((ra, va), (rb, vb)) in enumerate(zip(rows, rows[1:])):
+        out_rows.append((row, along, ring))
+    widths = [abs(r[0][0] - r[-1][0]) for r in rows_sec]
+    keep = list(keep) if keep is not None else [True] * (len(out_rows) - 1)
+    for i in range(len(keep)):
+        if widths[i] < 1e-6 and widths[i + 1] < 1e-6:
+            keep[i] = False
+    nring = 2 * m
+
+    def u_of(ring, k, j):
+        (o0, z0), (o1, z1) = ring[k], ring[(k + 1) % nring]
+        o, z = ring[(k + j) % nring]
+        return -o / uv_scale if abs(o1 - o0) >= abs(z1 - z0) else z / uv_scale
+
+    for i, ((ra, va, ga), (rb, vb, gb)) in enumerate(zip(out_rows, out_rows[1:])):
         if not keep[i]:
             continue
-        for k in range(ring):  # top (k < m-1), right wall, bottom, left wall: a closed strip for collision
-            a, b = ra[k], ra[(k + 1) % ring]
-            c, d = rb[(k + 1) % ring], rb[k]
+        for k in range(nring):  # top (k < m-1), right wall, bottom, left wall: a closed strip for collision
+            a, b = ra[k], ra[(k + 1) % nring]
+            c, d = rb[(k + 1) % nring], rb[k]
             faces.append((a, d, c, b))
-            ua = k / max(1, m - 1)
-            ub = (k + 1) / max(1, m - 1)
-            uvs.append(((ua, va / uv_scale), (ua, vb / uv_scale), (ub, vb / uv_scale), (ub, va / uv_scale)))
+            uvs.append(((u_of(ga, k, 0), va / uv_scale), (u_of(gb, k, 0), vb / uv_scale),
+                        (u_of(gb, k, 1), vb / uv_scale), (u_of(ga, k, 1), va / uv_scale)))
     # caps at the start and end of every kept run
-    for i in range(len(rows)):
+    for i in range(len(out_rows)):
         before = i > 0 and keep[i - 1]
-        after = i < len(rows) - 1 and keep[i]
+        after = i < len(out_rows) - 1 and keep[i]
+        ring = out_rows[i][2]
+        cap_uv = [(-o / uv_scale, z / uv_scale) for o, z in ring]
         if after and not before:
-            faces.append(tuple(reversed(rows[i][0])))
-            uvs.append(tuple((0.0, 0.0) for _ in rows[i][0]))
+            faces.append(tuple(reversed(out_rows[i][0])))
+            uvs.append(tuple(reversed(cap_uv)))
         if before and not after:
-            faces.append(tuple(rows[i][0]))
-            uvs.append(tuple((0.0, 0.0) for _ in rows[i][0]))
+            faces.append(tuple(out_rows[i][0]))
+            uvs.append(tuple(cap_uv))
     used = sorted({v for f in faces for v in f})
     remap = {v: k for k, v in enumerate(used)}
     return [verts[v] for v in used], [tuple(remap[v] for v in f) for f in faces], uvs
+
+
+def section_rows(points, params, part, s_offset=0.0):
+    """Per point of `points` (a span starting at station s_offset), the `part` cross-section in force there."""
+    sl = stations(points)
+    return [profile(section_at(params, s_offset + s))[part] for s in sl]
+
+
+def edge_line(points, params, side, s_offset=0.0, at="kerb"):
+    """Plan/height polyline of a road edge that follows the cross-section changes: side +1 left, -1 right;
+    at = "kerb" (top of the kerb face, carriageway edge) or "back" (back of the pavement). For repeating
+    fixed-size kerb / edging assets along a road whose width changes (they are placed, never stretched)."""
+    out = []
+    for (p, t, n), s in zip(frames(points), stations(points)):
+        q = section_at(params, s_offset + s)
+        w = q["width"] / 2
+        z = p[2] - q["crossfall"] * w + q["kerb"]
+        off = w
+        if at == "back":
+            pw = q["pavement_left"] if side > 0 else q["pavement_right"]
+            off, z = w + pw, z + q["pavement_fall"] * pw
+        out.append((p[0] + n[0] * off * side, p[1] + n[1] * off * side, z))
+    return out
 
 
 def segment_keep(points, exclusions):
@@ -210,7 +340,7 @@ def fillet(points, radius, segments_per_90=6, gentle_deg=None):
 
 
 def road_points(centreline, params=None):
-    p = dict(DEFAULTS, **(params or {}))
+    p = envelope(params)
     return resample(fillet(centreline, p["width"] / 2 + p["pavement"] + 1.0, gentle_deg=30.0), p["step"])
 
 
@@ -220,9 +350,9 @@ def road_geometry(centreline, params=None, exclusions=()):
     exclusion circles (junctions) are left out."""
     p = dict(DEFAULTS, **(params or {}))
     pts = road_points(centreline, p)
-    prof = profile(p)
     keep = segment_keep(pts, exclusions)
-    return {name: build_strip(pts, section, p["thickness"], keep=keep) for name, section in prof.items()}, pts
+    return {name: build_strip(pts, None, p["thickness"], keep=keep, rows=section_rows(pts, p, name))
+            for name in profile(section_at(p, 0.0))}, pts
 
 
 # ---- junctions ----------------------------------------------------------------------------------------------
@@ -344,6 +474,24 @@ def junction_patch(junction, cut_edges, thickness=0.3):
     return verts, faces
 
 
+def nearest_station(points, x, y):
+    """(distance in plan, road z at the nearest point, signed lateral offset (+ left), station along the road)."""
+    best = (math.inf, 0.0, 0.0, 0.0)
+    s0 = 0.0
+    for a, b in zip(points, points[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        l2 = dx * dx + dy * dy
+        ln = math.sqrt(l2) or 1.0
+        t = 0.0 if l2 < 1e-12 else max(0.0, min(1.0, ((x - a[0]) * dx + (y - a[1]) * dy) / l2))
+        px, py = a[0] + dx * t, a[1] + dy * t
+        d = math.hypot(x - px, y - py)
+        if d < best[0]:
+            side = ((x - a[0]) * (-dy) + (y - a[1]) * dx) / ln
+            best = (d, a[2] + (b[2] - a[2]) * t, side, s0 + t * ln)
+        s0 += ln
+    return best
+
+
 def nearest_on_polyline(points, x, y):
     """(distance in plan, road z at the nearest point, signed lateral offset (+ left))."""
     best = (math.inf, 0.0, 0.0)
@@ -390,7 +538,8 @@ def conform(vertices, roads, params=None, embankment=0.5, margin=0.05, surfaces=
             pts, prm = r, base
         box = (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts),
                min(p[2] for p in pts) - 1.0, max(p[2] for p in pts) + 1.0)
-        items.append((pts, prm, box))
+        items.append((pts, prm, box, envelope(prm), bool(prm.get("sections")) or
+                      prm.get("pavement_left", prm["pavement"]) != prm.get("pavement_right", prm["pavement"])))
     tris = []
     for t in surfaces:
         tris.append((t, (min(v[0] for v in t), min(v[1] for v in t), max(v[0] for v in t), max(v[1] for v in t))))
@@ -415,12 +564,18 @@ def conform(vertices, roads, params=None, embankment=0.5, margin=0.05, surfaces=
         if target is None:
             target = z
             best = None
-            for pts, p, box in items:
-                half = p["width"] / 2 + p["pavement"]
+            for pts, p, box, env, varies in items:
+                half = env["width"] / 2 + env["pavement"]
                 reach_max = half + (max(abs(z - box[4]), abs(z - box[5])) / embankment if embankment > 0 else 0.0)
                 if x < box[0] - reach_max or x > box[2] + reach_max or y < box[1] - reach_max or y > box[3] + reach_max:
                     continue
-                d, rz, side = nearest_on_polyline(pts, x, y)
+                if varies:                              # V1.4: the cross-section in force at this station / side
+                    d, rz, side, st = nearest_station(pts, x, y)
+                    p = section_at(p, st)
+                    p["pavement"] = p["pavement_left"] if side > 0 else p["pavement_right"]
+                    half = p["width"] / 2 + p["pavement"]
+                else:
+                    d, rz, side = nearest_on_polyline(pts, x, y)
                 if d <= half:
                     lateral = abs(side)
                     surface = rz - p["crossfall"] * min(lateral, p["width"] / 2)
@@ -480,7 +635,7 @@ def faces_near_roads(faces, roads, junction_list=(), pad=2.0):
     roads: resampled centrelines or (centreline, params) pairs."""
     items = []
     for r in roads:
-        pts, prm = (r[0], dict(DEFAULTS, **r[1])) if isinstance(r, tuple) and len(r) == 2 and isinstance(r[1], dict) else (r, DEFAULTS)
+        pts, prm = (r[0], envelope(r[1])) if isinstance(r, tuple) and len(r) == 2 and isinstance(r[1], dict) else (r, DEFAULTS)
         reach = prm["width"] / 2 + prm["pavement"] + pad
         box = (min(p[0] for p in pts) - reach, min(p[1] for p in pts) - reach,
                max(p[0] for p in pts) + reach, max(p[1] for p in pts) + reach)
@@ -579,6 +734,7 @@ def junction_arms(junction, roads, js=None):
         excl = [(x["x"], x["y"], x["radius"]) for x in js if name in x["roads"]]
         keep = segment_keep(pts, excl)
         fr = frames(pts)
+        sl = stations(pts)
         for i in range(len(pts)):
             before = i > 0 and keep[i - 1]
             after = i < len(pts) - 1 and keep[i]
@@ -588,9 +744,25 @@ def junction_arms(junction, roads, js=None):
             if math.hypot(q[0] - junction["x"], q[1] - junction["y"]) >= junction["radius"] + 2 * p["step"]:
                 continue
             d = t if after else (-t[0], -t[1])
-            arms.append({"road": name, "p": q, "d": d, "params": p})
+            at = section_at(p, sl[i])                   # the cross-section where the arm is cut
+            # pavements relative to the arm's outward direction (an arm leaving backwards swaps the road's sides)
+            at["pw_left"], at["pw_right"] = ((at["pavement_left"], at["pavement_right"]) if after
+                                             else (at["pavement_right"], at["pavement_left"]))
+            arms.append({"road": name, "p": q, "d": d, "params": at})
     arms.sort(key=lambda a: math.atan2(a["d"][1], a["d"][0]))
     return arms
+
+
+def _arm_section(arm):
+    """An arm from road_network.plan carries the road's own parameters ("raw") and its cut station: lay the junction
+    out with the cross-section in force there, each pavement on its side of the arm's outward direction."""
+    if "raw" not in arm or not (arm["raw"] or {}).get("sections") and "pavement_left" not in (arm["raw"] or {}) \
+            and "pavement_right" not in (arm["raw"] or {}):
+        return arm
+    at = section_at(arm["raw"], arm["s"])
+    at["pw_left"], at["pw_right"] = ((at["pavement_left"], at["pavement_right"]) if arm.get("forward", True)
+                                     else (at["pavement_right"], at["pavement_left"]))
+    return dict(arm, params=at)
 
 
 def _major_road(arms):
@@ -614,6 +786,7 @@ def junction_layout(junction, arms, samples=8, drive_side="left", thickness=0.3,
     Returns None for fewer than 2 arms."""
     if len(arms) < 2:
         return None
+    arms = [_arm_section(a) for a in arms]
     n_arms = len(arms)
     info = []
     for a in arms:
@@ -622,9 +795,11 @@ def junction_layout(junction, arms, samples=8, drive_side="left", thickness=0.3,
         half = prm["width"] / 2
         edge_z = p[2] - prm["crossfall"] * half
         kerb_z = edge_z + prm["kerb"]
-        back_z = kerb_z + prm["pavement_fall"] * prm["pavement"]
-        info.append({"p": p, "d": d, "n": n, "half": half, "pw": prm["pavement"], "edge_z": edge_z,
-                     "kerb_z": kerb_z, "back_z": back_z, "road": a["road"], "prm": prm})
+        # V1.4: each side of the arm (relative to its outward direction) keeps its own pavement width
+        pwl, pwr = float(prm.get("pw_left", prm["pavement"])), float(prm.get("pw_right", prm["pavement"]))
+        info.append({"p": p, "d": d, "n": n, "half": half, "pwl": pwl, "pwr": pwr, "edge_z": edge_z,
+                     "kerb_z": kerb_z, "back_zl": kerb_z + prm["pavement_fall"] * pwl,
+                     "back_zr": kerb_z + prm["pavement_fall"] * pwr, "road": a["road"], "prm": prm})
 
     def side(k, sign, extra=0.0):
         i = info[k]
@@ -650,24 +825,24 @@ def junction_layout(junction, arms, samples=8, drive_side="left", thickness=0.3,
         ring.append((ra[0], ra[1], a["edge_z"]))
         ring.append((la[0], la[1], a["edge_z"]))
         rb = side((k + 1) % n_arms, -1)
-        lb_back = side(k, +1, a["pw"])
-        rb_back = side((k + 1) % n_arms, -1, b["pw"])
+        lb_back = side(k, +1, a["pwl"])
+        rb_back = side((k + 1) % n_arms, -1, b["pwr"])
         c_kerb = control(la, a["d"], rb, b["d"], junction["radius"])
-        c_back = control(lb_back, a["d"], rb_back, b["d"], junction["radius"] + max(a["pw"], b["pw"]))
+        c_back = control(lb_back, a["d"], rb_back, b["d"], junction["radius"] + max(a["pwl"], b["pwr"]))
         if c_kerb is None or c_back is None:  # in line (e.g. opposite a T) or degenerate: straight kerb
             c_kerb = c_back = None
         kerb_pts = [_bezier(la, c_kerb, rb, t / samples) for t in range(samples + 1)]
         for t in range(1, samples):
             z = a["edge_z"] + (b["edge_z"] - a["edge_z"]) * t / samples
             ring.append((kerb_pts[t][0], kerb_pts[t][1], z))
-        if min(a["pw"], b["pw"]) <= 0:
+        if min(a["pwl"], b["pwr"]) <= 0:
             continue
         back_pts = [_bezier(lb_back, c_back, rb_back, t / samples) for t in range(samples + 1)]
         rows = []
         for t in range(samples + 1):
             f = t / samples
             kz = a["kerb_z"] + (b["kerb_z"] - a["kerb_z"]) * f
-            bz = a["back_z"] + (b["back_z"] - a["back_z"]) * f
+            bz = a["back_zl"] + (b["back_zr"] - a["back_zl"]) * f
             rows.append([(back_pts[t][0], back_pts[t][1], bz), (kerb_pts[t][0], kerb_pts[t][1], kz)])
         for r0, r1 in zip(rows, rows[1:]):
             surface.append((r0[0], r0[1], r1[1]))
@@ -757,16 +932,20 @@ def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree
     road; trees stand in the verge 1.5 m behind the pavement every `tree_spacing`, clear of the lamps. Nothing
     is placed inside the junction circles (`exclusions`) or within 3 m of a road end. Heights follow the
     pavement surface (kerb + fall) or the verge (back of the pavement)."""
-    p = dict(DEFAULTS, **(params or {}))
-    if p["pavement"] <= 0:
+    p0 = dict(DEFAULTS, **(params or {}))
+    if envelope(p0)["pavement"] <= 0:
         return []
     fr = frames(points)
     s = [0.0]
     for a, b in zip(points, points[1:]):
         s.append(s[-1] + math.dist(a[:2], b[:2]))
     total = s[-1]
-    half = p["width"] / 2
-    edge_dz = -p["crossfall"] * half + p["kerb"]
+
+    def local(d, side):
+        """(half width, kerb-top dz, this side's pavement, pavement fall) at station d (V1.4 sections)."""
+        q = section_at(p0, d)
+        pw = q["pavement_left"] if side > 0 else q["pavement_right"]
+        return q["width"] / 2, -q["crossfall"] * q["width"] / 2 + q["kerb"], pw, q["pavement_fall"]
 
     def at(d):
         i = min(range(len(s) - 1), key=lambda k: abs(s[k] - d) if s[k] <= d <= s[k + 1] else 1e9)
@@ -783,10 +962,11 @@ def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree
         d = 3.0 + (lamp_spacing / 2 if side < 0 else 0.0)
         while d <= total - 3.0:
             q, t, n = at(d)
+            half, edge_dz, pw, fall = local(d, side)
             off = half + 0.5
             x, y = q[0] + n[0] * off * side, q[1] + n[1] * off * side
-            if clear(x, y):
-                z = q[2] + edge_dz + p["pavement_fall"] * 0.5
+            if pw > 0 and clear(x, y):                  # a lamp needs a pavement to stand on
+                z = q[2] + edge_dz + fall * 0.5
                 yaw = math.atan2(-n[0] * -side, n[1] * -side)  # +Y of the post points at the road
                 out.append(("lamp", x, y, z, yaw))
                 lamps.append((x, y))
@@ -796,10 +976,11 @@ def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree
             d = 3.0 + tree_spacing / 2
             while d <= total - 3.0:
                 q, t, n = at(d)
-                off = half + p["pavement"] + 1.5
+                half, edge_dz, pw, fall = local(d, side)
+                off = half + pw + 1.5
                 x, y = q[0] + n[0] * off * side, q[1] + n[1] * off * side
-                if clear(x, y) and all(math.hypot(x - lx, y - ly) > 4.0 for lx, ly in lamps):
-                    z = q[2] + edge_dz + p["pavement_fall"] * p["pavement"]
+                if pw > 0 and clear(x, y) and all(math.hypot(x - lx, y - ly) > 4.0 for lx, ly in lamps):
+                    z = q[2] + edge_dz + fall * pw
                     out.append(("tree", x, y, z, 0.0))
                 d += tree_spacing
     return out

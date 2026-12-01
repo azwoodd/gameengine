@@ -320,7 +320,7 @@ def network_inputs(context, overrides=None):
         except ValueError as error:
             refused[c.name] = [str(error)]
             continue
-        bad = R.problems(pts, dict(R.DEFAULTS, **params))
+        bad = R.problems(pts, dict(R.DEFAULTS, **params)) + R.section_problems(params, N.arclengths(pts)[-1])
         if bad:
             refused[c.name] = bad
             continue
@@ -361,12 +361,19 @@ def plan_geometry(roads, markings=True, engine=None):
                 normals[0] = mitre[(name, "start")]
             if s1 > sl[-1] - 1e-6 and (name, "end") in mitre:
                 normals[len(seg) - 1] = mitre[(name, "end")]
+            env = R.envelope(p)
             for part, section in prof.items():
-                if part != "road" and p["pavement"] <= 0:
+                if part != "road" and env["pavement"] <= 0:
                     continue
-                _append(parts[part], *R.build_strip(seg, section, p["thickness"], normals=normals))
+                if part in ("pavement_left", "pavement_right") and env[part] <= 0:
+                    continue
+                # V1.4: the cross-section in force at each station (width transitions); reservation constant
+                rows = R.section_rows(seg, p, part, s_offset=s0) if part in ("road", "pavement_left",
+                                                                            "pavement_right") else None
+                _append(parts[part], *R.build_strip(seg, section, p["thickness"], normals=normals, rows=rows))
             if markings:
-                marks = RP.markings(seg, p, lines, s_offset=s0)
+                marks = RP.markings(seg, p, lines, s_offset=s0,
+                                    section=(lambda st, pp=p: R.section_at(pp, st)) if p.get("sections") else None)
                 for colour, part in (("white", "markings"), ("yellow", "yellow_lines")):
                     mv, mf = marks[colour]
                     _append(parts[part], mv, mf, [tuple((0.0, 0.0) for _ in f) for f in mf])
@@ -484,7 +491,8 @@ def rebuild_network(context, engine, overrides=None, markings=None, furniture=No
         pts = roads[name][0]
         excl = [(j["x"], j["y"], j["radius"]) for j in plan["junctions"] if name in j["roads"]]
         p = dict(R.DEFAULTS, **prm)
-        build_furniture(curve, pts, p if want_furn else dict(p, pavement=0.0), excl, collection, engine)
+        build_furniture(curve, pts, p if want_furn else dict(p, pavement=0.0, pavement_left=0.0, pavement_right=0.0,
+                                                            sections=[]), excl, collection, engine)
     report["junctions"] = _commit_junctions(context, engine, layouts, roads)
     report["joints"] = len(plan["joints"])
     report["committed"] = True
@@ -585,6 +593,8 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
         old = json.loads(curve.get(PARAMS, "{}"))
         if old.get("ranges"):
             params["ranges"] = old["ranges"]  # local marking ranges survive a rebuild with new settings
+        if old.get("sections"):
+            params["sections"] = old["sections"]  # V1.4: cross-section changes along the road survive too
         params["left_kerb"], params["right_kerb"] = self.left_kerb, self.right_kerb
         try:
             pts = R.road_points(centreline(curve), params)
@@ -643,6 +653,119 @@ class BOBBIN_OT_add_marking_range(bpy.types.Operator):
         if not report["committed"]:
             return {"CANCELLED"}
         self.report({"INFO"}, f"{curve.name}: {len(params.get('ranges', []))} marking range(s)")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_road_section(bpy.types.Operator):
+    """Change the active road's cross-section from a station onwards (wider or narrower carriageway, different
+    pavement on either side, a lane gained or lost, a different kerb height): the road tapers smoothly over the
+    taper length - one continuous surface, kerbs moved rather than stretched, materials at their world scale"""
+    bl_idname = "bobbin.road_section"
+    bl_label = "Cross-Section Change"
+    bl_options = {"REGISTER", "UNDO"}
+    station: FloatProperty(name="From (m along the road)", default=20.0, min=0.0)
+    taper: FloatProperty(name="Taper length (m)", default=R.TAPER_DEFAULT, min=0.0, max=200.0,
+                         description="Distance over which the change is made (a configurable default, not a standard)")
+    width: FloatProperty(name="Carriageway width", default=7.3, min=R.MIN_WIDTH, max=40.0, unit="LENGTH")
+    pavement_left: FloatProperty(name="Left pavement", default=2.0, min=0.0, max=10.0, unit="LENGTH")
+    pavement_right: FloatProperty(name="Right pavement", default=2.0, min=0.0, max=10.0, unit="LENGTH")
+    kerb: FloatProperty(name="Kerb height", default=0.125, min=0.0, max=0.4, unit="LENGTH")
+    lanes: bpy.props.IntProperty(name="Lanes", default=2, min=0, max=8)
+    action: bpy.props.EnumProperty(name="Action", default="ADD", items=[
+        ("ADD", "Add change", "Add a cross-section change at this station"),
+        ("REMOVE", "Remove nearest", "Remove the change nearest to this station"),
+        ("CLEAR", "Remove all", "Remove every cross-section change on this road")])
+
+    @staticmethod
+    def _road(context):
+        c = context.active_object
+        return c if c is not None and c.type == "CURVE" and c.get(PARAMS) is not None else None
+
+    def invoke(self, context, event):
+        curve = self._road(context)
+        if curve is not None:                       # start from the cross-section in force at the station
+            q = R.section_at(json.loads(curve[PARAMS]), self.station)
+            self.width, self.kerb = q["width"], q["kerb"]
+            self.pavement_left, self.pavement_right = q["pavement_left"], q["pavement_right"]
+            self.lanes = int(q.get("lanes", 2))
+        return context.window_manager.invoke_props_dialog(self, width=380)
+
+    def execute(self, context):
+        curve = self._road(context)
+        if curve is None:
+            self.report({"ERROR"}, "Select a road curve built with Road From Curve")
+            return {"CANCELLED"}
+        params = json.loads(curve[PARAMS])
+        secs = R.sections(params)
+        if self.action == "CLEAR":
+            secs = []
+        elif self.action == "REMOVE":
+            if not secs:
+                self.report({"ERROR"}, f"{curve.name} has no cross-section changes")
+                return {"CANCELLED"}
+            secs.remove(min(secs, key=lambda x: abs(float(x["s"]) - self.station)))
+        else:
+            secs = [x for x in secs if abs(float(x["s"]) - self.station) > 1e-3]
+            secs.append({"s": round(self.station, 3), "taper": round(self.taper, 3), "width": round(self.width, 3),
+                         "pavement_left": round(self.pavement_left, 3), "pavement_right": round(self.pavement_right, 3),
+                         "kerb": round(self.kerb, 3), "lanes": int(self.lanes)})
+        params["sections"] = sorted(secs, key=lambda x: float(x["s"]))
+        if not params["sections"]:
+            del params["sections"]
+        report = rebuild_network(context, properties.engine_dir(), overrides={curve.name: params})
+        report_network(self, report, curve.name)
+        if not report["committed"]:
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{curve.name}: {len(params.get('sections', []))} cross-section change(s)")
+        return {"FINISHED"}
+
+
+EDGE_OF = "bobbin_road_edge_of"
+
+
+class BOBBIN_OT_road_edge_curves(bpy.types.Operator):
+    """Curves along the active road's kerb lines (and pavement backs) that follow its cross-section changes: repeat
+    registered kerb, edging or wall assets along them (Infrastructure > Repeat Along Curve) - the assets are placed
+    at their own size, never stretched, wherever the road widens or narrows. Re-running updates the curves"""
+    bl_idname = "bobbin.road_edge_curves"
+    bl_label = "Road Edge Curves"
+    bl_options = {"REGISTER", "UNDO"}
+    backs: bpy.props.BoolProperty(name="Pavement backs too", default=False)
+
+    def execute(self, context):
+        curve = BOBBIN_OT_road_section._road(context)
+        if curve is None:
+            self.report({"ERROR"}, "Select a road curve built with Road From Curve")
+            return {"CANCELLED"}
+        params = json.loads(curve[PARAMS])
+        try:
+            pts = R.road_points(centreline(curve), params)
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        made = []
+        for side, label in ((1, "left"), (-1, "right")):
+            for at in ("kerb", "back") if self.backs else ("kerb",):
+                key = f"{curve.name}|{label}|{at}"
+                line = R.edge_line(pts, params, side, at=at)
+                obj = next((o for o in bpy.data.objects if o.get(EDGE_OF) == key), None)
+                cu = bpy.data.curves.new(f"{curve.name} {at} {label}", "CURVE")
+                cu.dimensions = "3D"
+                sp = cu.splines.new("POLY")
+                sp.points.add(len(line) - 1)
+                for p, co in zip(sp.points, line):
+                    p.co = (*co, 1.0)
+                if obj is None:
+                    obj = bpy.data.objects.new(cu.name, cu)
+                    obj[EDGE_OF] = key
+                    context.scene.collection.objects.link(obj)
+                else:
+                    old, obj.data = obj.data, cu
+                    if old.users == 0:
+                        bpy.data.curves.remove(old)
+                obj.matrix_world = Matrix.Identity(4)      # edge lines are in world space
+                made.append(obj.name)
+        self.report({"INFO"}, f"{len(made)} edge curve(s): " + ", ".join(made))
         return {"FINISHED"}
 
 
@@ -999,5 +1122,6 @@ def _refine_at(terrain, points, cell=2.0):
     return len(chosen)
 
 
-classes = (BOBBIN_OT_road_from_curve, BOBBIN_OT_rebuild_roads, BOBBIN_OT_add_marking_range, BOBBIN_OT_repair_alignment, BOBBIN_OT_restore_alignment,
+classes = (BOBBIN_OT_road_from_curve, BOBBIN_OT_rebuild_roads, BOBBIN_OT_add_marking_range, BOBBIN_OT_road_section,
+           BOBBIN_OT_road_edge_curves, BOBBIN_OT_repair_alignment, BOBBIN_OT_restore_alignment,
            BOBBIN_OT_conform_terrain)

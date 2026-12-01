@@ -99,9 +99,10 @@ def _arc(points):
     return s
 
 
-def _line(out, points, s_abs, offset, width, intervals, surface_dz, lift=0.006):
+def _line(out, points, s_abs, offset, width, intervals, surface_dz, lift=0.006, half_at=None):
     """Quads for a line `width` wide at lateral `offset`, over absolute arc-length intervals, lying on the
-    road surface (surface_dz(offset) gives the height relative to the centreline point)."""
+    road surface (surface_dz(offset, half) gives the height relative to the centreline point). V1.4: `offset`
+    may be a function of the local half width (half_at(s)), so lines follow width transitions."""
     fr = _frames(points)
     verts, quads = out
     for a, b in intervals:
@@ -116,14 +117,16 @@ def _line(out, points, s_abs, offset, width, intervals, surface_dz, lift=0.006):
             n0, n1 = fr[k][1], fr[k + 1][1]
             n = (n0[0] + (n1[0] - n0[0]) * t, n0[1] + (n1[1] - n0[1]) * t)
             ln = math.hypot(*n) or 1.0
-            rows.append((p, (n[0] / ln, n[1] / ln)))
+            rows.append((p, (n[0] / ln, n[1] / ln), s_target))
         if len(rows) < 2 or b - a < 0.05:
             continue
         base = len(verts)
-        for p, n in rows:
+        for p, n, st in rows:
+            h = half_at(st) if half_at else None
+            centre = offset(h) if callable(offset) else offset
             for side in (-0.5, 0.5):
-                o = offset + side * width
-                verts.append((p[0] + n[0] * o, p[1] + n[1] * o, p[2] + surface_dz(o) + lift))
+                o = centre + side * width
+                verts.append((p[0] + n[0] * o, p[1] + n[1] * o, p[2] + surface_dz(o, h) + lift))
         for k in range(len(rows) - 1):
             q = base + 2 * k
             quads.append((q, q + 2, q + 3, q + 1))
@@ -150,55 +153,74 @@ def side_marking_at(params, side, s_mid):
     return kind
 
 
-def markings(points, params, lines, s_offset=0.0, s_total=None):
+def markings(points, params, lines, s_offset=0.0, s_total=None, section=None):
     """{"white": (verts, quads), "yellow": (verts, quads)} for one road span. points: the span's centreline;
-    s_offset: arc length of the span start along the whole road (ranges and dash phase are road-wide)."""
-    half = params["width"] / 2
+    s_offset: arc length of the span start along the whole road (ranges and dash phase are road-wide).
+    section (V1.4): function station -> road parameters in force there (width transitions): edge, lane and
+    kerb-side lines follow the local width, and lane lines change where the lane count changes."""
     fall = params.get("crossfall", 0.025)
     res = params.get("reservation", 0.0)
+    half0 = params["width"] / 2
 
-    def surface_dz(o):
-        return -fall * min(abs(o), half)
+    def half_at(st):
+        return section(st)["width"] / 2 if section else half0
+
+    def surface_dz(o, h):
+        return -fall * min(abs(o), h if h is not None else half0)
 
     out = {"white": ([], []), "yellow": ([], [])}
     s_local = _arc(points)
     s_abs = [s + s_offset for s in s_local]
     s0, s1 = s_abs[0], s_abs[-1]
     oneway = bool(params.get("oneway"))
-    lanes = int(params.get("lanes", 2))
 
     def put(colour, offset, spec, intervals):
-        _line(out[colour], points, s_abs, offset, spec["width"], intervals, surface_dz)
+        _line(out[colour], points, s_abs, offset, spec["width"], intervals, surface_dz, half_at=half_at)
+
+    def clip(intervals, a, b):
+        return [(max(x, a), min(y, b)) for x, y in intervals if min(y, b) - max(x, a) > 0.05]
+
+    # pieces of constant lane count (sections may change it)
+    cuts = {s0, s1}
+    for sec in params.get("sections") or []:
+        for c in (float(sec["s"]), float(sec["s"]) + float(sec.get("taper", params.get("taper", 15.0)))):
+            if s0 < c < s1:
+                cuts.add(c)
+    cuts = sorted(cuts)
+    pieces = [(a, b, int((section((a + b) / 2) if section else params).get("lanes", 2))) for a, b in zip(cuts, cuts[1:])]
+    lane_dash = (lines["lane"]["mark"], lines["lane"]["gap"])
 
     centre = params.get("centre", "centre")
     if res > 0:  # dual carriageway: solid inner edges along the reservation, lane lines per carriageway
-        cw = (params["width"] - res) / 2
         for sign in (1, -1):
             inner = sign * (res / 2 + lines["edge"].get("inset", 0.3))
             put("white", inner, lines["edge"], [(s0, s1)])
-            n = max(1, lanes // 2)
-            for k in range(1, n):
-                off = sign * (res / 2 + cw * k / n)
-                put("white", off, lines["lane"], _dashes(s0, s1, lines["lane"]["mark"], lines["lane"]["gap"]))
+            for a, b, lanes in pieces:
+                n = max(1, lanes // 2)
+                for k in range(1, n):
+                    put("white", (lambda h, sg=sign, kk=k, nn=n: sg * (res / 2 + (h - res / 2) * kk / nn)),
+                        lines["lane"], clip(_dashes(s0, s1, *lane_dash), a, b))
     elif centre != "none" and not oneway:
         spec = lines[centre]
         put("white", 0.0, spec, _dashes(s0, s1, spec.get("mark", 0.0), spec.get("gap", 0.0)))
-    elif centre != "none" and lanes == 0:  # cycle route: a dashed centre divider
+    elif centre != "none" and params.get("lanes", 2) == 0:  # cycle route: a dashed centre divider
         spec = lines[centre]
         put("white", 0.0, spec, _dashes(s0, s1, spec.get("mark", 0.0), spec.get("gap", 0.0)))
-    if oneway and lanes > 1 and res <= 0:
-        for k in range(1, lanes):
-            off = -half + params["width"] * k / lanes
-            put("white", off, lines["lane"], _dashes(s0, s1, lines["lane"]["mark"], lines["lane"]["gap"]))
-    elif lanes > 2 and res <= 0 and not oneway:
-        per = lanes // 2
-        for sign in (1, -1):
-            for k in range(1, per):
-                put("white", sign * half * k / per, lines["lane"], _dashes(s0, s1, lines["lane"]["mark"], lines["lane"]["gap"]))
+    for a, b, lanes in pieces:
+        if oneway and lanes > 1 and res <= 0:
+            for k in range(1, lanes):
+                put("white", (lambda h, kk=k, nn=lanes: -h + 2 * h * kk / nn), lines["lane"],
+                    clip(_dashes(s0, s1, *lane_dash), a, b))
+        elif lanes > 2 and res <= 0 and not oneway:
+            per = lanes // 2
+            for sign in (1, -1):
+                for k in range(1, per):
+                    put("white", (lambda h, sg=sign, kk=k, pp=per: sg * h * kk / pp), lines["lane"],
+                        clip(_dashes(s0, s1, *lane_dash), a, b))
     if params.get("edges", "preset" not in params):  # roads made before presets (V1.2) keep their edge lines
         inset = lines["edge"].get("inset", 0.3)
         for sign in (1, -1):
-            put("white", sign * (half - inset), lines["edge"], [(s0, s1)])
+            put("white", (lambda h, sg=sign: sg * (h - inset)), lines["edge"], [(s0, s1)])
     # kerb-side markings, piecewise along the road (ranges override the side default)
     cuts = sorted({s0, s1} | {r[k] for r in params.get("ranges", []) for k in ("from", "to") if s0 < r[k] < s1})
     for side in (1, -1):
@@ -208,16 +230,17 @@ def markings(points, params, lines, s_offset=0.0, s_total=None):
                 continue
             spec = lines[kind]
             if kind in ("single_yellow", "double_yellow"):
-                base = half - spec.get("kerb_offset", 0.25)
-                put("yellow", side * base, spec, [(a, b)])
+                ko = spec.get("kerb_offset", 0.25)
+                put("yellow", (lambda h, sg=side: sg * (h - ko)), spec, [(a, b)])
                 if kind == "double_yellow":
-                    put("yellow", side * (base - spec["width"] - spec.get("spacing", 0.075)), spec, [(a, b)])
+                    gap = spec["width"] + spec.get("spacing", 0.075)
+                    put("yellow", (lambda h, sg=side: sg * (h - ko - gap)), spec, [(a, b)])
             elif kind in ("bus_lane", "cycle_lane", "cycle_lane_advisory"):
-                off = side * (half - spec.get("lane_width", 1.5))
-                put("white", off, spec, _dashes(a, b, spec.get("mark", 0.0), spec.get("gap", 0.0)))
+                lw = spec.get("lane_width", 1.5)
+                put("white", (lambda h, sg=side: sg * (h - lw)), spec, _dashes(a, b, spec.get("mark", 0.0), spec.get("gap", 0.0)))
             elif kind == "parking_bay":
-                off = side * (half - spec.get("bay_width", 2.0))
-                put("white", off, spec, [(a, b)])
+                bw = spec.get("bay_width", 2.0)
+                put("white", (lambda h, sg=side: sg * (h - bw)), spec, [(a, b)])
     return out
 
 
