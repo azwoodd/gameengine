@@ -692,6 +692,7 @@ class BOBBIN_PT_infrastructure(bpy.types.Panel):
         st.label(text="Structures (active = alignment; also select what it crosses)", icon="MOD_BUILD")
         row = st.row(align=True)
         row.operator("bobbin.viaduct", icon="MOD_ARRAY")
+        row.operator("bobbin.bridge", icon="MOD_LATTICE")
         row.operator("bobbin.canal_wall", icon="MOD_SOLIDIFY")
         box = layout.box()
         box.label(text=f"Library: {library_dir()}"[:100], icon="FILE_FOLDER")

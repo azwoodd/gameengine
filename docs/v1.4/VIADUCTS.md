@@ -45,7 +45,7 @@ This is visual game-world construction, not structural engineering.
 - Your own registered span kit (arch ring, pier, parapet, coping) replacing the generated geometry. The profile
   `viaduct.masonry_span` and its template exist, but the viaduct builder does not yet consume registered parts.
 - Infilled arches, archway entrances, decorative masonry.
-- Steel and concrete span families inside the same viaduct.
+- Steel and concrete spans inside the same masonry viaduct (steel and concrete bridges are separate structures: `BRIDGES.md`).
 
 ## Evidence
 

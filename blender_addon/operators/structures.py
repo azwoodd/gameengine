@@ -56,7 +56,7 @@ def ground_sampler(exclude_collections, below):
     return ground
 
 
-def _write(coll, existing, key, sid, name, mesh_out, materials, collision="mesh"):
+def _write(coll, existing, key, sid, name, mesh_out, materials, collision="mesh", outward=False):
     obj = existing.pop(key, None)
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(mesh_out.verts, [], mesh_out.faces)
@@ -74,6 +74,8 @@ def _write(coll, existing, key, sid, name, mesh_out, materials, collision="mesh"
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    if outward:                                     # closed parts: consistent outward winding whatever the order
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     bm.to_mesh(mesh)
     bm.free()
     mesh.update()
@@ -264,8 +266,131 @@ def build_viaduct(context, align_obj, params, overrides=None, extra_exclusions=(
     heights = [pi["height_m"] for i in infos for pi in i["piers"]]
     align_obj[VIADUCT] = json.dumps(dict(params, piers_override=list(overrides or []),
                                          exclusions=[list(e) for e in extra_exclusions], clearance=clearance))
+    if BRIDGE in align_obj:                         # it was a steel / concrete bridge before
+        del align_obj[BRIDGE]
     return {"spans": len(openings), "piers": piers, "pier_heights": (min(heights), max(heights)),
             "crossings": cross, "problems": problems, "infos": infos}
+
+
+# ---- steel and concrete bridges (V1.4 brief §20) --------------------------------------------------------------
+BRIDGE = "bobbin_bridge"                # JSON parameters on the alignment
+
+
+def build_bridge(context, align_obj, family, params, overrides=None, extra_exclusions=(), clearance=5.0):
+    """Steel plate-girder, steel lattice or concrete bridge under the alignment (deck level). Stable part keys
+    (bridge/span/k, bridge/pier/k, bridge/abutment/...) so rebuilds keep IDs; switching from a viaduct (or another
+    family) on the same alignment retires the old parts."""
+    from ..services import bridges as B
+    sid = align_obj.get(STRUCT_ID) or str(uuid.uuid4())
+    align_obj[STRUCT_ID] = sid
+    line = curve_points(align_obj)
+    if len(line) < 2:
+        raise ValueError("the alignment has no length")
+    s_line = V._lengths(line)
+    length = s_line[-1]
+    p = B.params_for(family, params)
+    if length < 2 * p["abutment"] + 4.0:
+        raise ValueError(f"the alignment is {length:.1f} m long: too short for two {p['abutment']:g} m abutments")
+    cross = crossings(line, _other_curves(context, align_obj, clearance))
+    exclusions = [(c["station"] - c["half_width"], c["station"] + c["half_width"]) for c in cross] + list(extra_exclusions)
+    piers, openings, problems = B.plan(length, p, overrides or None, exclusions)
+    coll = _structure_collection(context, sid, f"{family.replace('_', ' ')} bridge {align_obj.name}")
+    existing = {o[PART].split("|", 1)[1]: o for o in coll.objects if str(o.get(PART, "")).startswith(sid + "|")}
+    ground_at = ground_sampler(generated_collections() | {coll.name}, B.structure_depth(p) + 0.5)
+
+    def ground(s, x):
+        q = V.to_world(line, s_line, s, x, 0.0)
+        return ground_at(q[0], q[1], q[2])
+    mats = {"steel": _material("metal"), "concrete": _material("concrete"), "brick": _material("brick"),
+            "stone_trim": _material("sandstone"), "joint": _material("metal")}
+    infos, heights = [], []
+    for k, (s0, s1) in enumerate(openings):
+        m, info = B.span_mesh(line, s_line, s0, s1, p)
+        _write(coll, existing, f"bridge/span/{k}", sid, f"{align_obj.name} span {k + 1}", m, mats, outward=True)
+        infos.append(info)
+    for k, s in enumerate(piers):
+        m, info = B.supports_mesh(line, s_line, s, ground, p)
+        _write(coll, existing, f"bridge/pier/{k}", sid, f"{align_obj.name} pier {k + 1}", m, mats, outward=True)
+        heights.append(info["height_m"])
+        if info["height_m"] < p["min_pier"]:
+            problems.append(f"pier {k + 1} at {s:.1f} m is only {info['height_m']:.2f} m tall: the deck is too low "
+                            "for this family's structure depth here")
+    for key, s_from, s_to in (("bridge/abutment/start", 0.0, p["abutment"]),
+                              ("bridge/abutment/end", length - p["abutment"], length)):
+        m = B.abutment(line, s_line, s_from, s_to, ground, p)
+        _write(coll, existing, key, sid, f"{align_obj.name} {key.split('/')[-1]} abutment", m, mats, outward=True)
+    _retire(context, existing)
+    problems += B.clearance(infos, cross, line, s_line)
+    align_obj[BRIDGE] = json.dumps(dict(params, family=family, piers_override=list(overrides or []),
+                                        exclusions=[list(e) for e in extra_exclusions], clearance=clearance))
+    if VIADUCT in align_obj:
+        del align_obj[VIADUCT]
+    return {"family": family, "spans": len(openings), "piers": piers, "heights": heights, "crossings": cross,
+            "problems": problems, "infos": infos, "soffit_m": B.structure_depth(p)}
+
+
+class BOBBIN_OT_bridge(bpy.types.Operator):
+    """Build a steel railway bridge (plate girders or a lattice truss, on masonry piers and abutments) or a concrete
+    road bridge (box-girder deck, barriers, expansion joints, columns with crossheads) under the active alignment
+    (railway or road centreline at deck level). Select the roads, railways or paths it crosses too: supports keep
+    out of them and their clearance under the deck is checked. Re-run to rebuild (IDs kept)"""
+    bl_idname = "bobbin.bridge"
+    bl_label = "Bridge From Alignment"
+    bl_options = {"REGISTER", "UNDO"}
+    family: EnumProperty(name="Type", items=[
+        ("steel_plate", "Steel plate girder", "Victorian railway deck girder bridge on masonry piers"),
+        ("steel_lattice", "Steel lattice truss", "Through truss either side of the track; long spans"),
+        ("concrete", "Concrete road bridge", "Modern box-girder deck with barriers, columns and crossheads")])
+    span: FloatProperty(name="Span (m)", default=0.0, min=0.0, max=80.0,
+                        description="0 = the family's default (a configurable modelling value, not a standard)")
+    deck_width: FloatProperty(name="Deck width (m)", default=0.0, min=0.0, max=40.0, description="0 = family default")
+    pier_width: FloatProperty(name="Support width (m)", default=0.0, min=0.0, max=8.0, description="0 = family default")
+    clearance: FloatProperty(name="Required clearance (m)", default=5.0, min=0.0, max=20.0,
+                             description="Height needed above the crossed roads/paths (configurable; not a verified "
+                                         "standard)")
+    piers: StringProperty(name="Support stations", default="",
+                          description="Optional: explicit support centre stations in metres, e.g. 24, 50")
+    exclusions: StringProperty(name="Extra exclusions", default="",
+                               description="Optional: station ranges with no supports, e.g. 20-28; 60-64")
+
+    def invoke(self, context, event):
+        a = context.active_object
+        if a is not None and a.get(BRIDGE):
+            prev = json.loads(a[BRIDGE])
+            for k in ("family", "span", "deck_width", "pier_width", "clearance"):
+                if k in prev and prev[k] is not None:
+                    setattr(self, k, prev[k])
+            self.piers = ", ".join(f"{s:g}" for s in prev.get("piers_override", []))
+        return context.window_manager.invoke_props_dialog(self, width=420)
+
+    def execute(self, context):
+        a = context.active_object
+        if a is None or a.type != "CURVE":
+            self.report({"ERROR"}, "Make the alignment curve (deck level) the active object")
+            return {"CANCELLED"}
+        params = {k: (getattr(self, k) or None) for k in ("span", "deck_width", "pier_width")}
+        try:
+            overrides = [float(t) for t in self.piers.replace(";", ",").split(",") if t.strip()]
+            extra = []
+            for part in self.exclusions.split(";"):
+                if "-" in part:
+                    x0, x1 = (float(t) for t in part.split("-", 1))
+                    extra.append((min(x0, x1), max(x0, x1)))
+        except ValueError:
+            self.report({"ERROR"}, "Support stations: numbers separated by commas; exclusions: ranges like 20-28; 60-64")
+            return {"CANCELLED"}
+        try:
+            report = build_bridge(context, a, self.family, params, overrides, extra, self.clearance)
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        for p in report["problems"]:
+            self.report({"WARNING"}, p)
+        hs = report["heights"]
+        self.report({"INFO"}, f"{self.family.replace('_', ' ')} bridge: {report['spans']} span(s), "
+                              f"{len(report['piers'])} support(s)" + (f" ({min(hs):.1f}-{max(hs):.1f} m tall)" if hs else "")
+                    + f", {len(report['crossings'])} crossing(s)")
+        return {"FINISHED"}
 
 
 # ---- canal and retaining walls --------------------------------------------------------------------------
@@ -545,4 +670,4 @@ class BOBBIN_OT_canal_wall(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (BOBBIN_OT_viaduct, BOBBIN_OT_canal_wall)
+classes = (BOBBIN_OT_viaduct, BOBBIN_OT_bridge, BOBBIN_OT_canal_wall)

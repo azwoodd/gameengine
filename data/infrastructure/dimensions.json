@@ -881,6 +881,114 @@
     "worldbuilder"
    ],
    "note": "scale reference hatchback (length, width, height)"
+  },
+  {
+   "key": "bridge.steel_plate.span",
+   "value": 18.0,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "steel span starting value for plate girder railway bridges (Bridge From Alignment); a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.steel_plate.girder_depth",
+   "value": 1.8,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "plate girder depth below the deck; roughly span / 10 as a visual starting point; a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.steel_lattice.span",
+   "value": 30.0,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "lattice truss span starting value; a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.steel_lattice.truss_height",
+   "value": 5.0,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "through truss height (bottom to top chord); a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.steel_lattice.panel",
+   "value": 3.75,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "truss panel length (Warren diagonals); a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.concrete.span",
+   "value": 25.0,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "concrete road bridge span starting value; a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.concrete.deck_depth",
+   "value": 1.6,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "deck surface to soffit (slab and box girder); a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.concrete.barrier_height",
+   "value": 0.9,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "concrete parapet barrier height (plus a steel rail); a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "bridge.concrete.deck_width",
+   "value": 11.0,
+   "unit": "m",
+   "family": "bridge",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "two-lane road deck between barrier faces plus margins; a modelling default, not a structural or standard value"
   }
  ]
 }

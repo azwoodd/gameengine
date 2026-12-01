@@ -126,6 +126,15 @@ Generated from `data/infrastructure/dimensions.json` by `scripts/build_infra_han
 | Key | Value | Category | Status | Sources | Note |
 |---|---|---|---|---|---|
 | `bridge.dsm_deck_heights` | - | measured | secondary_source | [project] | DSM-derived deck heights are reference only (brief 13): never trusted as surveyed deck levels |
+| `bridge.steel_plate.span` | 18 m | configurable_default | unverified | [project] | steel span starting value for plate girder railway bridges (Bridge From Alignment); a modelling default, not a structural or standard value |
+| `bridge.steel_plate.girder_depth` | 1.8 m | configurable_default | unverified | [project] | plate girder depth below the deck; roughly span / 10 as a visual starting point; a modelling default, not a structural or standard value |
+| `bridge.steel_lattice.span` | 30 m | configurable_default | unverified | [project] | lattice truss span starting value; a modelling default, not a structural or standard value |
+| `bridge.steel_lattice.truss_height` | 5 m | configurable_default | unverified | [project] | through truss height (bottom to top chord); a modelling default, not a structural or standard value |
+| `bridge.steel_lattice.panel` | 3.75 m | configurable_default | unverified | [project] | truss panel length (Warren diagonals); a modelling default, not a structural or standard value |
+| `bridge.concrete.span` | 25 m | configurable_default | unverified | [project] | concrete road bridge span starting value; a modelling default, not a structural or standard value |
+| `bridge.concrete.deck_depth` | 1.6 m | configurable_default | unverified | [project] | deck surface to soffit (slab and box girder); a modelling default, not a structural or standard value |
+| `bridge.concrete.barrier_height` | 900.0 mm | configurable_default | unverified | [project] | concrete parapet barrier height (plus a steel rail); a modelling default, not a structural or standard value |
+| `bridge.concrete.deck_width` | 11 m | configurable_default | unverified | [project] | two-lane road deck between barrier faces plus margins; a modelling default, not a structural or standard value |
 
 ## Project datum
 

@@ -10,8 +10,9 @@ objects, never published) and five fixed comparison cameras: close-up, eye heigh
 Road bays are built with the road system (Road From Curve; V1.4 Cross-Section Change for the transitions);
 railway, turnout, viaduct and canal bays with the V1.4 Phase D tools (Railway From Curve, Add Turnout, Viaduct
 From Alignment, Canal Wall From Curve - the canal bays on their own finer terrain tiles, which the tool cuts and
-grades). The kerb, steel and concrete bridge bays carry profile placeholders from data/infrastructure/profiles that
-the user replaces with registered assets (Replace Selected). Bays whose system does not exist yet are labelled
+grades). Bridge bays are built with Bridge From Alignment (steel lattice, concrete over a road, steel plate girder over a
+canal with walls on both banks). The kerb bay carries HB2 profile placeholders that the user replaces with
+registered assets (Replace Selected). Bays whose system does not exist yet are labelled
 PENDING - never faked.
 """
 import json
@@ -49,9 +50,9 @@ BAYS = [
     ("turnout", "Turnout", 2, 2, "rail", "built"),
     ("crossover", "Crossover", 3, 2, "rail", "built"),
     ("viaduct_brick", "Brick viaduct", 4, 2, "structure", "built"),
-    ("bridge_steel", "Steel bridge", 5, 2, "structure", "placeholder"),
-    ("bridge_over_road", "Bridge over road", 0, 3, "structure", "placeholder"),
-    ("bridge_over_canal", "Bridge over canal", 1, 3, "structure", "placeholder"),
+    ("bridge_steel", "Steel lattice bridge", 5, 2, "structure", "built"),
+    ("bridge_over_road", "Concrete bridge over road", 0, 3, "structure", "built"),
+    ("bridge_over_canal", "Steel girder bridge over canal", 1, 3, "structure", "built"),
     ("canal_wall", "Canal retaining wall", 2, 3, "canal", "built"),
     ("towpath", "Towpath", 3, 3, "canal", "built"),
     ("terrain_grading", "Terrain grading", 4, 3, "terrain", "placeholder"),
@@ -243,7 +244,7 @@ def build(context, engine_dir, ensure_material):
     cams = _coll(scene, CAM_COLLECTION)
     profiles = infra.profiles()
     grass = ensure_material("grass", engine_dir)
-    fine = {(col, row) for _, _, col, row, kind, _ in BAYS if kind == "canal"}
+    fine = {(col, row) for key, _, col, row, kind, _ in BAYS if kind == "canal" or key == "bridge_over_canal"}
     gv, gf = [], []
     for row in range(4):
         for col in range(6):
@@ -341,14 +342,27 @@ def build(context, engine_dir, ensure_material):
             _run(context, align, [align], bpy.ops.bobbin.viaduct, span=9.144, pier_width=2.0, deck_width=8.534,
                  arch="semicircular")
             content += [align] + _collect_new(before)
-        elif key == "bridge_steel":
-            content.append(_template_placeholder(context, coll, profiles["steel_bridge.girder_span"], o + Vector((-20, 0, 8.0)),
-                                                 -math.pi / 2))
-        elif key in ("bridge_over_road", "bridge_over_canal"):
-            if key == "bridge_over_road":
-                content.append(_road(context, coll, f"PG {key} road", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="main"))
-            content.append(_template_placeholder(context, coll, profiles["concrete_bridge.deck"],
-                                                 o + Vector((0, -10, 6.0)), 0.0))
+        elif key == "bridge_steel":                   # V1.4 Bridge From Alignment: steel lattice truss
+            align = _curve(f"PG {key} alignment", [(o.x - 25, o.y, 6.0), (o.x + 25, o.y, 6.0)], coll)
+            before = {x.name for x in bpy.data.objects}
+            _run(context, align, [align], bpy.ops.bobbin.bridge, family="steel_lattice")
+            content += [align] + _collect_new(before)
+        elif key == "bridge_over_road":               # concrete road bridge over a main road
+            rd = _road(context, coll, f"PG {key} road", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="main")
+            align = _curve(f"PG {key} alignment", [(o.x, o.y - 30, 7.0), (o.x, o.y + 30, 7.0)], coll)
+            before = {x.name for x in bpy.data.objects}
+            _run(context, align, [align, rd], bpy.ops.bobbin.bridge, family="concrete")
+            content += [rd, align] + _collect_new(before)
+        elif key == "bridge_over_canal":              # canal walls on both banks + a steel plate girder bridge
+            tile = _tile(coll, key, o, grass)
+            before = {x.name for x in bpy.data.objects}
+            for x, side in ((6.0, "left"), (-6.0, "right")):
+                bank = _curve(f"PG {key} bank {side}", [(o.x + x, o.y - 30 + 2 * k, 0.0) for k in range(31)], coll)
+                _run(context, bank, [bank, tile], bpy.ops.bobbin.canal_wall, water_side=side, water_level=-0.6,
+                     depth=1.5, towpath=2.0, blend=3.0, canal_half_width=6.0)
+            align = _curve(f"PG {key} alignment", [(o.x - 25, o.y, 5.0), (o.x + 25, o.y, 5.0)], coll)
+            _run(context, align, [align], bpy.ops.bobbin.bridge, family="steel_plate", exclusions="16-34")
+            content += [tile] + _collect_new(before)
         elif kind == "canal":                         # V1.4 Canal Wall From Curve on the bay's own terrain tile
             tile = _tile(coll, key, o, grass)
             bank = _curve(f"PG {key} bank", [(o.x, o.y - 20 + 2 * k, 0.0) for k in range(21)], coll)

@@ -100,24 +100,27 @@ def main():
         assert rep["summary"]["open_connectors"] > 0 and "visual approval" in rep["note"]
         ok(f"validation report: {rep['summary']}")
 
-        # replace the steel bridge placeholder with a registered asset (here: the template registered as is)
+        # replace an HB2 kerb placeholder with a registered asset (here: the template registered as is)
         infra = addon.operators.infrastructure
-        prof = infra.profiles()["steel_bridge.girder_span"]
+        prof = infra.profiles()["kerb.hb2"]
         root = infra.build_template(bpy.context, prof)
         for o in bpy.context.view_layer.objects:
             o.select_set(o == root)
         bpy.context.view_layer.objects.active = root
-        assert bpy.ops.bobbin.infra_register(profile="steel_bridge.girder_span") == {"FINISHED"}
+        assert bpy.ops.bobbin.infra_register(profile="kerb.hb2") == {"FINISHED"}
         bpy.context.window_manager.bobbin_infra.choice = json.loads(root["bobbin_infra_asset"])["asset_id"]
-        ph = next(o for o in bpy.data.objects if o.get("bobbin_proving_placeholder") == "steel_bridge.girder_span")
+        ph = next(o for o in bpy.data.objects if o.get("bobbin_proving_placeholder") == "kerb.hb2"
+                  and o.bobbin.role != "REFERENCE" and o is not root)
+        pid = ph.get("bobbin_placement_id")
         for o in bpy.context.view_layer.objects:
             o.select_set(o == ph)
         assert bpy.ops.bobbin.infra_replace() == {"FINISHED"} and ph.data == root.data
+        assert ph.get("bobbin_placement_id") == pid
         tcoll = root.users_collection[0]
         for o in list(tcoll.all_objects):
             bpy.data.objects.remove(o)
         bpy.data.collections.remove(tcoll)
-        ok("steel bridge placeholder replaced by a registered asset (transform and placement ID kept)")
+        ok("HB2 kerb placeholder replaced by a registered asset (transform and placement ID kept)")
 
         for o in bpy.context.view_layer.objects:
             o.select_set(o.type == "MESH" and o.bobbin.role == "NONE")
