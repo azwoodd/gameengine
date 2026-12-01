@@ -77,6 +77,32 @@ WorldBuilder 1.2 in Blender, install 1.3 from disk, set Engine location to the V
 4. Try *Street type* presets (Residential + Left kerb Double yellow, Dual carriageway) and *Marking Range*. The marking
    dimensions are provisional (`data\road_markings_uk.json`): compare them with the Traffic Signs Manual Chapter 5.
 
-## 8. Performance note (89 vs 176 FPS)
-Not investigated in V1.3 yet (needs the GPU). Use `BobbinMill.exe --benchmark` or the diagnostics overlay with the same
-camera position with and without the building, and send the report CSVs (draw calls, triangles, GPU ms).
+## 8. Performance (89 vs 176 FPS; defects P02, P03)
+1. Confirm your display refresh rate, then run Castlefield with default settings.
+   * The HUD now reads `FPS (vsync)  CPU ms  GPU ms`. With vsync on, the FPS should sit at the refresh rate.
+2. Run the controlled comparison in `docs/v1.3/PERFORMANCE.md`:
+   * same camera (`--camera X Y Z YAW PITCH`), `--no-vsync`, `--msaa 1`, 1920x1080, D3D11 then D3D12;
+   * once with the Sketchfab building and once without.
+3. Compare the two reports and send the output and the reports:
+   ```powershell
+   python -B scripts\compare_benchmarks.py bench\without.json bench\with.json
+   ```
+4. Check the GPU-timing fix: in F1 diagnostics, "GPU frame" should now be close to the sum of the three passes and
+   **below** the frame interval when the frame is CPU-bound or vsync-paced. Before the fix it tracked the frame time
+   on D3D11.
+
+## 9. Anti-aliasing (Q01)
+`--msaa 1` and `--msaa 4` on the same camera: edges of kerbs, roofs and window frames must be smooth at 4.
+* D3D11 and D3D12 have not been tested. If either fails to start or draws black, run with `--msaa 1` and send the log.
+
+## 10. Layered terrain, material browser, geographic blockout (M02, M03, G03) in Blender 5.3
+1. *Paint Terrain Layers* on two neighbouring test-world tiles, then Publish & Play.
+   * Expect grass / soil on banks / gravel along roads / rock on steep ground, and no seam between tiles.
+   * The terrain shader has run on Vulkan only: check D3D11 and D3D12.
+2. *Material Browser*:
+   * add a folder of your own PBR textures in Preferences, *Rescan*, assign one to selected faces;
+   * *Duplicate as Variation*, *Check Textures*, Publish.
+3. On a **copy** of `worlds\Manchester.blend`, *Import OSM* with *Heights: OSM + LiDAR* and *Level platform +
+   retaining walls* on the selected terrain, then *Conform Terrain*.
+   * Expect buildings standing on level platforms with retaining walls on slopes, LiDAR heights on untagged
+     buildings (`height_source`), and bridges and railways in their own collections.

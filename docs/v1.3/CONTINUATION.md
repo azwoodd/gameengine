@@ -21,6 +21,7 @@ TerrainFlow / AssetForge / LAG packages (ideas only, nothing copied): `docs/v1.3
 | M02 layered terrain (ADR-024) | Paint Terrain Layers (grass/soil/gravel/rock from slope, height, roadside; splat per tile, identical shared edges), renderer splat blend with world-space layer UVs; tile seam found and fixed (texc resampling) — Blender 5.3 + lavapipe PASS, D3D NOT RUN |
 | M03 material browser (§10.2) + terrain manual overrides | thumbnails, search, categories, user texture libraries, PBR import, variations, replace, merge duplicates, Check Textures — Blender 5.3 PASS |
 | G03 §9 geographic blockout | LiDAR heights for imported OSM (identical to chunk generation on 64 real buildings), plinth / level platform + retaining walls, entrance step, ground floor height, bridges/tunnels/railways classified — Blender 5.3 PASS |
+| Q01 anti-aliasing | 4x MSAA scene passes (`--msaa`, settings) — lavapipe PASS, D3D NOT RUN |
 | P02/P03 performance telemetry | --no-vsync honoured, GPU timing excludes CPU build time, pass timers, state counters, vsync on the HUD, compare_benchmarks.py; 89 vs 176 FPS explained as vsync quantisation pending a Windows measurement — `docs/v1.3/PERFORMANCE.md` |
 | R07 presets, M01 UV tools, G01–G04 geographic project | see DEFECTS.md |
 | R01–R06 roads + terrain | network planning (joints, capped radii, close junctions, spans), transactional rebuild, Repair/Restore Alignment, profile fit, conform over tiles validated against road triangles — Blender 5.3 PASS |
@@ -54,7 +55,9 @@ sha256 `dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05` (verif
 Done: presets (R07, dimensions provisional), UV tools (M01), layered terrain (M02), material browser (M03),
 geographic project (G01-G04).
 1. Rendering review (§15: PBR, AA, shadows, exposure) and Phase F (vehicles, humanoids, mocap).
-2. Docs: refresh WORLDBUILDER_V1.3.md, WINDOWS_TEST_PLAN.md, MIGRATION.md for M02; Engine_V1.3.zip package.
+2. Packages: `release/V1.3/Engine_V1.3.zip` = source archive of the branch head (`git archive`; the user builds with
+   MSVC - no Windows binaries are produced here), `release/V1.3/WorldBuilder_V1.3.zip` = `dist/` add-on, SHA256SUMS.
+   Rebuild them after every commit that should ship (`release/` is not committed).
 
 ## Windows verification needed (user's PC)
 See `docs/v1.3/WINDOWS_TEST_PLAN.md` (to be written). Minimum: rebuild engine + native tools (texc is now version 2,
