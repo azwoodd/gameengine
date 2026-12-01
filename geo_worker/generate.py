@@ -108,9 +108,26 @@ def _mesh_record(kind, provider, source_id, part_prefix, mb, origin, out_dir, ch
         "meta": meta})
 
 
-def generate_chunk(world_dir, plans, chunk, out, materials_present):
+MODES = ("full", "blockout", "reference", "terrain")
+# V1.4 brief §11: what each generation mode produces (spawn and terrain always; water surfaces are runtime data).
+MODE_CONTENT = {
+    "full": {"road_meshes", "road_features", "buildings", "water_walls", "water", "trees"},
+    "blockout": {"road_meshes", "road_features", "blockout_buildings", "water_walls", "water", "references"},
+    "reference": {"water", "references"},
+    "terrain": {"water"},
+}
+
+
+def generate_chunk(world_dir, plans, chunk, out, materials_present, mode="full", references=False):
     """Generate records for `chunk`, writing meshes under directory `out` (paths recorded as
-    chunks/c_<i>_<j>/meshes/... relative to the manifest directory)."""
+    chunks/c_<i>_<j>/meshes/... relative to the manifest directory).
+
+    V1.4 generation modes (MODE_CONTENT): full (V1.3 output, byte-identical unless `references`), blockout (simple
+    building volumes, road ribbons, water walls, references), reference (terrain, water surfaces and reference
+    records only), terrain (measured terrain, water surfaces). Reference records ("kind": "reference") are lines
+    and outlines for the author - road and rail centrelines, building footprints, water edges, bridge and tunnel
+    spans - never published (no placement, no feature list)."""
+    content = set(MODE_CONTENT[mode]) | ({"references"} if references else set())
     world, geo, src, mt = plans.world, plans.geo, plans.src, plans.mt
     i, j = chunk
     cm, cell_m = plans.chunk_m, plans.cell_m
@@ -153,7 +170,7 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
     # ---------------- roads ----------------
     road_feats = 0
     boundary_vertices = []
-    for r in plans.pieces:
+    for r in (plans.pieces if content & {"road_meshes", "road_features"} else []):
         runs = [idx for c, idx in partition_by_chunk(r.verts, cm) if c == (i, j)]
         for n, idx in enumerate(runs):
             part = f"run/{i}/{j}/{n}/"
@@ -173,14 +190,14 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
                     "pavement_generated": list(r.pavement), "material": r.material, **r.flags}
             if piers:
                 meta["piers"] = piers
-            if not mb.empty():
+            if not mb.empty() and "road_meshes" in content:
                 kind = "road" if r.mode == "ground" else "bridge"
                 records.append(_mesh_record(kind, "overture", r.sid, part, mb, origin, out, rel, meta,
                                             cast_shadow=(r.mode != "ground")))
                 if "manual_review" in r.flags:
                     report["manual_review"].append({"id": records[-1]["id"], "source": r.sid, "name": r.name,
                                                     "reason": r.flags["manual_review"]})
-            if r.subtype != "road":
+            if r.subtype != "road" or "road_features" not in content:
                 continue
             pts = [[float(a), float(b), float(c)] for (a, b), c in zip(xy, zz)]
             fid = stable_id("overture", r.sid, part + "feature")
@@ -207,11 +224,11 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
 
     # ---------------- buildings (owned by footprint centroid, half-open) ----------------
     nb = 0
-    for b in plans.buildings:
+    for b in (plans.buildings if content & {"buildings", "blockout_buildings"} else []):
         if chunk_of(b.centroid[0], b.centroid[1], cm) != (i, j):
             continue
         origin = [round(b.centroid[0], 2), round(b.centroid[1], 2), round(b.ground_min - 0.3, 2)]
-        mb = bmod.mesh(b, mt, origin)
+        mb = bmod.mesh(b, mt, origin) if "buildings" in content else bmod.blockout_mesh(b, mt, origin)
         if mb.empty():
             continue
         name = (b.feature.props.get("names") or {}).get("primary")
@@ -222,6 +239,9 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
                 "sources": [s.get("dataset") for s in b.feature.props.get("sources") or []],
                 "note": "procedural massing from footprint + estimated height; not an exact reconstruction",
                 **b.flags}
+        if "buildings" not in content:
+            meta["note"] = "blockout volume: footprint x estimated height, flat top; replace with authored buildings"
+            meta["blockout"] = True
         records.append(_mesh_record("building", "overture", b.feature.id, "", mb, origin, out, rel, meta))
         nb += 1
         if "uncertain" in b.flags or b.confidence in ("none",):
@@ -232,7 +252,7 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
     nw = 0
     exits_by_body = {}
     wall_chunks = {}
-    for wb in plans.bodies:
+    for wb in (plans.bodies if "water_walls" in content else []):
         if not wb.polygon.intersects(box):
             continue
         sid = f"{wb.feature.id}/{wb.part}"
@@ -280,7 +300,7 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
 
     # ---------------- trees (one shared asset) ----------------
     nt = 0
-    for t in plans.trees:
+    for t in (plans.trees if "trees" in content else []):
         if chunk_of(t["x"], t["y"], cm) != (i, j):
             continue
         z, _ = plans.hm(np.array([t["x"]]), np.array([t["y"]]))
@@ -297,6 +317,10 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
                                          "confidence": "low" if t["procedural"] else "medium"}}))
         nt += 1
 
+    # ---------------- V1.4 reference records (never published) ----------------
+    if "references" in content:
+        _references(plans, box, records, i, j)
+
     # ---------------- spawn + swim exit steps ----------------
     spawn_chunk = tuple(geo.get("spawn_chunk", [0, 0]))
     if (i, j) == spawn_chunk:
@@ -311,6 +335,8 @@ def generate_chunk(world_dir, plans, chunk, out, materials_present):
                                                              and r["meta"]["procedural"]),
                         "spawns": sum(1 for r in records if r["kind"] == "spawn"),
                         "steps": sum(1 for r in records if r["kind"] == "steps")}
+    if references or mode != "full":    # V1.4 counts (absent from V1.3-identical full output)
+        report["counts"]["references"] = sum(1 for r in records if r["kind"] == "reference")
     report["estimates"] = [
         "road widths/lanes from class defaults where width_rules/lanes absent (per road source.estimated)",
         f"pavements {rmod.PAVEMENT_W} m, kerb {rmod.KERB_H} m generated for urban classes unless a mapped sidewalk runs alongside",
@@ -358,6 +384,70 @@ def _coverage(plans, box):
         out["note"] = ("elevated = first-return DSM - DTM > 3 m; elevated area without a footprint includes "
                        "trees, viaducts, vehicles and unmapped buildings")
     return out
+
+
+def _ref_lines(geom):
+    """Coordinate arrays of the lines / rings in a clipped geometry."""
+    if geom.is_empty:
+        return []
+    if geom.geom_type in ("LineString", "LinearRing"):
+        return [np.asarray(geom.coords)]
+    if geom.geom_type == "Polygon":
+        return [np.asarray(geom.exterior.coords)] + [np.asarray(r.coords) for r in geom.interiors]
+    return [a for g in getattr(geom, "geoms", []) for a in _ref_lines(g)]
+
+
+def _reference(records, provider, sid, part, category, pts_xy, z, closed, attrs):
+    pts = [[float(x), float(y), float(zz)] for (x, y), zz in zip(pts_xy[:, :2], z)]
+    if len(pts) < 2:
+        return
+    xs, ys, zs = zip(*pts)
+    rid = stable_id(provider, sid, part)
+    records.append(_finish({"id": rid, "kind": "reference", "category": category,
+                            "reference": {"points_m": rnd(pts, 3), "closed": closed, "attrs": attrs},
+                            "source": {"provider": provider, "id": sid, "part": part},
+                            "bounds_m": rnd([min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)], 3),
+                            "meta": {"note": "reference only: guides authoring, never published"}}))
+
+
+def _references(plans, box, records, i, j):
+    """Road and rail centrelines, bridge/tunnel spans, building footprints and water edges clipped to the chunk
+    (V1.4 brief §11 reference layout). Heights from the terrain model (roads: their profile)."""
+    cm = plans.chunk_m
+    for r in plans.pieces:
+        if r.subtype != "road":
+            continue
+        for n, idx in enumerate(idx for c, idx in partition_by_chunk(r.verts, cm) if c == (i, j)):
+            category = {"ground": "road_centreline", "elevated": "bridge", "underground": "tunnel"}.get(r.mode,
+                                                                                                         "road_centreline")
+            _reference(records, "overture", r.sid, f"ref/{i}/{j}/{n}", category, r.xy[idx],
+                       r.z[idx] + r.offset, False, {"class": r.cls, "name": r.name, "width_m": rnd(r.width, 2),
+                                                    "lanes": int(r.lanes), "oneway": bool(r.oneway),
+                                                    "layer": int(r.level), "mode": r.mode})
+    for f in plans.src.of("segment"):          # every railway, including ground level (not generated as meshes)
+        if f.props.get("subtype") != "rail" or f.geom.geom_type != "LineString":
+            continue
+        clipped = f.geom.intersection(box)
+        for n, xy in enumerate(_ref_lines(clipped)):
+            z, _ = plans.hm(xy[:, 0], xy[:, 1])
+            _reference(records, "overture", f.id, f"ref/rail/{i}/{j}/{n}", "rail_centreline", xy, z, False,
+                       {"class": f.props.get("class"), "name": (f.props.get("names") or {}).get("primary")})
+    for b in plans.buildings:
+        if chunk_of(b.centroid[0], b.centroid[1], cm) != (i, j):
+            continue
+        for n, ring in enumerate(_ref_lines(b.footprint)):
+            _reference(records, "overture", b.feature.id, f"ref/footprint/{n}", "building_footprint", ring,
+                       np.full(len(ring), b.ground_med), True,
+                       {"height_m": rnd(b.height, 2), "height_method": b.method, "roof": b.roof,
+                        "floors": b.floors, "name": (b.feature.props.get("names") or {}).get("primary")})
+    for wb in plans.bodies:
+        if not wb.polygon.intersects(box):
+            continue
+        for n, ring in enumerate(_ref_lines(wb.polygon.intersection(box))):
+            _reference(records, "overture", f"{wb.feature.id}/{wb.part}", f"ref/water/{i}/{j}/{n}", "water_edge",
+                       ring, np.full(len(ring), wb.surface_z), True,
+                       {"name": (wb.feature.props.get("names") or {}).get("primary"),
+                        "class": wb.feature.props.get("class"), "surface_z_m": wb.surface_z})
 
 
 def _spawn_and_steps(plans, box, records, out, rel, report, i, j):
@@ -589,7 +679,7 @@ def write_shared(out_root, mt):
     (out_root / "shared/assets.json").write_text(json.dumps({"version": 1, "assets": [meta]}, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
-def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None):
+def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None, mode="full", references=False):
     out_root = Path(out_root or Path(world_dir) / "source")
     i, j = chunk
     final = out_root / f"chunks/c_{i}_{j}"
@@ -605,7 +695,7 @@ def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None):
     tmp.mkdir(parents=True)
     write_shared(out_root, plans.mt)
     # generate into tmp, but record paths relative to the final directory
-    records, report = generate_chunk(world_dir, plans, chunk, tmp, present)
+    records, report = generate_chunk(world_dir, plans, chunk, tmp, present, mode, references)
     neighbours = {}
     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
         p = out_root / f"chunks/c_{i + dx}_{j + dy}/chunk.json"
@@ -628,6 +718,9 @@ def run_chunk(world_dir, plans, present, chunk, force=False, out_root=None):
            "inputs": dict(sorted(plans.src.inputs.items())),
            "vector_alignment_offset_m": plans.geo.get("vector_alignment_offset_m"),
            "overrides_applied": applied, "report": report, "records": records}
+    if mode != "full" or references:    # V1.4: absent for V1.3-identical full output
+        doc["mode"] = mode
+        doc["references"] = bool(references or "references" in MODE_CONTENT[mode])
     (tmp / "chunk.json").write_text(json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
     (tmp / "conflicts.json").write_text(json.dumps({"chunk": [i, j], "conflicts": conflicts}, indent=1) + "\n", encoding="utf-8", newline="\n")
     old = out_root / f"chunks/.c_{i}_{j}.old"
@@ -693,6 +786,10 @@ def main(argv=None):
     p.add_argument("--force", action="store_true", help="regenerate a completed chunk (locks preserved)")
     p.add_argument("--offline", action="store_true", help="never fetch; verify cache digests")
     p.add_argument("--order-test", nargs=4, type=int, metavar=("AI", "AJ", "BI", "BJ"))
+    p.add_argument("--mode", choices=MODES, default="full",
+                   help="V1.4: full (V1.3 procedural detail), blockout (simple volumes), reference (terrain + "
+                        "reference lines), terrain (terrain only)")
+    p.add_argument("--references", action="store_true", help="V1.4: add reference records in full mode")
     a = p.parse_args(argv)
     if a.order_test:
         res = order_test(a.world, tuple(a.order_test[:2]), tuple(a.order_test[2:]), a.offline)
@@ -704,9 +801,10 @@ def main(argv=None):
         p.error("--chunk I J required")
     plans, present = setup(a.world, a.offline)
     for c in a.chunk:
-        doc, conflicts = run_chunk(a.world, plans, present, tuple(c), force=a.force)
-        print(json.dumps({"chunk": c, "counts": doc["report"]["counts"], "conflicts": len(conflicts),
-                          "records": len(doc["records"])}))
+        doc, conflicts = run_chunk(a.world, plans, present, tuple(c), force=a.force, mode=a.mode,
+                                   references=a.references)
+        print(json.dumps({"chunk": c, "mode": a.mode, "counts": doc["report"]["counts"], "conflicts": len(conflicts),
+                          "records": len(doc["records"])}), flush=True)
     return 0
 
 

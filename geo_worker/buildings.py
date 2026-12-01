@@ -161,6 +161,23 @@ def mesh(b, mt, origin):
     return mb
 
 
+def blockout_mesh(b, mt, origin):
+    """V1.4 blockout volume: the footprint extruded from the lowest ground to the estimated height, flat top, plain
+    walls (no windows, no pitched roofs). Lightweight stand-in while the author rebuilds the area."""
+    mb = MeshBuilder(mt, origin)
+    z0 = b.ground_min - 0.3 + b.base_offset
+    top = max(b.ground_med + b.height, z0 + 2.0)
+    for poly in getattr(b.footprint, "geoms", [b.footprint]):
+        for ring in [np.asarray(poly.exterior.coords)] + [np.asarray(r.coords) for r in poly.interiors]:
+            u = 0.0
+            for k in range(len(ring) - 1):
+                u = mb.wall("concrete", ring[k], ring[k + 1], z0, top, u0=u)
+        for tri in _triangulate(poly):
+            pts = np.column_stack([tri, np.full(3, top)])
+            mb.add("concrete", pts, np.tile([0, 0, 1.0], (3, 1)), tri * [1, -1], [0, 1, 2])
+    return mb
+
+
 def _windows(mb, a, c, b, top):
     """Procedural window strips (not surveyed): one glazed band per floor, 3 cm proud of the wall."""
     a = np.asarray(a)
