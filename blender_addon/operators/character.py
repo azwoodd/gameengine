@@ -2,6 +2,7 @@
 """Humanoid characters (V1.2, docs/v1.2/HUMANOID_STANDARD.md): standard rig template, validation, bone-name
 mapping from Mixamo/Rigify, and publishing the player character (skeleton + animation clips) to
 <world>/characters/player/, which the runtime loads at start-up."""
+import json
 import math
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ from mathutils import Matrix, Vector
 
 from .. import properties
 from ..services import humanoid as H
+from ..services import motion_cleanup as MC
 from ..services import scene as scenesvc
 
 
@@ -155,8 +157,8 @@ BOBBIN_OT_validate_humanoid.last = []
 
 
 class BOBBIN_OT_map_bone_names(bpy.types.Operator):
-    """Rename Mixamo ('mixamorig:Hips' ...) or Rigify deform (DEF-...) bones of the active armature to the
-    standard names, and add a root bone at the origin when the rig has none"""
+    """Rename Mixamo ('mixamorig:Hips' ...), Rigify deform (DEF-...) or motion-capture BVH (CMU-style) bones of the
+    active armature to the standard names, and add a root bone at the origin when the rig has none"""
     bl_idname = "bobbin.map_bone_names"
     bl_label = "Map Bone Names"
     bl_options = {"REGISTER", "UNDO"}
@@ -367,21 +369,33 @@ def publish_character(context, arm, folder):
     fps = context.scene.render.fps / context.scene.render.fps_base
     source = arm.bobbin.animation_source
     if source is not None and source != arm:
-        sp = H.validate_skeleton(_bones(source))
+        # V1.3: the source rig expressed in the character's armature space. Blender's BVH importer (and other
+        # mocap imports) keep the capture's Y-up space inside the armature and rotate the object instead; V1.2
+        # compared the two armature spaces directly, so such a source retargeted with a near-zero pelvis height
+        # (huge travel scale) and wrong rotations.
+        to_tgt = [list(r) for r in (arm.matrix_world.inverted() @ source.matrix_world)]
+        src_bones = [dict(b, head=tuple(to_tgt[i][0] * b["head"][0] + to_tgt[i][1] * b["head"][1] +
+                                        to_tgt[i][2] * b["head"][2] + to_tgt[i][3] for i in range(3)))
+                     for b in _bones(source)]
+        sp = H.validate_animation_source(src_bones)
         if sp:
             raise ValueError(f"animation source {source.name}: " + "; ".join(sp))
-        src_rest = {b.name: [list(row) for row in b.matrix_local] for b in source.data.bones}
+        src_rest = {b.name: H.matmul(to_tgt, [list(row) for row in b.matrix_local]) for b in source.data.bones}
         src_order = [n for n in order if n in src_rest]
-    states, clips = {}, {}
+    states, clips, cleanup_reports = {}, {}, {}
     for action in bpy.data.actions:
         state = action.get("bobbin_state") or action.name.lower()
         if state not in H.STATES or state in states:
             continue
         if source is not None and source != arm:
             # Shared animation library: play the source rig's action on this character's proportions.
-            frames = H.retarget_frames(order, parents, src_rest, sample_action(context, source, action, src_order), rest)
+            sampled = [{n: H.matmul(to_tgt, m) for n, m in f.items()} for f in sample_action(context, source, action, src_order)]
+            frames = H.retarget_frames(order, parents, src_rest, sampled, rest)
         else:
             frames = sample_action(context, arm, action, order)
+        settings = cleanup_settings(action)
+        if settings is not None:   # V1.3: motion-capture clean-up on the retargeted frames (action unchanged)
+            frames, cleanup_reports[state] = MC.cleanup(frames, order, parents, fps, rest, settings)
         clips[state] = H.clip_record(state, fps, frames, order, parents, in_place=True, loop=state not in ("jump", "land"))
         states[state] = state
     doc = H.character_document(skeleton, clips, states)
@@ -409,7 +423,70 @@ def publish_character(context, arm, folder):
     tmp.write_text(H.dumps(doc), encoding="utf-8")
     os.replace(tmp, folder / "character.json")
     return {"joints": len(order), "clips": sorted(clips), "speeds": {s: c["root_speed_mps"] for s, c in clips.items()},
-            "skin": skin_info}
+            "skin": skin_info, "cleanup": cleanup_reports}
+
+
+CLEANUP = "bobbin_cleanup"   # on an action: motion clean-up settings (JSON), applied by Publish Character
+
+
+def cleanup_settings(action):
+    raw = action.get(CLEANUP)
+    if not raw:
+        return None
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return None
+    return doc if isinstance(doc, dict) and doc.get("enabled", True) else None
+
+
+class BOBBIN_OT_motion_cleanup(bpy.types.Operator):
+    """Motion capture clean-up for the active armature's action, applied when the character is published (the
+    action itself is not changed): smooth jitter, pin planted feet (no sliding), put the feet on the ground, trim
+    to a seamless loop. Untick Enabled to publish the raw motion again"""
+    bl_idname = "bobbin.motion_cleanup"
+    bl_label = "Motion Clean-up"
+    bl_options = {"REGISTER", "UNDO"}
+    enabled: bpy.props.BoolProperty(name="Enabled", default=True)
+    smooth: bpy.props.IntProperty(name="Smooth (frames)", default=5, min=0, max=31,
+                                  description="Gaussian window over joint rotations; 0 = off")
+    foot_lock: bpy.props.BoolProperty(name="Lock planted feet", default=True)
+    ground: bpy.props.BoolProperty(name="Feet on the ground", default=True)
+    loop: bpy.props.BoolProperty(name="Trim to a loop", default=False)
+    height_tol: bpy.props.FloatProperty(name="Plant height (m)", default=0.04, min=0.005, max=0.3)
+    speed_tol: bpy.props.FloatProperty(name="Plant speed (m/s)", default=0.25, min=0.0, max=3.0,
+                                       description="0 = height only (treadmill / in-place captures)")
+
+    def invoke(self, context, event):
+        action = self._action(context)
+        if action is not None and action.get(CLEANUP):
+            try:
+                for k, v in json.loads(action[CLEANUP]).items():
+                    if hasattr(self, k) and k != "speed_tol":
+                        setattr(self, k, v)
+                    elif k == "speed_tol":
+                        self.speed_tol = 0.0 if v is None else v
+            except (ValueError, TypeError):
+                pass
+        return context.window_manager.invoke_props_dialog(self)
+
+    @staticmethod
+    def _action(context):
+        arm = context.active_object
+        if arm is None or arm.type != "ARMATURE" or not arm.animation_data:
+            return None
+        return arm.animation_data.action
+
+    def execute(self, context):
+        action = self._action(context)
+        if action is None:
+            self.report({"ERROR"}, "Select an armature with an active action (e.g. an imported BVH)")
+            return {"CANCELLED"}
+        action[CLEANUP] = json.dumps({"enabled": self.enabled, "smooth": self.smooth, "foot_lock": self.foot_lock,
+                                      "ground": self.ground, "loop": self.loop, "height_tol": self.height_tol,
+                                      "speed_tol": self.speed_tol if self.speed_tol > 0 else None})
+        self.report({"INFO"}, f"{action.name}: clean-up {'on' if self.enabled else 'off'}; applied at Publish Character")
+        return {"FINISHED"}
 
 
 class BOBBIN_OT_publish_character(bpy.types.Operator):
@@ -434,10 +511,17 @@ class BOBBIN_OT_publish_character(bpy.types.Operator):
         skin = info["skin"]
         mesh = (f"; skinned mesh {skin['vertices']} vertices from {', '.join(skin['objects'])}" if skin
                 else "; no skinned mesh (bone segments are drawn)")
+        for state, rep in sorted(info.get("cleanup", {}).items()):
+            before = max(rep.get("slide_before_m", {}).values() or [0.0])
+            after = max(rep.get("slide_after_m", {}).values() or [0.0])
+            self.report({"INFO"}, f"Clean-up {state}: {sum(rep.get('contacts', {}).values())} foot plant(s), sliding "
+                                  f"{before * 100:.1f} -> {after * 100:.1f} cm, frames {rep['frames_in']} -> "
+                                  f"{rep['frames_out']}" + (f", ground {rep['ground_shift_m']:+.3f} m"
+                                                            if "ground_shift_m" in rep else ""))
         self.report({"INFO"}, f"Character published: {info['joints']} joints, clips {', '.join(info['clips'])}"
                               f"{' (' + speeds + ')' if speeds else ''}{mesh}; a running engine reloads it within a second")
         return {"FINISHED"}
 
 
 classes = (BOBBIN_OT_create_humanoid_template, BOBBIN_OT_validate_humanoid, BOBBIN_OT_map_bone_names,
-           BOBBIN_OT_publish_character)
+           BOBBIN_OT_publish_character, BOBBIN_OT_motion_cleanup)

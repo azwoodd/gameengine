@@ -68,6 +68,20 @@ RIGIFY_DEF = {"DEF-spine": "pelvis", "DEF-spine.001": "spine_01", "DEF-spine.002
               "DEF-foot.R": "foot_r", "DEF-toe.R": "ball_r"}
 
 
+# V1.3: motion-capture skeletons. CMU-style BVH (also Blender's BVH importer output for most mocap libraries)
+# shares Mixamo's limb names; these are its spine/neck names. Joints not listed (LHipJoint, LowerBack, Neck1,
+# fingers ...) stay as they are: an animation source only needs the standard joints it has (retargeting works in
+# armature space, so extra joints in between do not matter).
+CMU_BVH = {"Spine": "spine_01", "Spine1": "spine_02", "Spine2": "spine_03", "Neck": "neck_01", "Head": "head",
+           "Chest": "spine_03", "Chest2": "spine_03", "LeftCollar": "clavicle_l", "RightCollar": "clavicle_r",
+           "LeftUpArm": "upperarm_l", "RightUpArm": "upperarm_r", "LeftLowArm": "lowerarm_l",
+           "RightLowArm": "lowerarm_r", "LeftUpLeg": "thigh_l", "RightUpLeg": "thigh_r", "LeftLowLeg": "calf_l",
+           "RightLowLeg": "calf_r", "LeftToe": "ball_l", "RightToe": "ball_r"}
+# Core joints an animation source must have (fingers, clavicles, balls and spine_02/03 are optional there).
+SOURCE_CORE = ("pelvis", "spine_01", "head", "upperarm_l", "lowerarm_l", "hand_l", "upperarm_r", "lowerarm_r",
+               "hand_r", "thigh_l", "calf_l", "foot_l", "thigh_r", "calf_r", "foot_r")
+
+
 def map_name(name):
     """Standard name for a bone of a known source rig (None when unknown). Handles 'mixamorig:' prefixes."""
     base = name.split(":", 1)[-1]
@@ -75,7 +89,40 @@ def map_name(name):
         return MIXAMO[base]
     if name in RIGIFY_DEF:
         return RIGIFY_DEF[name]
+    if base in CMU_BVH:
+        return CMU_BVH[base]
     return name if name in PARENT else None
+
+
+def validate_animation_source(bones):
+    """Problems of a rig used only as an animation source (motion capture, a library rig): the core standard
+    joints must exist, each below a joint that is its standard ancestor (extra joints in between are allowed),
+    with left/right on the correct sides and the character facing -Y. (V1.3: V1.2 required the full standard
+    skeleton, so a mocap rig with LHipJoint/LowerBack joints could not be used.)"""
+    by = {b["name"]: b for b in bones}
+    missing = [n for n in SOURCE_CORE if n not in by]
+    if missing:
+        return [f"animation source is missing {', '.join(missing[:8])} - use Map Bone Names"]
+    problems = []
+
+    def ancestors(n):
+        out, p = [], by[n]["parent"]
+        while p is not None and p in by and len(out) < 64:
+            out.append(p)
+            p = by[p]["parent"]
+        return out
+    for n in SOURCE_CORE:
+        want = PARENT[n]
+        while want is not None and want not in by:
+            want = PARENT[want]
+        if want is not None and want not in ancestors(n):
+            problems.append(f"bone {n}: must be below {want}")
+    h = lambda n: by[n]["head"]  # noqa: E731
+    if not h("hand_l")[0] > 0 > h("hand_r")[0] or not h("thigh_l")[0] > 0 > h("thigh_r")[0]:
+        problems.append("left/right are swapped: *_l bones must be on +X (the character's left when it faces -Y)")
+    if h("pelvis")[2] < h("calf_l")[2]:
+        problems.append("pelvis is below the knees (upside down? BVH imports may need Y-up / -Z forward)")
+    return problems
 
 
 # ---- small matrix helpers (row-major 4x4 lists; column vectors: p' = M p) --------------------------------------
@@ -423,7 +470,24 @@ def retarget_frames(order, parents, src_rest, src_frames, tgt_rest, align_rest=T
             align[n] = _align(_bone_direction(tgt_rest, n, children), _bone_direction(src_rest, n, children))
         else:
             align[n] = [[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]
-    scale = (tgt_rest["pelvis"][2][3] - tgt_rest["root"][2][3]) / max(1e-6, src_rest["pelvis"][2][3] - src_rest["root"][2][3])
+    # Leg length = pelvis height above the ankles in the rest pose (V1.3). V1.2 used the pelvis height above the
+    # root, which is 0 for motion capture (a BVH rest pose has the hips at the origin and the real height in the
+    # position channels), so the travel scale exploded. For two standard rigs both give the same result.
+    def ankle_z(r):
+        zs = [r[n][2][3] for n in ("foot_l", "foot_r") if n in r]
+        return min(zs) if zs else r["root"][2][3]
+    src_ankle, tgt_ankle = ankle_z(src_rest), ankle_z(tgt_rest)
+    scale = (tgt_rest["pelvis"][2][3] - tgt_ankle) / max(1e-6, src_rest["pelvis"][2][3] - src_ankle)
+    # Where the source's ground is in its pose space: a rig whose rest pose stands on its root (every standard
+    # rig) has it in the rest pose; a floating rest pose (BVH: hips at the origin) only shows it in the motion -
+    # the ankle level while standing (low percentile of the lower ankle over the clip).
+    src_level = src_ankle
+    standing = "root" in src_rest and src_rest["pelvis"][2][3] - src_rest["root"][2][3] > 0.3
+    if not standing:
+        lows = sorted(min(f[n][2][3] for n in ("foot_l", "foot_r") if n in f) for f in src_frames
+                      if "foot_l" in f or "foot_r" in f)
+        if lows:
+            src_level = lows[len(lows) // 20]
     out = []
     for f in src_frames:
         pose, deltas = {}, {}
@@ -438,6 +502,8 @@ def retarget_frames(order, parents, src_rest, src_frames, tgt_rest, align_rest=T
             if p is None or name == "pelvis":
                 sp = [f[name][i][3] - src_rest[name][i][3] for i in range(3)] if name in f else [0.0, 0.0, 0.0]
                 pos = [tgt_rest[name][i][3] + sp[i] * scale for i in range(3)]
+                if name == "pelvis" and name in f:   # height above the ankles, scaled
+                    pos[2] = tgt_ankle + (f[name][2][3] - src_level) * scale
                 if p is None:
                     pos = [f[name][i][3] * scale for i in range(3)] if name == "root" else pos
             else:

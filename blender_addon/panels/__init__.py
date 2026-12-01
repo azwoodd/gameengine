@@ -149,6 +149,12 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
             box = layout.box()
             box.label(text=f"Character rig: {obj.name}", icon="ARMATURE_DATA")
             box.prop(b, "animation_source")
+            action = obj.animation_data.action if obj.animation_data else None
+            if action is not None:
+                row = box.row()
+                row.label(text=f"Action: {action.name}" + ("  (clean-up on)" if action.get("bobbin_cleanup") and
+                                                           '"enabled": true' in action["bobbin_cleanup"] else ""))
+                row.operator("bobbin.motion_cleanup", text="", icon="MOD_SMOOTH")
         elif b.role == "WATER_EXIT":
             layout.label(text="Water exit: keep it on the bank at ground height", icon="INFO")
 

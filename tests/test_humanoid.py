@@ -190,3 +190,41 @@ class Retarget(unittest.TestCase):
         old = H.retarget_frames(order, parents, t_pose, [t_pose], a_pose, align_rest=False)[0]
         d_old = direction(old, "upperarm_l", "lowerarm_l")
         self.assertLess(d_old[2], -0.5)  # without alignment the arm keeps hanging in the A pose
+
+
+class MotionCaptureSources(unittest.TestCase):
+    """V1.3: CMU-style BVH names and animation-source validation with extra mocap joints."""
+
+    CMU = [("Hips", None, (0, 0, 0.98)), ("LHipJoint", "Hips", (0.05, 0, 0.95)), ("LeftUpLeg", "LHipJoint", (0.10, 0, 0.93)),
+           ("LeftLeg", "LeftUpLeg", (0.11, -0.01, 0.50)), ("LeftFoot", "LeftLeg", (0.12, 0.03, 0.08)),
+           ("LeftToeBase", "LeftFoot", (0.12, -0.11, 0.02)), ("RHipJoint", "Hips", (-0.05, 0, 0.95)),
+           ("RightUpLeg", "RHipJoint", (-0.10, 0, 0.93)), ("RightLeg", "RightUpLeg", (-0.11, -0.01, 0.50)),
+           ("RightFoot", "RightLeg", (-0.12, 0.03, 0.08)), ("LowerBack", "Hips", (0, 0, 1.02)),
+           ("Spine", "LowerBack", (0, 0.01, 1.10)), ("Spine1", "Spine", (0, 0.01, 1.25)), ("Neck", "Spine1", (0, 0, 1.50)),
+           ("Neck1", "Neck", (0, 0, 1.55)), ("Head", "Neck1", (0, -0.02, 1.62)),
+           ("LeftShoulder", "Spine1", (0.03, 0, 1.45)), ("LeftArm", "LeftShoulder", (0.18, 0, 1.46)),
+           ("LeftForeArm", "LeftArm", (0.38, 0, 1.28)), ("LeftHand", "LeftForeArm", (0.55, 0, 1.12)),
+           ("LeftHandIndex1", "LeftHand", (0.60, 0, 1.08)),
+           ("RightShoulder", "Spine1", (-0.03, 0, 1.45)), ("RightArm", "RightShoulder", (-0.18, 0, 1.46)),
+           ("RightForeArm", "RightArm", (-0.38, 0, 1.28)), ("RightHand", "RightForeArm", (-0.55, 0, 1.12))]
+
+    def rig(self, rename=True):
+        out = []
+        for n, p, h in self.CMU:
+            m = (lambda x: H.map_name(x) or x) if rename else (lambda x: x)
+            out.append({"name": m(n), "parent": m(p) if p else None, "head": h})
+        return out
+
+    def test_cmu_names_map_and_validate_as_source(self):
+        names = {b["name"] for b in self.rig()}
+        self.assertTrue({"pelvis", "thigh_l", "calf_r", "spine_01", "spine_02", "neck_01", "head", "hand_r"} <= names)
+        self.assertIn("LHipJoint", names)                 # extra joints are kept
+        self.assertEqual(H.validate_animation_source(self.rig()), [])
+        self.assertTrue(H.validate_skeleton(self.rig()))  # not a full standard skeleton (cannot be the character)
+        self.assertIn("Map Bone Names", H.validate_animation_source(self.rig(rename=False))[0])
+
+    def test_source_checks_sides_and_hierarchy(self):
+        mirrored = [dict(b, head=(-b["head"][0], b["head"][1], b["head"][2])) for b in self.rig()]
+        self.assertTrue(any("swapped" in p for p in H.validate_animation_source(mirrored)))
+        broken = [dict(b, parent="pelvis") if b["name"] == "calf_l" else b for b in self.rig()]
+        self.assertTrue(any("calf_l" in p for p in H.validate_animation_source(broken)))

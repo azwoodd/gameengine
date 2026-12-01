@@ -67,6 +67,22 @@ tests/test_humanoid.py `test_t_pose_animation_on_a_pose_rig`). Bones only the ch
 Verified: a 0.85x character plays a 1.4 m/s walk at 1.19 m/s with its own bone lengths
 (`tests/blender_character.py`, `tests/test_humanoid.py` Retarget).
 
+## Motion capture (V1.3)
+The path is: *File › Import › Motion Capture (.bvh)* (or FreeMoCap's output) → **Map Bone Names** (CMU/BVH names) →
+set it as the character's **Animation source** → name its action after a state (walk, run …).
+
+**Motion Clean-up** (the button beside the action in the Author panel) is applied at **Publish Character**. The
+action itself is not changed. It does four things:
+* smooths jitter;
+* pins planted feet, with no sliding: two-bone IK, lowering the hips if a straight leg cannot reach;
+* puts the feet on the ground;
+* optionally trims the clip to a seamless loop.
+
+The publish report gives the foot plants found and the sliding before and after.
+
+Mocap rigs may have extra joints (LHipJoint, LowerBack, Neck1, fingers): they are ignored. A floating BVH rest pose
+(hips at the origin) is handled. Details: `blender_addon/services/motion_cleanup.py`, `docs/v1.3/DEFECTS.md` F01.
+
 ## Package (`<world>/characters/player/`)
 
 `character.json` (version 1: skeleton joints with local rest t/r/s in the runtime frame, parents first; clip
