@@ -13,7 +13,7 @@ overlapping strips.
 ## To change a road's cross-section
 
 1. Select the road curve.
-2. Choose **WorldBuilder › Project › Roads › Cross-Section Change**.
+2. Choose **WorldBuilder › Project › Author › Roads › Cross-Section Change**.
 3. Enter:
    - **From** – the station, in metres along the road, where the change starts;
    - **Taper length** – how far the change takes to complete;

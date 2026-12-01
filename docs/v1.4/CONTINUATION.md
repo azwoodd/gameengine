@@ -27,14 +27,28 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | D05 proving ground bays on the Phase D tools + canal cut fix | 15 built / 4 placeholder / 4 pending - Blender 5.3 + lavapipe PASS |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
-## Next (priority order, brief §32)
-1. **Phase T remainder:** DXT5nm authoring in the dialog (texc already supports `--normal-layout ag`);
-   surface variation GPU cost on real hardware (Windows plan).
-3. Phase C follow-up: verify the register against the primary standards once gov.uk / historicengland.org.uk /
+## Deliverables (brief §34)
+| Deliverable | Where |
+| --- | --- |
+| Acceptance criteria (§33) | docs/v1.4/ACCEPTANCE.md |
+| Migration instructions | docs/v1.4/MIGRATION.md |
+| Windows build and validation plan | docs/v1.4/WINDOWS_PLAN.md |
+| WorldBuilder guide | docs/v1.4/WORLDBUILDER_V1.4.md (+ CHUNK_GUIDE, TEXTURE_IMPORT, RAILWAYS, VIADUCTS, CANAL_WALLS, ROAD_TRANSITIONS, PROVING_GROUND) |
+| Infrastructure handbook, dimension register, templates | docs/v1.4/handbook/, docs/v1.4/DIMENSION_REGISTER.md, Create Template |
+| Performance evidence | docs/v1.4/PERFORMANCE.md (lavapipe: draw counts, instancing, scaling; real-GPU timings NOT RUN) |
+| Visual evidence | docs/evidence/v1.4/*_lavapipe.png |
+| Defect register | docs/v1.4/DEFECTS.md |
+| Packages | release/V1.4/ (gitignored): Engine_V1.4.zip (git archive of the release commit), WorldBuilder_V1.4.zip, SHA256SUMS.txt; see docs/v1.4/RELEASE.md |
+
+## Next (priority order)
+1. Windows: run docs/v1.4/WINDOWS_PLAN.md on the user's PC (D3D11/D3D12, real-GPU benchmarks, 36 real chunks).
+2. Phase C follow-up: verify the register against the primary standards once gov.uk / historicengland.org.uk /
    networkrail.co.uk are reachable (update data/infrastructure/dimensions.json, run scripts/build_infra_handbook.py).
-4. Phase D remainder: steel / concrete bridge families (proving ground bays still placeholders); a crossover
+3. Phase D remainder: steel / concrete bridge families (proving ground bays still placeholders); a crossover
    tool (services/railway.crossover exists); roundabouts, dropped kerbs, crossings (pending bays).
-5. Phase E/F, deliverables.
+4. Phase T remainder: DXT5nm authoring in the dialog (texc already supports `--normal-layout ag`).
+5. Phase E/F remainder: decals, water and lighting work beyond V1.3; characters / vehicles / mocap (Phase F).
+6. Kerb template reference mesh has n-gon caps: publishing it warns "Could not calculate tangents" (harmless; triangulate the caps in build_template).
 
 Add-on is now 1.4.0 (`dist/WorldBuilder_V1.4.zip`; Blender tests default to it).
 

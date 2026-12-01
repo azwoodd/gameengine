@@ -92,6 +92,9 @@ def _sweep_mesh(name, cs, length, slots):
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ngons = [f for f in bm.faces if len(f.verts) > 4]   # end caps: triangulated so tangents can be computed
+    if ngons:
+        bmesh.ops.triangulate(bm, faces=ngons)
     bm.to_mesh(mesh)
     bm.free()
     return mesh
