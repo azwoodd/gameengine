@@ -159,6 +159,9 @@ struct Renderer::Impl {
     RefCntAutoPtr<ISwapChain> swap;
     RefCntAutoPtr<IEngineFactory> factory;
     TEXTURE_FORMAT color_format = TEX_FORMAT_RGBA8_UNORM_SRGB, depth_format = TEX_FORMAT_D32_FLOAT;
+    Uint8 samples = 1;                                   // V1.3 MSAA: scene passes render here, then resolve
+    RefCntAutoPtr<ITexture> msaa_color, msaa_depth;
+    void ensure_msaa_targets();
 
     RefCntAutoPtr<IPipelineState> pso[3];        // opaque, mask, blend
     RefCntAutoPtr<IPipelineState> pso_shadow, pso_shadow_mask, pso_water, pso_sky, pso_lines, pso_ui;
@@ -229,6 +232,17 @@ bool Renderer::init(SDL_Window* window, const RenderSettings& settings) {
     d_->window = window;
     if (!d_->create_device(window)) return false;
     d_->color_format = d_->swap->GetDesc().ColorBufferFormat;
+    {   // V1.3 MSAA: the largest supported count <= the setting, for both the colour and the depth format
+        const auto& ci = d_->device->GetTextureFormatInfoExt(d_->color_format);
+        const auto& di = d_->device->GetTextureFormatInfoExt(d_->depth_format);
+        Uint32 supported = Uint32(ci.SampleCounts) & Uint32(di.SampleCounts);
+        Uint8 want = Uint8(std::max(1, std::min(8, settings.msaa)));
+        while (want > 1 && !(supported & want)) want >>= 1;
+        d_->samples = want;
+        d_->stats.msaa = want;
+        if (want != settings.msaa && settings.msaa > 1)
+            BM_INFO("MSAA %dx requested, %ux used (device support)", settings.msaa, unsigned(want));
+    }
     d_->depth_format = d_->swap->GetDesc().DepthBufferFormat;
     if (!d_->create_pipelines()) return false;
     const auto& ai = d_->device->GetAdapterInfo();
@@ -487,6 +501,7 @@ bool Renderer::Impl::create_pipelines() {
         // glTF/Blender front faces are counter-clockwise as seen by the viewer; D3D's default would
         // treat them as back faces. (Facing is visual orientation, independent of axis conventions.)
         ci.GraphicsPipeline.RasterizerDesc.FrontCounterClockwise = True;
+        ci.GraphicsPipeline.SmplDesc.Count = samples;  // V1.3: scene passes (shadow and UI reset it to 1)
     };
 
     // Lit mesh pipelines.
@@ -584,6 +599,7 @@ bool Renderer::Impl::create_pipelines() {
     for (int mask = 0; mask < 2; ++mask) {
         GraphicsPipelineStateCreateInfo ci;
         base_pipeline(ci, mask ? "shadow mask" : "shadow");
+        ci.GraphicsPipeline.SmplDesc.Count = 1;
         ci.GraphicsPipeline.NumRenderTargets = 0;
         ci.GraphicsPipeline.RTVFormats[0] = TEX_FORMAT_UNKNOWN;
         ci.GraphicsPipeline.DSVFormat = TEX_FORMAT_D32_FLOAT;
@@ -645,6 +661,7 @@ bool Renderer::Impl::create_pipelines() {
     {
         GraphicsPipelineStateCreateInfo ci;
         base_pipeline(ci, "imgui");
+        ci.GraphicsPipeline.SmplDesc.Count = 1;   // drawn on the resolved back buffer
         LayoutElement layout[] = {LayoutElement{0, 0, 2, VT_FLOAT32, False}, LayoutElement{1, 0, 2, VT_FLOAT32, False},
                                   LayoutElement{2, 0, 4, VT_UINT8, True}};
         ci.GraphicsPipeline.InputLayout = {layout, 3};
@@ -671,6 +688,30 @@ bool Renderer::Impl::create_pipelines() {
         pso_ui->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbUI")->Set(cb_ui);
     }
     return true;
+}
+
+void Renderer::Impl::ensure_msaa_targets() {
+    const auto& sd = swap->GetDesc();
+    if (msaa_color && msaa_color->GetDesc().Width == sd.Width && msaa_color->GetDesc().Height == sd.Height) return;
+    msaa_color.Release();
+    msaa_depth.Release();
+    TextureDesc td;
+    td.Type = RESOURCE_DIM_TEX_2D;
+    td.Width = sd.Width;
+    td.Height = sd.Height;
+    td.SampleCount = samples;
+    td.MipLevels = 1;
+    td.Name = "msaa colour";
+    td.Format = color_format;
+    td.BindFlags = BIND_RENDER_TARGET;
+    td.ClearValue.Format = color_format;
+    device->CreateTexture(td, nullptr, &msaa_color);
+    td.Name = "msaa depth";
+    td.Format = depth_format;
+    td.BindFlags = BIND_DEPTH_STENCIL;
+    td.ClearValue.Format = depth_format;
+    td.ClearValue.DepthStencil.Depth = 0.f;
+    device->CreateTexture(td, nullptr, &msaa_depth);
 }
 
 void Renderer::resize(int w, int h) {
@@ -1429,8 +1470,14 @@ void Renderer::end_frame() {
     }
     if (d.pass_timer[1]) d.pass_timer[1]->Begin(d.ctx);
 
-    auto* rtv = d.swap->GetCurrentBackBufferRTV();
+    auto* back_rtv = d.swap->GetCurrentBackBufferRTV();
+    auto* rtv = back_rtv;
     auto* dsv = d.swap->GetDepthBufferDSV();
+    if (d.samples > 1) {   // V1.3 MSAA: scene into multisampled targets, resolved before the UI
+        d.ensure_msaa_targets();
+        rtv = d.msaa_color->GetDefaultView(TEXTURE_VIEW_RENDER_TARGET);
+        dsv = d.msaa_depth->GetDefaultView(TEXTURE_VIEW_DEPTH_STENCIL);
+    }
     d.ctx->SetRenderTargets(1, &rtv, dsv, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
     const float clear[4] = {0, 0, 0, 1};
     d.ctx->ClearRenderTarget(rtv, clear, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
@@ -1514,6 +1561,13 @@ void Renderer::end_frame() {
     if (d.pass_timer[2]) d.pass_timer[2]->Begin(d.ctx);
     d.draw_mesh_pass(Pass::Blend, per_pass[2]);
     d.draw_lines();
+    if (d.samples > 1) {
+        ResolveTextureSubresourceAttribs ra;
+        ra.SrcTextureTransitionMode = RESOURCE_STATE_TRANSITION_MODE_TRANSITION;
+        ra.DstTextureTransitionMode = RESOURCE_STATE_TRANSITION_MODE_TRANSITION;
+        d.ctx->ResolveTextureSubresource(d.msaa_color, back_rtv->GetTexture(), ra);
+        d.ctx->SetRenderTargets(1, &back_rtv, nullptr, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+    }
     d.draw_ui();
     if (d.pass_timer[2]) {
         double sec = 0;

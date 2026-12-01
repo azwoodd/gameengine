@@ -25,6 +25,7 @@ struct RenderSettings {
     float lod_pixel_error = 1.0f;  // projected geometric error threshold for LOD choice
     float fov_y_deg = 60.f;
     bool validation = false;
+    int msaa = 4;                  // V1.3: scene MSAA samples (1 = off); reduced to what the device supports
 };
 
 struct GpuStats {
@@ -36,6 +37,7 @@ struct GpuStats {
     double gpu_pass_ms[3] = {0, 0, 0};  // V1.3: shadow maps, scene (opaque/mask/sky/water), transparent + lines + UI
     std::uint32_t material_changes = 0, pipeline_changes = 0, mesh_binds = 0;  // V1.3: main-pass state changes
     bool vsync = true;                // V1.3: presentation waits for the display (FPS is capped/quantised)
+    std::uint32_t msaa = 1;           // V1.3: MSAA samples in use
     // OS/driver-reported device memory. Only meaningful when vram_valid is true (DXGI on D3D,
     // VK_EXT_memory_budget on Vulkan); otherwise the values are 0 and vram_source says why.
     std::uint64_t vram_local_usage = 0, vram_local_budget = 0, vram_shared_usage = 0, vram_shared_budget = 0;

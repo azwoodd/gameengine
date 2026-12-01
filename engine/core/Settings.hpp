@@ -15,6 +15,7 @@ struct UserSettings {
     float fov_deg = 60.f;
     float lod_pixel_error = 1.0f;
     bool vsync = true;
+    int msaa = 4;  // V1.3: multisample anti-aliasing samples for the scene (1 = off; 2, 4, 8 where supported)
     int width = 1600, height = 900;
     bool fullscreen = false;
     std::string backend;   // "" = build default; "d3d11" | "d3d12" | "vulkan"

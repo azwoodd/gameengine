@@ -79,6 +79,10 @@ python -B scripts\compare_benchmarks.py bench\without_building.json bench\with_b
 Read GPU ms and CPU ms, not FPS. Repeat with `--backend d3d12`. If GPU ms rises sharply, the next step is
 the pass breakdown: shadows mean too many shadow casters or triangles; scene means pixel or vertex cost.
 
+## Note on V1.3 anti-aliasing
+V1.3 renders the scene with 4x MSAA by default (DEFECTS Q01). That costs GPU time. When comparing with V1.2
+numbers, pass `--msaa 1`; or set `"msaa": 1` in settings.json.
+
 ## Not done
 GPU-side optimisation (instancing of unique meshes, shadow caster LOD, GPU culling) was not attempted. Without
 measurements on the target GPU it would be guesswork, and the brief says not to assume the building alone

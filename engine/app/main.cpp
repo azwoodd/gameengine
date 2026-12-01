@@ -42,7 +42,8 @@ struct Options {
 #endif
     int width = 1600, height = 900;
     bool headless = false, vsync = true, validation = false, fullscreen = false;
-    bool vsync_from_cli = false;  // V1.3: --no-vsync wins over the saved setting for this run (not persisted)
+    bool vsync_from_cli = false;
+    int msaa = 4;  // V1.3: --no-vsync wins over the saved setting for this run (not persisted)
     double virtual_fps = 0, duration = 0, screenshot_at = 3.0;
     fs::path camera_trace;  // V1.3: per-frame camera CSV (motion smoothness, defect E03)
     float lod_pixel_error = 1.0f;
@@ -126,6 +127,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         } else if (a == "--width") o.width = std::stoi(next());
         else if (a == "--height") o.height = std::stoi(next());
         else if (a == "--fullscreen") o.fullscreen = true;
+        else if (a == "--msaa") o.msaa = std::max(1, std::min(8, std::stoi(next())));  // V1.3: 1 = off
         else if (a == "--no-vsync") {
             o.vsync = false;
             o.vsync_from_cli = true;
@@ -158,7 +160,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--help" || a == "-h") {
             std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
-                        "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE]\n"
+                        "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE] [--msaa 1|2|4|8]\n"
                         "           [--camera-trace OUT.csv]  (per-frame camera position/direction/boom for smoothness analysis)\n"
                         "           [--traffic N] [--traffic-seed S] [--pedestrians N]\n");
             return false;
@@ -471,6 +473,7 @@ int main(int argc, char** argv) {
         opt.width = g_settings.width;
         opt.height = g_settings.height;
         opt.vsync = g_settings.vsync;
+        opt.msaa = g_settings.msaa;
         opt.fullscreen = g_settings.fullscreen;
         opt.lod_pixel_error = g_settings.lod_pixel_error;
         if (g_settings.backend == "d3d11") opt.backend = Backend::D3D11;
@@ -521,6 +524,7 @@ int main(int argc, char** argv) {
         RenderSettings rs;
         rs.backend = opt.backend;
         rs.vsync = opt.vsync;
+        rs.msaa = opt.msaa;
         rs.validation = opt.validation;
         rs.lod_pixel_error = opt.lod_pixel_error;
         rs.fov_y_deg = g_settings.fov_deg;

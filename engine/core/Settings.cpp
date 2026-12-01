@@ -10,7 +10,7 @@ using json = nlohmann::json;
 
 std::string settings_to_json(const UserSettings& s) {
     json j = {{"version", UserSettings::kVersion}, {"mouse_sensitivity", s.mouse_sensitivity}, {"stick_look_rate", s.stick_look_rate},
-              {"invert_y", s.invert_y}, {"fov_deg", s.fov_deg}, {"lod_pixel_error", s.lod_pixel_error}, {"vsync", s.vsync},
+              {"invert_y", s.invert_y}, {"fov_deg", s.fov_deg}, {"lod_pixel_error", s.lod_pixel_error}, {"vsync", s.vsync}, {"msaa", s.msaa},
               {"width", s.width}, {"height", s.height}, {"fullscreen", s.fullscreen}, {"backend", s.backend}, {"volume", s.volume}};
     return j.dump(2);
 }
@@ -64,6 +64,7 @@ UserSettings parse_settings_text(const std::string& text, std::string& warnings,
     num("fov_deg", s.fov_deg, 40.f, 100.f);
     num("lod_pixel_error", s.lod_pixel_error, 0.25f, 8.f);
     boolean("vsync", s.vsync);
+    integer("msaa", s.msaa, 1, 8);
     integer("width", s.width, 640, 7680);
     integer("height", s.height, 360, 4320);
     boolean("fullscreen", s.fullscreen);
