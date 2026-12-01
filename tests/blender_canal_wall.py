@@ -199,6 +199,34 @@ def main():
         assert checked > 50 and restored == checked, (checked, restored)
         assert json.loads(terrain["bobbin_graded_walls"]).keys() == {banks[0][0]["bobbin_structure_id"]}
         ok(f"offside wall removed: re-grading restores the surveyed terrain behind it ({checked} vertices)")
+        # V1.4 D03 regression: a coarser 2 m grid whose vertices are offset from the wall (ends inside cells, a
+        # cut vertex already on the line from the previous cell) - faces through which the line runs from an
+        # existing vertex must still be cut
+        ox, oy, step, n = 300.0, 0.0, 2.0, 35
+        m2 = bpy.data.meshes.new("coarse terrain")
+        m2.from_pydata([(ox - 35 + i * step, oy - 35 + j * step, 0.0) for j in range(n + 1) for i in range(n + 1)], [],
+                       [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i)
+                        for j in range(n) for i in range(n)])
+        coarse = bpy.data.objects.new("coarse terrain", m2)
+        bpy.context.scene.collection.objects.link(coarse)
+        line3 = [(ox, oy - 20 + 2 * k, 0.0) for k in range(21)]
+        bank3 = bpy.data.objects.new("coarse bank", bpy.data.curves.new("coarse bank", "CURVE"))
+        bank3.data.dimensions = "3D"
+        sp = bank3.data.splines.new("POLY")
+        sp.points.add(len(line3) - 1)
+        for q, co in zip(sp.points, line3):
+            q.co = (*co, 1.0)
+        bpy.context.scene.collection.objects.link(bank3)
+        p3 = {"water_side": "left", "water_level": -0.6, "depth": 1.5, "canal_half_width": 8.0}
+        for o in bpy.context.scene.objects:
+            o.select_set(o in (coarse, bank3))
+        bpy.context.view_layer.objects.active = bank3
+        assert bpy.ops.bobbin.canal_wall(towpath=2.0, blend=3.0, **p3) == {"FINISHED"}
+        m2.calc_loop_triangles()
+        tris3 = [tuple(tuple(m2.vertices[i].co) for i in lt.vertices) for lt in m2.loop_triangles]
+        bad3 = W.protrusions(tris3, line3, p3)
+        assert bad3 == [], len(bad3)
+        ok("2 m grid offset from the wall (ends inside cells): 0 protrusions")
         if KEEP:
             shutil.rmtree(KEEP, ignore_errors=True)
             shutil.copytree(world, KEEP)

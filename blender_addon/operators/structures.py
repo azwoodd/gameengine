@@ -277,9 +277,10 @@ WATER_OF = "bobbin_canal_water_of"
 
 def cut_terrain_along(bm, line):
     """Cut a bmesh terrain exactly along a plan polyline: each face that the segment itself crosses is bisected by
-    the segment's vertical plane, so no triangle crosses the line. Vertices within 0.1 mm of the plane count as on
-    it, so cutting the same line again adds nothing."""
-    eps = 1e-4
+    the segment's vertical plane, so no triangle crosses the line. Vertices within 1 mm of the plane count as on it
+    (the zone tolerance, walls.EDGE_TOL), so cutting the same line again adds nothing - also where another wall's
+    zone line runs within millimetres of this one (walls on both banks meeting at the centreline)."""
+    eps = 1e-3
     for a, b in zip(line, line[1:]):
         d = Vector((b[0] - a[0], b[1] - a[1], 0.0))
         L = d.length
@@ -293,15 +294,18 @@ def cut_terrain_along(bm, line):
             sd = [(v.co.x - a[0]) * n.x + (v.co.y - a[1]) * n.y for v in vs]
             if max(sd) <= eps or min(sd) >= -eps:
                 continue                            # entirely on one side (or touching the line at a vertex)
+            # where the line enters and leaves the face: strict edge crossings and vertices already on the line
+            ts = []
             for i in range(len(vs)):
                 s0, s1 = sd[i], sd[i - 1]
-                if (s0 > eps and s1 < -eps) or (s0 < -eps and s1 > eps):
-                    p0, p1 = vs[i].co, vs[i - 1].co
+                p0, p1 = vs[i].co, vs[i - 1].co
+                if abs(s0) <= eps:
+                    ts.append((p0.x - a[0]) * d.x + (p0.y - a[1]) * d.y)
+                elif (s0 > eps and s1 < -eps) or (s0 < -eps and s1 > eps):
                     k = s0 / (s0 - s1)
-                    t = (p0.x + (p1.x - p0.x) * k - a[0]) * d.x + (p0.y + (p1.y - p0.y) * k - a[1]) * d.y
-                    if -eps <= t <= L + eps:
-                        geom.append(f)
-                        break
+                    ts.append((p0.x + (p1.x - p0.x) * k - a[0]) * d.x + (p0.y + (p1.y - p0.y) * k - a[1]) * d.y)
+            if ts and max(min(ts), 0.0) < min(max(ts), L) - eps:
+                geom.append(f)                      # the segment runs through the face's interior
         if not geom:
             continue
         edges = {e for f in geom for e in f.edges}

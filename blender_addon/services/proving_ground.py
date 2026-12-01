@@ -7,11 +7,12 @@ objects, never published) and five fixed comparison cameras: close-up, eye heigh
 (1.3 m, behind), elevated overview, distant LOD (150 m). Every camera has the matching engine arguments
 (--camera X Y Z YAW PITCH in runtime axes) so Blender and engine views can be compared.
 
-Road bays are built with the V1.3 road system (Road From Curve); rail, bridge and canal bays carry alignment
-curves and profile placeholders from data/infrastructure/profiles (sleepers repeated at the profile spacing,
-viaduct/bridge/canal-wall template geometry) that the user replaces with registered assets (Replace Selected) and
-that the V1.4 Phase D construction tools turn into finished infrastructure. Bays whose system does not exist yet
-are labelled PENDING - never faked.
+Road bays are built with the road system (Road From Curve; V1.4 Cross-Section Change for the transitions);
+railway, turnout, viaduct and canal bays with the V1.4 Phase D tools (Railway From Curve, Add Turnout, Viaduct
+From Alignment, Canal Wall From Curve - the canal bays on their own finer terrain tiles, which the tool cuts and
+grades). The kerb, steel and concrete bridge bays carry profile placeholders from data/infrastructure/profiles that
+the user replaces with registered assets (Replace Selected). Bays whose system does not exist yet are labelled
+PENDING - never faked.
 """
 import json
 import math
@@ -33,7 +34,7 @@ TIME_OF_DAY = 14.0
 BAYS = [
     ("road_narrow", "Narrow road 4.8 m", 0, 0, "road", "built"),
     ("road_wide", "Wider road 7.3 m", 1, 0, "road", "built"),
-    ("road_transition", "Width transition 4.8 -> 7.3 m", 2, 0, "road", "pending"),
+    ("road_transition", "Width transition 4.8 -> 7.3 m", 2, 0, "road", "built"),
     ("road_camber", "Road camber 4 %", 3, 0, "road", "built"),
     ("road_curved", "Curved road", 4, 0, "road", "built"),
     ("junction_t", "Unequal-width T-junction", 5, 0, "road", "built"),
@@ -41,18 +42,18 @@ BAYS = [
     ("roundabout", "Roundabout", 1, 1, "road", "pending"),
     ("dropped_kerb", "Dropped kerb", 2, 1, "road", "pending"),
     ("crossing", "Pedestrian crossing", 3, 1, "road", "pending"),
-    ("kerb_transition", "Pavement and kerb transitions", 4, 1, "road", "placeholder"),
-    ("rail_straight", "Straight railway", 5, 1, "rail", "placeholder"),
-    ("rail_curved", "Curved railway (R 300 m)", 0, 2, "rail", "placeholder"),
-    ("rail_double", "Double-track railway", 1, 2, "rail", "placeholder"),
-    ("turnout", "Turnout", 2, 2, "rail", "pending"),
+    ("kerb_transition", "Pavement and kerb transitions", 4, 1, "road", "built"),
+    ("rail_straight", "Straight railway", 5, 1, "rail", "built"),
+    ("rail_curved", "Curved railway (R 300 m)", 0, 2, "rail", "built"),
+    ("rail_double", "Double-track railway", 1, 2, "rail", "built"),
+    ("turnout", "Turnout", 2, 2, "rail", "built"),
     ("crossover", "Crossover", 3, 2, "rail", "pending"),
-    ("viaduct_brick", "Brick viaduct", 4, 2, "structure", "placeholder"),
+    ("viaduct_brick", "Brick viaduct", 4, 2, "structure", "built"),
     ("bridge_steel", "Steel bridge", 5, 2, "structure", "placeholder"),
     ("bridge_over_road", "Bridge over road", 0, 3, "structure", "placeholder"),
     ("bridge_over_canal", "Bridge over canal", 1, 3, "structure", "placeholder"),
-    ("canal_wall", "Canal retaining wall", 2, 3, "canal", "placeholder"),
-    ("towpath", "Towpath", 3, 3, "canal", "placeholder"),
+    ("canal_wall", "Canal retaining wall", 2, 3, "canal", "built"),
+    ("towpath", "Towpath", 3, 3, "canal", "built"),
     ("terrain_grading", "Terrain grading", 4, 3, "terrain", "placeholder"),
 ]
 CAMERAS = (("closeup", 4.0, 1.2, -12.0), ("eye", 9.0, 1.7, -3.0), ("vehicle", 12.0, 1.3, -4.0),
@@ -150,6 +151,52 @@ def _road(context, coll, name, points, **params):
     return obj
 
 
+def _run(context, active, selected, op, **kw):
+    """Run a WorldBuilder operator with `active` active and `selected` selected; raise with the result if it fails."""
+    for o in context.view_layer.objects:
+        o.select_set(o in selected or o == active)
+    context.view_layer.objects.active = active
+    r = op(**kw)
+    if r != {"FINISHED"}:
+        raise RuntimeError(f"{active.name}: {r}")
+
+
+def _along(line, s0, s1, step):
+    """[(point, direction)] every `step` metres from s0 to s1 along a polyline."""
+    pts = [Vector(p) for p in line]
+    out, acc, k, s = [], 0.0, 0, s0
+    while s <= s1:
+        while k < len(pts) - 2 and acc + (pts[k + 1] - pts[k]).length < s:
+            acc += (pts[k + 1] - pts[k]).length
+            k += 1
+        seg = pts[k + 1] - pts[k]
+        t = min(1.0, max(0.0, (s - acc) / (seg.length or 1.0)))
+        out.append((pts[k] + seg * t, seg.normalized()))
+        s += step
+    return out
+
+
+def _collect_new(before):
+    return [o for o in bpy.data.objects if o.name not in before]
+
+
+def _tile(coll, key, o, grass, step=2.0):
+    """A finer terrain tile covering one bay (for tools that cut and grade terrain)."""
+    n = int(BAY / step)
+    x0, y0 = o.x - BAY / 2, o.y - BAY / 2
+    mesh = bpy.data.meshes.new(f"proving ground terrain {key}")
+    mesh.from_pydata([(x0 + i * step, y0 + j * step, 0.0) for j in range(n + 1) for i in range(n + 1)], [],
+                     [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i)
+                      for j in range(n) for i in range(n)])
+    mesh.materials.append(grass)
+    _ground_uvs(mesh)
+    obj = bpy.data.objects.new(f"proving ground terrain {key}", mesh)
+    obj.location.z = -0.05
+    coll.objects.link(obj)
+    _identify(obj)
+    return obj
+
+
 def _template_placeholder(context, coll, profile, location, rotation_z=0.0, length=None):
     from ..operators import infrastructure as infra
     root = infra.build_template(context, profile, length=length)
@@ -196,9 +243,19 @@ def build(context, engine_dir, ensure_material):
     cams = _coll(scene, CAM_COLLECTION)
     profiles = infra.profiles()
     grass = ensure_material("grass", engine_dir)
-    x0, y0, x1, y1 = GROUND
+    fine = {(col, row) for _, _, col, row, kind, _ in BAYS if kind == "canal"}
+    gv, gf = [], []
+    for row in range(4):
+        for col in range(6):
+            if (col, row) in fine:
+                continue                            # these bays get their own finer tile (_tile)
+            cx, cy = col * BAY, row * BAY
+            k = len(gv)
+            gv += [(cx - BAY / 2, cy - BAY / 2, 0), (cx + BAY / 2, cy - BAY / 2, 0), (cx + BAY / 2, cy + BAY / 2, 0),
+                   (cx - BAY / 2, cy + BAY / 2, 0)]
+            gf.append((k, k + 1, k + 2, k + 3))
     ground = bpy.data.meshes.new("proving ground terrain")
-    ground.from_pydata([(x0, y0, 0), (x1, y0, 0), (x1, y1, 0), (x0, y1, 0)], [], [(0, 1, 2, 3)])
+    ground.from_pydata(gv, [], gf)
     ground.materials.append(grass)
     _ground_uvs(ground)
     gobj = bpy.data.objects.new("proving ground terrain", ground)
@@ -233,36 +290,48 @@ def build(context, engine_dir, ensure_material):
         elif key == "junction_cross":
             content.append(_road(context, coll, f"PG {key} ew", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="residential"))
             content.append(_road(context, coll, f"PG {key} ns", [(o.x, o.y - 25, 0), (o.x, o.y + 25, 0)], preset="residential"))
-        elif key == "kerb_transition":
-            content.append(_road(context, coll, f"PG {key}", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="residential"))
-            kerb = _template_placeholder(context, coll, profiles["kerb.hb2"], o + Vector((-20, 5.0, 0)), -math.pi / 2)
-            content += [kerb] + _repeat(coll, kerb, o + Vector((-20 + 0.915, 5.0, 0)), (1, 0, 0), 0.915, 20)
-        elif kind == "rail" and status == "placeholder":
-            tracks = [0.0] if key != "rail_double" else [-1.7, 1.7]       # track centres 3.4 m (unverified default)
-            for t in tracks:
-                if key == "rail_curved":
-                    R = 300.0
-                    pts = [(o.x - 25 + R * math.sin(a), o.y + t + R * (1 - math.cos(a)), 0.0)
-                           for a in [k * (50.0 / R) / 20 for k in range(21)]]
-                else:
-                    pts = [(o.x - 25, o.y + t, 0.0), (o.x + 25, o.y + t, 0.0)]
-                align = _curve(f"ALIGN {key} {t:+.1f}", pts, ref)
-                align["bobbin_alignment"] = "railway"
-                sl = _template_placeholder(context, coll, profiles["sleeper.concrete"], Vector(pts[0]), -math.pi / 2)
-                d = Vector(pts[1]) - Vector(pts[0])
-                content += [sl] + _repeat(coll, sl, Vector(pts[0]) + d.normalized() * 0.65, d, 0.65, 70)
-        elif key == "viaduct_brick":
-            brick = ensure_material("brick", engine_dir)
-            for k in range(3):
-                content.append(_template_placeholder(context, coll, profiles["viaduct.masonry_span"],
-                                                     o + Vector((-20 + k * 9.144, 0, 9.0)), -math.pi / 2))
-            for k in range(4):                    # simple piers under the span joints (placeholder geometry)
-                pier = _box(f"PG viaduct pier {k}", (2.0, 8.5, 9.0), o + Vector((-20 + k * 9.144, 0, 0)), coll,
-                            brick, reference=False)
-                _ground_uvs(pier.data, 0.9)
-                _identify(pier)
-                pier["bobbin_proving_placeholder"] = "viaduct.masonry_span:pier"
-                content.append(pier)
+        elif key == "road_transition":                # V1.4 Cross-Section Change: 4.8 m widening to 7.3 m
+            rd = _road(context, coll, f"PG {key}", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="narrow_urban")
+            _run(context, rd, [rd], bpy.ops.bobbin.road_section, station=15.0, taper=15.0, width=7.3,
+                 pavement_left=2.0, pavement_right=2.0, kerb=0.125, lanes=2)
+            content.append(rd)
+        elif key == "kerb_transition":                # pavement widening on one side; HB2 kerb placeholders on the
+            rd = _road(context, coll, f"PG {key}", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="residential")
+            _run(context, rd, [rd], bpy.ops.bobbin.road_section, station=10.0, taper=12.0, width=6.5,
+                 pavement_left=3.5, pavement_right=2.0, kerb=0.125, lanes=2)
+            from . import roads as RS                 # tapering kerb line (placed at their own size, never scaled)
+            params = json.loads(rd["bobbin_road_params"])
+            line = RS.edge_line(RS.road_points([tuple(p.co[:3]) for p in rd.data.splines[0].points], params),
+                                params, -1)
+            kerb = _template_placeholder(context, coll, profiles["kerb.hb2"], Vector(line[0]), -math.pi / 2)
+            content += [rd, kerb]
+            for a, d in _along(line, 3.0, 30.0, profiles["kerb.hb2"].get("spacing_m") or 0.915):
+                c = kerb.copy()
+                c.matrix_world = Matrix.Translation(a) @ Matrix.Rotation(math.atan2(-d.x, d.y), 4, "Z")
+                c[PLACEMENT] = new_uuid()
+                coll.objects.link(c)
+                content.append(c)
+        elif kind == "rail" and status == "built":    # V1.4 Railway From Curve (and Add Turnout)
+            tracks = 2 if key == "rail_double" else 1
+            if key == "rail_curved":
+                R = 300.0
+                pts = [(o.x - 25 + R * math.sin(a), o.y + R * (1 - math.cos(a)), 0.0)
+                       for a in [k * (50.0 / R) / 20 for k in range(21)]]
+            else:
+                pts = [(o.x - 25, o.y, 0.0), (o.x + 25, o.y, 0.0)]
+            align = _curve(f"PG {key} alignment", pts, coll)
+            before = {x.name for x in bpy.data.objects}
+            _run(context, align, [align], bpy.ops.bobbin.railway_from_curve, tracks=tracks,
+                 rail_profile="railway.rail_60e2")
+            if key == "turnout":
+                _run(context, align, [align], bpy.ops.bobbin.railway_turnout, at=5.0, hand="left", branch=12.0)
+            content += [align] + _collect_new(before)
+        elif key == "viaduct_brick":                  # V1.4 Viaduct From Alignment over three 9.144 m spans
+            align = _curve(f"PG {key} alignment", [(o.x - 18, o.y, 9.0), (o.x + 18, o.y, 9.0)], coll)
+            before = {x.name for x in bpy.data.objects}
+            _run(context, align, [align], bpy.ops.bobbin.viaduct, span=9.144, pier_width=2.0, deck_width=8.534,
+                 arch="semicircular")
+            content += [align] + _collect_new(before)
         elif key == "bridge_steel":
             content.append(_template_placeholder(context, coll, profiles["steel_bridge.girder_span"], o + Vector((-20, 0, 8.0)),
                                                  -math.pi / 2))
@@ -271,10 +340,13 @@ def build(context, engine_dir, ensure_material):
                 content.append(_road(context, coll, f"PG {key} road", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="main"))
             content.append(_template_placeholder(context, coll, profiles["concrete_bridge.deck"],
                                                  o + Vector((0, -10, 6.0)), 0.0))
-        elif key == "canal_wall":
-            content.append(_template_placeholder(context, coll, profiles["canal.wall"], o + Vector((-20, 0, 0)), -math.pi / 2, length=40.0))
-        elif key == "towpath":
-            content.append(_template_placeholder(context, coll, profiles["canal.towpath"], o + Vector((-20, 0, 0)), -math.pi / 2, length=40.0))
+        elif kind == "canal":                         # V1.4 Canal Wall From Curve on the bay's own terrain tile
+            tile = _tile(coll, key, o, grass)
+            bank = _curve(f"PG {key} bank", [(o.x, o.y - 20 + 2 * k, 0.0) for k in range(21)], coll)
+            before = {x.name for x in bpy.data.objects}
+            _run(context, bank, [bank, tile], bpy.ops.bobbin.canal_wall, water_side="left", water_level=-0.6,
+                 depth=1.5, towpath=3.0 if key == "towpath" else 2.0, blend=3.0, canal_half_width=8.0)
+            content += [tile, bank] + _collect_new(before)
         elif key == "terrain_grading":
             slope = bpy.data.meshes.new("graded slope")
             slope.from_pydata([(o.x - 20, o.y - 10, 0), (o.x + 20, o.y - 10, 0), (o.x + 20, o.y + 10, 4), (o.x - 20, o.y + 10, 4)],
@@ -305,9 +377,9 @@ def build(context, engine_dir, ensure_material):
         bays.append({"key": key, "title": title, "kind": kind, "status": status, "origin": [o.x, o.y],
                      "objects": [c.name for c in content], "cameras": cam_entries})
     summary = {"version": 1, "time_of_day": TIME_OF_DAY, "bay_m": BAY, "bays": bays,
-               "statuses": {"built": "built with the existing V1.3 tools",
-                            "placeholder": "alignment + profile placeholders: replace with registered assets / Phase D tools",
-                            "pending": "the construction system is not implemented yet (V1.4 Phase D); empty bay"},
+               "statuses": {"built": "built with the WorldBuilder construction tools (roads, railways, viaducts, canal walls)",
+                            "placeholder": "profile placeholders: replace with registered assets (Replace Selected)",
+                            "pending": "the construction system is not implemented yet; empty bay"},
                "approval": "Automated checks validate dimensions, connections and materials only. Artistic "
                            "approval is the user's: nothing here is marked production-ready."}
     text = bpy.data.texts.get("proving_ground.json") or bpy.data.texts.new("proving_ground.json")

@@ -15,9 +15,9 @@ There are 23 bays, each 70 m apart. Every bay has:
 
 | Status | Meaning | Bays |
 |---|---|---|
-| **built** | Built with the existing V1.3 tools (Road From Curve, the junction network). | narrow road 4.8 m, wider road 7.3 m, camber 4 %, curved road, unequal-width T-junction, crossroads |
-| **placeholder** | An alignment and placeholder geometry from the component profiles. Replace it with your registered assets (**Replace Selected**), or with the Phase D construction tools when they exist. | kerb/pavement transitions (HB2 kerbs repeated at 0.915 m), straight, curved (R 300 m) and double-track railway (sleepers at 0.65 m, one shared mesh per track, 3.4 m track centres - an unverified default), brick viaduct (three 9.144 m spans on piers), steel bridge, bridge over a road, bridge over a canal, canal wall, towpath, terrain grading slope |
-| **pending** | The construction system does not exist yet (V1.4 Phase D). The bay is empty and labelled; nothing is faked. | width transition, roundabout, dropped kerb, pedestrian crossing, turnout, crossover |
+| **built** | Built with the WorldBuilder construction tools. | narrow road 4.8 m, wider road 7.3 m, camber 4 %, curved road, unequal-width T-junction, crossroads (Road From Curve); width transition 4.8 -> 7.3 m and pavement/kerb transition with HB2 kerb placeholders on the tapering kerb line at 0.915 m (Cross-Section Change); straight, curved (R 300 m) and double-track railway (Railway From Curve, 60E2, 3.4 m track centres - an unverified default); turnout (Add Turnout); brick viaduct of three 9.144 m spans (Viaduct From Alignment); canal wall and towpath (Canal Wall From Curve, each on its own 2 m terrain tile that the tool cuts and grades) |
+| **placeholder** | Placeholder geometry from the component profiles. Replace it with your registered assets (**Replace Selected**). | steel bridge, bridge over a road, bridge over a canal, terrain grading slope |
+| **pending** | The construction system does not exist yet. The bay is empty and labelled; nothing is faked. | roundabout, dropped kerb, pedestrian crossing, crossover (the crossover geometry exists as a service function but has no tool yet) |
 
 ## Cameras
 
