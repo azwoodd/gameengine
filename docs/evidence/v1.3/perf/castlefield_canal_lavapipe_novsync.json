@@ -1,0 +1,232 @@
+{
+  "adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+  "asset_revision": "c0a2d351dd82262632c24d457d670dec4ad58f60b0b50e415bd1ef122f913314",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 420,
+    "textures_failed": 0,
+    "textures_ready": 30
+  },
+  "backend": "vulkan",
+  "benchmark": "cf_canal",
+  "collision_waits": 0,
+  "driver": "vendor 0x10005 device 0x0000, adapter-reported local 0 MiB",
+  "duration_s": 27.04211017899999,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision c0a2d351dd82 active"
+    },
+    {
+      "t": 0.15000000782310963,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (138.17, 6.25, -73.53)"
+    },
+    {
+      "t": 0.15000000782310963,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.2166666779667139,
+      "text": "revision c0a2d351dd82 acknowledged active"
+    }
+  ],
+  "final": {
+    "position": [
+      138.17105043634518,
+      6.201671863345427,
+      -73.53202724897967
+    ],
+    "possession": "on_foot",
+    "state": "idle",
+    "vehicle": {
+      "flooded": false,
+      "forward_speed": -0.0,
+      "name": "hatchback",
+      "position": [
+        142.20964442903863,
+        6.383652918902726,
+        -76.56677232292425
+      ],
+      "uprightness": 0.9852288365364075,
+      "visual_parts": 0,
+      "visual_parts_loaded": 0,
+      "water_depth": 0.0,
+      "wheel_radius": 0.3100000023841858
+    }
+  },
+  "focus_position_hash": "d36b18d6ecfbc206",
+  "frames": 129,
+  "gpu_telemetry": {
+    "adapter": "llvmpipe (LLVM 20.1.2, 256 bits)",
+    "api": "vulkan",
+    "capabilities": "duration_queries=1 timestamp_queries=1 bc_compression=1 VK_EXT_memory_budget=1",
+    "device_memory_source": "VK_EXT_memory_budget (process-wide heap usage/budget; device-local vs other heaps)",
+    "device_memory_valid": true,
+    "driver_version": "llvmpipe Mesa 25.2.8-0ubuntu0.24.04.5 (LLVM 20.1.2) (25.2.8; raw 0x06402008; Vulkan 1.4.318)"
+  },
+  "materials": [
+    {
+      "desired": 1,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 56,
+      "resident": 1
+    },
+    {
+      "desired": 0,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 227,
+      "resident": 0
+    },
+    {
+      "desired": 3,
+      "name": "sandstone",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "cobble",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 0,
+      "name": "concrete",
+      "pending": -1,
+      "refs": 159,
+      "resident": 0
+    },
+    {
+      "desired": 0,
+      "name": "brick",
+      "pending": -1,
+      "refs": 67,
+      "resident": 0
+    },
+    {
+      "desired": 0,
+      "name": "stone",
+      "pending": -1,
+      "refs": 44,
+      "resident": 0
+    },
+    {
+      "desired": 0,
+      "name": "wood",
+      "pending": -1,
+      "refs": 77,
+      "resident": 0
+    },
+    {
+      "desired": 0,
+      "name": "slate",
+      "pending": -1,
+      "refs": 3,
+      "resident": 0
+    },
+    {
+      "desired": 0,
+      "name": "metal",
+      "pending": -1,
+      "refs": 57,
+      "resident": 0
+    },
+    {
+      "desired": 3,
+      "name": "glass",
+      "pending": -1,
+      "refs": 67,
+      "resident": -1
+    },
+    {
+      "desired": 0,
+      "name": "soil",
+      "pending": -1,
+      "refs": 21,
+      "resident": 0
+    },
+    {
+      "desired": 0,
+      "name": "grass",
+      "pending": -1,
+      "refs": 30,
+      "resident": 0
+    },
+    {
+      "desired": 3,
+      "name": "water_edge",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 4.770337785997823,
+    "cpu_frame_ms": 209.4251327209302,
+    "cpu_frame_ms_p50": 208.475009,
+    "cpu_frame_ms_p95": 231.31617,
+    "draws": 61.0,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 16868573184,
+    "gpu_frame_ms": 205.84099945736756,
+    "gpu_frame_ms_p50": 204.67410800006292,
+    "gpu_frame_ms_p95": 227.25183300008212,
+    "gpu_local_bytes": 792932352,
+    "gpu_scene_ms": 184.73517667442746,
+    "gpu_shadow_ms": 19.064902937996578,
+    "gpu_transparent_ui_ms": 0.15122050387279076,
+    "material_changes": 9.0,
+    "median_ms": 208.68679700000214,
+    "over_100_ms": 129,
+    "over_33_3_ms": 129,
+    "over_50_ms": 129,
+    "p95_ms": 231.43186500000112,
+    "p99_ms": 242.26996100000164,
+    "peak_private_commit_bytes": 336875520,
+    "peak_working_set_bytes": 279359488,
+    "private_commit_bytes": 336875520,
+    "resident_geometry_bytes": 16282272,
+    "resident_texture_bytes": 35652384,
+    "streaming_stalls": 0,
+    "triangles": 120935.0,
+    "working_set_bytes": 279359488
+  },
+  "placements": 452,
+  "render": {
+    "draws": 61,
+    "instances": 56,
+    "material_changes": 9,
+    "mesh_binds": 56,
+    "pipeline_changes": 0,
+    "shadow_draws": 281,
+    "triangles": 120935
+  },
+  "resolution": [
+    640,
+    360
+  ],
+  "script_failed": false,
+  "script_results": [],
+  "sim_seconds": 14.050000000000278,
+  "simulation_state_hash": "036116011cd1674f",
+  "state_hash": "d36b18d6ecfbc206",
+  "streaming": {
+    "active_placements": 452,
+    "culled": 334,
+    "pending_meshes": 0,
+    "render_cells": 24,
+    "static_bodies": 313,
+    "visible": 39
+  },
+  "virtual_fps": 0.0,
+  "vsync": false,
+  "world": "castlefield"
+}

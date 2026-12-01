@@ -31,7 +31,11 @@ struct GpuStats {
     std::uint64_t mesh_bytes = 0, texture_bytes = 0, other_bytes = 0;
     std::uint32_t meshes = 0, textures = 0, materials = 0;
     std::uint32_t draw_calls = 0, instances = 0, triangles = 0, shadow_draws = 0;
-    double gpu_frame_ms = 0;          // timestamp query duration of the last completed frame
+    double gpu_frame_ms = 0;          // GPU duration of the last completed frame (V1.3: from the first GPU command of
+                                      // the frame - after the CPU built it - to the end of the UI, before Present)
+    double gpu_pass_ms[3] = {0, 0, 0};  // V1.3: shadow maps, scene (opaque/mask/sky/water), transparent + lines + UI
+    std::uint32_t material_changes = 0, pipeline_changes = 0, mesh_binds = 0;  // V1.3: main-pass state changes
+    bool vsync = true;                // V1.3: presentation waits for the display (FPS is capped/quantised)
     // OS/driver-reported device memory. Only meaningful when vram_valid is true (DXGI on D3D,
     // VK_EXT_memory_budget on Vulkan); otherwise the values are 0 and vram_source says why.
     std::uint64_t vram_local_usage = 0, vram_local_budget = 0, vram_shared_usage = 0, vram_shared_budget = 0;

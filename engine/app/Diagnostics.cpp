@@ -32,7 +32,11 @@ void draw_diagnostics(DiagnosticsState& ui, Game& game, World& world, AssetManag
         ImGui::SetNextWindowPos({8, 8});
         ImGui::SetNextWindowBgAlpha(0.35f);
         ImGui::Begin("##hud", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs);
-        ImGui::Text("%.0f FPS  |  F1 diagnostics  E interact  F5 save  F9 load", times.frame_ms > 0 ? 1000.0 / times.frame_ms : 0.0);
+        // V1.3: with vsync the FPS is the display's pace (capped at the refresh rate and dropping to refresh/2 as
+        // soon as a frame misses one refresh), so the CPU and GPU times are shown beside it.
+        const auto& hs = renderer.stats();
+        ImGui::Text("%.0f FPS%s  CPU %.1f ms  GPU %.1f ms  |  F1 diagnostics  E interact  F5 save  F9 load",
+                    times.frame_ms > 0 ? 1000.0 / times.frame_ms : 0.0, hs.vsync ? " (vsync)" : "", times.cpu_ms, hs.gpu_frame_ms);
         if (!game.last_message().empty()) ImGui::TextColored({1, 0.7f, 0.3f, 1}, "%s", game.last_message().c_str());
         if (game.collision_hold()) ImGui::TextColored({1, 0.4f, 0.4f, 1}, "Waiting for collision data ahead");
         ImGui::End();
@@ -47,7 +51,10 @@ void draw_diagnostics(DiagnosticsState& ui, Game& game, World& world, AssetManag
     if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::Text("FPS %.1f   frame %.2f ms   CPU %.2f ms   sim %.2f ms", times.frame_ms > 0 ? 1000.0 / times.frame_ms : 0.0, times.frame_ms,
                     times.cpu_ms, times.sim_ms);
-        ImGui::Text("GPU frame %.2f ms (timestamp query)", gs.gpu_frame_ms);
+        ImGui::Text("GPU frame %.2f ms: shadows %.2f  scene %.2f  transparent+UI %.2f", gs.gpu_frame_ms, gs.gpu_pass_ms[0],
+                    gs.gpu_pass_ms[1], gs.gpu_pass_ms[2]);
+        ImGui::Text("material changes %u  pipeline changes %u  mesh binds %u  %s", gs.material_changes, gs.pipeline_changes,
+                    gs.mesh_binds, gs.vsync ? "vsync ON: FPS capped/quantised by the display" : "vsync off");
         float ordered[240];
         for (int i = 0; i < 240; ++i) ordered[i] = times.history[(times.head + i) % 240];
         ImGui::PlotLines("##frames", ordered, 240, 0, "frame interval (ms)", 0, 50, {400, 60});

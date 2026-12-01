@@ -42,6 +42,7 @@ struct Options {
 #endif
     int width = 1600, height = 900;
     bool headless = false, vsync = true, validation = false, fullscreen = false;
+    bool vsync_from_cli = false;  // V1.3: --no-vsync wins over the saved setting for this run (not persisted)
     double virtual_fps = 0, duration = 0, screenshot_at = 3.0;
     fs::path camera_trace;  // V1.3: per-frame camera CSV (motion smoothness, defect E03)
     float lod_pixel_error = 1.0f;
@@ -125,7 +126,10 @@ bool parse_args(int argc, char** argv, Options& o) {
         } else if (a == "--width") o.width = std::stoi(next());
         else if (a == "--height") o.height = std::stoi(next());
         else if (a == "--fullscreen") o.fullscreen = true;
-        else if (a == "--no-vsync") o.vsync = false;
+        else if (a == "--no-vsync") {
+            o.vsync = false;
+            o.vsync_from_cli = true;
+        }
         else if (a == "--headless") o.headless = true;
         else if (a == "--validation") o.validation = true;
         else if (a == "--script") o.script = next();
@@ -681,7 +685,9 @@ int main(int argc, char** argv) {
         input.invert_y = g_settings.invert_y;
         if (renderer) {
             renderer->settings().lod_pixel_error = g_settings.lod_pixel_error;
-            renderer->settings().vsync = g_settings.vsync;
+            // V1.2 copied the saved setting every frame, silently undoing --no-vsync after the first frame
+            // (benchmarks meant to be uncapped were display-paced; V1.3 defect P02).
+            renderer->settings().vsync = opt.vsync_from_cli ? opt.vsync : g_settings.vsync;
             renderer->settings().fov_y_deg = g_settings.fov_deg;
         }
         if (game.settings_changed) {
@@ -941,6 +947,9 @@ int main(int argc, char** argv) {
                 s.vram_budget = gs.vram_local_budget;
             }
             s.draws = gs.draw_calls;
+            for (int k = 0; k < 3; ++k) s.gpu_pass_ms[k] = gs.gpu_pass_ms[k];
+            s.triangles = gs.triangles;
+            s.material_changes = gs.material_changes;
         }
         s.geometry_bytes = assets.stats().geometry_bytes;
         s.texture_bytes = assets.stats().texture_bytes;
@@ -976,6 +985,7 @@ int main(int argc, char** argv) {
                      {"placements", r ? r->placements.size() : 0},
                      {"resolution", {renderer ? renderer->width() : 0, renderer ? renderer->height() : 0}},
                      {"virtual_fps", opt.virtual_fps},
+                     {"vsync", renderer ? renderer->stats().vsync : false},  // V1.3: FPS is display-paced when true
                      {"sim_seconds", sim_t},
                      {"state_hash", format("%016llx", (unsigned long long)state_hash)},  // = focus_position_hash (legacy key)
                      {"focus_position_hash", format("%016llx", (unsigned long long)state_hash)},
@@ -987,6 +997,10 @@ int main(int argc, char** argv) {
                                 {"culled", world.telemetry().culled}, {"pending_meshes", world.telemetry().pending_meshes},
                                 {"active_placements", world.telemetry().active_placements}, {"static_bodies", world.telemetry().static_bodies}}},
                      {"render", {{"draws", renderer ? renderer->stats().draw_calls : 0}, {"instances", renderer ? renderer->stats().instances : 0},
+                                 {"material_changes", renderer ? renderer->stats().material_changes : 0},
+                                 {"pipeline_changes", renderer ? renderer->stats().pipeline_changes : 0},
+                                 {"mesh_binds", renderer ? renderer->stats().mesh_binds : 0},
+                                 {"shadow_draws", renderer ? renderer->stats().shadow_draws : 0},
                                  {"triangles", renderer ? renderer->stats().triangles : 0}}},
                      {"assets", {{"meshes_ready", assets.stats().meshes_ready}, {"meshes_failed", assets.stats().meshes_failed},
                                  {"collisions_failed", assets.stats().collisions_failed}, {"textures_ready", assets.stats().textures_ready},

@@ -170,6 +170,7 @@ struct Renderer::Impl {
     RefCntAutoPtr<ITexture> shadow_map;
     RefCntAutoPtr<ITexture> white, flat_normal, black;
     std::unique_ptr<DurationQueryHelper> gpu_timer;
+    std::unique_ptr<DurationQueryHelper> pass_timer[3];  // V1.3: shadow, scene, transparent + UI
     GpuStats stats;
 
     Camera* camera = nullptr;
@@ -244,7 +245,10 @@ bool Renderer::init(SDL_Window* window, const RenderSettings& settings) {
     d_->query_driver();
     BM_INFO("renderer: %s on %s (%s)", backend_name(settings.backend), d_->stats.adapter.c_str(), d_->stats.driver.c_str());
     if (d_->device->GetDeviceInfo().Features.DurationQueries)
+    {
         d_->gpu_timer = std::make_unique<DurationQueryHelper>(d_->device, 4);
+        for (auto& t : d_->pass_timer) t = std::make_unique<DurationQueryHelper>(d_->device, 4);
+    }
     else
         BM_WARN("GPU duration queries unsupported; GPU frame time will not be reported");
     return true;
@@ -862,7 +866,6 @@ void Renderer::begin_frame(Camera& cam, const Lighting& lighting, double time_s)
     cam.view_proj = cam.view * cam.proj;
     cam.frustum = Frustum::from(cam.view_proj, true);
     d.compute_cascades();
-    if (d.gpu_timer) d.gpu_timer->Begin(d.ctx);
 }
 
 void Renderer::submit(const DrawInstance& inst) {
@@ -1089,9 +1092,11 @@ void Renderer::Impl::draw_mesh_pass(Pass pass, const std::vector<std::pair<std::
                 if (want != current) {
                     ctx->SetPipelineState(want);
                     current = want;
+                    ++stats.pipeline_changes;
                 }
                 ctx->CommitShaderResources(mat->impl->srb, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
                 bound = mat;
+                ++stats.material_changes;
             }
             if (di.mesh != bound_mesh) {
                 IBuffer* vbs[] = {di.mesh->impl->vb, instances};
@@ -1099,6 +1104,7 @@ void Renderer::Impl::draw_mesh_pass(Pass pass, const std::vector<std::pair<std::
                 ctx->SetVertexBuffers(0, 2, vbs, offs, RESOURCE_STATE_TRANSITION_MODE_TRANSITION, SET_VERTEX_BUFFERS_FLAG_RESET);
                 ctx->SetIndexBuffer(di.mesh->impl->ib, 0, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
                 bound_mesh = di.mesh;
+                ++stats.mesh_binds;
             }
             const auto& range = di.mesh->lods[di.lod].submeshes[pd.sub];
             DrawIndexedAttribs da;
@@ -1362,6 +1368,12 @@ void Renderer::end_frame() {
     auto& d = *d_;
     Camera& cam = *d.camera;
     d.stats.draw_calls = d.stats.instances = d.stats.triangles = d.stats.shadow_draws = 0;
+    d.stats.material_changes = d.stats.pipeline_changes = d.stats.mesh_binds = 0;
+    d.stats.vsync = d.settings.vsync;
+    // V1.3: the GPU timer starts here, with the frame's first GPU command. V1.2 started it in begin_frame, before
+    // the CPU had built the frame: on D3D11 (and any backend that executes commands as they are recorded) the
+    // measured span then included GPU idle time waiting for the CPU, so "GPU ms" tracked the frame time.
+    if (d.gpu_timer) d.gpu_timer->Begin(d.ctx);
     {
         MapHelper<FrameCB> cb(d.ctx, d.cb_frame, MAP_WRITE, MAP_FLAG_DISCARD);
         store(cb->view_proj, cam.view_proj);
@@ -1409,7 +1421,13 @@ void Renderer::end_frame() {
         MapHelper<float> m(d.ctx, d.cb_sky, MAP_WRITE, MAP_FLAG_DISCARD);
         store(m, inverse(cam.view_proj));
     }
+    if (d.pass_timer[0]) d.pass_timer[0]->Begin(d.ctx);
     d.shadow_pass();
+    if (d.pass_timer[0]) {
+        double sec = 0;
+        if (d.pass_timer[0]->End(d.ctx, sec)) d.stats.gpu_pass_ms[0] = sec * 1000.0;
+    }
+    if (d.pass_timer[1]) d.pass_timer[1]->Begin(d.ctx);
 
     auto* rtv = d.swap->GetCurrentBackBufferRTV();
     auto* dsv = d.swap->GetDepthBufferDSV();
@@ -1489,9 +1507,18 @@ void Renderer::end_frame() {
             }
         }
     }
+    if (d.pass_timer[1]) {
+        double sec = 0;
+        if (d.pass_timer[1]->End(d.ctx, sec)) d.stats.gpu_pass_ms[1] = sec * 1000.0;
+    }
+    if (d.pass_timer[2]) d.pass_timer[2]->Begin(d.ctx);
     d.draw_mesh_pass(Pass::Blend, per_pass[2]);
     d.draw_lines();
     d.draw_ui();
+    if (d.pass_timer[2]) {
+        double sec = 0;
+        if (d.pass_timer[2]->End(d.ctx, sec)) d.stats.gpu_pass_ms[2] = sec * 1000.0;
+    }
 
     if (d.gpu_timer) {
         double seconds = 0;

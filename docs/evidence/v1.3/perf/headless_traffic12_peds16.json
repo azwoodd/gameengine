@@ -1,0 +1,513 @@
+{
+  "adapter": "none",
+  "asset_revision": "c0a2d351dd82262632c24d457d670dec4ad58f60b0b50e415bd1ef122f913314",
+  "assets": {
+    "cancelled": 0,
+    "collisions_failed": 0,
+    "evicted": 0,
+    "meshes_failed": 0,
+    "meshes_ready": 420,
+    "textures_failed": 0,
+    "textures_ready": 0
+  },
+  "backend": "headless",
+  "benchmark": "manual",
+  "collision_waits": 0,
+  "driver": "none",
+  "duration_s": 30.033333333332266,
+  "engine": "Bobbin Mill 1.0",
+  "events": [
+    {
+      "t": 0.0,
+      "text": "revision c0a2d351dd82 active"
+    },
+    {
+      "t": 0.0,
+      "text": "traffic: 236 lanes from 318 roads (up to 12 cars)"
+    },
+    {
+      "t": 0.0,
+      "text": "pedestrians: 333 walk lines from 318 roads (up to 16 people)"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (138.17, 6.25, -73.53)"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "vehicle 'hatchback' ready"
+    },
+    {
+      "t": 0.03333333507180214,
+      "text": "revision c0a2d351dd82 acknowledged active"
+    },
+    {
+      "t": 9.000000469386578,
+      "text": "teleport to (141.8, 6.4, -75.2)"
+    },
+    {
+      "t": 9.51666716299951,
+      "text": "player 5b0b6d3e-7a52-4c55-9a0f-000000000001 entered vehicle 'hatchback' (driver seat)"
+    }
+  ],
+  "final": {
+    "pedestrians": {
+      "lines": 333,
+      "max_ground_gap": 1.0,
+      "moving": 16,
+      "walkers": 16
+    },
+    "position": [
+      184.47108981238023,
+      8.47332695001179,
+      -99.30813413027697
+    ],
+    "possession": "driving",
+    "state": "seated",
+    "traffic": {
+      "cars": 12,
+      "detail": [
+        {
+          "blocked_s": 4.116664886474609,
+          "blocker": "traffic car",
+          "gap": 2.761926692316326,
+          "lane": 34,
+          "lane_error": 0.0346397028085173,
+          "lane_length": 56.27171308622697,
+          "next": 82,
+          "position": [
+            108.1944723395159,
+            6.086075201223334,
+            -87.90363210199389
+          ],
+          "s": 38.84950460803897,
+          "speed": 9.633251465857029e-05,
+          "stuck_s": 0.0,
+          "vmax": 0.15715602040290833
+        },
+        {
+          "blocked_s": 7.616711616516113,
+          "blocker": "traffic car",
+          "gap": 10.264268804067381,
+          "lane": 34,
+          "lane_error": 0.05976662689787734,
+          "lane_length": 56.27171308622697,
+          "next": 82,
+          "position": [
+            109.33092689515924,
+            6.128852027005628,
+            -80.73091558644734
+          ],
+          "s": 46.11205216026952,
+          "speed": 0.0014778781915083528,
+          "stuck_s": 9.050033569335938,
+          "vmax": 4.6585612297058105
+        },
+        {
+          "blocked_s": 15.599933624267578,
+          "blocker": "traffic car",
+          "gap": 17.64204270394489,
+          "lane": 81,
+          "lane_error": 0.12967739928717717,
+          "lane_length": 11.590849679700643,
+          "next": 33,
+          "position": [
+            108.91464808554048,
+            5.924673879762025,
+            -65.74864501750199
+          ],
+          "s": 7.1005313464198005,
+          "speed": 0.014328165911138058,
+          "stuck_s": 13.716629028320313,
+          "vmax": 9.085226058959961
+        },
+        {
+          "blocked_s": 0.0,
+          "blocker": "",
+          "gap": null,
+          "lane": 93,
+          "lane_error": 0.02837361351143703,
+          "lane_length": 33.10033912195791,
+          "next": -1,
+          "position": [
+            253.79514216074728,
+            11.559007914822075,
+            -236.46276923805814
+          ],
+          "s": 18.45272469325588,
+          "speed": 6.844542980194092,
+          "stuck_s": 0.0,
+          "vmax": 5.788568496704102
+        },
+        {
+          "blocked_s": 6.900035381317139,
+          "blocker": "",
+          "gap": null,
+          "lane": 82,
+          "lane_error": 0.28177236785928167,
+          "lane_length": 11.560227319313078,
+          "next": 84,
+          "position": [
+            111.73621411413508,
+            6.811246822605767,
+            -66.13887387695321
+          ],
+          "s": 4.535243488274595,
+          "speed": 1.7565948695619227e-10,
+          "stuck_s": 6.850034713745117,
+          "vmax": 4.0
+        },
+        {
+          "blocked_s": 0.0,
+          "blocker": "traffic car",
+          "gap": 37.21150592174834,
+          "lane": 61,
+          "lane_error": 0.02095502954835245,
+          "lane_length": 58.174966620436564,
+          "next": -1,
+          "position": [
+            216.57540029124766,
+            11.621101620883856,
+            -156.02180920691103
+          ],
+          "s": 20.915953729650514,
+          "speed": 7.276706695556641,
+          "stuck_s": 0.03333333507180214,
+          "vmax": 7.695302963256836
+        },
+        {
+          "blocked_s": 0.0,
+          "blocker": "",
+          "gap": null,
+          "lane": 83,
+          "lane_error": 0.04217602077276858,
+          "lane_length": 180.23418166675827,
+          "next": -1,
+          "position": [
+            211.1984225046582,
+            9.010888540456776,
+            -14.953941558963308
+          ],
+          "s": 44.99489215641125,
+          "speed": 8.397330284118652,
+          "stuck_s": 0.0,
+          "vmax": 11.072367668151855
+        },
+        {
+          "blocked_s": 0.0,
+          "blocker": "",
+          "gap": null,
+          "lane": 55,
+          "lane_error": 0.5840622787973573,
+          "lane_length": 124.94073317318565,
+          "next": -1,
+          "position": [
+            270.9108136189103,
+            10.275143923222473,
+            -51.14290673510161
+          ],
+          "s": 27.7361757891192,
+          "speed": 5.356128692626953,
+          "stuck_s": 0.1666666716337204,
+          "vmax": 5.906388759613037
+        },
+        {
+          "blocked_s": 0.0,
+          "blocker": "",
+          "gap": null,
+          "lane": 10,
+          "lane_error": 0.08395448517913923,
+          "lane_length": 104.94494265941032,
+          "next": 118,
+          "position": [
+            119.041874342542,
+            7.348919252436403,
+            -130.11499643294005
+          ],
+          "s": 84.98045578074858,
+          "speed": 8.154304504394531,
+          "stuck_s": 0.11666666716337204,
+          "vmax": 8.444366455078125
+        },
+        {
+          "blocked_s": 0.0,
+          "blocker": "",
+          "gap": null,
+          "lane": 10,
+          "lane_error": 0.10098600712879495,
+          "lane_length": 104.94494265941032,
+          "next": -1,
+          "position": [
+            153.4716732997978,
+            9.159170717761,
+            -139.11927132151624
+          ],
+          "s": 46.87173579837294,
+          "speed": 5.789290904998779,
+          "stuck_s": 0.31666672229766846,
+          "vmax": 4.590677261352539
+        },
+        {
+          "blocked_s": 0.23333333432674408,
+          "blocker": "",
+          "gap": null,
+          "lane": 164,
+          "lane_error": 0.46106967459917053,
+          "lane_length": 6.442363053113675,
+          "next": 64,
+          "position": [
+            328.1164327952318,
+            12.568972109223218,
+            -158.7078574464699
+          ],
+          "s": 4.27843675606012,
+          "speed": -0.004971746355295181,
+          "stuck_s": 0.45000016689300537,
+          "vmax": 4.692456245422363
+        },
+        {
+          "blocked_s": 0.0,
+          "blocker": "",
+          "gap": null,
+          "lane": 10,
+          "lane_error": 1.2726301148377888,
+          "lane_length": 104.94494265941032,
+          "next": -1,
+          "position": [
+            181.45827346496927,
+            11.378182599562727,
+            -178.3915776055731
+          ],
+          "s": 0.0,
+          "speed": 4.088824272155762,
+          "stuck_s": 0.05000000447034836,
+          "vmax": 4.0
+        }
+      ],
+      "distance_m": 1335.369136215992,
+      "lanes": 236,
+      "max_lane_error": 1.2726301148377888,
+      "moving": 7,
+      "overturned": 0
+    },
+    "vehicle": {
+      "flooded": false,
+      "forward_speed": 5.56903076171875,
+      "name": "hatchback",
+      "position": [
+        184.47108981238023,
+        8.47332695001179,
+        -99.30813413027697
+      ],
+      "uprightness": 0.9999786019325256,
+      "visual_parts": 0,
+      "visual_parts_loaded": 0,
+      "water_depth": 0.0,
+      "wheel_radius": 0.3100000023841858
+    }
+  },
+  "focus_position_hash": "095cf275a1813351",
+  "frames": 1802,
+  "gpu_telemetry": {
+    "api": "headless",
+    "device_memory_source": "no renderer (headless)",
+    "device_memory_valid": false
+  },
+  "materials": [
+    {
+      "desired": 3,
+      "name": "asphalt",
+      "pending": -1,
+      "refs": 56,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "pavement",
+      "pending": -1,
+      "refs": 227,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "sandstone",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "cobble",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "concrete",
+      "pending": -1,
+      "refs": 159,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "brick",
+      "pending": -1,
+      "refs": 67,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "stone",
+      "pending": -1,
+      "refs": 44,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "wood",
+      "pending": -1,
+      "refs": 77,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "slate",
+      "pending": -1,
+      "refs": 3,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "metal",
+      "pending": -1,
+      "refs": 57,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "glass",
+      "pending": -1,
+      "refs": 67,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "soil",
+      "pending": -1,
+      "refs": 21,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "grass",
+      "pending": -1,
+      "refs": 30,
+      "resident": -1
+    },
+    {
+      "desired": 3,
+      "name": "water_edge",
+      "pending": -1,
+      "refs": 0,
+      "resident": -1
+    }
+  ],
+  "metrics": {
+    "average_fps": 60.00000000000213,
+    "cpu_frame_ms": 0.6299011082130972,
+    "cpu_frame_ms_p50": 0.547157,
+    "cpu_frame_ms_p95": 0.843276,
+    "draws": 0.0,
+    "fallback_count": 0,
+    "gpu_budget_bytes": 0,
+    "gpu_frame_ms": 0.0,
+    "gpu_frame_ms_p50": 0.0,
+    "gpu_frame_ms_p95": 0.0,
+    "gpu_local_bytes": 0,
+    "gpu_scene_ms": 0.0,
+    "gpu_shadow_ms": 0.0,
+    "gpu_transparent_ui_ms": 0.0,
+    "material_changes": 0.0,
+    "median_ms": 16.666666666666668,
+    "over_100_ms": 0,
+    "over_33_3_ms": 0,
+    "over_50_ms": 0,
+    "p95_ms": 16.666666666666668,
+    "p99_ms": 16.666666666666668,
+    "peak_private_commit_bytes": 106274816,
+    "peak_working_set_bytes": 47296512,
+    "private_commit_bytes": 106274816,
+    "resident_geometry_bytes": 16282272,
+    "resident_texture_bytes": 0,
+    "streaming_stalls": 0,
+    "triangles": 0.0,
+    "working_set_bytes": 47296512
+  },
+  "placements": 452,
+  "render": {
+    "draws": 0,
+    "instances": 0,
+    "material_changes": 0,
+    "mesh_binds": 0,
+    "pipeline_changes": 0,
+    "shadow_draws": 0,
+    "triangles": 0
+  },
+  "resolution": [
+    0,
+    0
+  ],
+  "script_failed": false,
+  "script_results": [
+    {
+      "check": "expect traffic_gt 4",
+      "detail": {
+        "cars": 11,
+        "lanes": 236,
+        "moving": 9
+      },
+      "pass": true,
+      "t": 7.999999999999977
+    },
+    {
+      "check": "expect pedestrians_gt 4",
+      "detail": {
+        "lines": 333,
+        "max_ground_gap": 0.0,
+        "moving": 16,
+        "walkers": 16
+      },
+      "pass": true,
+      "t": 7.999999999999977
+    },
+    {
+      "check": "expect possession driving",
+      "detail": {
+        "actual": "driving"
+      },
+      "pass": true,
+      "t": 9.700000000000061
+    },
+    {
+      "check": "expect event entered vehicle 'hatchback' (driver seat)",
+      "detail": null,
+      "pass": true,
+      "t": 9.800000000000066
+    }
+  ],
+  "sim_seconds": 40.01666666666568,
+  "simulation_state_hash": "0f32f5fc989e5f46",
+  "state_hash": "095cf275a1813351",
+  "streaming": {
+    "active_placements": 452,
+    "culled": 0,
+    "pending_meshes": 0,
+    "render_cells": 24,
+    "static_bodies": 427,
+    "visible": 0
+  },
+  "virtual_fps": 60.0,
+  "vsync": false,
+  "world": "castlefield"
+}
