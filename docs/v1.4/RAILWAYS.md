@@ -63,6 +63,31 @@ It then builds:
 
 This is visual and connectivity geometry for authoring. It is not a certified switch-and-crossing design.
 
+## Crossovers
+
+**To add one:**
+
+1. Build the two parallel tracks with **Railway From Curve**, one alignment per track.
+2. Select both, with the track that should get the facing turnout active.
+3. Choose **Infrastructure › Railways › Add Crossover**.
+
+**What it builds:**
+
+- **Two turnouts and a link.** A facing turnout on the active track and a trailing turnout on the other, joined by
+  one link track (`services/railway.crossover`). Each turnout has stock, switch, nose and check rails and long
+  bearers.
+- **Rails meeting in the middle.** With usual track centres, the two turnout zones cover the whole link. Each
+  turnout's diverging rails stop at the middle of the link, so they meet exactly: no gap, and no overlapping rails.
+- **Direction-independent.** The second track can be on either side and drawn in either direction.
+- **Connected graph.** Both tracks are split exactly where the link joins them, so each end of the link is a
+  railway-graph node joining three tracks.
+
+**When it is refused.** Tracks that are not parallel, or that are too close for the chosen crossing angle and lead
+radius, are refused with the reason.
+
+**Defaults.** The default 1 in 9.25 crossing with a 245 m lead radius is a configurable default, not a verified
+standard (see the dimension register).
+
 ## Railway graph
 
 The graph is written to `source/worldbuilder/railway_graph.json`. It holds every track as an edge between nodes.
@@ -72,15 +97,14 @@ runtime yet.
 
 ## Not yet
 
-- Crossovers as one operation (the geometry function `railway.crossover` exists and is tested), double
-  crossovers and diamonds.
+- Double (scissors) crossovers and diamond crossings.
 - Overhead line equipment and signals placement.
 - Tram (grooved-rail) street track.
 - Per-sleeper local overrides that survive a rebuild.
 
 ## Evidence
 
-The Blender 5.3 test is `tests/blender_railway.py`. The renders below are Vulkan on lavapipe; D3D11 and D3D12
+The Blender 5.3 tests are `tests/blender_railway.py` and `tests/blender_crossover.py`. The renders below are Vulkan on lavapipe; D3D11 and D3D12
 have not been run.
 
 | Image | Shows |
@@ -88,3 +112,5 @@ have not been run.
 | `docs/evidence/v1.4/railway_curve_lavapipe.png` | Double track on an R 300 m curve, 2 m formation. |
 | `docs/evidence/v1.4/railway_turnout_lavapipe.png` | Approach to a turnout. |
 | `docs/evidence/v1.4/railway_crossing_lavapipe.png` | The turnout zone: diverging rails, crossing, long bearers. |
+| `docs/evidence/v1.4/crossover_plan_lavapipe.png` | A crossover from above: the link's rails crossing between the tracks, with bearers in both zones. |
+| `docs/evidence/v1.4/crossover_oblique_lavapipe.png` | The crossover at eye level. |
