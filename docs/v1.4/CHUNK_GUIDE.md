@@ -115,6 +115,36 @@ Expansion never changes:
 
 New chunks appear as *Available*.
 
+## Choosing the area of a new project
+
+Use **WorldBuilder › Project › Project area**.
+
+1. **Find the location.** Type it in **Location** and press the target button. Three forms work offline:
+   - latitude, longitude (WGS84), e.g. `53.4757, -2.2549`;
+   - easting northing, e.g. `383250 397625`;
+   - an OS grid reference, e.g. `SJ 8325 9762`.
+
+   The magnifier button searches a place name online with OpenStreetMap Nominatim. It sends one request per
+   click, and the results are © OpenStreetMap contributors. This search is optional.
+2. **Set the area.** The area is centred on the location at the width and height you set. You can also edit
+   the bounds directly.
+3. **Review the estimates** the box shows live:
+   - chunk count, area and the centre's latitude/longitude and grid reference;
+   - terrain vertices, plus the size of the overview;
+   - disk and Blender memory with every chunk loaded, and generation time, for the chosen mode;
+   - what the local cache already covers (EA LiDAR tiles, Overture extracts). This uses exactly the box that
+     Acquire would request.
+   - A note if the area appears to be outside England, because EA LiDAR covers England only.
+4. **Optionally, draw the area on a map.** **Open Map** writes a local page and opens it in your browser. It shows
+   OpenStreetMap tiles, the area and its chunk grid. Click two corners to draw a new rectangle, press **Copy**, then
+   **Paste Area** in Blender. The page needs internet for the tiles. Tiles are viewed only; they are never saved or
+   used as world data.
+5. **Create Project…** creates the project after you choose an empty folder.
+
+The conversions in WorldBuilder and on the map page use the Ordnance Survey Helmert and Transverse Mercator
+formulas. They are accurate to a few metres, which is enough for choosing an area. Acquisition still uses pyproj,
+with OSTN15 where it is installed.
+
 ## Verification
 
 | Area | Evidence |
@@ -139,5 +169,17 @@ New chunks appear as *Available*.
 - after publishing, unloading parks nothing;
 - the overview and reference lines load;
 - expansion to (-1, -1) leaves `world.json` unchanged.
+
+`tests/test_geocoords.py` checks the OS worked example (to 1 cm), agreement with pyproj (under 10 m), grid
+references, the acquisition box, the Nominatim parser and the estimates (36 chunks and about 2.3 M terrain
+vertices for the 1.5 km Castlefield_Full area). `tests/test_map_page.py` checks that the JavaScript conversion
+matches Python to 0.1 mm, using Node. `tests/blender_project_area.py` checks:
+
+- location to area;
+- cache availability for Castlefield (EA cached, 6 Overture extracts);
+- the panel's drawing code;
+- the 5 km limit.
+
+The map page was also loaded in Chromium: the tiles and the chunk grid appear, and two clicks give BNG bounds.
 
 These were verified on Linux. Windows has not been run (see the Windows test plan).

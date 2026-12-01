@@ -84,6 +84,8 @@ class BOBBIN_PT_author(_Base, bpy.types.Panel):
         play.enabled = not tasks.busy()
         play.operator("bobbin.publish_and_play", text="Publish & Play", icon="PLAY").scope = "ALL"
         layout.label(text="Real-world project (EA LiDAR + Overture, EPSG:27700):")
+        from ..operators.project_area import draw_area
+        draw_area(layout, context)
         row = layout.row(align=True)
         row.operator("bobbin.new_geo_project", icon="WORLD")
         row.operator("bobbin.acquire_geo", text="Acquire Data", icon="IMPORT")
