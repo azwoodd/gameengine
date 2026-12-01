@@ -88,6 +88,20 @@ class Grading(unittest.TestCase):
         right = W.water_outline(BANK, dict(P, water_side="right", canal_half_width=5.0))
         self.assertAlmostEqual(max(x for x, _ in right), 5.0)
 
+    def test_facing_walls_share_one_water_body(self):
+        far = [(-12.0, float(y), 1.0) for y in range(0, 41, 4)]               # the other bank, water on its right
+        pf = dict(P, water_side="right", canal_half_width=6.0)
+        pn = dict(P, canal_half_width=6.0)
+        self.assertTrue(W.facing(BANK, pn, far, pf))
+        self.assertTrue(W.facing(BANK, pn, far[::-1], dict(pf, water_side="left")))   # drawn the other way
+        self.assertFalse(W.facing(BANK, pn, far, dict(pf, water_level=0.5)))          # different water level
+        self.assertFalse(W.facing(BANK, pn, [(-30.0, float(y), 1.0) for y in range(0, 41, 4)], pf))  # too far
+        self.assertFalse(W.facing(BANK, pn, far, dict(pf, water_side="left")))        # back to back
+        ring = W.pair_outline(BANK, far)
+        area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1])) / 2
+        self.assertAlmostEqual(area, 12.0 * 40.0)
+        self.assertAlmostEqual(W.pair_outline(BANK, far[::-1])[0][0], ring[0][0])
+
     def test_protrusions_check_triangle_surfaces(self):
         bed = 0.3 - 1.5
         # a triangle whose vertices sit outside the footprint but whose surface crosses the wall top

@@ -161,19 +161,26 @@ def main():
         ok(f"after (both banks): 0 protrusions, no terrain edge crosses either wall's face lines, the whole canal at "
            f"the authored bed ({0.3 - 1.5:.2f} m); the second wall did not undo the first")
 
-        water = [o for o in bpy.context.scene.objects if o.bobbin.role == "WATER"]
-        assert len(water) == 2, [o.name for o in water]
-        for o in water:
-            zs = {round(v.co.z, 4) for v in o.data.vertices}
-            assert zs == {0.3}, zs
-        ok("2 water surfaces at 0.30 m")
+        def water_bodies():
+            out = []
+            for o in bpy.context.scene.objects:
+                if o.bobbin.role == "WATER":
+                    vs = [(v.co.x, v.co.y) for v in o.data.vertices]
+                    area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(vs, vs[1:] + vs[:1]))) / 2
+                    out.append((o, area, {round(v.co.z, 4) for v in o.data.vertices}))
+            return out
+        water = water_bodies()
+        assert len(water) == 1, [o.name for o, _, _ in water]          # one body face to face: no centreline seam
+        o, area, zs = water[0]
+        assert zs == {0.3} and abs(area - WIDTH * 40.0) < 2.0, (zs, area)
+        ok(f"one water body spans the canal from face to face ({area:.0f} m2 at 0.30 m): no seam at the centreline")
 
         snapshot = [tuple(v.co) for v in mesh.vertices]
         build(*[banks[0][i] for i in (0, 2)])
         assert len(mesh.vertices) == len(snapshot), (len(snapshot), len(mesh.vertices))   # cuts are idempotent
         moved = max(abs(a[2] - b.co.z) for a, b in zip(snapshot, mesh.vertices))
         assert moved < 1e-4, moved
-        assert len([o for o in bpy.context.scene.objects if o.bobbin.role == "WATER"]) == 2
+        assert len(water_bodies()) == 1
         ok("re-grading the first wall leaves the terrain (and the second wall's grading) unchanged: no new cuts")
 
         for o in bpy.context.view_layer.objects:
@@ -198,7 +205,10 @@ def main():
                 restored += abs(v.co.z - survey[v.index].value) < 1e-4
         assert checked > 50 and restored == checked, (checked, restored)
         assert json.loads(terrain["bobbin_graded_walls"]).keys() == {banks[0][0]["bobbin_structure_id"]}
-        ok(f"offside wall removed: re-grading restores the surveyed terrain behind it ({checked} vertices)")
+        water = water_bodies()
+        assert len(water) == 1 and abs(water[0][1] - WIDTH / 2 * 40.0) < 2.0, [(o.name, a) for o, a, _ in water]
+        ok(f"offside wall removed: re-grading restores the surveyed terrain behind it ({checked} vertices) and the "
+           "remaining wall gets its own water body back")
         # V1.4 D03 regression: a coarser 2 m grid whose vertices are offset from the wall (ends inside cells, a
         # cut vertex already on the line from the previous cell) - faces through which the line runs from an
         # existing vertex must still be cut

@@ -18,7 +18,7 @@
 | Towpath width | The towpath runs behind the coping, 5 cm below the coping top | 2 m |
 | Blend | Distance over which the grading fades back to the surveyed ground (behind the towpath, beyond the far edge of the water, and past both ends of the wall) | 3 m |
 | Water width from wall | How far the water zone reaches. Use the far bank, or the centreline when the far bank has its own wall | 8 m |
-| Water surface | Adds or updates a water body over the water zone, at the water level and with the bed depth | on |
+| Water surface | Adds or updates a water body over the water zone, at the water level and with the bed depth. Two walls facing each other across one canal share one water body, from face to face | on |
 
 The wall's dimensions (thickness, coping 0.55 × 0.15 m, towpath width) are configurable defaults. They are listed
 in the dimension register with their status (`docs/v1.4/DIMENSION_REGISTER.md`). They are not verified
@@ -31,8 +31,13 @@ All parts are in the wall's structure collection and keep stable IDs across rebu
 - **The wall.** A battered brick water face, the back face, the base, and a sandstone coping that overhangs both
   faces. Brick UVs are in world metres (0.9 m per repeat), so the bricks never stretch.
 - **The towpath.** A setts surface (cobble library material) behind the coping.
-- **The water body** (optional). Its outline runs from the wall's water face out to the water width, as a
-  `WATER` feature that can be swum in.
+- **The water body** (optional), a `WATER` feature that can be swum in.
+  - **One wall:** its outline runs from the wall's water face out to the water width.
+  - **Two facing walls:** when a wall faces another canal wall across one canal, the two share **one** water
+    body, from face to face, with no join at the centreline. The walls must be on each other's water side,
+    roughly parallel, within both water widths, and at the same water level.
+  - **Rebuilding:** rebuilding either wall updates the shared body in place. If one of the walls is deleted (or
+    no longer faces the other), the next rebuild gives the remaining wall its own body again.
 
 ## How the terrain is integrated
 
@@ -96,9 +101,12 @@ All of the following were run on Linux. Direct3D has not been run.
 
 ## Known limitations
 
-- **Water seam.** Walls on both banks each add a water body up to the centreline. Where the two meet, a faint seam
-  can show. To avoid it, turn **Water surface** off on one wall and set the other wall's water width to the full
-  canal width.
+- **Faint line on the water at grazing angles.** In the low oblique lavapipe render, a faint straight line
+  shows on the water.
+  - It is not a join between water bodies: it was there with two bodies and is still there with one, and the
+    top-down view shows uniform water.
+  - It appears to be a reflection artefact of the software renderer. Check it on a real GPU (`WINDOWS_PLAN.md`
+    § 4).
 - **Locks, basins and bridges** (bridge-over-canal) are not generated. Model them as registered infrastructure
   assets (see the handbook).
 - **Bed depth.** The bed depth is a single value per wall. LiDAR does not measure it.

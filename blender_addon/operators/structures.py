@@ -376,31 +376,89 @@ def graded_walls(context, terrain, sid=None, line=None, params=None):
     return [([tuple(q) for q in v["line"]], v["params"]) for v in rec.values()]
 
 
-def canal_water(context, coll, bank, sid, line, params):
-    """WATER feature over the canal: from the wall's water face out to the half-width, at the water level, with
-    the authored depth. Rebuilt in place (same object, same feature ID)."""
-    from ..services import walls as W
+def water_body(context, coll, name, key, ring, level, depth):
+    """A WATER feature (flat polygon `ring` at `level`, `depth` deep) keyed by `key` (WATER_OF): rebuilt in place
+    (same object, same feature ID) wherever it lives."""
     from ..services import scene as scenesvc
-    ring = W.water_outline(line, params)
-    obj = next((o for o in coll.objects if o.get(WATER_OF) == sid), None)
-    mesh = bpy.data.meshes.new(f"{bank.name} water")
-    mesh.from_pydata([(x, y, params["water_level"]) for x, y in ring], [], [list(range(len(ring)))])
+    obj = next((o for o in bpy.data.objects if o.get(WATER_OF) == key), None)
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata([(x, y, level) for x, y in ring], [], [list(range(len(ring)))])
     if obj is None:
-        obj = bpy.data.objects.new(f"{bank.name} water", mesh)
-        obj[WATER_OF] = sid
+        obj = bpy.data.objects.new(name, mesh)
+        obj[WATER_OF] = key
         coll.objects.link(obj)
     else:
         old, obj.data = obj.data, mesh
+        obj.name = name
         if old.users == 0:
             bpy.data.meshes.remove(old)
     obj.matrix_world = Matrix.Identity(4)
     obj.bobbin.role = "WATER"
-    obj.bobbin.water_depth = params["depth"]
+    obj.bobbin.water_depth = depth
     obj[scenesvc.FEATURE_ID] = obj.get(scenesvc.FEATURE_ID) or str(uuid.uuid4())
     obj.display_type = "WIRE"
     context.view_layer.update()
     scenesvc.water_feature(obj)                     # raises ValueError with the reason (e.g. too many corners)
     return obj
+
+
+def canal_water(context, coll, bank, sid, line, params):
+    """WATER feature over the canal: from the wall's water face out to the half-width, at the water level, with
+    the authored depth."""
+    from ..services import walls as W
+    return water_body(context, coll, f"{bank.name} water", sid, W.water_outline(line, params),
+                      params["water_level"], params["depth"])
+
+
+def waters_of(sid):
+    """Water bodies belonging to wall `sid`: its own (key = sid) and shared ones (key = "sidA|sidB")."""
+    return [o for o in bpy.data.objects if sid in str(o.get(WATER_OF, "")).split("|")]
+
+
+def _drop_water(context, obj, sid, keep=None):
+    """Remove wall `sid`'s water body `obj`; a wall that shared it (other than `keep`, the new partner) gets its own
+    water body back."""
+    others = [k for k in str(obj[WATER_OF]).split("|") if k != sid]
+    bpy.data.objects.remove(obj)
+    for k in others:
+        if k == keep:
+            continue
+        ob = next((x for x in context.scene.objects if x.get(STRUCT_ID) == k and x.get(CANAL)), None)
+        if ob is None:
+            continue
+        opar = json.loads(ob[CANAL])
+        if opar.get("water_surface", True):
+            canal_water(context, _structure_collection(context, k, f"canal wall {ob.name}"), ob, k,
+                        curve_points(ob), opar)
+
+
+def canal_waters(context, coll, bank, sid, line, params):
+    """The wall's water: one body shared with a facing wall on the other bank (walls.facing: no seam at the
+    centreline), else its own. A pair that no longer holds (the other wall deleted or moved) is split back into
+    individual bodies. Returns (water object, partner bank or None)."""
+    from ..services import walls as W
+    partner = None
+    for other in context.scene.objects:
+        osid = other.get(STRUCT_ID)
+        if other.type != "CURVE" or not other.get(CANAL) or osid == sid:
+            continue
+        op = json.loads(other[CANAL])
+        if op.get("water_surface", True) and W.facing(line, params, curve_points(other), op):
+            partner = (other, osid, op)
+            break
+    key = "|".join(sorted([sid, partner[1]])) if partner else sid
+    for o in waters_of(sid):
+        if o.get(WATER_OF) != key:
+            _drop_water(context, o, sid, keep=partner[1] if partner else None)
+    if partner is None:
+        return canal_water(context, coll, bank, sid, line, params), None
+    other, osid, op = partner
+    for o in [o for o in bpy.data.objects if o.get(WATER_OF) == osid]:
+        bpy.data.objects.remove(o)                  # the partner's own body is replaced by the shared one
+    ring = W.pair_outline(line, curve_points(other))
+    obj = water_body(context, coll, f"{bank.name} + {other.name} water", key, ring, params["water_level"],
+                     max(params["depth"], op["depth"]))
+    return obj, other
 
 
 class BOBBIN_OT_canal_wall(bpy.types.Operator):
@@ -466,15 +524,19 @@ class BOBBIN_OT_canal_wall(bpy.types.Operator):
         bad = 0
         for t in terrain:
             bad += grade_terrain(t, graded_walls(context, t, sid, line, params), (line, params))
-        water = next((o for o in coll.objects if o.get(WATER_OF) == sid), None)
+        params["water_surface"] = bool(self.water_surface)
+        bank[CANAL] = json.dumps(params)
+        shared = None
         if self.water_surface:
             try:
-                canal_water(context, coll, bank, sid, line, params)
+                _, shared = canal_waters(context, coll, bank, sid, line, params)
             except ValueError as error:
                 self.report({"WARNING"}, f"water surface not added: {error}")
-        elif water is not None:
-            bpy.data.objects.remove(water)
-        bank[CANAL] = json.dumps(params)
+        else:
+            for o in waters_of(sid):
+                _drop_water(context, o, sid)
+        if shared is not None:
+            self.report({"INFO"}, f"one water body with {shared.name} (facing wall on the other bank)")
         if terrain and bad:
             self.report({"WARNING"}, f"{bad} terrain triangle(s) still cross the wall or the water zone")
         self.report({"INFO"}, f"canal wall {V._lengths(line)[-1]:.0f} m; {len(terrain)} terrain mesh(es) cut and "

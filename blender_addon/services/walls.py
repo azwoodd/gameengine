@@ -239,6 +239,46 @@ def water_outline(line, params=None):
     return ring if area > 0 else ring[::-1]
 
 
+def facing(line_a, params_a, line_b, params_b, slack=1.0):
+    """True when walls a and b face each other across one canal: each lies on the other's water side, roughly
+    parallel, with their water zones meeting (distance <= both half-widths + slack) and the same water level.
+    Then one water body spans face to face (pair_outline) instead of two meeting at the centreline (a seam)."""
+    pa, pb = dict(DEFAULTS, **(params_a or {})), dict(DEFAULTS, **(params_b or {}))
+    if abs(pa["water_level"] - pb["water_level"]) > 1e-3:
+        return False
+
+    def offsets(line, p, other):
+        out = []
+        for q in other:
+            st = station(line, q[0], q[1])
+            if st is None or st[3] > 0.5:
+                continue                                    # beyond this wall's ends
+            out.append(side_sign(p) * st[0])                # + = on this wall's water side
+        return out
+    ab, ba = offsets(line_a, pa, line_b), offsets(line_b, pb, line_a)
+    if len(ab) < 2 or len(ba) < 2:
+        return False
+    reach = pa["canal_half_width"] + pb["canal_half_width"] + slack
+    for d in (ab, ba):
+        if min(d) <= 0.5 or max(d) > reach or max(d) - min(d) > 2.0:
+            return False
+    return True
+
+
+def pair_outline(line_a, line_b):
+    """Plan ring (counter-clockwise) of the water between two facing walls: along a's water face, then back
+    along b's."""
+    a = [(x, y) for x, y, _ in line_a]
+    b = [(x, y) for x, y, _ in line_b]
+    da = (a[-1][0] - a[0][0], a[-1][1] - a[0][1])
+    db = (b[-1][0] - b[0][0], b[-1][1] - b[0][1])
+    if da[0] * db[0] + da[1] * db[1] > 0:                   # drawn the same way: walk b backwards
+        b = b[::-1]
+    ring = a + b
+    area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1]))
+    return ring if area > 0 else ring[::-1]
+
+
 def protrusions(triangles, line, params=None, tol=0.02):
     """Terrain triangles (3 world points each) that rise through the wall or above the water: their vertices or
     centroid are inside the wall footprint / water zone but above the bed + tol. Checks the actual triangle
