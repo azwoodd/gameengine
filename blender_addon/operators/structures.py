@@ -540,11 +540,29 @@ def waters_of(sid):
     return [o for o in bpy.data.objects if sid in str(o.get(WATER_OF, "")).split("|")]
 
 
+def _remove_water(context, obj):
+    """Remove a canal water body. If it is in the published revision, a feature tombstone is queued so the next
+    delta removes it from the game too (otherwise a replaced body would stay published under its successor)."""
+    from ..services import scene as scenesvc
+    from ..services import world as worldinfo
+    fid = obj.get(scenesvc.FEATURE_ID)
+    if fid:
+        root = properties.world_dir(context)
+        active = worldinfo.active(root) if root else "none"
+        index = worldinfo.read_index(root, active) if active != "none" else None
+        published = {f["id"] for f in ((index or {}).get("features") or {}).get("water", [])}
+        stones = context.scene.bobbin_world.deletions
+        if fid in published and not any(st.target == fid for st in stones):
+            st = stones.add()
+            st.target, st.kind, st.label = fid, "feature:water", obj.name
+    bpy.data.objects.remove(obj)
+
+
 def _drop_water(context, obj, sid, keep=None):
     """Remove wall `sid`'s water body `obj`; a wall that shared it (other than `keep`, the new partner) gets its own
     water body back."""
     others = [k for k in str(obj[WATER_OF]).split("|") if k != sid]
-    bpy.data.objects.remove(obj)
+    _remove_water(context, obj)
     for k in others:
         if k == keep:
             continue
@@ -579,7 +597,7 @@ def canal_waters(context, coll, bank, sid, line, params):
         return canal_water(context, coll, bank, sid, line, params), None
     other, osid, op = partner
     for o in [o for o in bpy.data.objects if o.get(WATER_OF) == osid]:
-        bpy.data.objects.remove(o)                  # the partner's own body is replaced by the shared one
+        _remove_water(context, o)                   # the partner's own body is replaced by the shared one
     ring = W.pair_outline(line, curve_points(other))
     obj = water_body(context, coll, f"{bank.name} + {other.name} water", key, ring, params["water_level"],
                      max(params["depth"], op["depth"]))

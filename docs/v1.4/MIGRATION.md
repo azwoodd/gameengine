@@ -27,10 +27,13 @@ installs as they are.
   | `uv_transforms` | per-texture UV transforms, e.g. the imported "Floor" material |
   | `channel_ops` and `normal_options` | DDS / legacy texture sets: invert, gloss to roughness, green flip, two-channel normals |
   | `variation` | road surface variation |
+  | `normal_options.layout` (`"rg"` or `"ag"`) | two-channel normals chosen in Texture Import (BC5, DXT5nm); absent for ordinary RGB normals |
 
   A world that uses them needs V1.4: a V1.3 engine or compiler rejects it, because both validate strictly.
-- **Engine.** V1.3 worlds load unchanged. The new `g_Var` shader constants are zero when a material has no
-  variation.
+- **Engine.** V1.3 worlds load unchanged.
+  - The new `g_Var` shader constants are zero when a material has no variation.
+  - The new `g_Weather` frame constant is zero unless you ask for wetness (`--wetness`) or cascade blending
+    (`--shadow-blend 1`), so default frames render as before.
 
 ## What changes when you use V1.4
 
@@ -60,6 +63,10 @@ changed.
   roads show more repeats across than before. Published revisions do not change until you rebuild.
 - **Cross-section changes.** These are stored with the road (`sections`). V1.3 roads have none, so they build
   exactly as before apart from the UV scale.
+- **Crossings and dropped kerbs.** These are stored with the road (`crossings`, `dropped`), and are absent on V1.3
+  roads.
+  - A road gets the extra pavement-ramp vertex row only if it uses one, so other roads keep their geometry.
+  - Roundabouts are ordinary closed roads, with an island object.
 
 ### Large geographic worlds
 
@@ -76,7 +83,10 @@ These items are all new; nothing existing changes:
 
 - the infrastructure library, as `infrastructure_library.json` in the folder set in Preferences;
 - texture mappings, in Blender's config folder `bobbin_worldbuilder/texture_mappings.json`;
-- railways, viaducts, canal walls and the proving ground.
+- railways (with turnouts and crossovers), viaducts, steel and concrete bridges, canal walls, decals and the
+  proving ground;
+- building replacements, in `source\worldbuilder\replacements.json` (see `BUILDING_REPLACEMENT.md`). Full
+  snapshots leave replaced generated buildings out. Back this file up together with `source\`.
 
 Generated railway and structure parts use deterministic IDs, so rebuilding replaces them in place.
 
@@ -89,6 +99,10 @@ Graded terrain stores two things on the terrain mesh:
 
 Re-grading always starts from the surveyed heights. If you delete a wall's curve, rebuilding any other wall
 restores the terrain behind the deleted one.
+
+Two walls facing each other across one canal now share one water body. Rebuilding a wall built before this
+change replaces its own water body with the shared one. The old body is retired through a tombstone in the next
+delta.
 
 ### Prepare Imported Asset
 

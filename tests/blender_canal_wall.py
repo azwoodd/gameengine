@@ -209,6 +209,18 @@ def main():
         assert len(water) == 1 and abs(water[0][1] - WIDTH / 2 * 40.0) < 2.0, [(o.name, a) for o, a, _ in water]
         ok(f"offside wall removed: re-grading restores the surveyed terrain behind it ({checked} vertices) and the "
            "remaining wall gets its own water body back")
+        # the published shared body is retired with a tombstone, so a delta leaves exactly one water body
+        FID = addon.services.scene.FEATURE_ID
+        stones = [s for s in bpy.context.scene.bobbin_world.deletions if s.kind == "feature:water"]
+        assert len(stones) == 1, [(s.target, s.kind) for s in bpy.context.scene.bobbin_world.deletions]
+        assert bpy.ops.bobbin.publish(scope="ALL", mode="DELTA") == {"FINISHED"}
+        addon.services.tasks.run_until_idle(1800)
+        assert addon.services.publish.last["status"] == "published", addon.services.publish.last.get("message")
+        index = addon.services.world.read_index(str(world), addon.services.world.active(str(world)))
+        pub = [f["id"] for f in index["features"]["water"]]
+        assert pub == [water[0][0][FID]], (pub, water[0][0][FID], stones[0].target)
+        ok("delta: the shared water body it replaced is removed from the game (tombstone), only the new body "
+           "is published")
         # V1.4 D03 regression: a coarser 2 m grid whose vertices are offset from the wall (ends inside cells, a
         # cut vertex already on the line from the previous cell) - faces through which the line runs from an
         # existing vertex must still be cut

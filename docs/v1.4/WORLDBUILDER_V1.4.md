@@ -46,6 +46,9 @@ The full guide is `TEXTURE_IMPORT.md`.
   roughness.
 - **Channel operations.** Invert, gloss to roughness, multipliers, a green flip for DirectX normals, and
   two-channel normals.
+- **Normal channels.** Each normal map row has a **Normal channels** choice: RGB, RG (BC5) or AG (DXT5nm, with X
+  in alpha). It is suggested from the file, and a BC3 normal is classified from its colour data. Two-channel
+  normals preview correctly in Blender (Z is rebuilt) and publish with their layout.
 - **Mappings.** Mappings are remembered for each folder.
 - **Atlas Regions.** Define regions on trim sheets and atlases, then assign a region to the selected faces.
 - **Road surface variation.** Gives a library road material macro colour, wear, damp and detail. The variation is
@@ -63,7 +66,11 @@ has a category and verification status; none is presented as a verified standard
 3. **Use registered assets.** Browse, search and mark favourites. Then use **Place** (snaps by connectors),
    **Snap to Curve**, **Repeat Along Curve** (copies share one mesh), or **Replace Selected**.
 4. **Create Proving Ground.** It builds 23 bays with scale references and five cameras each.
-   - The bays include roads, transitions, railways, a turnout, a viaduct and canals, built with the tools below.
+   - All 23 bays are built with the tools below. They include:
+     - roads, transitions, a roundabout, dropped kerbs and a zebra crossing;
+     - railways, a turnout and a crossover;
+     - a viaduct and three bridges;
+     - canals and terrain grading.
    - **Validation Report** checks dimensions, connectors and materials.
    - Approving the art is up to you. See `PROVING_GROUND.md`.
 
@@ -72,9 +79,13 @@ has a category and verification status; none is presented as a verified standard
 | Tool | Where | Guide |
 | --- | --- | --- |
 | **Cross-Section Change**: width, each pavement, kerb height and lanes change along a road with smooth tapers. **Edge Curves**: kerb lines for repeating fixed-size kerbs. | Author › Roads | `ROAD_TRANSITIONS.md` |
-| **Railway From Curve**: single or multi-track, gauge, cant, sleepers as one shared mesh, chunk-bounded pieces. **Rebuild Railways**. **Add Turnout**. | Infrastructure › Railways | `RAILWAYS.md` |
+| **Dropped Kerb**, **Crossing** (zebra: stripes, give-way lines, zig-zags, Belisha beacons, dropped kerbs and tactile paving on both sides) and **Roundabout** (a one-way ring with an island; approaches trimmed and joined). | Author › Roads | `ROAD_FEATURES.md` |
+| **Railway From Curve**: single or multi-track, gauge, cant, sleepers as one shared mesh, chunk-bounded pieces. **Rebuild Railways**. **Add Turnout**. **Add Crossover**: select two parallel tracks; a facing and a trailing turnout joined by one link. | Infrastructure › Railways | `RAILWAYS.md` |
 | **Viaduct From Alignment**: piers placed clear of the roads and railways it crosses, custom pier stations, semicircular or segmental arches, brick at true scale. | Infrastructure › Structures | `VIADUCTS.md` |
-| **Canal Wall From Curve**: wall, coping, towpath and water. The terrain is cut and graded exactly, walls on both banks work together, and re-grading never compounds. | Infrastructure › Structures | `CANAL_WALLS.md` |
+| **Bridge From Alignment**: steel plate girder, steel lattice truss or concrete road bridge, sharing the viaduct's pier planning and clearance report. | Infrastructure › Structures | `BRIDGES.md` |
+| **Canal Wall From Curve**: wall, coping, towpath and water. The terrain is cut and graded exactly, walls on both banks work together and share one water body, and re-grading never compounds. | Infrastructure › Structures | `CANAL_WALLS.md` |
+| **Project Decal** / **Re-project**: a texture decal (stain, crack, marking) projected onto the surfaces under it. | Assets / Collections | `RENDERING.md` |
+| **Replace Building** / **Restore**: your finished building replaces a generated one; the generated one stays as a wireframe reference, and the two are never published together. | Assets / Collections | `BUILDING_REPLACEMENT.md` |
 
 Every generated part keeps a stable ID when you rebuild it. Parts that are no longer generated are removed from the
 published world through tombstones.
@@ -83,15 +94,25 @@ published world through tombstones.
 
 - **Material scale on roads.** Road materials now have the same physical scale across the road as along it.
 - **Road surface variation.** It shows on materials that use it.
+- **Wet surfaces and shadows.** `--wetness 0..1` (or the F1 slider) darkens porous surfaces and adds sheen and
+  puddles. `--shadow-blend 1` blends between shadow cascades. See `RENDERING.md`.
 - **Instancing.** Many placements of one asset (sleepers, kerbs) draw as instances: 974 railway placements draw in
   about 63 calls. See `PERFORMANCE.md`.
 
-## 7. Not in V1.4 yet
+## 7. Motion capture from video
+
+`VIDEO_TO_MOTION.md` describes the route from video to game animation. You capture and reconstruct with an
+external tool (for example FreeMoCap), then use the existing Map Names, Animation source, Motion Clean-up and
+Publish Character tools. It also lists each candidate tool's licence status. No pose estimator is built into
+WorldBuilder.
+
+## 8. Not in V1.4 yet
 
 - **Missing tools:**
-  - a crossover tool (the geometry exists as a tested service function);
-  - roundabouts, dropped kerbs and pedestrian crossings (empty proving-ground bays);
-  - steel and concrete bridge families (placeholders).
+  - double crossovers and diamond crossings;
+  - signal-controlled crossings and mini-roundabouts;
+  - locks and basins;
+  - pose estimation from video inside WorldBuilder.
 - **Dimensions from primary UK standards.** These could not be fetched from this environment, so the affected
   dimensions are marked secondary or unverified.
 - **Not run:** Windows, D3D11, D3D12 and real-GPU performance. `WINDOWS_PLAN.md` lists what to run on your PC.

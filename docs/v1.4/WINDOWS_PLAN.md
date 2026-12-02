@@ -52,7 +52,7 @@ one:
 
 ```powershell
 $env:BLENDER_USER_CONFIG="$env:TEMP\wb14\config"; $env:BLENDER_USER_SCRIPTS="$env:TEMP\wb14\scripts"; $env:BLENDER_USER_EXTENSIONS="$env:TEMP\wb14\ext"
-foreach ($t in "smoke","worldbuilder","identity","roads","road_network","road_transition","railway","viaduct","canal_wall","infrastructure","proving_ground","dds_import","road_variation","import_normals","chunk_manager","project_area","material_browser") {
+foreach ($t in "smoke","worldbuilder","identity","roads","road_network","road_transition","railway","viaduct","canal_wall","infrastructure","proving_ground","dds_import","road_variation","import_normals","chunk_manager","project_area","material_browser","crossover","bridges","road_features","decals","building_replace") {
   & "<path to blender.exe>" --background --factory-startup --python-exit-code 1 --python "tests\blender_$t.py" -- --zip dist\WorldBuilder_V1.4.zip *> "docs\evidence\v1.4\windows\blender_$t.log"
   "$t exit $LASTEXITCODE"
 }
@@ -94,7 +94,8 @@ Each Linux evidence image in `docs/evidence/v1.4/` was rendered from a world tha
 3. Compare each render with the lavapipe image.
 
 The commands and cameras are listed in each doc's Evidence section (`CANAL_WALLS.md`, `ROAD_TRANSITIONS.md`,
-`RAILWAYS.md`, `VIADUCTS.md`, `PROVING_GROUND.md`, `TEXTURE_IMPORT.md`). For example:
+`RAILWAYS.md`, `VIADUCTS.md`, `BRIDGES.md`, `ROAD_FEATURES.md`, `RENDERING.md`, `PROVING_GROUND.md`,
+`TEXTURE_IMPORT.md`). For example:
 
 ```powershell
 build\windows-runtime\engine\BobbinMill.exe --world C:\tmp\canal_world --backend d3d11 --width 800 --height 450 --camera 4.5 3.2 -2 25 -14 --time 14 --virtual-fps 30 --screenshot docs\evidence\v1.4\windows\canal_wall_towpath_d3d11.png --screenshot-at 2 --duration 3
@@ -106,6 +107,17 @@ build\windows-runtime\engine\BobbinMill.exe --world C:\tmp\canal_world --backend
 - the same material scale: brick 0.9 m and road 4 m per repeat;
 - the road surface variation is visible but subtle;
 - no black or missing materials.
+
+**New in the refresh (E01): check these on both D3D backends.**
+
+- `--wetness 0` and `--wetness 1` on the road world: porous surfaces darken, sheen appears, puddles stay
+  in place as the camera moves.
+- `--shadow-blend 0` and `1` while walking through a cascade boundary: with blending on, the shadow edge should not
+  pop.
+- The canal water at a low grazing angle: lavapipe shows a faint straight line that is not a join between
+  bodies. Report whether a real GPU shows it.
+- The decal world (`blender_decals.py --keep`): the stain sits on the surface with no flicker.
+- DXT5nm and BC5 normals (`blender_dds_import.py --keep`): the lighting matches the RGB normal version.
 
 If D3D12 fails, send the log. The renderer's DirectX shaders compile on Windows only.
 
