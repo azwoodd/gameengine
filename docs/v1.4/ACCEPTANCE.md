@@ -35,7 +35,7 @@ Each criterion has one of these statuses:
 | 4 | Different geographic projects coexist without cache corruption | **PASS** | G06: coverage-aware cache. 11 tests cover small/large ordering, unrelated and overlapping projects, tampered and partial extracts, and V1.3 extracts (`test_geocache`). |
 | 5 | A 36-chunk Castlefield area can be managed in bounded batches | **PARTIAL** | B01: a batch generates one worker at a time, skips completed chunks, and can be paused, cancelled, resumed and retried. Batch state persists in `batch.json`. Verified in Blender 5.3 on the real offline cache (`blender_chunk_manager.py`), but not on all 36 Castlefield_Full chunks: that cache is on the user's PC. |
 | 6 | Existing worlds expand without shifting existing coordinates | **PASS** | B01, Expand World: `world.json` is untouched, a `geo.json` backup is made, and there is no recalibration once chunks exist (`blender_chunk_manager.py`, `test_chunk_manager`). |
-| 7 | Reference geometry can be separated from production assets | **PASS** | B01: generation modes full / blockout / reference / terrain. Reference records are never published, and the REFERENCE role is excluded from publish (`test_generation_modes`, `blender_chunk_manager.py`, `blender_proving_ground.py`). |
+| 7 | Reference geometry can be separated from production assets | **PASS** | B01: generation modes full / blockout / reference / terrain. Reference records are never published, and the REFERENCE role is excluded from publish (`test_generation_modes`, `blender_chunk_manager.py`, `blender_proving_ground.py`). W01, Replace Building: a generated building becomes a wireframe reference linked to the authored replacement. A delta removes the generated building, full snapshots leave it out of the base, publishing both is refused, and Restore undoes it (`blender_building_replace.py`). |
 | 8 | Detailed chunks can be loaded and unloaded safely | **PASS** | B01: unloading parks the chunk to `parked/c_i_j.blend` and reloading restores it exactly. Edit detection uses signatures (`blender_chunk_manager.py`). |
 | 9 | Local publishing preserves unrelated content | **PASS** | B01: a delta is forced, and full snapshots are refused, while any chunk is unloaded or parked. Deletions happen only through tombstones (`blender_chunk_manager.py`). |
 | 10 | Normal Blender duplication assigns appropriate IDs | **PASS** | ID01: Shift+D gives a new placement and a new asset; Alt+D gives a new placement and keeps the shared asset. Hierarchies, materials and collections are covered, and a saved duplicate is repaired on load (`blender_identity.py`). Copy-paste between files and interactive undo need a window: NOT RUN. |
@@ -45,11 +45,11 @@ Each criterion has one of these statuses:
 | 14 | Road junctions connect cleanly | **PASS** (lavapipe) | V1.3 transactional junction network (kerb returns, patch, corners, give-way lines; `blender_road_network.py`). V1.4 lays a junction out with the cross-section at the cut and per-side pavements, with no stray pavement where a side has none (`test_road_transitions` Junction, `road_transition_plan_lavapipe.png`). |
 | 15 | Railway tracks maintain correct gauge through curves | **PASS** | D01: inner running faces measured 1.4350 m apart on the meshes, on the straight and through an R 300 m curve (`blender_railway.py`). |
 | 16 | Repeated sleepers are placed efficiently | **PASS** (lavapipe) | D01: 945 sleepers share one mesh at 0.65 m spacing. Performance evidence: 974 placements render in about 63 draws per frame, because one sleeper asset serves 946 placements (`docs/v1.4/PERFORMANCE.md`). |
-| 17 | Railway turnouts have valid geometry and connectivity | **PARTIAL** | D01: turnout stock, switch, nose and check rails, long bearers, and splitting of the railway graph at the toe are validated (`test_railway`, `blender_railway.py`). Crossover geometry is a tested service function, but has no operator yet. |
+| 17 | Railway turnouts have valid geometry and connectivity | **PASS** (lavapipe) | D01: turnout stock, switch, nose and check rails, long bearers, and splitting of the railway graph at the toe are validated (`test_railway`, `blender_railway.py`). D06, Add Crossover: a facing and a trailing turnout joined by one link, in both orientations. The link rails meet at its middle, and the graph has a node of degree 3 at each end. Tracks too close or not parallel are refused (`blender_crossover.py`, `crossover_*_lavapipe.png`). Double crossovers and diamonds are NOT IMPLEMENTED; they are not required by the criterion. |
 | 18 | Viaducts support variable spans and custom pier placement | **PASS** (lavapipe) | D02: piers avoid crossings, and explicit pier stations rebuild with the same IDs. Bricks stay at 0.9 m per repeat on every span, clearance is checked, and wide spans are flattened to segmental (`test_viaduct`, `blender_viaduct.py`). |
 | 19 | Canal walls integrate with terrain without visible triangular intersections | **PASS** (lavapipe) | D03/D05: 1228 → 0 protrusions with walls on both banks, plus a 2 m offset-grid regression. No terrain edge crosses the wall faces, the far side slopes, re-grading is idempotent, and removing a wall restores the survey (`test_walls`, `blender_canal_wall.py`, `canal_wall_*_lavapipe.png`). |
 | 20 | Infrastructure materials retain their intended physical scale | **PASS** (lavapipe) | World-metre UVs on: roads, now across as well as along (D04); viaduct brick (D02); canal brick and stone (D03); railway components; infrastructure templates (C02). |
-| 21 | Production-style assets can be evaluated in a controlled proving ground | **PARTIAL** | C03/D05: 23 bays (15 built with the construction tools, 4 placeholders, 4 pending), 5 cameras each with matching engine arguments, a validation report, Replace Selected, and publishing (`blender_proving_ground.py`, `proving_ground_*_lavapipe.png`). Roundabout, dropped kerb, crossing and crossover are pending; the steel and concrete bridge bays are placeholders. Artistic approval is the user's. |
+| 21 | Production-style assets can be evaluated in a controlled proving ground | **PASS** (lavapipe) | C03/D05–D08: all 23 bays are built with the construction tools, including the roundabout, dropped kerbs, crossing, crossover, three bridge families and terrain grading. Each bay has 5 cameras with matching engine arguments. The proving ground has a validation report, Replace Selected (an HB2 kerb placeholder is replaced in the test) and publishing (`blender_proving_ground.py`, `proving_ground_*_lavapipe.png`). Evaluation is possible; **artistic approval is the user's** and is not claimed. |
 | 22 | The user receives usable modelling dimensions, templates and placement instructions | **PARTIAL** | C01/C02: the handbook (19 component sheets with SVG cross-sections), the dimension register (54 entries, each with a category and verification status), the templates and the placement tools. The primary UK standards could not be fetched here, so their values are marked secondary or unverified, never verified. |
 | 23 | Existing V1.3 functionality and regression tests remain intact | **PASS** (Linux) | At release: runtime_tests 425/0, streaming_tests 536/0, Python 436 OK (4 skipped), all 29 Blender 5.3 suites pass. The release run found one regression (`blender_vehicle`: identical wheels no longer shared an asset, caused by ID01). It was fixed as ID02 and the suite re-passed (`docs/v1.4/RELEASE.md`). Windows NOT RUN. |
 
@@ -57,10 +57,18 @@ Each criterion has one of these statuses:
 
 | Status | Count |
 | --- | --- |
-| PASS | 17 (7 of them rendered only through Vulkan lavapipe) |
-| PARTIAL | 6 |
+| PASS | 19 (9 of them rendered only through Vulkan lavapipe) |
+| PARTIAL | 4 |
 | BLOCKED | 0 |
 | NOT IMPLEMENTED | 0 |
 
-Every PARTIAL is missing either a Windows run, the user's real 36-chunk data, primary-standard verification, or the
-named sub-features: the crossover tool, roundabouts, dropped kerbs, crossings, and steel and concrete bridges.
+Each PARTIAL is missing one of these:
+
+- **1 and 3:** a Windows run;
+- **5:** the user's real 36-chunk data;
+- **22:** checking against the primary UK standards.
+
+The brief's other items in this refresh are complete and documented:
+
+- §27, building replacement: `BUILDING_REPLACEMENT.md`;
+- §29, video to motion: `VIDEO_TO_MOTION.md`, research and workflow only, with no pose estimator built in.

@@ -30,8 +30,10 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | E01 rendering audit: cascade blending, wetness, mesh decals | docs/v1.4/RENDERING.md - lavapipe PASS (D3D NOT RUN) |
 | D07 steel / concrete bridge families | docs/v1.4/BRIDGES.md - Blender 5.3 + lavapipe PASS |
 | W01 replace generated buildings with authored ones (§27) | docs/v1.4/BUILDING_REPLACEMENT.md - Blender 5.3 PASS |
+| §29 video to motion: research + workflow | docs/v1.4/VIDEO_TO_MOTION.md (no pose estimator built in; licences reported, not verified from LICENSE files) |
+| D10 replaced canal water bodies retired with tombstones | Blender 5.3 PASS (found while writing migration notes) |
 | T05 two-channel normals (BC5 / DXT5nm) in Texture Import | Blender 5.3 PASS |
-| D05 proving ground bays on the Phase D tools + canal cut fix | 15 built / 4 placeholder / 4 pending - Blender 5.3 + lavapipe PASS |
+| D05 proving ground bays on the Phase D tools + canal cut fix | Blender 5.3 + lavapipe PASS (now 23/23 built after D06-D08) |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
 
 ## Deliverables (brief §34)
@@ -40,7 +42,7 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | Acceptance criteria (§33) | docs/v1.4/ACCEPTANCE.md |
 | Migration instructions | docs/v1.4/MIGRATION.md |
 | Windows build and validation plan | docs/v1.4/WINDOWS_PLAN.md |
-| WorldBuilder guide | docs/v1.4/WORLDBUILDER_V1.4.md (+ CHUNK_GUIDE, TEXTURE_IMPORT, RAILWAYS, VIADUCTS, CANAL_WALLS, ROAD_TRANSITIONS, PROVING_GROUND) |
+| WorldBuilder guide | docs/v1.4/WORLDBUILDER_V1.4.md (+ CHUNK_GUIDE, TEXTURE_IMPORT, RAILWAYS, VIADUCTS, BRIDGES, CANAL_WALLS, ROAD_TRANSITIONS, ROAD_FEATURES, RENDERING, BUILDING_REPLACEMENT, VIDEO_TO_MOTION, PROVING_GROUND) |
 | Infrastructure handbook, dimension register, templates | docs/v1.4/handbook/, docs/v1.4/DIMENSION_REGISTER.md, Create Template |
 | Performance evidence | docs/v1.4/PERFORMANCE.md (lavapipe: draw counts, instancing, scaling; real-GPU timings NOT RUN) |
 | Visual evidence | docs/evidence/v1.4/*_lavapipe.png |
@@ -48,13 +50,16 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | Packages | release/V1.4/ (gitignored): Engine_V1.4.zip (git archive of the release commit), WorldBuilder_V1.4.zip, SHA256SUMS.txt; see docs/v1.4/RELEASE.md |
 
 ## Next (priority order)
-1. Windows: run docs/v1.4/WINDOWS_PLAN.md on the user's PC (D3D11/D3D12, real-GPU benchmarks, 36 real chunks).
+1. Windows: run docs/v1.4/WINDOWS_PLAN.md on the user's PC (D3D11/D3D12 incl. wetness, cascade blending, decals,
+   two-channel normals and the grazing-angle canal water line; real-GPU benchmarks; 36 real chunks).
 2. Phase C follow-up: verify the register against the primary standards once gov.uk / historicengland.org.uk /
    networkrail.co.uk are reachable (update data/infrastructure/dimensions.json, run scripts/build_infra_handbook.py).
-3. Phase D remainder: double crossovers and diamonds; signal-controlled crossings; mini-roundabouts.
-5. Phase E remainder (docs/v1.4/RENDERING.md "Not yet"): reflection probes / SSR, SSAO, atmosphere, rain particles,
-   projected decals; Phase F: characters / vehicles / video-to-motion (docs/v1.4/VIDEO_TO_MOTION.md).
-6. Kerb template reference mesh has n-gon caps: publishing it warns "Could not calculate tangents" (harmless; triangulate the caps in build_template).
+3. Phase D remainder: double crossovers and diamonds; signal-controlled crossings; mini-roundabouts; locks/basins.
+4. Phase E remainder (docs/v1.4/RENDERING.md "Not yet"): reflection probes / SSR, SSAO, atmosphere, rain particles,
+   deferred/projected decals.
+5. Phase F: a licence-clean video pose path if wanted (docs/v1.4/VIDEO_TO_MOTION.md "What is not done").
+6. Kerb template reference mesh has n-gon caps: publishing it warns "Could not calculate tangents" (harmless;
+   triangulate the caps in build_template).
 
 Add-on is now 1.4.0 (`dist/WorldBuilder_V1.4.zip`; Blender tests default to it).
 
