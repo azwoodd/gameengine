@@ -27,31 +27,45 @@ sha256sum -c SHA256SUMS.txt
 
 Platform: Linux container (clang release build, 4 cores, no GPU), Blender 5.3.0, Mesa lavapipe Vulkan.
 
+This release is the **V1.4 refresh**. It adds the completion work: crossover, two-channel normals, the shared
+canal water body, steel and concrete bridges, road features, rendering (E01), building replacement (W01), and
+the video-to-motion workflow. It supersedes the first V1.4 packages, which were built from `6a6de00`.
+
 | Check | Result |
 | --- | --- |
 | Native build (`cmake --build build/linux --parallel 2`) | exit 0 |
 | `runtime_tests` | 425 checks, 0 failures |
 | `streaming_tests` | 536 checks, 0 failures |
-| Python suite (`python -B -m unittest discover -s tests`) | 436 tests, OK, 4 skipped |
-| Blender 5.3 suites (all 29 `tests/blender_*.py`) | 29 / 29 pass (see below) |
+| Python suite (`python -B -m unittest discover -s tests`) | 461 tests, OK, 4 skipped |
+| Blender 5.3 suites (all 34 `tests/blender_*.py`) | 34 / 34 pass (see below) |
 
-**How the Blender suites were run.** The full sequence ran at commit `6adb9ef`. In that run, 28 suites passed and
-`blender_vehicle` **failed**: identical wheels published as four assets.
+**How the checks were run.** The full sequence ran, one step at a time, at commit `572da80`:
 
-That failure was a V1.4 regression from the automatic duplicate-ID repair (ID01). It was fixed as **ID02**, in
-commit `dda947a`. At that commit:
+- the native build and both native test suites;
+- the Python suite (461 tests, OK, 4 skipped);
+- all 34 Blender suites.
 
-- `blender_vehicle` passes;
-- `blender_identity`, `blender_smoke`, `blender_worldbuilder` and `blender_viaduct` were rerun and pass;
-- the Python suite was rerun and passes (436 tests, OK, 4 skipped).
+33 suites passed. `blender_worldbuilder` **failed** at Rollback with a `NameError`. This was a regression from
+this refresh: the building-replacement publish check had also been inserted into rollback. It was fixed as
+**W02**, in commit `a5ba4b4`. At that commit:
 
-The other suites were not rerun after ID02. The fix touches only meshes that carry the new `bobbin_derived_id`
-flag, which is set only by the vehicle bake.
+- `blender_worldbuilder` passes;
+- the Python suite was rerun and passes.
 
-**The 29 suites:** assets, canal_wall, character, chunk_manager, dds_import, devworld, floor_material, geo,
-identity, import_normals, infrastructure, material_browser, mocap, osm, osm_sites, project_area, proving_ground,
-publish_play, railway, rig_fit, road_network, road_transition, road_variation, roads, smoke, terrain_layers,
-vehicle, viaduct and worldbuilder.
+No other suite rolls back, so the other 33 were not rerun.
+
+Earlier in the refresh, writing the migration notes exposed **D10**: replaced canal water bodies stayed
+published after a delta. It was fixed before this run, and `blender_canal_wall` checks it.
+
+**The 34 suites:**
+
+- **The 29 from the first V1.4 release:** assets, canal_wall, character, chunk_manager, dds_import, devworld,
+  floor_material, geo, identity, import_normals, infrastructure, material_browser, mocap, osm, osm_sites,
+  project_area, proving_ground, publish_play, railway, rig_fit, road_network, road_transition, road_variation,
+  roads, smoke, terrain_layers, vehicle, viaduct and worldbuilder.
+- **New in the refresh:** bridges, building_replace, crossover, decals and road_features.
+
+`chunk_manager`, `geo` and `osm_sites` ran with `--gis-python` on the real offline cache.
 
 ## Not run
 
