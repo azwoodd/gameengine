@@ -172,6 +172,7 @@ void draw_diagnostics(DiagnosticsState& ui, Game& game, World& world, AssetManag
         ImGui::SliderInt("view (lit/normals/albedo)", &lighting.debug_view, 0, 2);
         ImGui::SliderFloat("exposure", &lighting.exposure, 0.2f, 4.f);
         ImGui::SliderFloat("fog", &lighting.fog_density, 0.f, 0.01f, "%.4f");
+        ImGui::SliderFloat("wetness", &lighting.wetness, 0.f, 1.f, "%.2f");  // V1.4: rain-soaked surfaces, puddles
         if (auto* st = game.settings) {
             ImGui::Checkbox("vsync", &st->vsync);
             ImGui::SliderFloat("field of view", &st->fov_deg, 40.f, 100.f);

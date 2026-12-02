@@ -101,6 +101,7 @@ struct FrameCB {
     float light_color[kMaxPointLights][4];  // rgb (intensity included)
     float light_dir[kMaxPointLights][4];    // xyz spot direction, w cos outer angle (-2 = point light)
     float camera_pos[4];                    // V1.3: camera world position (terrain world-space tiling)
+    float weather[4];                       // V1.4: x wetness 0..1, y shadow cascade blend band (0 = off)
 };
 struct MaterialCB {
     float base_color[4];
@@ -1445,6 +1446,9 @@ void Renderer::end_frame() {
         cb->camera_pos[1] = float(cam.position.y);
         cb->camera_pos[2] = float(cam.position.z);
         cb->camera_pos[3] = 1.f;
+        cb->weather[0] = std::max(0.f, std::min(1.f, L.wetness));
+        cb->weather[1] = d.settings.shadow_blend ? 0.15f : 0.f;
+        cb->weather[2] = cb->weather[3] = 0.f;
         cb->params2[0] = L.ambient;
         cb->params2[1] = float(L.debug_view);
         cb->params2[2] = float(std::fmod(d.time_s, 1000.0));

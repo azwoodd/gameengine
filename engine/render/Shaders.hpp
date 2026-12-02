@@ -23,6 +23,7 @@ cbuffer cbFrame
     float4   g_LightColor[32];  // rgb colour x intensity
     float4   g_LightDir[32];    // xyz spot direction, w cos outer angle (< -1: point light)
     float4   g_CameraPos;       // V1.3: camera world position (runtime axes, m) - world-space terrain tiling
+    float4   g_Weather;         // V1.4: x wetness 0..1, y shadow cascade blend band (fraction of a cascade, 0 = off)
 };
 
 static const float PI = 3.14159265;
@@ -143,12 +144,8 @@ struct PSIn
     float4 Extra : EXTRA;
 };
 
-float ShadowFactor(float3 wpos, float3 n)
+float ShadowCascade(int c, float3 wpos, float3 n)
 {
-    float depth = dot(wpos, g_ViewForward.xyz);
-    int c = depth < g_CascadeEnd.x ? 0 : (depth < g_CascadeEnd.y ? 1 : 2);
-    if (depth > g_CascadeEnd.z)
-        return 1.0;
     float3 offsetPos = wpos + n * (0.04 + 0.06 * c);
     float4 sp = mul(float4(offsetPos, 1.0), g_ShadowViewProj[c]);
     float2 uv = sp.xy * float2(0.5, -0.5) + 0.5;
@@ -161,7 +158,26 @@ float ShadowFactor(float3 wpos, float3 n)
     [unroll] for (int y = -1; y <= 1; ++y)
         [unroll] for (int x = -1; x <= 1; ++x)
             s += g_Shadow.SampleCmpLevelZero(g_Shadow_sampler, uv + float2(x, y) * texel, d);
-    s /= 9.0;
+    return s / 9.0;
+}
+
+float ShadowFactor(float3 wpos, float3 n)
+{
+    float depth = dot(wpos, g_ViewForward.xyz);
+    int c = depth < g_CascadeEnd.x ? 0 : (depth < g_CascadeEnd.y ? 1 : 2);
+    if (depth > g_CascadeEnd.z)
+        return 1.0;
+    float s = ShadowCascade(c, wpos, n);
+    // V1.4 Phase E: blend into the next cascade over the last part of this one (no visible line where the shadow
+    // resolution changes); off when the band is 0 (quality setting)
+    if (g_Weather.y > 0.0 && c < 2)
+    {
+        float end = c == 0 ? g_CascadeEnd.x : g_CascadeEnd.y;
+        float start = c == 0 ? 0.0 : g_CascadeEnd.x;
+        float t = saturate((depth - (end - g_Weather.y * (end - start))) / max(g_Weather.y * (end - start), 1e-3));
+        if (t > 0.0)
+            s = lerp(s, ShadowCascade(c + 1, wpos, n), t);
+    }
     float fade = saturate((g_CascadeEnd.z - depth) / (g_CascadeEnd.z * 0.1));
     return lerp(1.0, s, fade * g_Params2.w);
 }
@@ -184,7 +200,6 @@ float3 F_Schlick(float3 f0, float VoH)
     return f0 + (1.0 - f0) * pow(1.0 - VoH, 5.0);
 }
 
-#if !TERRAIN
 // V1.4 Phase T.7: deterministic value noise on absolute world coordinates (camera-relative WPos + camera world
 // position), integer-hashed per lattice cell, so a surface varies identically across chunk seams, frames and runs;
 // no textures. Planar coordinates follow the geometric normal's dominant axis (roads: x/z; walls: x/y or z/y).
@@ -212,6 +227,25 @@ float VarFbm(float2 p, uint seed)
 {
     return VarNoise(p, seed) * 0.5 + VarNoise(p * 2.03 + 17.1, seed + 1u) * 0.3 + VarNoise(p * 4.11 + 41.7, seed + 2u) * 0.2;
 }
+// V1.4 Phase E: wet surfaces (rain). Porous materials darken (albedo towards albedo^2) and every surface gets
+// glossier; upward-facing surfaces collect puddles in low patches of world-space noise (flat, mirror-like water
+// that hides the material's normal detail). Walls only darken a little (water runs off). Deterministic in world
+// space, so puddles stay put across chunk seams and frames.
+void WetSurface(float3 wposRel, float3 Ngeo, float metal, inout float3 albedo, inout float rough, inout float3 N)
+{
+    float wet = g_Weather.x;
+    float up = saturate(Ngeo.y * 2.0 - 0.6);
+    float soak = wet * lerp(0.35, 1.0, up) * (1.0 - metal);
+    albedo = lerp(albedo, albedo * albedo, soak * 0.55);
+    rough = lerp(rough, rough * 0.55 + 0.06, wet * lerp(0.4, 1.0, up));     // a sheen, not a mirror
+    float3 w = wposRel + g_CameraPos.xyz;
+    float puddle = smoothstep(0.68, 0.74, VarFbm(w.xz * 0.21 + 33.0, 977u)) * up * saturate(wet * 1.6 - 0.4);
+    albedo *= 1.0 - 0.25 * puddle;
+    rough = lerp(rough, 0.02, puddle);
+    N = normalize(lerp(N, Ngeo, puddle));
+}
+
+#if !TERRAIN
 void SurfaceVariation(float3 wposRel, float3 Ngeo, inout float3 albedo, inout float rough, inout float3 N)
 {
     float3 w = wposRel + g_CameraPos.xyz;
@@ -321,6 +355,8 @@ float4 Shade(PSIn i, bool frontFace)
     if (dot(g_Var[0], 1.0.xxxx) > 0.0)
         SurfaceVariation(i.WPos, Ngeo, base.rgb, rough, N);
 #endif
+    if (g_Weather.x > 0.0)
+        WetSurface(i.WPos, normalize(i.Nrm), metal, base.rgb, rough, N);
 
     float3 V = normalize(-i.WPos);
     float3 L = g_SunDir.xyz;

@@ -44,6 +44,8 @@ struct Options {
     bool headless = false, vsync = true, validation = false, fullscreen = false;
     bool vsync_from_cli = false;
     int msaa = 4;  // V1.3: --no-vsync wins over the saved setting for this run (not persisted)
+    float wetness = 0.0f;       // V1.4: --wetness 0..1 (rain-soaked surfaces and puddles)
+    bool shadow_blend = true;   // V1.4: --shadow-blend 0|1 (cascade transition blending; comparison runs)
     double virtual_fps = 0, duration = 0, screenshot_at = 3.0;
     fs::path camera_trace;  // V1.3: per-frame camera CSV (motion smoothness, defect E03)
     float lod_pixel_error = 1.0f;
@@ -128,6 +130,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--height") o.height = std::stoi(next());
         else if (a == "--fullscreen") o.fullscreen = true;
         else if (a == "--msaa") o.msaa = std::max(1, std::min(8, std::stoi(next())));  // V1.3: 1 = off
+        else if (a == "--wetness") o.wetness = std::max(0.f, std::min(1.f, std::stof(next())));  // V1.4
+        else if (a == "--shadow-blend") o.shadow_blend = std::stoi(next()) != 0;               // V1.4
         else if (a == "--no-vsync") {
             o.vsync = false;
             o.vsync_from_cli = true;
@@ -162,7 +166,8 @@ bool parse_args(int argc, char** argv, Options& o) {
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
                         "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE] [--msaa 1|2|4|8]\n"
                         "           [--camera-trace OUT.csv]  (per-frame camera position/direction/boom for smoothness analysis)\n"
-                        "           [--traffic N] [--traffic-seed S] [--pedestrians N]\n");
+                        "           [--traffic N] [--traffic-seed S] [--pedestrians N]\n"
+                        "           [--wetness 0..1] [--shadow-blend 0|1]  (V1.4: wet surfaces; shadow cascade blending)\n");
             return false;
         } else {
             throw std::runtime_error("unknown argument " + a);
@@ -525,6 +530,7 @@ int main(int argc, char** argv) {
         rs.backend = opt.backend;
         rs.vsync = opt.vsync;
         rs.msaa = opt.msaa;
+        rs.shadow_blend = opt.shadow_blend;
         rs.validation = opt.validation;
         rs.lod_pixel_error = opt.lod_pixel_error;
         rs.fov_y_deg = g_settings.fov_deg;
@@ -649,6 +655,7 @@ int main(int argc, char** argv) {
     FrameTimes times;
     Lighting ui_light;
     ui_light.debug_view = opt.debug_view;
+    ui_light.wetness = opt.wetness;
     if (opt.time_of_day >= 0) game.set_time_of_day(opt.time_of_day);
     Camera cam;
     std::FILE* camera_trace = nullptr;
@@ -906,6 +913,7 @@ int main(int argc, char** argv) {
             L.debug_view = ui_light.debug_view;
             L.fog_density = ui_light.fog_density;
             L.exposure *= ui_light.exposure;
+            L.wetness = ui_light.wetness;
             renderer->begin_frame(cam, L, sim_t);
             world.render(*renderer, cam);
             game.render(*renderer, cam, alpha);

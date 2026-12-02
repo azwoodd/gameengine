@@ -26,6 +26,7 @@ struct RenderSettings {
     float fov_y_deg = 60.f;
     bool validation = false;
     int msaa = 4;                  // V1.3: scene MSAA samples (1 = off); reduced to what the device supports
+    bool shadow_blend = true;      // V1.4: blend between shadow cascades (no line where the resolution changes)
 };
 
 struct GpuStats {
@@ -104,6 +105,7 @@ struct Lighting {
     float lights_on = 0.0f;  // V1.2: 0 by day .. 1 at night; scales emissive materials (lamps, lit windows)
     std::vector<PointLight> lights;  // V1.2: up to kMaxPointLights, nearest the camera (Game::fill_lights)
     int debug_view = 0;  // 0 lit, 1 normals, 2 albedo
+    float wetness = 0.0f;  // V1.4: 0 dry .. 1 soaked (darker porous materials, glossier surfaces, puddles)
 };
 
 // One instance of one mesh LOD. `materials` holds one material per mesh material slot.
