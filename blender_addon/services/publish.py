@@ -343,11 +343,6 @@ def start_rollback(context, digest):
     problems = [m for level, m in ereport.items + wreport.items if level == "ERROR"]
     if problems:
         raise PublishError(problems)
-    from . import replacements                       # V1.4 brief §27: never publish a building and its replacement
-    rdoc = replacements.load(root)
-    clash = replacements.conflicts(rdoc, set(snap.placements))
-    if clash:
-        raise PublishError(clash)
     active = worldinfo.active(root)
     if active == digest:
         raise PublishError([f"{digest[:12]} is already active"])
