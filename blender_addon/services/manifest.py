@@ -118,8 +118,8 @@ def reference_problems(materials, assets, placements, collections):
     return problems
 
 
-def _merge_collections(base, snap):
-    groups = {cid: set(members) for cid, members in (base or {}).items()}
+def _merge_collections(base, snap, excluded=()):
+    groups = {cid: set(members) - set(excluded) for cid, members in (base or {}).items()}
     for cid, members in groups.items():
         scene_members = set(snap.collections.get(cid, ()))
         groups[cid] = {p for p in members if p not in snap.present or p in scene_members}
@@ -128,8 +128,9 @@ def _merge_collections(base, snap):
     return {cid: sorted(members) for cid, members in sorted(groups.items())}
 
 
-def full_manifest(world_id, cell_m, snap, base=None):
-    """Version-2 source manifest: base manifest records overlaid with the scene. Returns (manifest, problems)."""
+def full_manifest(world_id, cell_m, snap, base=None, excluded=()):
+    """Version-2 source manifest: base manifest records overlaid with the scene. Returns (manifest, problems).
+    excluded (V1.4): base placements left out (generated buildings replaced by authored ones)."""
     problems = []
     if base is not None and (base.get("version") != 2 or base.get("id") != world_id):
         problems.append("base source/manifest.json is not a version-2 manifest of this world; it was ignored")
@@ -139,13 +140,13 @@ def full_manifest(world_id, cell_m, snap, base=None):
     materials.update(snap.materials)
     assets = {a["id"]: a for a in base.get("assets", [])}
     assets.update(snap.assets)
-    placements = {p["id"]: p for p in base.get("placements", [])}
+    placements = {p["id"]: p for p in base.get("placements", []) if p["id"] not in excluded}
     for pid, p in snap.placements.items():
         prior = placements.get(pid)
         placements[pid] = prior if prior is not None and source_placement_close(prior, p) else p
     if snap.deletions or snap.feature_deletions:
         problems.append("explicit deletions cannot be published as a full snapshot; publish changes as a delta")
-    collections = _merge_collections(base.get("collections"), snap)
+    collections = _merge_collections(base.get("collections"), snap, excluded)
     features = {}
     for name in FEATURE_LISTS:
         items = {f["id"]: f for f in (base.get("features") or {}).get(name, [])}

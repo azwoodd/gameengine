@@ -1249,6 +1249,8 @@ def load_chunk_steps(task, scene, world_dir, world, i, j, engine_dir, batch=4):
     placed = owners(bpy.data.objects, PLACEMENT)
     meshes = {k: v[0] for k, v in owners(bpy.data.meshes, ASSET).items()}
     records = [r for r in doc.get("records", []) if "placement" in r]
+    from . import replacements
+    replaced = replacements.load(world_dir)["replaced"]
     by_asset = {}
     for rec in records:
         by_asset.setdefault(rec["asset"]["id"], []).append(rec)
@@ -1300,6 +1302,11 @@ def load_chunk_steps(task, scene, world_dir, world, i, j, engine_dir, batch=4):
             obj[PLACEMENT] = p["id"]
             obj["bobbin_record_id"] = rec["id"]
             obj["bobbin_chunk"] = [i, j]
+            if p["id"] in replaced:                 # V1.4: replaced by an authored building - a modelling reference
+                obj.bobbin.role = "REFERENCE"
+                obj.display_type = "WIRE"
+                obj.hide_render = True
+                obj["bobbin_replaced_by"] = json.dumps(replaced[p["id"]].get("by", []))
             coll.objects.link(obj)
             placed[p["id"]] = [obj]
             task.counts["placements"] += 1

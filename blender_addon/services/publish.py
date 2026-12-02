@@ -186,6 +186,11 @@ def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
     state.save()  # exported-mesh cache entries are valid whatever happens next
     if problems:
         raise PublishError(problems)
+    from . import replacements                       # V1.4 brief §27: never publish a building and its replacement
+    rdoc = replacements.load(root)
+    clash = replacements.conflicts(rdoc, set(snap.placements))
+    if clash:
+        raise PublishError(clash)
     active = worldinfo.active(root)
     index = worldinfo.read_index(root, active) if active != "none" else None
     known = state.known(active) if active != "none" else None
@@ -221,7 +226,8 @@ def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
     if mode == "FULL":
         base_path = source / "manifest.json"
         base = read_json(base_path) if base_path.is_file() else None
-        manifest, problems = full_manifest(world["id"], world["cell_m"], snap, base)
+        manifest, problems = full_manifest(world["id"], world["cell_m"], snap, base,
+                                           excluded=replacements.excluded(rdoc))
         problems += check_source_v2(manifest)
         if problems:
             raise PublishError(problems)
@@ -337,6 +343,11 @@ def start_rollback(context, digest):
     problems = [m for level, m in ereport.items + wreport.items if level == "ERROR"]
     if problems:
         raise PublishError(problems)
+    from . import replacements                       # V1.4 brief §27: never publish a building and its replacement
+    rdoc = replacements.load(root)
+    clash = replacements.conflicts(rdoc, set(snap.placements))
+    if clash:
+        raise PublishError(clash)
     active = worldinfo.active(root)
     if active == digest:
         raise PublishError([f"{digest[:12]} is already active"])

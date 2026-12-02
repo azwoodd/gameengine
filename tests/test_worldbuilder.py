@@ -176,6 +176,49 @@ class ManifestTests(unittest.TestCase):
         self.assertEqual(len(merged["features"]["roads"]), 1)
         self.assertEqual(merged["placements"], sorted(base["placements"], key=lambda p: p["id"]))
 
+    def test_full_manifest_leaves_out_replaced_buildings(self):
+        """V1.4 §27: a generated building replaced by an authored one is left out of a full snapshot (placements
+        and base collections), and nothing else in the base changes."""
+        snap = snapshot_one()
+        manifest, _ = S.manifest.full_manifest(WORLD_ID, 125, snap)
+        base = copy.deepcopy(manifest)
+        gen = {"id": "77777777-7777-4777-8777-777777777777", "asset": manifest["assets"][0]["id"],
+               "position_m": [40.0, 0, 0], "rotation_xyzw": [0, 0, 0, 1], "scale": 1}
+        base["placements"].append(gen)
+        cid = next(iter(base["collections"]))
+        base["collections"][cid].append(gen["id"])
+        kept, problems = S.manifest.full_manifest(WORLD_ID, 125, snap, base)
+        self.assertEqual(problems, [])
+        self.assertIn(gen["id"], {p["id"] for p in kept["placements"]})
+        out, problems = S.manifest.full_manifest(WORLD_ID, 125, snap, base, excluded={gen["id"]})
+        self.assertEqual(problems, [])
+        self.assertEqual(S.schema.check_source_v2(out), [])
+        self.assertNotIn(gen["id"], {p["id"] for p in out["placements"]})
+        self.assertNotIn(gen["id"], out["collections"][cid])
+        self.assertEqual(len(out["placements"]), len(kept["placements"]) - 1)
+
+    def test_replacement_registry(self):
+        spec = importlib.util.spec_from_file_location("wb_addon.services.replacements",
+                                                      ADDON / "services" / "replacements.py")
+        R = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = R
+        spec.loader.exec_module(R)
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(R.load(tmp), {"version": 1, "replaced": {}})       # no file yet
+            doc = R.add(R.load(tmp), "gen-1", "Mill No. 3", "rec-9", ["b", "a", "a"])
+            R.save(tmp, doc)
+            back = R.load(tmp)
+            self.assertEqual(back["replaced"]["gen-1"], {"name": "Mill No. 3", "record": "rec-9", "by": ["a", "b"]})
+            self.assertEqual(R.excluded(back), {"gen-1"})
+            self.assertEqual(R.conflicts(back, {"a", "b"}), [])                 # the replacement alone: fine
+            clash = R.conflicts(back, {"a", "gen-1"})                            # both would be published
+            self.assertEqual(len(clash), 1)
+            self.assertIn("Mill No. 3", clash[0])
+            self.assertEqual(R.remove(back, "gen-1")["record"], "rec-9")
+            self.assertEqual(R.excluded(back), set())
+            R.path(tmp).write_text("[]", encoding="utf-8")                       # a malformed registry is not trusted
+            self.assertEqual(R.load(tmp)["replaced"], {})
+
     def test_full_manifest_rejects_missing_references_and_deletions(self):
         snap = snapshot_one()
         snap.materials.clear()

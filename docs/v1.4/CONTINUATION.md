@@ -29,6 +29,7 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | D08 dropped kerbs, zebra crossings, roundabouts (+ D09 curved-piece fold fix) | docs/v1.4/ROAD_FEATURES.md - Blender 5.3 + lavapipe PASS; proving ground 23/23 built |
 | E01 rendering audit: cascade blending, wetness, mesh decals | docs/v1.4/RENDERING.md - lavapipe PASS (D3D NOT RUN) |
 | D07 steel / concrete bridge families | docs/v1.4/BRIDGES.md - Blender 5.3 + lavapipe PASS |
+| W01 replace generated buildings with authored ones (§27) | docs/v1.4/BUILDING_REPLACEMENT.md - Blender 5.3 PASS |
 | T05 two-channel normals (BC5 / DXT5nm) in Texture Import | Blender 5.3 PASS |
 | D05 proving ground bays on the Phase D tools + canal cut fix | 15 built / 4 placeholder / 4 pending - Blender 5.3 + lavapipe PASS |
 | T02 DDS folder import | naming profiles, Texture Import panel, channel ops, remembered mappings, DDS publish - Blender 5.3 PASS (docs/v1.4/TEXTURE_IMPORT.md) |
