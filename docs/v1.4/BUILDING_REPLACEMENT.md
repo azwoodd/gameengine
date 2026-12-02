@@ -15,7 +15,7 @@ Only your building is published.
 2. **Model or assemble** the finished building. It can be one object or several (body, roof, details), made from
    any material in the library or browser.
 3. **Select your building's objects**, then make the generated building the **active** object (click it last).
-4. Choose **WorldBuilder › Project › Infrastructure › Replace Building**.
+4. Choose **WorldBuilder › Assets / Collections › Replace Building** (next to Project Decal).
 
 ## What Replace Building does
 
