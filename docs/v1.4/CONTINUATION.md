@@ -26,6 +26,7 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 | D04 road cross-section changes / width transitions | docs/v1.4/ROAD_TRANSITIONS.md - Blender 5.3 + lavapipe PASS (across-road UVs now world metres: migration note) |
 | ID02 content-derived IDs skipped by duplicate repair (vehicle wheels) | found by the release run - Blender 5.3 PASS |
 | D06 crossovers | docs/v1.4/RAILWAYS.md - Blender 5.3 + lavapipe PASS |
+| D08 dropped kerbs, zebra crossings, roundabouts (+ D09 curved-piece fold fix) | docs/v1.4/ROAD_FEATURES.md - Blender 5.3 + lavapipe PASS; proving ground 23/23 built |
 | D07 steel / concrete bridge families | docs/v1.4/BRIDGES.md - Blender 5.3 + lavapipe PASS |
 | T05 two-channel normals (BC5 / DXT5nm) in Texture Import | Blender 5.3 PASS |
 | D05 proving ground bays on the Phase D tools + canal cut fix | 15 built / 4 placeholder / 4 pending - Blender 5.3 + lavapipe PASS |
@@ -48,7 +49,7 @@ commands: `docs/v1.3/CONTINUATION.md` (unchanged: /tmp/venv with cmake 3.31 + GI
 1. Windows: run docs/v1.4/WINDOWS_PLAN.md on the user's PC (D3D11/D3D12, real-GPU benchmarks, 36 real chunks).
 2. Phase C follow-up: verify the register against the primary standards once gov.uk / historicengland.org.uk /
    networkrail.co.uk are reachable (update data/infrastructure/dimensions.json, run scripts/build_infra_handbook.py).
-3. Phase D remainder: roundabouts, dropped kerbs, crossings (pending bays); double crossovers and diamonds.
+3. Phase D remainder: double crossovers and diamonds; signal-controlled crossings; mini-roundabouts.
 5. Phase E/F remainder: decals, water and lighting work beyond V1.3; characters / vehicles / mocap (Phase F).
 6. Kerb template reference mesh has n-gon caps: publishing it warns "Could not calculate tangents" (harmless; triangulate the caps in build_template).
 

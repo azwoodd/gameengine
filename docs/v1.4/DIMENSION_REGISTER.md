@@ -28,6 +28,13 @@ Generated from `data/infrastructure/dimensions.json` by `scripts/build_infra_han
 | `carriageway.preset.urban_two_way` | 6 m | configurable_default | unverified | [v14_brief], [mfs] | proposed modelling default from the brief; not a universal UK standard |
 | `carriageway.preset.wider_urban` | 7.3 m | configurable_default | unverified | [v14_brief], [mfs] | proposed modelling default from the brief; not a universal UK standard |
 | `road.camber_crossfall` | 0.025 (1 in 40) (range 0 - 0.05 (1 in 20)) | configurable_default | unverified | [worldbuilder] | 2.5 % crossfall default |
+| `road.dropped_kerb.upstand` | 25.0 mm | configurable_default | unverified | [project] | kerb upstand at a dropped kerb (vehicle crossover / pedestrian); a modelling default, not a verified design standard |
+| `road.dropped_kerb.ramp` | 1.2 m | configurable_default | unverified | [project] | pavement ramp width at a dropped kerb (at most 60 % of the pavement); a modelling default, not a verified design standard |
+| `road.dropped_kerb.transition` | 1 m | configurable_default | unverified | [project] | transition kerb length either side of a dropped kerb; a modelling default, not a verified design standard |
+| `road.crossing.zebra_width` | 3.2 m | configurable_default | unverified | [project] | zebra crossing width along the road; a modelling default, not a verified design standard |
+| `road.roundabout.diameter` | 36 m | configurable_default | unverified | [project] | inscribed circle diameter (outer kerb to outer kerb); a modelling default, not a verified design standard |
+| `road.roundabout.circulatory_width` | 8 m | configurable_default | unverified | [project] | circulatory carriageway width; a modelling default, not a verified design standard |
+| `road.roundabout.apron` | 1.5 m | configurable_default | unverified | [project] | overrun apron width around the central island; a modelling default, not a verified design standard |
 
 ## Kerbs
 

@@ -27,6 +27,9 @@ FALLBACK_LINES = {
     "cycle_lane": {"width": 0.15, "mark": 0.0, "gap": 0.0, "colour": "white", "lane_width": 1.5},
     "cycle_lane_advisory": {"width": 0.10, "mark": 1.0, "gap": 1.0, "colour": "white", "lane_width": 1.5},
     "parking_bay": {"width": 0.05, "bay_width": 2.0, "colour": "white"},
+    "give_way": {"width": 0.2, "mark": 0.6, "gap": 0.3, "spacing": 0.3, "colour": "white"},
+    "zebra_stripe": {"width": 0.5, "gap": 0.5, "colour": "white"},
+    "zigzag": {"width": 0.1, "mark": 2.0, "count": 8, "amplitude": 0.25, "kerb_offset": 0.25, "colour": "white"},
 }
 SIDE_MARKINGS = ("none", "single_yellow", "double_yellow", "bus_lane", "cycle_lane", "cycle_lane_advisory",
                  "parking_bay")
@@ -132,6 +135,62 @@ def _line(out, points, s_abs, offset, width, intervals, surface_dz, lift=0.006, 
             quads.append((q, q + 2, q + 3, q + 1))
 
 
+def _segment(out, points, s_abs, a, b, width, surface_dz, half_at=None, lift=0.006):
+    """One straight paint segment from (s_a, offset_a) to (s_b, offset_b) - offsets may be functions of the local
+    half width - `width` wide (zig-zag marks)."""
+    fr = _frames(points)
+
+    def at(s, offset):
+        k = max(0, min(len(s_abs) - 2, next((i for i in range(len(s_abs) - 1) if s_abs[i + 1] >= s), len(s_abs) - 2)))
+        seg = s_abs[k + 1] - s_abs[k]
+        t = 0.0 if seg < 1e-9 else max(0.0, min(1.0, (s - s_abs[k]) / seg))
+        p = tuple(points[k][j] + (points[k + 1][j] - points[k][j]) * t for j in range(3))
+        n0, n1 = fr[k][1], fr[k + 1][1]
+        n = (n0[0] + (n1[0] - n0[0]) * t, n0[1] + (n1[1] - n0[1]) * t)
+        ln = math.hypot(*n) or 1.0
+        n = (n[0] / ln, n[1] / ln)
+        h = half_at(s) if half_at else None
+        o = offset(h) if callable(offset) else offset
+        return p, n, o, h
+    verts, quads = out
+    pa, na, oa, ha = at(*a)
+    pb, nb, ob, hb = at(*b)
+    base = len(verts)
+    for p, n, o, h in ((pa, na, oa, ha), (pb, nb, ob, hb)):
+        for side in (-0.5, 0.5):
+            q = o + side * width
+            verts.append((p[0] + n[0] * q, p[1] + n[1] * q, p[2] + surface_dz(q, h) + lift))
+    quads.append((base, base + 2, base + 3, base + 1))
+
+
+def _cut(intervals, holes):
+    """Intervals with the holes removed."""
+    out = []
+    for a, b in intervals:
+        pieces = [(a, b)]
+        for h0, h1 in holes:
+            nxt = []
+            for x, y in pieces:
+                if h1 <= x or h0 >= y:
+                    nxt.append((x, y))
+                    continue
+                if x < h0:
+                    nxt.append((x, h0))
+                if h1 < y:
+                    nxt.append((h1, y))
+            pieces = nxt
+        out += [(x, y) for x, y in pieces if y - x > 0.05]
+    return out
+
+
+def crossing_zone(c, lines):
+    """(start, end) of a zebra crossing's controlled area: the crossing, the give-way lines and the zig-zags."""
+    zz = lines["zigzag"]
+    half = float(c.get("width", 3.2)) / 2
+    reach = half + 1.0 + 0.5 + zz["count"] * zz["mark"]
+    return float(c["at"]) - reach, float(c["at"]) + reach
+
+
 def _dashes(s0, s1, mark, gap, phase=0.0):
     if mark <= 0:
         return [(s0, s1)]
@@ -174,7 +233,12 @@ def markings(points, params, lines, s_offset=0.0, s_total=None, section=None):
     s0, s1 = s_abs[0], s_abs[-1]
     oneway = bool(params.get("oneway"))
 
-    def put(colour, offset, spec, intervals):
+    crossings = [c for c in params.get("crossings") or [] if c.get("kind", "zebra") == "zebra"]
+    holes = [crossing_zone(c, lines) for c in crossings]
+
+    def put(colour, offset, spec, intervals, clip=True):
+        if clip and holes:                  # V1.4: no other lines inside a zebra's zig-zag area
+            intervals = _cut(intervals, holes)
         _line(out[colour], points, s_abs, offset, spec["width"], intervals, surface_dz, half_at=half_at)
 
     def clip(intervals, a, b):
@@ -241,6 +305,40 @@ def markings(points, params, lines, s_offset=0.0, s_total=None, section=None):
             elif kind == "parking_bay":
                 bw = spec.get("bay_width", 2.0)
                 put("white", (lambda h, sg=side: sg * (h - bw)), spec, [(a, b)])
+    # V1.4 zebra crossings: stripes, give-way lines and zig-zags (dimensions from the provisional TSM table)
+    zs, gw, zz = lines["zebra_stripe"], lines["give_way"], lines["zigzag"]
+    for c in crossings:
+        at, half_c = float(c["at"]), float(c.get("width", 3.2)) / 2
+        if not (s0 - half_c <= at <= s1 + half_c):
+            continue
+        h = half_at(at)
+        pitch = zs["width"] + zs["gap"]
+        n = max(1, int((2 * h - 0.3) // pitch + (1 if (2 * h - 0.3) % pitch >= zs["width"] else 0)))
+        first = -(n * pitch - zs["gap"]) / 2 + zs["width"] / 2
+        for k in range(n):
+            put("white", first + k * pitch, zs, [(at - half_c, at + half_c)], clip=False)
+        # give-way lines across the approach lanes (drive on the left: +s traffic uses the left half)
+        for sline, lo, hi in ((at - half_c - 1.0, 0.0 if not oneway else -1.0, 1.0),
+                              (at + half_c + 1.0, -1.0, 0.0)):
+            if oneway and sline > at:
+                continue
+            for x0, x1 in _dashes(lo * h, hi * h, gw["mark"], gw["gap"], phase=lo * h):
+                put("white", (x0 + x1) / 2, {"width": x1 - x0}, [(sline - gw["width"] / 2, sline + gw["width"] / 2)],
+                    clip=False)
+        # zig-zags along both kerbs (and the centre of a two-way road), on both approaches
+        bases = [lambda hh: hh - zz["kerb_offset"] - zz["amplitude"], lambda hh: -(hh - zz["kerb_offset"] - zz["amplitude"])]
+        if not oneway:
+            bases.append(lambda hh: 0.0)
+        for direction in (-1, 1):
+            start = at + direction * (half_c + 1.5)
+            for base in bases:
+                for k in range(zz["count"]):
+                    sa = start + direction * k * zz["mark"]
+                    sb = sa + direction * zz["mark"]
+                    amp = zz["amplitude"] * (1 if k % 2 == 0 else -1)
+                    _segment(out["white"], points, s_abs,
+                             (sa, lambda hh, b=base, a=amp: b(hh) + a), (sb, lambda hh, b=base, a=amp: b(hh) - a),
+                             zz["width"], surface_dz, half_at)
     return out
 
 

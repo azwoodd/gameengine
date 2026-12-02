@@ -989,6 +989,90 @@
     "project"
    ],
    "note": "two-lane road deck between barrier faces plus margins; a modelling default, not a structural or standard value"
+  },
+  {
+   "key": "road.dropped_kerb.upstand",
+   "value": 0.025,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "kerb upstand at a dropped kerb (vehicle crossover / pedestrian); a modelling default, not a verified design standard"
+  },
+  {
+   "key": "road.dropped_kerb.ramp",
+   "value": 1.2,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "pavement ramp width at a dropped kerb (at most 60 % of the pavement); a modelling default, not a verified design standard"
+  },
+  {
+   "key": "road.dropped_kerb.transition",
+   "value": 1.0,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "transition kerb length either side of a dropped kerb; a modelling default, not a verified design standard"
+  },
+  {
+   "key": "road.crossing.zebra_width",
+   "value": 3.2,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "zebra crossing width along the road; a modelling default, not a verified design standard"
+  },
+  {
+   "key": "road.roundabout.diameter",
+   "value": 36.0,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "inscribed circle diameter (outer kerb to outer kerb); a modelling default, not a verified design standard"
+  },
+  {
+   "key": "road.roundabout.circulatory_width",
+   "value": 8.0,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "circulatory carriageway width; a modelling default, not a verified design standard"
+  },
+  {
+   "key": "road.roundabout.apron",
+   "value": 1.5,
+   "unit": "m",
+   "family": "road",
+   "category": "configurable_default",
+   "status": "unverified",
+   "sources": [
+    "project"
+   ],
+   "note": "overrun apron width around the central island; a modelling default, not a verified design standard"
   }
  ]
 }

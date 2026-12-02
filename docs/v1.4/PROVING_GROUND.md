@@ -15,9 +15,9 @@ There are 23 bays, each 70 m apart. Every bay has:
 
 | Status | Meaning | Bays |
 |---|---|---|
-| **built** | Built with the WorldBuilder construction tools. | narrow road 4.8 m, wider road 7.3 m, camber 4 %, curved road, unequal-width T-junction, crossroads (Road From Curve); width transition 4.8 -> 7.3 m and pavement/kerb transition with HB2 kerb placeholders on the tapering kerb line at 0.915 m (Cross-Section Change); straight, curved (R 300 m) and double-track railway (Railway From Curve, 60E2, 3.4 m track centres - an unverified default); turnout (Add Turnout); brick viaduct of three 9.144 m spans (Viaduct From Alignment); canal wall and towpath (Canal Wall From Curve, each on its own 2 m terrain tile that the tool cuts and grades) |
-| **placeholder** | Placeholder geometry from the component profiles. Replace it with your registered assets (**Replace Selected**). | steel bridge, bridge over a road, bridge over a canal, terrain grading slope |
-| **pending** | The construction system does not exist yet. The bay is empty and labelled; nothing is faked. | roundabout, dropped kerb, pedestrian crossing, crossover (the crossover geometry exists as a service function but has no tool yet) |
+| **built** | Built with the WorldBuilder construction tools (all 23 bays). | narrow road 4.8 m, wider road 7.3 m, camber 4 %, curved road, unequal-width T-junction, crossroads (Road From Curve); roundabout (Roundabout); dropped kerbs and zebra crossing (Dropped Kerb, Crossing); width transition 4.8 -> 7.3 m and pavement/kerb transition with HB2 kerb placeholders on the tapering kerb line at 0.915 m (Cross-Section Change); straight, curved (R 300 m) and double-track railway (Railway From Curve, 60E2, 3.4 m track centres - an unverified default); turnout and crossover (Add Turnout, Add Crossover); brick viaduct of three 9.144 m spans (Viaduct From Alignment); steel lattice bridge, concrete bridge over a road, steel girder bridge over a canal (Bridge From Alignment); canal wall and towpath (Canal Wall From Curve, on their own 2 m terrain tiles); terrain grading (a road across a 1 in 8 side slope, Conform Terrain) |
+| **placeholder** | Placeholder geometry from the component profiles, to replace with your registered assets (**Replace Selected**). | the HB2 kerbs in the kerb transition bay |
+| **pending** | The construction system does not exist yet. | none |
 
 ## Cameras
 

@@ -60,6 +60,9 @@ def section_at(params, s):
     if lanes is not None:
         q["lanes"] = lanes
     q.pop("sections", None)
+    if p.get("dropped") or p.get("crossings"):
+        q["ramped"] = True
+        q["drop_left"], q["drop_right"] = drop_at(p, s, "left"), drop_at(p, s, "right")
     return q
 
 
@@ -126,13 +129,36 @@ def resample(points, step):
     return clean
 
 
+def closed(points):
+    """A closed ring (roundabout drawn as one curve): the last point repeats the first."""
+    return len(points) > 3 and math.dist(points[0][:2], points[-1][:2]) < 1e-3
+
+
+def seam_normals(points):
+    """{0: n, len-1: n} mitred left normal at a closed ring's seam (scaled so the strip keeps its width), for
+    pieces of the ring that start or end there; {} for an open polyline."""
+    if not closed(points):
+        return {}
+    t_in = (points[-1][0] - points[-2][0], points[-1][1] - points[-2][1])
+    t_out = (points[1][0] - points[0][0], points[1][1] - points[0][1])
+    li, lo = math.hypot(*t_in) or 1.0, math.hypot(*t_out) or 1.0
+    bx, by = t_in[0] / li + t_out[0] / lo, t_in[1] / li + t_out[1] / lo
+    lb = math.hypot(bx, by) or 1.0
+    n = (-by / lb, bx / lb)
+    own = (-t_out[1] / lo, t_out[0] / lo)
+    scale = 1.0 / max(own[0] * n[0] + own[1] * n[1], 0.5)
+    return {"start": (n[0] * scale, n[1] * scale), "end": (n[0] * scale, n[1] * scale)}
+
+
 def frames(points):
-    """Per point: (position, unit tangent (plan), unit left normal (plan))."""
+    """Per point: (position, unit tangent (plan), unit left normal (plan)). A closed ring uses its wrap-around
+    neighbours at the seam."""
     out = []
     n = len(points)
+    ring = closed(points)
     for i, p in enumerate(points):
-        a = points[max(0, i - 1)]
-        b = points[min(n - 1, i + 1)]
+        a = points[max(0, i - 1)] if not (ring and i == 0) else points[-2]
+        b = points[min(n - 1, i + 1)] if not (ring and i == n - 1) else points[1]
         tx, ty = b[0] - a[0], b[1] - a[1]
         ln = math.hypot(tx, ty) or 1.0
         tx, ty = tx / ln, ty / ln
@@ -148,11 +174,63 @@ def profile(params):
     k = params["kerb"]
     pl = float(params.get("pavement_left", params["pavement"]))
     pr = float(params.get("pavement_right", params["pavement"]))
-    pfl, pfr = params["pavement_fall"] * pl, params["pavement_fall"] * pr
+    pf = params["pavement_fall"]
+    pfl, pfr = pf * pl, pf * pr
     edge = -fall
-    return {"road": [(w, edge), (0.0, 0.0), (-w, edge)],
-            "pavement_left": [(w + pl, edge + k + pfl), (w, edge + k)],
-            "pavement_right": [(-w, edge + k), (-w - pr, edge + k + pfr)]}
+    if not params.get("ramped"):
+        return {"road": [(w, edge), (0.0, 0.0), (-w, edge)],
+                "pavement_left": [(w + pl, edge + k + pfl), (w, edge + k)],
+                "pavement_right": [(-w, edge + k), (-w - pr, edge + k + pfr)]}
+    # V1.4: roads with dropped kerbs / crossings: one more pavement vertex where the ramp meets the footway, so a
+    # dropped kerb lowers the kerb line and ramps the pavement up to its normal level (colinear when not dropped)
+    out = {"road": [(w, edge), (0.0, 0.0), (-w, edge)]}
+    for name, pw, sign, drop in (("pavement_left", pl, 1, params.get("drop_left", 0.0)),
+                                 ("pavement_right", pr, -1, params.get("drop_right", 0.0))):
+        r = ramp_width(pw)
+        kerb = edge + k - drop * max(0.0, k - DROPPED_KERB)
+        sec = [(sign * (w + pw), edge + k + pf * pw), (sign * (w + r), edge + k + pf * r), (sign * w, kerb)]
+        out[name] = sec if sign > 0 else sec[::-1]
+    return out
+
+
+DROPPED_KERB = 0.025     # kerb upstand at a dropped kerb (configurable default; see the dimension register)
+DROP_TRANSITION = 1.0    # length of the transition kerbs either side of a drop
+
+
+def ramp_width(pavement):
+    """Width of the pavement ramp at a dropped kerb: 1.2 m (about 1:12 for a 0.1 m drop), at most 60 % of the
+    pavement so a footway remains."""
+    return min(1.2, 0.6 * pavement) if pavement > 0 else 0.0
+
+
+def kerb_drops(params):
+    """[(side, s0, s1, tactile)] dropped-kerb ranges: the user's ("dropped") and those of every pedestrian
+    crossing (both sides, tactile paving)."""
+    out = [(d["side"], float(d["from"]), float(d["to"]), bool(d.get("tactile", False)))
+           for d in (params or {}).get("dropped") or []]
+    for c in (params or {}).get("crossings") or []:
+        half = float(c.get("width", CROSSING_WIDTH)) / 2 + 0.6
+        for side in ("left", "right"):
+            out.append((side, float(c["at"]) - half, float(c["at"]) + half, True))
+    return out
+
+
+CROSSING_WIDTH = 3.2     # zebra crossing width along the road (configurable default; provisional TSM range)
+
+
+def drop_at(params, s, side):
+    """0..1: how far the kerb on `side` is dropped at station s (smoothstep over the transition kerbs)."""
+    best = 0.0
+    for sd, a, b, _ in kerb_drops(params):
+        if sd != side:
+            continue
+        if a <= s <= b:
+            return 1.0
+        d = (a - s) if s < a else (s - b)
+        if d < DROP_TRANSITION:
+            f = 1.0 - d / DROP_TRANSITION
+            best = max(best, f * f * (3 - 2 * f))
+    return best
 
 
 def analyse(points):
@@ -264,6 +342,67 @@ def section_rows(points, params, part, s_offset=0.0):
     """Per point of `points` (a span starting at station s_offset), the `part` cross-section in force there."""
     sl = stations(points)
     return [profile(section_at(params, s_offset + s))[part] for s in sl]
+
+
+def feature_stations(params):
+    """Stations where the cross-section shape changes abruptly enough to need a vertex row (dropped kerb ends and
+    their transitions)."""
+    out = set()
+    for _, a, b, _ in kerb_drops(params):
+        for x in (a - DROP_TRANSITION, a - DROP_TRANSITION / 2, a, b, b + DROP_TRANSITION / 2, b + DROP_TRANSITION):
+            out.add(round(x, 4))
+    return sorted(out)
+
+
+def insert_stations(points, wanted, s_offset=0.0):
+    """`points` with extra points inserted at the (absolute) stations `wanted` that fall inside the span."""
+    sl = stations(points)
+    marks = [w - s_offset for w in wanted if sl[0] + 1e-3 < w - s_offset < sl[-1] - 1e-3]
+    out = []
+    for i in range(len(points)):
+        if i:
+            for m in marks:
+                if sl[i - 1] + 1e-3 < m < sl[i] - 1e-3:
+                    t = (m - sl[i - 1]) / (sl[i] - sl[i - 1])
+                    out.append(tuple(points[i - 1][k] + (points[i][k] - points[i - 1][k]) * t for k in range(3)))
+        out.append(tuple(points[i]))
+    return out
+
+
+def tactile_strips(points, params, s_offset=0.0, depth=0.8, lift=0.004):
+    """(verts, quads, uvs) of tactile (blister) paving on the ramps of crossings' dropped kerbs: `depth` metres
+    from the kerb line across the ramp, the crossing's width along the road, lying on the ramp surface."""
+    verts, faces, uvs = [], [], []
+    sl = stations(points)
+    fr = frames(points)
+    for side, a, b, tactile in kerb_drops(params):
+        if not tactile:
+            continue
+        rows = []
+        for (p, t, n), s in zip(fr, sl):
+            st = s + s_offset
+            if not (a - 1e-6 <= st <= b + 1e-6):
+                continue
+            q = section_at(params, st)
+            sec = profile(q)["pavement_left" if side == "left" else "pavement_right"]
+            kerb = sec[-1] if side == "left" else sec[0]
+            top = sec[-2] if side == "left" else sec[1]
+            sign = 1 if side == "left" else -1
+            o0 = abs(kerb[0])
+            d = min(depth, abs(top[0]) - o0) if abs(top[0]) > o0 else 0.0
+            if d <= 0:
+                continue
+            z0 = kerb[1]
+            z1 = z0 + (top[1] - z0) * d / max(1e-6, abs(top[0]) - o0)
+            rows.append([(p[0] + n[0] * sign * o0, p[1] + n[1] * sign * o0, p[2] + z0 + lift),
+                         (p[0] + n[0] * sign * (o0 + d), p[1] + n[1] * sign * (o0 + d), p[2] + z1 + lift), st])
+        for r0, r1 in zip(rows, rows[1:]):
+            base = len(verts)
+            verts += [r0[0], r1[0], r1[1], r0[1]]
+            faces.append((base, base + 1, base + 2, base + 3) if side == "right" else (base + 3, base + 2, base + 1, base))
+            uv = [(r0[2] / 0.4, 0.0), (r1[2] / 0.4, 0.0), (r1[2] / 0.4, depth / 0.4), (r0[2] / 0.4, depth / 0.4)]
+            uvs.append(tuple(uv) if side == "right" else tuple(reversed(uv)))
+    return verts, faces, uvs
 
 
 def edge_line(points, params, side, s_offset=0.0, at="kerb"):
@@ -765,6 +904,35 @@ def _arm_section(arm):
     return dict(arm, params=at)
 
 
+def _through_side(a, b, la, radius):
+    """Kerb and pavement-back points along the road itself between two arms of the same road (the side of a
+    through road opposite the side road), from arm a's kerb point `la` to arm b's; None when the arms carry no
+    road points (older callers) or the junction straddles a closed ring's seam."""
+    arm_a, arm_b = a["arm"], b["arm"]
+    pts, sl = arm_a.get("pts"), arm_a.get("sl")
+    if pts is None or sl is None:
+        return None
+    s_a, s_b = float(arm_a["s"]), float(arm_b["s"])
+    s_lo, s_hi = min(s_a, s_b), max(s_a, s_b)
+    if s_hi - s_lo > 4.0 * radius:
+        return None
+
+    def at(sv):
+        k = max(0, min(len(sl) - 2, next((i for i in range(len(sl) - 1) if sl[i + 1] >= sv), len(sl) - 2)))
+        f = (sv - sl[k]) / max(1e-9, sl[k + 1] - sl[k])
+        return tuple(pts[k][i] + (pts[k + 1][i] - pts[k][i]) * f for i in range(3))
+    line = [at(s_lo)] + [p for p, sv in zip(pts, sl) if s_lo + 1e-6 < sv < s_hi - 1e-6] + [at(s_hi)]
+    if s_a > s_b:
+        line = line[::-1]                                   # from arm a to arm b
+    fr = frames(line)
+    p0, _, n0 = fr[0]
+    sign = 1.0 if (la[0] - p0[0]) * n0[0] + (la[1] - p0[1]) * n0[1] > 0 else -1.0
+    half, pw = a["half"], a["pwl"]
+    kerb = [(p[0] + n[0] * sign * half, p[1] + n[1] * sign * half) for p, _, n in fr]
+    back = [(p[0] + n[0] * sign * (half + pw), p[1] + n[1] * sign * (half + pw)) for p, _, n in fr]
+    return kerb, back
+
+
 def _major_road(arms):
     """The priority road: the widest road passing through (two arms), else the widest; ties by name."""
     count = {}
@@ -799,7 +967,7 @@ def junction_layout(junction, arms, samples=8, drive_side="left", thickness=0.3,
         pwl, pwr = float(prm.get("pw_left", prm["pavement"])), float(prm.get("pw_right", prm["pavement"]))
         info.append({"p": p, "d": d, "n": n, "half": half, "pwl": pwl, "pwr": pwr, "edge_z": edge_z,
                      "kerb_z": kerb_z, "back_zl": kerb_z + prm["pavement_fall"] * pwl,
-                     "back_zr": kerb_z + prm["pavement_fall"] * pwr, "road": a["road"], "prm": prm})
+                     "back_zr": kerb_z + prm["pavement_fall"] * pwr, "road": a["road"], "prm": prm, "arm": a})
 
     def side(k, sign, extra=0.0):
         i = info[k]
@@ -827,20 +995,27 @@ def junction_layout(junction, arms, samples=8, drive_side="left", thickness=0.3,
         rb = side((k + 1) % n_arms, -1)
         lb_back = side(k, +1, a["pwl"])
         rb_back = side((k + 1) % n_arms, -1, b["pwr"])
-        c_kerb = control(la, a["d"], rb, b["d"], junction["radius"])
-        c_back = control(lb_back, a["d"], rb_back, b["d"], junction["radius"] + max(a["pwl"], b["pwr"]))
-        if c_kerb is None or c_back is None:  # in line (e.g. opposite a T) or degenerate: straight kerb
-            c_kerb = c_back = None
-        kerb_pts = [_bezier(la, c_kerb, rb, t / samples) for t in range(samples + 1)]
-        for t in range(1, samples):
-            z = a["edge_z"] + (b["edge_z"] - a["edge_z"]) * t / samples
+        # V1.4: the through side of a road passing the junction follows the road itself (a curved major road,
+        # e.g. a roundabout's ring, keeps its arc instead of a chord between its two arms)
+        through = _through_side(a, b, la, junction["radius"]) if a["road"] == b["road"] else None
+        if through is not None:
+            kerb_pts, back_pts = through
+        else:
+            c_kerb = control(la, a["d"], rb, b["d"], junction["radius"])
+            c_back = control(lb_back, a["d"], rb_back, b["d"], junction["radius"] + max(a["pwl"], b["pwr"]))
+            if c_kerb is None or c_back is None:  # in line (e.g. opposite a T) or degenerate: straight kerb
+                c_kerb = c_back = None
+            kerb_pts = [_bezier(la, c_kerb, rb, t / samples) for t in range(samples + 1)]
+            back_pts = [_bezier(lb_back, c_back, rb_back, t / samples) for t in range(samples + 1)]
+        nk = len(kerb_pts) - 1
+        for t in range(1, nk):
+            z = a["edge_z"] + (b["edge_z"] - a["edge_z"]) * t / nk
             ring.append((kerb_pts[t][0], kerb_pts[t][1], z))
         if min(a["pwl"], b["pwr"]) <= 0:
             continue
-        back_pts = [_bezier(lb_back, c_back, rb_back, t / samples) for t in range(samples + 1)]
         rows = []
-        for t in range(samples + 1):
-            f = t / samples
+        for t in range(nk + 1):
+            f = t / nk
             kz = a["kerb_z"] + (b["kerb_z"] - a["kerb_z"]) * f
             bz = a["back_zl"] + (b["back_zr"] - a["back_zl"]) * f
             rows.append([(back_pts[t][0], back_pts[t][1], bz), (kerb_pts[t][0], kerb_pts[t][1], kz)])
@@ -926,7 +1101,8 @@ def loft(rows, thickness, uv_scale=4.0):
 
 
 # ---- street furniture (V1.2) ----------------------------------------------------------------------------
-def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree_spacing=15.0, trees=True):
+def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree_spacing=15.0, trees=True,
+                     lamps=True):
     """Lamp posts and street trees along a resampled centre line: [(kind, x, y, z, yaw_rad)].
     Lamps stand 0.5 m behind the kerb on both sides, staggered (each side every `lamp_spacing`), arm over the
     road; trees stand in the verge 1.5 m behind the pavement every `tree_spacing`, clear of the lamps. Nothing
@@ -957,19 +1133,35 @@ def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree
         return all(math.hypot(x - jx, y - jy) > r + 1.0 for jx, jy, r in exclusions)
 
     out = []
-    lamps = []
-    for side in (1, -1):
+    placed_lamps = []
+    beacons = []
+    for c in p0.get("crossings") or []:               # V1.4: Belisha beacons at both ends of every zebra
+        if c.get("kind", "zebra") != "zebra":
+            continue
+        d = float(c["at"]) + float(c.get("width", CROSSING_WIDTH)) / 2 + 0.6
+        if not (0.0 <= d <= total):
+            continue
+        q, t, n = at(d)
+        for side in (1, -1):
+            half, edge_dz, pw, fall = local(d, side)
+            if pw <= 0:
+                continue
+            off = half + 0.5
+            x, y = q[0] + n[0] * off * side, q[1] + n[1] * off * side
+            out.append(("beacon", x, y, q[2] + edge_dz + fall * 0.5, 0.0))
+            beacons.append((x, y))
+    for side in (1, -1) if lamps else ():
         d = 3.0 + (lamp_spacing / 2 if side < 0 else 0.0)
         while d <= total - 3.0:
             q, t, n = at(d)
             half, edge_dz, pw, fall = local(d, side)
             off = half + 0.5
             x, y = q[0] + n[0] * off * side, q[1] + n[1] * off * side
-            if pw > 0 and clear(x, y):                  # a lamp needs a pavement to stand on
+            if pw > 0 and clear(x, y) and all(math.hypot(x - bx, y - by) > 3.0 for bx, by in beacons):
                 z = q[2] + edge_dz + fall * 0.5
                 yaw = math.atan2(-n[0] * -side, n[1] * -side)  # +Y of the post points at the road
                 out.append(("lamp", x, y, z, yaw))
-                lamps.append((x, y))
+                placed_lamps.append((x, y))
             d += lamp_spacing
     if trees:
         for side in (1, -1):
@@ -979,7 +1171,7 @@ def street_furniture(points, params=None, exclusions=(), lamp_spacing=30.0, tree
                 half, edge_dz, pw, fall = local(d, side)
                 off = half + pw + 1.5
                 x, y = q[0] + n[0] * off * side, q[1] + n[1] * off * side
-                if pw > 0 and clear(x, y) and all(math.hypot(x - lx, y - ly) > 4.0 for lx, ly in lamps):
+                if pw > 0 and clear(x, y) and all(math.hypot(x - lx, y - ly) > 4.0 for lx, ly in placed_lamps + beacons):
                     z = q[2] + edge_dz + fall * pw
                     out.append(("tree", x, y, z, 0.0))
                 d += tree_spacing
@@ -1093,3 +1285,88 @@ def orient_slab_faces(faces_xyz):
         above = any((z := _tri_z(t, cx, cy)) is not None and z > cz + 0.05 for t in tris)
         out.append(not above)
     return out
+
+
+# ---- V1.4 roundabouts --------------------------------------------------------------------------------------------
+ROUNDABOUT = {"diameter": 36.0, "width": 8.0, "footway": 2.0, "apron": 1.5, "segments": 72}
+
+
+def roundabout_ring(centre, diameter, width, segments=72, start=0.0):
+    """Clockwise (UK: traffic circulates clockwise) closed centreline of the circulatory carriageway: radius =
+    diameter / 2 - width / 2, starting at angle `start` (radians); the first point is repeated at the end so the road
+    network joins the two ends. The central island must keep at least 2 m radius."""
+    rc = diameter / 2 - width / 2
+    if rc - width / 2 < 2.0:
+        raise ValueError(f"a {diameter:g} m roundabout cannot hold an {width:g} m circulatory carriageway and a "
+                         "central island (at least 2 m radius)")
+    cx, cy, cz = centre
+    pts = [(cx + rc * math.cos(start - 2 * math.pi * k / segments), cy + rc * math.sin(start - 2 * math.pi * k / segments),
+            cz) for k in range(segments)]
+    return pts + [pts[0]]
+
+
+def ring_start(centre, approach_ends):
+    """Angle for the ring's start/end point: the middle of the widest gap between the approaches (the network does
+    not make junctions at a road's own ends)."""
+    if not approach_ends:
+        return 0.0
+    angs = sorted(math.atan2(p[1] - centre[1], p[0] - centre[0]) % (2 * math.pi) for p in approach_ends)
+    gaps = [((angs[(k + 1) % len(angs)] - angs[k]) % (2 * math.pi) or 2 * math.pi, angs[k]) for k in range(len(angs))]
+    gap, a = max(gaps)
+    return a + gap / 2
+
+
+def trim_to_circle(points, centre, radius):
+    """An approach polyline cut where it first meets the circle (from its far end), ending on the circle. The end
+    nearer the centre is cut. Returns (points, which end was cut "start"/"end") or raises ValueError."""
+    cx, cy = centre[0], centre[1]
+    d0 = math.hypot(points[0][0] - cx, points[0][1] - cy)
+    d1 = math.hypot(points[-1][0] - cx, points[-1][1] - cy)
+    end = "end" if d1 < d0 else "start"
+    pts = list(points) if end == "end" else list(reversed(points))
+    if math.hypot(pts[0][0] - cx, pts[0][1] - cy) <= radius:
+        raise ValueError("the approach starts inside the roundabout")
+    out = [pts[0]]
+    for a, b in zip(pts, pts[1:]):
+        da, db = math.hypot(a[0] - cx, a[1] - cy), math.hypot(b[0] - cx, b[1] - cy)
+        if db > radius:
+            out.append(b)
+            continue
+        lo, hi = 0.0, 1.0                           # bisection for the crossing point on segment a-b
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            q = tuple(a[i] + (b[i] - a[i]) * mid for i in range(3))
+            if math.hypot(q[0] - cx, q[1] - cy) > radius:
+                lo = mid
+            else:
+                hi = mid
+        out.append(tuple(a[i] + (b[i] - a[i]) * lo for i in range(3)))
+        break
+    else:
+        raise ValueError("the approach does not reach the roundabout")
+    if len(out) < 2 or math.dist(out[0][:2], out[-1][:2]) < 5.0:
+        raise ValueError("the approach is too short outside the roundabout")
+    return (out if end == "end" else list(reversed(out))), end
+
+
+def island_mesh(centre, radius, ring_z, kerb=0.15, segments=72):
+    """(verts, faces, uvs) of the raised central island: a kerbed disc of `radius` (top `kerb` above the ring)."""
+    cx, cy, cz = centre[0], centre[1], ring_z
+    verts = [(cx, cy, cz + kerb + 0.05)]
+    for k in range(segments):
+        a = -2 * math.pi * k / segments
+        x, y = cx + radius * math.cos(a), cy + radius * math.sin(a)
+        verts.append((x, y, cz + kerb))
+        verts.append((x, y, cz - 0.3))
+    faces, uvs = [], []
+    for k in range(segments):
+        t0, t1 = 1 + 2 * k, 1 + 2 * ((k + 1) % segments)
+        faces.append((0, t1, t0))
+        uvs.append(((cx / 4, cy / 4), (verts[t1][0] / 4, verts[t1][1] / 4), (verts[t0][0] / 4, verts[t0][1] / 4)))
+        b0, b1 = t0 + 1, t1 + 1
+        faces.append((t0, t1, b1, b0))
+        arc = 2 * math.pi * radius / segments
+        uvs.append(((k * arc / 2, (kerb + 0.3) / 2), ((k + 1) * arc / 2, (kerb + 0.3) / 2), ((k + 1) * arc / 2, 0.0),
+                    (k * arc / 2, 0.0)))
+    return verts, faces, uvs
+

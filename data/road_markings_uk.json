@@ -14,6 +14,8 @@
   "cycle_lane_advisory": {"width": 0.10, "mark": 1.0, "gap": 1.0, "colour": "white", "lane_width": 1.5},
   "parking_bay": {"width": 0.05, "bay_width": 2.0, "colour": "white"},
   "give_way": {"width": 0.20, "mark": 0.6, "gap": 0.3, "spacing": 0.3, "colour": "white", "note": "V1.2 junction layout"},
-  "stop": {"width": 0.30, "colour": "white"}
+  "stop": {"width": 0.30, "colour": "white"},
+  "zebra_stripe": {"width": 0.5, "gap": 0.5, "colour": "white", "note": "V1.4 zebra crossing stripes along the traffic direction, alternating with the road surface"},
+  "zigzag": {"width": 0.10, "mark": 2.0, "count": 8, "amplitude": 0.25, "kerb_offset": 0.25, "colour": "white", "note": "V1.4 zig-zag marks either side of a zebra crossing"}
  }
 }

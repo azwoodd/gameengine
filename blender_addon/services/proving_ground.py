@@ -40,9 +40,9 @@ BAYS = [
     ("road_curved", "Curved road", 4, 0, "road", "built"),
     ("junction_t", "Unequal-width T-junction", 5, 0, "road", "built"),
     ("junction_cross", "Crossroads", 0, 1, "road", "built"),
-    ("roundabout", "Roundabout", 1, 1, "road", "pending"),
-    ("dropped_kerb", "Dropped kerb", 2, 1, "road", "pending"),
-    ("crossing", "Pedestrian crossing", 3, 1, "road", "pending"),
+    ("roundabout", "Roundabout", 1, 1, "road", "built"),
+    ("dropped_kerb", "Dropped kerbs", 2, 1, "road", "built"),
+    ("crossing", "Zebra crossing", 3, 1, "road", "built"),
     ("kerb_transition", "Pavement and kerb transitions", 4, 1, "road", "built"),
     ("rail_straight", "Straight railway", 5, 1, "rail", "built"),
     ("rail_curved", "Curved railway (R 300 m)", 0, 2, "rail", "built"),
@@ -55,7 +55,7 @@ BAYS = [
     ("bridge_over_canal", "Steel girder bridge over canal", 1, 3, "structure", "built"),
     ("canal_wall", "Canal retaining wall", 2, 3, "canal", "built"),
     ("towpath", "Towpath", 3, 3, "canal", "built"),
-    ("terrain_grading", "Terrain grading", 4, 3, "terrain", "placeholder"),
+    ("terrain_grading", "Terrain grading (cut and fill)", 4, 3, "terrain", "built"),
 ]
 CAMERAS = (("closeup", 4.0, 1.2, -12.0), ("eye", 9.0, 1.7, -3.0), ("vehicle", 12.0, 1.3, -4.0),
            ("overview", 35.0, 25.0, -35.0), ("distant", 150.0, 30.0, -10.0))
@@ -244,7 +244,8 @@ def build(context, engine_dir, ensure_material):
     cams = _coll(scene, CAM_COLLECTION)
     profiles = infra.profiles()
     grass = ensure_material("grass", engine_dir)
-    fine = {(col, row) for key, _, col, row, kind, _ in BAYS if kind == "canal" or key == "bridge_over_canal"}
+    fine = {(col, row) for key, _, col, row, kind, _ in BAYS
+            if kind == "canal" or key in ("bridge_over_canal", "terrain_grading")}
     gv, gf = [], []
     for row in range(4):
         for col in range(6):
@@ -291,6 +292,22 @@ def build(context, engine_dir, ensure_material):
         elif key == "junction_cross":
             content.append(_road(context, coll, f"PG {key} ew", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="residential"))
             content.append(_road(context, coll, f"PG {key} ns", [(o.x, o.y - 25, 0), (o.x, o.y + 25, 0)], preset="residential"))
+        elif key == "roundabout":                     # V1.4 Roundabout: approaches from the west and the south
+            west = _road(context, coll, f"PG {key} west", [(o.x - 34, o.y, 0), (o.x, o.y, 0)], preset="residential")
+            south = _road(context, coll, f"PG {key} south", [(o.x, o.y - 34, 0), (o.x, o.y, 0)], preset="residential")
+            context.scene.cursor.location = (o.x, o.y, 0.0)
+            before = {x.name for x in bpy.data.objects}
+            _run(context, west, [west, south], bpy.ops.bobbin.roundabout, diameter=32.0, width=7.5)
+            content += [west, south] + _collect_new(before)
+        elif key == "dropped_kerb":                   # vehicle crossovers (left) and a pedestrian dropped kerb (both)
+            rd = _road(context, coll, f"PG {key}", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="residential")
+            _run(context, rd, [rd], bpy.ops.bobbin.road_dropped_kerb, side="left", start=12.0, end=16.0)
+            _run(context, rd, [rd], bpy.ops.bobbin.road_dropped_kerb, side="both", start=32.0, end=35.0, tactile=True)
+            content.append(rd)
+        elif key == "crossing":                       # zebra crossing in the middle of a main road
+            rd = _road(context, coll, f"PG {key}", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="main")
+            _run(context, rd, [rd], bpy.ops.bobbin.road_crossing, at=25.0, width=3.2)
+            content.append(rd)
         elif key == "road_transition":                # V1.4 Cross-Section Change: 4.8 m widening to 7.3 m
             rd = _road(context, coll, f"PG {key}", [(o.x - 25, o.y, 0), (o.x + 25, o.y, 0)], preset="narrow_urban")
             _run(context, rd, [rd], bpy.ops.bobbin.road_section, station=15.0, taper=15.0, width=7.3,
@@ -370,16 +387,16 @@ def build(context, engine_dir, ensure_material):
             _run(context, bank, [bank, tile], bpy.ops.bobbin.canal_wall, water_side="left", water_level=-0.6,
                  depth=1.5, towpath=3.0 if key == "towpath" else 2.0, blend=3.0, canal_half_width=8.0)
             content += [tile, bank] + _collect_new(before)
-        elif key == "terrain_grading":
-            slope = bpy.data.meshes.new("graded slope")
-            slope.from_pydata([(o.x - 20, o.y - 10, 0), (o.x + 20, o.y - 10, 0), (o.x + 20, o.y + 10, 4), (o.x - 20, o.y + 10, 4)],
-                              [], [(0, 1, 2, 3)])
-            slope.materials.append(grass)
-            _ground_uvs(slope)
-            so = bpy.data.objects.new("PG terrain_grading slope", slope)
-            coll.objects.link(so)
-            _identify(so)
-            content.append(so)
+        elif key == "terrain_grading":                # a road across a side slope, terrain conformed (cut and fill)
+            tile = _tile(coll, key, o, grass, step=1.0)
+            for v in tile.data.vertices:                # 1 in 8 cross slope with a little roll, flat at the tile edges
+                edge = min(BAY / 2 - abs(v.co.x - o.x), BAY / 2 - abs(v.co.y - o.y))
+                w = min(1.0, max(0.0, edge / 12.0))
+                w = w * w * (3 - 2 * w)
+                v.co.z = w * (0.125 * (v.co.y - o.y) + 0.3 * math.sin((v.co.x - o.x) / 6.0))
+            rd = _road(context, coll, f"PG {key}", [(o.x - 30, o.y, 0.0), (o.x + 30, o.y, 0.0)], preset="residential")
+            _run(context, tile, [tile], bpy.ops.bobbin.conform_terrain)
+            content += [tile, rd]
         cam_entries = []
         target = o + Vector((0, 0, 1.0))
         for name, dist, height, _ in CAMERAS:

@@ -25,7 +25,8 @@ PARAMS = "bobbin_road_params"   # on the curve: the cross-section it was built w
 JUNCTION = "bobbin_junction"    # generated junction patch -> key
 JUNCTION_PART = "bobbin_junction_part"  # other generated junction pieces -> [key, "corners" | "give_way"]
 ORIGINAL = "bobbin_road_original"  # on the curve: the surveyed points before Repair Alignment (JSON)
-MATERIAL = {"road": "asphalt", "pavement_left": "pavement", "pavement_right": "pavement", "reservation": "grass"}
+MATERIAL = {"road": "asphalt", "pavement_left": "pavement", "pavement_right": "pavement", "reservation": "grass",
+            "tactile": "sandstone"}     # buff blister paving stand-in: replace with your tactile paving material
 
 
 def _paint_material(name="road marking paint", colour=(0.85, 0.85, 0.82, 1.0)):
@@ -189,7 +190,8 @@ def build_junction_patches(context, engine):
 
 FURNITURE = "bobbin_road_furniture"  # generated street furniture -> [curve name, index, piece]
 FURNITURE_PIECES = {"lamp": (("post", "street lamp post", "convex"), ("head", "street lamp head", "none")),
-                    "tree": (("trunk", "street tree trunk", "convex"), ("crown", "street tree crown", "none"))}
+                    "tree": (("trunk", "street tree trunk", "convex"), ("crown", "street tree crown", "none")),
+                    "beacon": (("post", "belisha beacon post", "convex"), ("globe", "belisha beacon globe", "none"))}
 
 
 def _furniture_mesh(name, engine):
@@ -210,6 +212,13 @@ def _furniture_mesh(name, engine):
             if all(v in lantern for v in f.verts):
                 f.material_index = 1
         mats = ["metal", "lamp_glow"]
+    elif name == "belisha beacon post":              # V1.4 zebra crossings
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.05, radius2=0.05, depth=2.9,
+                              matrix=Matrix.Translation((0, 0, 1.45)))
+        mats = ["metal"]
+    elif name == "belisha beacon globe":
+        bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=0.17, matrix=Matrix.Translation((0, 0, 3.05)))
+        mats = ["lamp_glow"]
     elif name == "street tree trunk":
         bmesh.ops.create_cone(bm, cap_ends=True, segments=8, radius1=0.18, radius2=0.12, depth=3.2,
                               matrix=Matrix.Translation((0, 0, 1.6)))
@@ -237,10 +246,10 @@ def _furniture_mesh(name, engine):
     return mesh
 
 
-def build_furniture(curve, pts, params, exclusions, collection, engine, trees=True):
+def build_furniture(curve, pts, params, exclusions, collection, engine, trees=True, lamps=True):
     """(Re)place lamp posts and street trees along a road. Objects keep their IDs by index; one the user moved
     by hand is kept where it is. Returns the number of pieces placed."""
-    items = R.street_furniture(pts, params, exclusions, trees=trees)
+    items = R.street_furniture(pts, params, exclusions, trees=trees, lamps=lamps)
     # Keep clear of buildings (imported or modelled): plan bounding boxes of meshes that are not ground, roads
     # or furniture, grown by 0.8 m.
     boxes = []
@@ -357,11 +366,22 @@ def plan_geometry(roads, markings=True, engine=None):
             if len(seg) < 2:
                 continue
             normals = {}
+            seam = R.seam_normals(pts)                   # V1.4: a closed ring's pieces meet at its seam
             if s0 < 1e-6 and (name, "start") in mitre:
                 normals[0] = mitre[(name, "start")]
+            elif s0 < 1e-6 and seam:
+                normals[0] = seam["start"]
             if s1 > sl[-1] - 1e-6 and (name, "end") in mitre:
                 normals[len(seg) - 1] = mitre[(name, "end")]
+            elif s1 > sl[-1] - 1e-6 and seam:
+                normals[len(seg) - 1] = seam["end"]
+            if s0 > 1e-6 and 0 not in normals:          # cut out of a longer road: the road's own direction there
+                normals[0] = N.smooth_normal(pts, sl, s0)
+            if s1 < sl[-1] - 1e-6 and len(seg) - 1 not in normals:
+                normals[len(seg) - 1] = N.smooth_normal(pts, sl, s1)
             env = R.envelope(p)
+            if R.kerb_drops(p):                     # V1.4: vertex rows where dropped kerbs start and end
+                seg = R.insert_stations(seg, R.feature_stations(p), s0)
             for part, section in prof.items():
                 if part != "road" and env["pavement"] <= 0:
                     continue
@@ -371,6 +391,9 @@ def plan_geometry(roads, markings=True, engine=None):
                 rows = R.section_rows(seg, p, part, s_offset=s0) if part in ("road", "pavement_left",
                                                                             "pavement_right") else None
                 _append(parts[part], *R.build_strip(seg, section, p["thickness"], normals=normals, rows=rows))
+            if R.kerb_drops(p):
+                parts.setdefault("tactile", ([], [], []))
+                _append(parts["tactile"], *R.tactile_strips(seg, p, s0))
             if markings:
                 marks = RP.markings(seg, p, lines, s_offset=s0,
                                     section=(lambda st, pp=p: R.section_at(pp, st)) if p.get("sections") else None)
@@ -491,8 +514,8 @@ def rebuild_network(context, engine, overrides=None, markings=None, furniture=No
         pts = roads[name][0]
         excl = [(j["x"], j["y"], j["radius"]) for j in plan["junctions"] if name in j["roads"]]
         p = dict(R.DEFAULTS, **prm)
-        build_furniture(curve, pts, p if want_furn else dict(p, pavement=0.0, pavement_left=0.0, pavement_right=0.0,
-                                                            sections=[]), excl, collection, engine)
+        # furniture off: no lamps or trees, but a zebra crossing keeps its Belisha beacons (part of the crossing)
+        build_furniture(curve, pts, p, excl, collection, engine, trees=want_furn, lamps=want_furn)
     report["junctions"] = _commit_junctions(context, engine, layouts, roads)
     report["joints"] = len(plan["joints"])
     report["committed"] = True
@@ -593,8 +616,9 @@ class BOBBIN_OT_road_from_curve(bpy.types.Operator):
         old = json.loads(curve.get(PARAMS, "{}"))
         if old.get("ranges"):
             params["ranges"] = old["ranges"]  # local marking ranges survive a rebuild with new settings
-        if old.get("sections"):
-            params["sections"] = old["sections"]  # V1.4: cross-section changes along the road survive too
+        for key in ("sections", "crossings", "dropped"):   # V1.4: features along the road survive a rebuild
+            if old.get(key):
+                params[key] = old[key]
         params["left_kerb"], params["right_kerb"] = self.left_kerb, self.right_kerb
         try:
             pts = R.road_points(centreline(curve), params)
@@ -717,6 +741,197 @@ class BOBBIN_OT_road_section(bpy.types.Operator):
         if not report["committed"]:
             return {"CANCELLED"}
         self.report({"INFO"}, f"{curve.name}: {len(params.get('sections', []))} cross-section change(s)")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_road_crossing(bpy.types.Operator):
+    """Add a zebra crossing to the active road: black-and-white stripes, give-way lines, zig-zags along the kerbs
+    (and the centre of a two-way road), Belisha beacons on both pavements and dropped kerbs with tactile paving on
+    both sides. Marking dimensions come from the provisional UK table (data/road_markings_uk.json)"""
+    bl_idname = "bobbin.road_crossing"
+    bl_label = "Pedestrian Crossing"
+    bl_options = {"REGISTER", "UNDO"}
+    at: FloatProperty(name="At (m along the road)", default=30.0, min=0.0)
+    width: FloatProperty(name="Crossing width (m)", default=R.CROSSING_WIDTH, min=2.4, max=10.0,
+                         description="Along the road (a configurable default in the provisional TSM range)")
+    action: bpy.props.EnumProperty(name="Action", default="ADD", items=[
+        ("ADD", "Add crossing", ""), ("REMOVE", "Remove nearest", ""), ("CLEAR", "Remove all", "")])
+
+    def execute(self, context):
+        curve = BOBBIN_OT_road_section._road(context)
+        if curve is None:
+            self.report({"ERROR"}, "Select a road curve built with Road From Curve")
+            return {"CANCELLED"}
+        params = json.loads(curve[PARAMS])
+        items = list(params.get("crossings") or [])
+        if self.action == "CLEAR":
+            items = []
+        elif self.action == "REMOVE":
+            if not items:
+                self.report({"ERROR"}, f"{curve.name} has no crossings")
+                return {"CANCELLED"}
+            items.remove(min(items, key=lambda c: abs(float(c["at"]) - self.at)))
+        else:
+            env = R.envelope(params)
+            if env["pavement"] <= 0:
+                self.report({"ERROR"}, f"{curve.name} has no pavements: a zebra crossing needs a footway each side")
+                return {"CANCELLED"}
+            try:
+                length = N.arclengths(R.road_points(centreline(curve), params))[-1]
+            except ValueError as error:
+                self.report({"ERROR"}, str(error))
+                return {"CANCELLED"}
+            lines, _ = RP.load_table(properties.engine_dir())
+            z0, z1 = RP.crossing_zone({"at": self.at, "width": self.width}, lines)
+            if z0 < 0 or z1 > length:
+                self.report({"ERROR"}, f"the crossing and its zig-zags need {z1 - z0:.0f} m of road "
+                                       f"({z0:.0f}-{z1:.0f} m); the road is {length:.0f} m long")
+                return {"CANCELLED"}
+            for c in items:
+                a, b = RP.crossing_zone(c, lines)
+                if a < z1 and z0 < b:
+                    self.report({"ERROR"}, f"overlaps the crossing at {float(c['at']):.0f} m")
+                    return {"CANCELLED"}
+            items.append({"at": round(self.at, 3), "width": round(self.width, 3), "kind": "zebra"})
+        params["crossings"] = sorted(items, key=lambda c: float(c["at"]))
+        if not params["crossings"]:
+            del params["crossings"]
+        report = rebuild_network(context, properties.engine_dir(), overrides={curve.name: params})
+        report_network(self, report, curve.name)
+        if not report["committed"]:
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{curve.name}: {len(params.get('crossings', []))} crossing(s)")
+        return {"FINISHED"}
+
+
+class BOBBIN_OT_road_dropped_kerb(bpy.types.Operator):
+    """Drop the kerb along part of the active road (a vehicle crossover to a driveway, or a pedestrian dropped
+    kerb): the kerb lowers to 25 mm over 1 m transition kerbs and the pavement ramps up to its normal level"""
+    bl_idname = "bobbin.road_dropped_kerb"
+    bl_label = "Dropped Kerb"
+    bl_options = {"REGISTER", "UNDO"}
+    side: bpy.props.EnumProperty(name="Side", items=[("left", "Left", ""), ("right", "Right", ""), ("both", "Both", "")])
+    start: FloatProperty(name="From (m along the road)", default=20.0, min=0.0)
+    end: FloatProperty(name="To (m)", default=24.0, min=0.0)
+    tactile: bpy.props.BoolProperty(name="Tactile paving", default=False,
+                                    description="Blister paving on the ramp (pedestrian crossing points)")
+    action: bpy.props.EnumProperty(name="Action", default="ADD", items=[
+        ("ADD", "Add", ""), ("REMOVE", "Remove nearest", ""), ("CLEAR", "Remove all", "")])
+
+    def execute(self, context):
+        curve = BOBBIN_OT_road_section._road(context)
+        if curve is None:
+            self.report({"ERROR"}, "Select a road curve built with Road From Curve")
+            return {"CANCELLED"}
+        params = json.loads(curve[PARAMS])
+        items = list(params.get("dropped") or [])
+        if self.action == "CLEAR":
+            items = []
+        elif self.action == "REMOVE":
+            if not items:
+                self.report({"ERROR"}, f"{curve.name} has no dropped kerbs")
+                return {"CANCELLED"}
+            mid = (self.start + self.end) / 2
+            items.remove(min(items, key=lambda d: abs((float(d["from"]) + float(d["to"])) / 2 - mid)))
+        else:
+            if self.end - self.start < 0.5:
+                self.report({"ERROR"}, "a dropped kerb needs To at least 0.5 m after From")
+                return {"CANCELLED"}
+            for side in (("left", "right") if self.side == "both" else (self.side,)):
+                items.append({"side": side, "from": round(self.start, 3), "to": round(self.end, 3),
+                              "tactile": bool(self.tactile)})
+        params["dropped"] = items
+        if not items:
+            del params["dropped"]
+        report = rebuild_network(context, properties.engine_dir(), overrides={curve.name: params})
+        report_network(self, report, curve.name)
+        if not report["committed"]:
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"{curve.name}: {len(items)} dropped kerb range(s)")
+        return {"FINISHED"}
+
+
+ISLAND_OF = "bobbin_roundabout_island"
+
+
+class BOBBIN_OT_roundabout(bpy.types.Operator):
+    """Build a roundabout at the 3D cursor: a one-way clockwise circulatory carriageway (a closed road, so the road
+    network builds it) with an outer footway, an overrun apron and a raised grass central island. Selected road
+    curves are trimmed to end at the roundabout and join it as entries with kerb returns and give-way lines"""
+    bl_idname = "bobbin.roundabout"
+    bl_label = "Roundabout"
+    bl_options = {"REGISTER", "UNDO"}
+    diameter: FloatProperty(name="Inscribed diameter (m)", default=R.ROUNDABOUT["diameter"], min=20.0, max=120.0,
+                            description="Outer kerb to outer kerb (a configurable default, not a design standard)")
+    width: FloatProperty(name="Circulatory width (m)", default=R.ROUNDABOUT["width"], min=5.0, max=15.0)
+    footway: FloatProperty(name="Outer footway (m)", default=R.ROUNDABOUT["footway"], min=0.0, max=6.0)
+    apron: FloatProperty(name="Overrun apron (m)", default=R.ROUNDABOUT["apron"], min=0.0, max=4.0)
+
+    def execute(self, context):
+        centre = tuple(context.scene.cursor.location)
+        approaches = [o for o in context.selected_objects if o.type == "CURVE" and o.get(PARAMS)
+                      and not o.get(ISLAND_OF)]
+        rc = self.diameter / 2 - self.width / 2
+        trimmed = {}
+        for o in approaches:
+            sp = o.data.splines[0] if o.data.splines else None
+            if sp is None or sp.type != "POLY":
+                self.report({"ERROR"}, f"{o.name}: approach roads must be poly curves (Curve > Convert > Poly)")
+                return {"CANCELLED"}
+            try:
+                trimmed[o.name] = R.trim_to_circle(centreline(o), centre, rc + self.width / 2)
+            except ValueError as error:
+                self.report({"ERROR"}, f"{o.name}: {error}")
+                return {"CANCELLED"}
+        ends = [pts[-1] if end == "end" else pts[0] for pts, end in trimmed.values()]
+        try:
+            ring_pts = R.roundabout_ring(centre, self.diameter, self.width, R.ROUNDABOUT["segments"],
+                                         start=R.ring_start(centre, ends))
+        except ValueError as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        cu = bpy.data.curves.new("Roundabout", "CURVE")
+        cu.dimensions = "3D"
+        sp = cu.splines.new("POLY")
+        sp.points.add(len(ring_pts) - 1)
+        for q, co in zip(sp.points, ring_pts):
+            q.co = (*co, 1.0)
+        ring = bpy.data.objects.new("Roundabout", cu)
+        context.collection.objects.link(ring)
+        params = {"width": self.width, "pavement": max(self.footway, self.apron), "pavement_left": self.footway,
+                  "pavement_right": self.apron, "kerb": 0.125, "crossfall": 0.02, "oneway": True, "lanes": 1,
+                  "centre": "none", "edges": False, "preset": "roundabout", "step": 2.0, "roundabout": True}
+        overrides = {ring.name: params}
+        old_points = {}
+        for name, (pts, _) in trimmed.items():
+            o = bpy.data.objects[name]
+            old_points[name] = centreline(o)                      # world space, to restore on failure
+            _set_curve_points(o, pts)
+            overrides[name] = json.loads(o[PARAMS])
+        ring["bobbin_road_options"] = json.dumps({"markings": True, "furniture": False})
+        report = rebuild_network(context, properties.engine_dir(), overrides=overrides)
+        report_network(self, report, ring.name)
+        if not report["committed"]:
+            for name, pts in old_points.items():                 # nothing changed: put the approaches back
+                _set_curve_points(bpy.data.objects[name], pts)
+            bpy.data.objects.remove(ring)
+            return {"CANCELLED"}
+        verts, faces, uvs = R.island_mesh(centre, rc - self.width / 2 - self.apron, centre[2])
+        mesh = bpy.data.meshes.new(f"{ring.name} island")
+        mesh.from_pydata(verts, [], faces)
+        uvl = mesh.uv_layers.new(name="UVMap")
+        for poly, corner in zip(mesh.polygons, uvs):
+            for li, c in zip(poly.loop_indices, corner):
+                uvl.data[li].uv = c
+        mesh.materials.append(scenesvc.ensure_library_material("grass", properties.engine_dir()))
+        mesh[ASSET] = new_uuid()
+        island = bpy.data.objects.new(f"{ring.name} island", mesh)
+        island[PLACEMENT] = new_uuid()
+        island[ISLAND_OF] = ring.name
+        context.collection.objects.link(island)
+        entries = sum(1 for j in report.get("plan", {}).get("junctions", []) if ring.name in j["roads"])
+        self.report({"INFO"}, f"{ring.name}: {self.diameter:g} m roundabout, {entries} entr{'y' if entries == 1 else 'ies'}"
+                              f" ({len(trimmed)} approach road(s) trimmed to it)")
         return {"FINISHED"}
 
 
@@ -1123,5 +1338,5 @@ def _refine_at(terrain, points, cell=2.0):
 
 
 classes = (BOBBIN_OT_road_from_curve, BOBBIN_OT_rebuild_roads, BOBBIN_OT_add_marking_range, BOBBIN_OT_road_section,
-           BOBBIN_OT_road_edge_curves, BOBBIN_OT_repair_alignment, BOBBIN_OT_restore_alignment,
+           BOBBIN_OT_road_edge_curves, BOBBIN_OT_road_crossing, BOBBIN_OT_road_dropped_kerb, BOBBIN_OT_roundabout, BOBBIN_OT_repair_alignment, BOBBIN_OT_restore_alignment,
            BOBBIN_OT_conform_terrain)

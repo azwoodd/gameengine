@@ -79,13 +79,26 @@ def point_at(points, s_list, s):
 
 
 def slice_points(points, s_list, s0, s1):
-    """The polyline between arc lengths s0 < s1 with interpolated end points."""
+    """The polyline between arc lengths s0 < s1 with interpolated end points. Original points closer than 0.3 m
+    (or a quarter of the piece) to a cut are left out: a near-zero first or last segment makes a strip's offset
+    edges fold back on a tight curve (V1.4: roundabout ring pieces between entries)."""
+    margin = min(0.3, (s1 - s0) / 4)
     out = [point_at(points, s_list, s0)[0]]
     for p, s in zip(points, s_list):
-        if s0 + 1e-6 < s < s1 - 1e-6:
+        if s0 + margin < s < s1 - margin:
             out.append(tuple(p))
     out.append(point_at(points, s_list, s1)[0])
     return out
+
+
+def smooth_normal(points, s_list, s, reach=1.0):
+    """Left plan normal of the road at station s from a central difference over +-reach metres (the piece of a road
+    cut out at s gets the road's own direction there, not its first segment's)."""
+    a = point_at(points, s_list, max(0.0, s - reach))[0]
+    b = point_at(points, s_list, min(s_list[-1], s + reach))[0]
+    tx, ty = b[0] - a[0], b[1] - a[1]
+    ln = math.hypot(tx, ty) or 1.0
+    return (-ty / ln, tx / ln)
 
 
 def nearest(points, s_list, x, y):
@@ -348,7 +361,7 @@ def plan(roads, merge=MERGE_M):
                 # "raw"/"forward" (V1.4): the road's own parameters, so the layout can use the cross-section in
                 # force at the cut (roads.junction_layout) rather than the road's widest section
                 arms_by_j[id(j)].append({"road": road, "s": cut, "p": p, "d": d, "params": prm,
-                                         "raw": roads[road][1], "forward": side > 0})
+                                         "raw": roads[road][1], "forward": side > 0, "pts": pts, "sl": sl})
         kept = sum(b - a for a, b in pieces)
         if L > 20 and kept < 0.3 * L:
             warnings.append(f"{road}: junctions cover {100 - 100 * kept / L:.0f} % of its {L:.0f} m")
