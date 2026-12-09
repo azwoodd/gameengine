@@ -22,6 +22,7 @@ struct Automation {
     double wait_started = -1;  // for blocking steps
     bool failed = false, finished = false;
     bool continue_on_failure = false;  // default: a failed step ends the run (no window left open)
+    bool inbox = false;        // V1.5 MCP inbox request: completion or failure ends the request, never the app
     fs::path results_path, base_dir;
     fs::path pending_shot;     // set by "screenshot"; main captures it at the end of this frame
     // Injected input (click, drag_gizmo, drag_look, keys, wheel): events go into Dear ImGui's input queue after
@@ -167,6 +168,21 @@ struct Automation {
         results_path = out;
         base_dir = fs::absolute(out).parent_path();
     }
+    // V1.5 MCP inbox: one validated request's steps (see StudioInbox.hpp); outputs resolve inside `base`.
+    void load_inline(const json& request_steps, const fs::path& out, const fs::path& base) {
+        steps = request_steps;
+        results = json::array();
+        next = 0;
+        ready_at = wait_started = -1;
+        failed = finished = false;
+        continue_on_failure = false;
+        input_queue.clear();
+        holding = false;
+        settle = 0;
+        inbox = true;
+        results_path = out;
+        base_dir = base;
+    }
     void record(const json& step, bool ok, json detail, double wall) {
         results.push_back({{"t", wall}, {"do", step.value("do", "")}, {"pass", ok}, {"detail", std::move(detail)}});
         if (!ok) failed = true;
@@ -174,8 +190,19 @@ struct Automation {
     }
     void write() const {
         json doc = {{"failed", failed}, {"completed", finished}, {"steps", results}};
-        std::ofstream f(results_path, std::ios::binary);
-        f << doc.dump(2);
+        // Written whole then renamed, so a reader (the MCP bridge) never sees a partial file.
+        fs::path tmp = results_path;
+        tmp += ".tmp";
+        {
+            std::ofstream f(tmp, std::ios::binary);
+            f << doc.dump(2);
+        }
+        std::error_code ec;
+        fs::rename(tmp, results_path, ec);
+        if (ec) {
+            std::ofstream f(results_path, std::ios::binary);
+            f << doc.dump(2);
+        }
     }
     fs::path resolve(const std::string& p) const {
         fs::path q(p);
@@ -186,7 +213,7 @@ struct Automation {
                 DiagnosticsState& diagnostics, const RevisionStore& store, const AssetManager& assets,
                 const std::string& current_revision, float display_w, float display_h) {
         if (!active() || !acknowledged) return false;
-        if (next >= steps.size()) { finished = true; write(); return true; }
+        if (next >= steps.size()) { finished = true; write(); return !inbox; }
         const json& s = steps[next];
         if (ready_at < 0) ready_at = wall + s.value("delay", 0.5);
         if (wall < ready_at) return false;
@@ -499,8 +526,9 @@ struct Automation {
         }
         if (failed && !continue_on_failure) {
             BM_INFO("studio script stopped at a failed step (set continue_on_failure to run on)");
+            if (inbox) finished = true;   // the request is over; Studio keeps running
             write();
-            return true;
+            return !inbox;
         }
         return false;
     }

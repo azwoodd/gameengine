@@ -23,6 +23,8 @@ def register():
 
 
 def unregister():
+    from .services import mcp_inbox
+    mcp_inbox.enable(False)
     tasks.shutdown()
     from .services import publish
     publish.stop_engine()

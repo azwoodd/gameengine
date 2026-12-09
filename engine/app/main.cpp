@@ -6,6 +6,7 @@
 #include "app/Diagnostics.hpp"
 #include "studio/Panel.hpp"
 #include "studio/Automation.hpp"
+#include "studio/StudioInbox.hpp"
 #include "gameplay/Game.hpp"
 #include "core/Settings.hpp"
 #include "world/CandidatePrep.hpp"
@@ -66,6 +67,8 @@ struct Options {
     fs::path camera_route;
     double warmup = -1;
     fs::path studio_script, studio_results;  // V1.5: repeatable Studio command steps (requires --studio)
+    bool studio_inbox = false;               // V1.5: accept MCP bridge requests (store/studio_inbox, whitelisted steps)
+    bool studio_inbox_allow_quit = false;    // tests only: the inbox may close Studio
     fs::path geo_preview; // optional derived geography, Studio only
 };
 
@@ -123,6 +126,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         if (a == "--studio") o.studio = true;
         else if (a == "--studio-script") o.studio_script = next();
         else if (a == "--studio-results") o.studio_results = next();
+        else if (a == "--studio-inbox") o.studio_inbox = true;
+        else if (a == "--studio-inbox-allow-quit") o.studio_inbox_allow_quit = true;
         else if (a == "--geo-preview") o.geo_preview = next();
         else if (a == "--world") o.world_dir = next();
         else if (a == "--data") o.data_dir = next();
@@ -188,6 +193,7 @@ bool parse_args(int argc, char** argv, Options& o) {
     if (!o.studio_script.empty() && (!o.studio || o.studio_results.empty()))
         throw std::runtime_error("--studio-script requires --studio and --studio-results");
     if (!o.geo_preview.empty() && !o.studio) throw std::runtime_error("--geo-preview requires --studio");
+    if ((o.studio_inbox || o.studio_inbox_allow_quit) && !o.studio) throw std::runtime_error("--studio-inbox requires --studio");
     return true;
 }
 
@@ -592,6 +598,11 @@ int main(int argc, char** argv) {
     studio::Panel studio_panel;
     studio_panel.geography.path = opt.geo_preview;
     studio::Automation automation;
+    studio::StudioInbox inbox;
+    if (opt.studio_inbox) {
+        inbox.allow_quit = opt.studio_inbox_allow_quit;
+        inbox.start(store.root().parent_path());
+    }
     if (!opt.studio_script.empty()) {
         try {
             automation.load(opt.studio_script, opt.studio_results);
@@ -970,6 +981,7 @@ int main(int argc, char** argv) {
                     world.highlight = inspecting ? studio::resolve_placement(*r, studio_panel.selected) : studio::none;
                 }
                 // A script owns the viewport, except while it injects input on purpose (click, drag_gizmo, ...).
+                inbox.update(wall, automation, current);  // starts a waiting MCP request when idle (opt-in)
                 studio_panel.scripted = automation.active() && !automation.live_input();
                 if (automation.active()) {
                     const auto& io = ImGui::GetIO();
@@ -1149,7 +1161,8 @@ int main(int argc, char** argv) {
     }
     persist_settings();
     if (automation.active()) automation.write();  // window closed before the script finished
-    int code = script.failed || automation.failed || (!opt.studio_script.empty() && !automation.finished) ? 10 : 0;
+    int code = script.failed || (automation.failed && !automation.inbox) ||
+               (!opt.studio_script.empty() && !automation.inbox && !automation.finished) ? 10 : 0;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
     studio_panel.geography.clear();
     game_ptr.reset();

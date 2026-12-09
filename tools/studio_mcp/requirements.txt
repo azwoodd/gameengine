@@ -1,2 +1,3 @@
-# Optional isolated MCP environment only; not an engine or Blender dependency.
+# Not needed by the server (it has no dependencies).
+# Only for tests/studio_mcp_smoke.py, the official-SDK interoperability check; install into its own venv.
 mcp>=2,<3

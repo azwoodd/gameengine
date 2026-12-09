@@ -120,4 +120,18 @@ class BOBBIN_OT_apply_studio_edits(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (BOBBIN_OT_select_studio_entity, BOBBIN_OT_apply_studio_edits)
+class BOBBIN_OT_mcp_inbox(bpy.types.Operator):
+    """Turn the engine MCP inbox on or off for this Blender session (off by default, never saved): while on, the local
+    BobbinMill MCP bridge may ask WorldBuilder to apply Studio edits, validate, Publish Selected, roll back or open
+    an isolated session - the same operators as these buttons, nothing else"""
+    bl_idname = "bobbin.mcp_inbox"
+    bl_label = "Accept Engine MCP Requests"
+
+    def execute(self, context):
+        from ..services import mcp_inbox
+        mcp_inbox.enable(not mcp_inbox.state["on"])
+        self.report({"INFO"}, "Engine MCP requests: " + ("accepted" if mcp_inbox.state["on"] else "off"))
+        return {"FINISHED"}
+
+
+classes = (BOBBIN_OT_select_studio_entity, BOBBIN_OT_apply_studio_edits, BOBBIN_OT_mcp_inbox)

@@ -1,0 +1,87 @@
+[    1.342] info  studio inbox: listening in C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-world\store\studio_inbox
+[    1.616] info  studio inbox: request 01796856190051077000-02b18f32 (2 steps)
+[    1.717] info  studio step select: PASS
+[    1.828] info  studio step inspect: PASS
+[    1.839] info  studio inbox: request 01796856190051077000-02b18f32 finished
+[    2.050] info  studio inbox: request 01796856190455665500-7de1a462 (1 steps)
+[    2.150] info  studio step camera: PASS
+[    2.250] info  studio inbox: request 01796856190455665500-7de1a462 finished
+[    2.255] info  studio inbox: request 01796856190758641800-724a3e2c (1 steps)
+[    2.356] info  studio step view: PASS
+[    2.450] info  studio inbox: request 01796856190758641800-724a3e2c finished
+[    6.732] info  studio inbox: request 01796856195263267300-976f6981 (2 steps)
+[    6.828] info  studio step select: PASS
+[    6.939] info  studio step inspect: PASS
+[    6.950] info  studio inbox: request 01796856195263267300-976f6981 finished
+[    7.161] info  studio inbox: request 01796856195567011700-e1d8900a (1 steps)
+[    7.261] info  studio step camera: PASS
+[    7.361] info  studio inbox: request 01796856195567011700-e1d8900a finished
+[    7.366] info  studio inbox: request 01796856195870318500-0e1b1d7c (1 steps)
+[    7.467] info  studio step view: PASS
+[    7.567] info  studio inbox: request 01796856195870318500-0e1b1d7c finished
+[    7.573] info  studio inbox: request 01796856196073469600-545367a9 (3 steps)
+[    7.667] info  studio step wait_streaming: PASS
+[    7.978] info  studio step screenshot: PASS
+[    8.344] info  studio step status: PASS
+[    8.355] info  studio inbox: request 01796856196073469600-545367a9 finished
+[    8.566] info  studio inbox: request 01796856196985030500-e9e575af (1 steps)
+[    8.661] info  studio step status: PASS
+[    8.761] info  studio inbox: request 01796856196985030500-e9e575af finished
+[    8.766] info  studio inbox: request 01796856197289550100-a84ac4d9 (3 steps)
+[    8.867] info  studio step select: PASS
+[    8.972] info  studio step transform: PASS
+[    9.083] info  studio step edits: PASS
+[    9.094] info  studio inbox: request 01796856197289550100-a84ac4d9 finished
+[    9.305] info  studio inbox: request 01796856197695259600-5f3983e0 (1 steps)
+[    9.411] info  studio step send_edits: PASS
+[    9.505] info  studio inbox: request 01796856197695259600-5f3983e0 finished
+[    9.511] info  studio inbox: request 01796856197999084300-ab7ec019 (2 steps)
+[    9.611] info  studio step select: FAIL
+[    9.705] info  studio inbox: request 01796856197999084300-ab7ec019 finished
+[   17.849] info  studio inbox: request 01796856206402196800-fdc3c9ef (2 steps)
+[   17.950] info  studio step select: PASS
+[   18.056] info  studio step inspect: PASS
+[   18.066] info  studio inbox: request 01796856206402196800-fdc3c9ef finished
+[   18.278] info  studio inbox: request 01796856206706880800-2c81b8f7 (1 steps)
+[   18.378] info  studio step camera: PASS
+[   18.478] info  studio inbox: request 01796856206706880800-2c81b8f7 finished
+[   18.486] info  studio inbox: request 01796856207010870600-21053461 (1 steps)
+[   18.583] info  studio step view: PASS
+[   18.683] info  studio inbox: request 01796856207010870600-21053461 finished
+[   18.689] info  studio inbox: request 01796856207214747800-9ad6850d (3 steps)
+[   18.783] info  studio step wait_streaming: PASS
+[   19.094] info  studio step screenshot: PASS
+[   19.466] info  studio step status: PASS
+[   19.478] info  studio inbox: request 01796856207214747800-9ad6850d finished
+[   19.690] info  studio inbox: request 01796856208127764500-16d9b8fa (1 steps)
+[   19.789] info  studio step status: PASS
+[   19.883] info  studio inbox: request 01796856208127764500-16d9b8fa finished
+[   19.888] info  studio inbox: request 01796856208432407200-a945eb49 (1 steps)
+[   19.983] info  studio step revert_edits: PASS
+[   20.089] info  studio inbox: request 01796856208432407200-a945eb49 finished
+[   20.094] info  studio inbox: request 01796856208635672000-1cfe9985 (3 steps)
+[   20.189] info  studio step select: PASS
+[   20.300] info  studio step transform: PASS
+[   20.405] info  studio step edits: PASS
+[   20.416] info  studio inbox: request 01796856208635672000-1cfe9985 finished
+[   20.627] info  studio inbox: request 01796856209040849900-07249151 (1 steps)
+[   20.734] info  studio step send_edits: PASS
+[   20.827] info  studio inbox: request 01796856209040849900-07249151 finished
+[   20.834] warn  studio inbox: refused 00000000000000000001-forged: step not allowed over the inbox: click
+[   21.034] warn  studio inbox: refused 00000000000000000002-forged: screenshot path must be a bare name.png
+[   21.242] info  studio inbox: request 99999999999999999999-quit (1 steps)
+[   21.738] info  studio step quit: PASS
+[    1.348] info  studio inbox: listening in C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-world\store\studio_inbox
+[    2.028] info  studio inbox: request 01796856245314275400-302b430f (1 steps)
+[    2.128] info  studio step camera: PASS
+[    2.222] info  studio inbox: request 01796856245314275400-302b430f finished
+[    2.228] info  studio inbox: request 01796856245617687600-1a1d7252 (1 steps)
+[    2.328] info  studio step view: PASS
+[    2.422] info  studio inbox: request 01796856245617687600-1a1d7252 finished
+[    2.427] info  studio inbox: request 01796856245821323700-50c964cd (3 steps)
+[    2.528] info  studio step wait_streaming: PASS
+[    2.839] info  studio step screenshot: PASS
+[    3.211] info  studio step status: PASS
+[    3.222] info  studio inbox: request 01796856245821323700-50c964cd finished
+[    3.430] info  studio inbox: request 99999999999999999999-quit (1 steps)
+[    3.928] info  studio step quit: PASS

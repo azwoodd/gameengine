@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "bobbinmill": {
+      "type": "stdio",
+      "command": "python",
+      "args": [
+        "-B",
+        "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\tools\\studio_mcp\\server.py",
+        "--world", "C:\\path\\to\\Castlefield-V15-Test",
+        "--catalogue", "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\windows-runtime\\engine\\bobbin_catalogue.exe",
+        "--allow-write",
+        "--studio-exe", "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\windows-runtime\\engine\\BobbinMill.exe"
+      ]
+    }
+  }
+}

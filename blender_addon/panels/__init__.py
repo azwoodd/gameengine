@@ -67,6 +67,10 @@ class BOBBIN_PT_project(_Base, bpy.types.Panel):
         layout.operator("bobbin.import_studio_preview", icon="IMPORT")
         layout.operator("bobbin.apply_studio_preview", icon="CHECKMARK")
         layout.operator("bobbin.source_status", icon="VIEWZOOM")
+        from ..services import mcp_inbox
+        layout.operator("bobbin.mcp_inbox", icon="LINKED" if mcp_inbox.state["on"] else "UNLINKED",
+                        text="Engine MCP: accepting requests" if mcp_inbox.state["on"] else "Accept Engine MCP Requests",
+                        depress=mcp_inbox.state["on"])
         from ..services import source_status
         st = source_status.last
         if st["revision"]:
