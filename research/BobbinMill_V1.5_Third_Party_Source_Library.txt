@@ -14884,3 +14884,2311 @@ Never block the editor or game main thread with long work (budget 16 ms per oper
 ----- END SOURCE AGENTS.md -----
 
 Expansion batch: 12 files. Missing none.
+
+===== EXPANDED AUDIT holoduke/vibe @ fe8c16c8caa0139f73d048a478cc85ea1fa74b91 =====
+MIT notice above. Bridge collision uses drawn deck triangles and overlaps approach shelf; regression test should compare deck/road seam. GPU mesh-part culling writes indirect draws with identical depth/colour LOD, conservative occlusion and camera-cut fallback. Preserve existing asset manager; DX11 fallback required.
+
+----- BEGIN SOURCE src/engine/bridge_deck.h -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/bridge_deck.h
+BLOB 332ff51bcd24561e2d7ca8dd58cd52fa7fa49cf3
+#pragma once
+
+// A road bridge's deck for the physics, and where a bridge's deck and the road in the ground meet (2026-12-05).
+// No engine types: the rules are tested in tests/test_road_decks.cpp ([roads]).
+//
+// The owner: "the exit highway ramps at intersection are impossible to drive on. like invisible walls etc." and "at
+// the bridge near fuel station there is a weird bump. breaking all cars". Three causes, three rules here:
+//
+//  1. THE COLLIDERS FOLLOW THE DRAWN DECK. They were boxes axis-aligned round each metre of deck: on a deck that runs
+//     across the axes a box reached metres past its metre, and on a deck that climbs, its flat top stood over the road
+//     behind it - steps of up to 20 - 30 cm under every wheel on the castle lane's bridge (6 %, 34 degrees off the
+//     axes), boxes reaching over the next ramp at bumper height at a flyover's low end. collider_tris() makes the deck
+//     as drawn (vk_engine/places/bridges.cpp: the crown's fall, the kerbs, the walkways, the sides, the underside, the
+//     parapets as thin closed boxes) from the drawn deck's own stations; the static world takes them as triangles.
+//  2. THE SHELF RUNS UNDER THE DECK'S ENDS. A bridge over water is drawn kOn metres onto the land; the road's field said
+//     "no road here" from the span's very end and its 4 m texels took the shelf away over the last texel before it: a
+//     trench up to 1.6 m deep in front of every bridge that the cars' ground had (the deck that hides it began at the
+//     span's end). field_far(): the field says "no road" only kShelfIn metres inside the span (a quarter of a short one).
+//  3. THE DECK ANSWERS FOR ITS OVERRUN. on_deck(): from kOn before the span to kOn after it.
+// A ramp's stretches (sheet, flyover, sheet) also left a piece of 4 m between them that was neither - see
+// highway.cpp deck_of (a piece between two pieces of deck is deck).
+
+#include <glm/vec3.hpp>
+#include <glm/geometric.hpp>
+
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+namespace vibe::bridge_deck {
+
+constexpr float kOn = 6.0f;            // a bridge over water is drawn this far onto the land at each end (bridges.cpp)
+constexpr float kShelfIn = 6.0f;       // the road's shelf runs on this far under its deck
+
+// A span of kind `kind` (highway.cpp Span: 0 a bridge over water, 1 a flyover, 2 a slip lane, 3 a cover) from a to b
+// (metres along its line). Does the road's field say "no road in the ground" at s? (`old`: as before 2026-12-05)
+inline bool field_far(float a, float b, int kind, float s, bool old = false) {
+    if (kind == 3) return false;
+    const float m = (kind == 0 && !old) ? std::min(kShelfIn, 0.25f * (b - a)) : 0.0f;
+    return s >= a + m && s <= b - m;
+}
+// Is there a deck at s (its overrun onto the land included)?
+inline bool on_deck(float a, float b, int kind, float s, bool old = false) {
+    if (kind == 3) return false;
+    const float m = (kind == 0 && !old) ? kOn : 0.0f;
+    return s >= a - m && s <= b + m;
+}
+
+// The deck's cross-section, as bridges.cpp draws it (metres; heights from the crown).
+struct Section {
+    float pave = 5.5f;       // the asphalt to here from the crown
+    float half = 6.6f;       // the deck's half width (the walkway's outer edge)
+    float cf = 0.11f;        // the asphalt's edge lies this far under the crown (2 % of 5.5)
+    float kerb = 0.15f;      // the kerb's height over the asphalt's edge
+    float under = 0.9f;      // the underside, under the crown
+    float rail_in = 0.16f;   // the parapet's middle this far inside the deck's edge
+    float rail_t = 0.08f;    // half its thickness
+    float rail_h = 1.15f;    // its height over the walkway
+};
+// The top of the deck `o` metres to the side of the crown (the crown's fall to the asphalt's edge - linear, as drawn -,
+// the walkway beyond; below the underside outside the deck).
+inline float top_at(const Section& S, float o) {
+    const float ao = std::abs(o);
+    if (ao <= S.pave) return -S.cf * ao / S.pave;
+    if (ao <= S.half) return -S.cf + S.kerb;
+    return -1e9f;
+}
+// A station of the drawn deck: the crown's point and the level unit vector to the right.
+struct Station { glm::vec3 p; glm::vec3 r; };
+
+// The deck from station to station as triangles (three corners each, each face wound to look outward:
+// cross(b - a, c - a) points out). Appended to `out`.
+inline void collider_tris(const std::vector<Station>& st, const Section& S, std::vector<glm::vec3>& out) {
+    const glm::vec3 up(0.0f, 1.0f, 0.0f);
+    auto quad = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d, glm::vec3 face) {
+        if (glm::dot(glm::cross(b - a, c - a), face) < 0.0f) std::swap(b, d);
+        out.insert(out.end(), { a, b, c, a, c, d });
+    };
+    for (size_t i = 0; i + 1 < st.size(); ++i) {
+        const Station& A = st[i]; const Station& B = st[i + 1];
+        auto at = [&](const Station& P, float o, float y) { return P.p + P.r * o + up * y; };
+        for (float sd : { -1.0f, 1.0f }) {
+            const glm::vec3 side = (A.r + B.r) * (0.5f * sd);
+            const float yk = -S.cf + S.kerb;
+            quad(at(A, 0.0f, 0.0f), at(B, 0.0f, 0.0f), at(B, sd * S.pave, -S.cf), at(A, sd * S.pave, -S.cf), up);          // the asphalt
+            quad(at(A, sd * S.pave, -S.cf), at(B, sd * S.pave, -S.cf), at(B, sd * S.pave, yk), at(A, sd * S.pave, yk), -side);   // the kerb's face
+            quad(at(A, sd * S.pave, yk), at(B, sd * S.pave, yk), at(B, sd * S.half, yk), at(A, sd * S.half, yk), up);         // the walkway
+            quad(at(A, sd * S.half, yk), at(B, sd * S.half, yk), at(B, sd * S.half, -S.under), at(A, sd * S.half, -S.under), side);   // the side
+            const float o0 = sd * (S.half - S.rail_in - S.rail_t), o1 = sd * (S.half - S.rail_in + S.rail_t), y1 = yk + S.rail_h;
+            quad(at(A, o0, yk), at(B, o0, yk), at(B, o0, y1), at(A, o0, y1), -side);       // the parapet: its inner face,
+            quad(at(A, o0, y1), at(B, o0, y1), at(B, o1, y1), at(A, o1, y1), up);           // its top,
+            quad(at(A, o1, yk), at(B, o1, yk), at(B, o1, y1), at(A, o1, y1), side);         // its outer face
+        }
+        quad(at(A, -S.half, -S.under), at(B, -S.half, -S.under), at(B, S.half, -S.under), at(A, S.half, -S.under), -up);   // the underside
+    }
+}
+
+// The highest triangle of `tris` straight under (x, top, z) that faces up: its height (false: none). For the tests.
+inline bool highest_under(const std::vector<glm::vec3>& tris, float x, float z, float top, float& h) {
+    bool hit = false;
+    for (size_t i = 0; i + 2 < tris.size(); i += 3) {
+        const glm::vec3 a = tris[i], b = tris[i + 1], c = tris[i + 2];
+        const glm::vec3 n = glm::cross(b - a, c - a);
+        if (n.y <= 1e-6f) continue;
+        // (barycentric on the ground plan)
+        const float d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z);
+        if (std::abs(d) < 1e-9f) continue;
+        const float u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d;
+        const float v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d;
+        if (u < -1e-5f || v < -1e-5f || u + v > 1.0f + 1e-5f) continue;
+        const float y = u * a.y + v * b.y + (1.0f - u - v) * c.y;
+        if (y > top) continue;
+        if (!hit || y > h) { h = y; hit = true; }
+    }
+    return hit;
+}
+
+}  // namespace vibe::bridge_deck
+
+----- END SOURCE src/engine/bridge_deck.h -----
+
+----- BEGIN SOURCE tests/test_road_decks.cpp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/tests/test_road_decks.cpp
+BLOB 6c0872fc465aaeb25ffd5a1dde769109e4983ba2
+// Road decks and bridge ends for the physics (engine/bridge_deck.h) and the tyre tracks in the soil
+// (engine/soil_tracks.h). 2026-12-05.
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/catch_approx.hpp>
+
+#include "engine/bridge_deck.h"
+#include "engine/soil_tracks.h"
+
+#include <glm/glm.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+using namespace vibe;
+
+namespace {
+// A deck as bridges.cpp lays it out: stations 2 m apart along a line `yaw` off the x axis, climbing `grade`.
+std::vector<bridge_deck::Station> deck_line(float yaw, float grade, float len) {
+    std::vector<bridge_deck::Station> st;
+    const glm::vec3 t(std::cos(yaw), 0.0f, std::sin(yaw)), r(-t.z, 0.0f, t.x);
+    for (float s = 0.0f; s <= len + 1e-3f; s += 2.0f) st.push_back({ glm::vec3(100.0f, 30.0f, -50.0f) + t * s + glm::vec3(0.0f, grade * s, 0.0f), r });
+    return st;
+}
+// The old colliders (before 2026-12-05): a box axis-aligned round each metre of deck, its top 5.5 cm under the crown.
+float old_box_top_under(const bridge_deck::Section& S, float yaw, float grade, float len, glm::vec2 q) {
+    const glm::vec3 t(std::cos(yaw), 0.0f, std::sin(yaw)), r(-t.z, 0.0f, t.x);
+    float best = -1e9f;
+    for (float s = 0.0f; s <= len; s += 1.0f) {
+        const glm::vec3 p = glm::vec3(100.0f, 30.0f, -50.0f) + t * s + glm::vec3(0.0f, grade * s, 0.0f);
+        glm::vec2 lo(1e9f), hi(-1e9f);
+        for (float a : { -S.half, S.half }) for (float c : { -0.5f, 0.5f }) { const glm::vec3 w = p + r * a + t * c; lo = glm::min(lo, glm::vec2(w.x, w.z)); hi = glm::max(hi, glm::vec2(w.x, w.z)); }
+        if (q.x >= lo.x && q.x <= hi.x && q.y >= lo.y && q.y <= hi.y) best = std::max(best, p.y - S.cf * 0.5f);
+    }
+    return best;
+}
+}  // namespace
+
+TEST_CASE("a deck's colliders are the deck as drawn: no step under a wheel, on any heading and grade", "[roads][deck]") {
+    bridge_deck::Section S;
+    S.pave = 0.42f * 5.5f; S.half = S.pave + 0.55f; S.cf = 0.11f;      // (a ramp's deck: bridges.cpp, width class 0.42)
+    for (float yaw : { 0.0f, 0.6f, 0.785f }) for (float grade : { 0.0f, 0.06f, -0.075f }) {
+        const float len = 60.0f;
+        std::vector<glm::vec3> tris;
+        bridge_deck::collider_tris(deck_line(yaw, grade, len), S, tris);
+        REQUIRE(!tris.empty());
+        const glm::vec3 t(std::cos(yaw), 0.0f, std::sin(yaw)), r(-t.z, 0.0f, t.x);
+        float worst_new = 0.0f, worst_old = 0.0f;
+        for (float s = 4.0f; s <= len - 4.0f; s += 0.25f)
+            for (float o = -S.pave + 0.1f; o <= S.pave - 0.1f; o += 0.3f) {
+                const glm::vec3 c = glm::vec3(100.0f, 30.0f, -50.0f) + t * s + glm::vec3(0.0f, grade * s, 0.0f) + r * o;
+                const float drawn = c.y + bridge_deck::top_at(S, o);
+                float h = 0.0f;
+                REQUIRE(bridge_deck::highest_under(tris, c.x, c.z, drawn + 0.5f, h));
+                worst_new = std::max(worst_new, std::abs(h - drawn));
+                worst_old = std::max(worst_old, old_box_top_under(S, yaw, grade, len, glm::vec2(c.x, c.z)) - drawn);
+            }
+        INFO("yaw " << yaw << " grade " << grade << ": new " << worst_new << " m, the old boxes stood " << worst_old << " m over the road");
+        REQUIRE(worst_new < 0.002f);                         // the wheel's ground is the drawn surface
+        if (yaw > 0.3f && std::abs(grade) > 0.03f) REQUIRE(worst_old > 0.10f);      // (what was wrong: a step of a hand's height and more)
+    }
+}
+
+TEST_CASE("a deck's parapets stand on both edges and nothing stands on the road", "[roads][deck]") {
+    bridge_deck::Section S;
+    std::vector<glm::vec3> tris;
+    bridge_deck::collider_tris(deck_line(0.3f, 0.04f, 20.0f), S, tris);
+    // no face that looks up lies above the walkway's level anywhere inside the parapets but the parapets' tops
+    const glm::vec3 t(std::cos(0.3f), 0.0f, std::sin(0.3f)), r(-t.z, 0.0f, t.x);
+    for (float o = -S.half + 0.3f; o <= S.half - 0.3f; o += 0.1f) {
+        const glm::vec3 c = glm::vec3(100.0f, 30.0f, -50.0f) + t * 10.0f + glm::vec3(0.0f, 0.4f, 0.0f) + r * o;
+        float h = 0.0f;
+        REQUIRE(bridge_deck::highest_under(tris, c.x, c.z, c.y + 3.0f, h));
+        REQUIRE(h <= c.y - S.cf + S.kerb + 1e-3f);
+    }
+    // the parapet's top 1.15 m over the walkway on each side
+    for (float sd : { -1.0f, 1.0f }) {
+        const glm::vec3 c = glm::vec3(100.0f, 30.0f, -50.0f) + t * 10.0f + glm::vec3(0.0f, 0.4f, 0.0f) + r * (sd * (S.half - S.rail_in));
+        float h = 0.0f;
+        REQUIRE(bridge_deck::highest_under(tris, c.x, c.z, c.y + 3.0f, h));
+        REQUIRE(h == Catch::Approx(c.y - S.cf + S.kerb + S.rail_h).margin(1e-3));
+    }
+}
+
+TEST_CASE("a bridge's ends: the shelf runs under the deck, the deck answers for its overrun", "[roads][deck]") {
+    // a bridge over water from 100 to 196 m along its line
+    REQUIRE(!bridge_deck::field_far(100.0f, 196.0f, 0, 103.0f));       // (the road's shelf still there, under the deck)
+    REQUIRE(bridge_deck::field_far(100.0f, 196.0f, 0, 110.0f));
+    REQUIRE(!bridge_deck::field_far(100.0f, 196.0f, 0, 193.0f));
+    REQUIRE(bridge_deck::on_deck(100.0f, 196.0f, 0, 95.0f));          // (the deck's overrun onto the land)
+    REQUIRE(!bridge_deck::on_deck(100.0f, 196.0f, 0, 93.0f));
+    REQUIRE(bridge_deck::on_deck(100.0f, 196.0f, 0, 201.0f));
+    // the shelf's fade (one 4 m texel of the field either side of where "far" begins) lies under the drawn deck
+    REQUIRE(bridge_deck::kShelfIn >= 4.0f);
+    REQUIRE(bridge_deck::kOn >= 4.0f);
+    // a short bridge keeps half of itself "far"
+    REQUIRE(bridge_deck::field_far(100.0f, 116.0f, 0, 108.0f));
+    // flyovers (1) and slip lanes (2) as before; a cover (3) is never one
+    REQUIRE(bridge_deck::field_far(100.0f, 196.0f, 1, 100.5f));
+    REQUIRE(!bridge_deck::on_deck(100.0f, 196.0f, 1, 99.0f));
+    REQUIRE(!bridge_deck::on_deck(100.0f, 196.0f, 3, 150.0f));
+    // VIBE_OLD_BRIDGE_ENDS: as before
+    REQUIRE(bridge_deck::field_far(100.0f, 196.0f, 0, 100.5f, true));
+    REQUIRE(!bridge_deck::on_deck(100.0f, 196.0f, 0, 99.0f, true));
+}
+
+TEST_CASE("tyre tracks in soil: a pass adds the same wear at any speed, a standing wheel none", "[roads][tracks]") {
+    // A place on the ground at x = 0; a wheel of 15 cm half width rolls along x through it at v m/s, 60 frames a second;
+    // each frame its capsule runs from where it is back along this frame's move (track_stamp.comp).
+    // [ruts 2026-12-05] the rule now (soil_field.h stamp, track_coarse.comp): a frame's capsule adds to a place only when the
+    // wheel's middle passes it in this frame's move ([b, a): once a pass) - exactly press x cover at any speed or frame rate.
+    const soil_tracks::Press pr = soil_tracks::press_of(soil_tracks::Ground::Field, 0.0f);
+    auto pass = [&](float v, float lateral) {
+        const float r = 0.15f, dt = 1.0f / 60.0f;
+        float W = 0.0f;
+        for (float x = -1.0f; x < 1.0f; x += v * dt) {
+            const float a = x, b = x - v * dt;
+            const float u = (0.0f - b) / (a - b);
+            if (u < 0.0f || u >= 1.0f) continue;
+            const float d = std::abs(lateral);
+            if (d >= r) continue;
+            W = soil_tracks::wear_add(W, pr.press, pr.cap, soil_tracks::cover(d, r));
+        }
+        return W;
+    };
+    const float w1 = pass(1.0f, 0.0f), w5 = pass(5.0f, 0.0f), w20 = pass(20.0f, 0.0f);
+    INFO("one pass at 1 / 5 / 20 m/s: " << w1 << " / " << w5 << " / " << w20);
+    for (float w : { w1, w5, w20 }) REQUIRE(w == Catch::Approx(pr.press));
+    REQUIRE(pass(5.0f, 0.2f) == 0.0f);                                   // (beside the tyre: nothing)
+    REQUIRE(pass(5.0f, 0.1f) < pr.press);                                // (its edge: less)
+    // ruts on grass: about 1.6 cm after one pass, never pressed more than 3.5 cm (engine/soil_tracks.h press_of)
+    REQUIRE(soil_tracks::soil_depth(pr.press) == Catch::Approx(0.0165f).margin(0.002));
+    REQUIRE(soil_tracks::soil_depth(pr.cap) == Catch::Approx(0.035f).margin(0.001));
+    REQUIRE(soil_tracks::wear_add(pr.cap - 0.01f, 1.0f, pr.cap, 1.0f) == pr.cap);
+    REQUIRE(soil_tracks::wear_add(pr.cap + 1.0f, 1.0f, pr.cap, 1.0f) == pr.cap + 1.0f);     // (a deeper rut from another kind is kept)
+    // they fade over minutes: a third of it left after ten
+    REQUIRE(soil_tracks::wear_fade(3.0f, 600.0f) == Catch::Approx(3.0f / std::exp(1.0f)).margin(1e-3));
+}
+
+#include "engine/road_profile.h"
+
+TEST_CASE("a climb between two fixed levels: an even grade, eased, and the approach to a landing kept to its limit", "[roads][profile]") {
+    // the hospital's road: 8 m up over 52 m, eased over 6 m at each end
+    const float L = 52.0f, e = 6.0f, rise = 8.0f;
+    float steepest = 0.0f, prev = 0.0f;
+    for (float x = 0.25f; x <= L; x += 0.25f) {
+        const float y = rise * road_profile::eased_even(x, L, e);
+        steepest = std::max(steepest, (y - prev) / 0.25f);
+        REQUIRE(y >= prev - 1e-5f);                     // (never down)
+        prev = y;
+    }
+    REQUIRE(road_profile::eased_even(0.0f, L, e) == Catch::Approx(0.0f).margin(1e-6));
+    REQUIRE(road_profile::eased_even(L, L, e) == Catch::Approx(1.0f).margin(1e-5));
+    REQUIRE(steepest == Catch::Approx(rise / (L - e)).margin(0.005));      // 17.4 %
+    REQUIRE(steepest * 0.5f < 0.10f);                                       // (the probe's step: 10 cm in half a metre)
+    // (a smoothstep over the same way: 1.5 x the mean - 23 %, and the old road's over 70 % of it: 34 %)
+    REQUIRE(1.5f * rise / L > 0.20f);
+
+    // the castle lane's landing: points 8 m apart, the last two level at the gate's height, the lane below coming up
+    // 2.4 m in its last 22 m - a 26 % pitch before. Limited to 12 %: nothing steeper, the far points untouched.
+    std::vector<float> h = { 31.8f, 32.76f, 33.72f, 34.0f, 34.0f, 36.4f, 36.4f };
+    const std::vector<float> run(h.size() - 1, 8.0f);
+    std::vector<bool> fixed(h.size(), false); fixed[5] = fixed[6] = true;
+    road_profile::limit_to_fixed(h, run, fixed, 0.12f);
+    for (size_t i = 0; i + 1 < h.size(); ++i) REQUIRE(std::abs(h[i + 1] - h[i]) / 8.0f <= 0.12f + 1e-4f);
+    REQUIRE(h[0] == 31.8f); REQUIRE(h[1] == 32.76f); REQUIRE(h[2] == 33.72f);
+    REQUIRE(h[5] == 36.4f);
+    REQUIRE(h[4] == Catch::Approx(36.4f - 0.96f));
+}
+
+// [marks 2026-12-05] The owner: "there are no dirt marks when driving on dirt road". The marks' colour goes by the wear
+// (soil_tracks::mark, track_soil.glsl track_soil_mark), not by the depth a dirt road's packed body leaves (60 %).
+TEST_CASE("tyre tracks in soil: one pass of a car marks the ground clearly, a walker faintly, and it fades over minutes", "[roads][tracks]") {
+    using namespace vibe;
+    // [ruts 2026-12-05] by the wear itself (the kinds of ground press differently: a compacted road's rut is shallow)
+    using soil_tracks::Ground;
+    const float firm = soil_tracks::mark(soil_tracks::press_of(Ground::Firm, 0.0f).press);
+    const float one_pass = soil_tracks::mark(soil_tracks::press_of(Ground::Field, 0.0f).press);
+    REQUIRE(one_pass > 0.95f);                                                          // (a car in a field: one pass marks fully)
+    REQUIRE(firm > 0.9f);                                                               // (the haul road: 1 cm deep, still clearly marked)
+    REQUIRE(soil_tracks::mark(soil_tracks::kFootPress) < 0.3f);                         // (a walker's path stays faint)
+    REQUIRE(soil_tracks::mark(0.0f) == 0.0f);
+    // fading slowly: still clearly there after five minutes, a third left after ten, almost gone after half an hour
+    const float w1 = soil_tracks::press_of(Ground::Loose, 0.0f).press;
+    REQUIRE(soil_tracks::mark(soil_tracks::wear_fade(w1, 300.0f)) > 0.6f);
+    const float ten = soil_tracks::mark(soil_tracks::wear_fade(0.5f, 600.0f));
+    REQUIRE(ten > 0.3f);
+    REQUIRE(ten < 0.8f);
+    REQUIRE(soil_tracks::mark(soil_tracks::wear_fade(w1, 1800.0f)) < 0.2f);
+    // the grass along the wheel's line is held down while the mark lasts
+    REQUIRE(soil_tracks::grass_down(1.0f) == Catch::Approx(soil_tracks::kGrassDownMax));
+    REQUIRE(soil_tracks::grass_down(0.0f) == 0.0f);
+    for (float w = 0.0f; w < soil_tracks::kWearMax; w += 0.25f)
+        REQUIRE(soil_tracks::mark(w + 0.25f) >= soil_tracks::mark(w));
+}
+
+// [marks 2026-12-05] THE ROOT CAUSE: the wear is stored as a half float and the GPU rounds toward zero when it writes one.
+// A fade of exp(-dt / 600) every frame is under the half float's spacing - each frame took a whole step off, and the
+// ruts were gone in seconds. In steps of soil_tracks::kFadeStepSeconds the stored wear fades as it should.
+#include <cstdint>
+#include <cstring>
+static float half_rtz(float v) {          // (a float as a half float rounded toward zero: 10 bits of mantissa kept)
+    uint32_t b; std::memcpy(&b, &v, 4);
+    b &= ~((1u << 13) - 1u);
+    float r; std::memcpy(&r, &b, 4);
+    return r;
+}
+TEST_CASE("tyre tracks in soil: the fade survives the half float the wear is stored in", "[roads][tracks]") {
+    using namespace vibe;
+    const float dt = 1.0f / 165.0f;
+    float old_w = 1.0f, new_w = 1.0f, acc = 0.0f;
+    float old_gone_at = -1.0f;
+    for (int f = 1; f <= int(120.0f / dt); ++f) {
+        old_w = half_rtz(old_w * std::exp(-dt / soil_tracks::kFadeSeconds));          // (as before: a little every frame)
+        new_w = half_rtz(new_w * soil_tracks::fade_step(acc, dt));                     // (now: in steps)
+        if (old_gone_at < 0.0f && old_w < 0.25f) old_gone_at = float(f) * dt;
+    }
+    REQUIRE(old_gone_at > 0.0f);
+    REQUIRE(old_gone_at < 20.0f);                                                       // (the owner's "no marks": gone in seconds)
+    REQUIRE(new_w == Catch::Approx(soil_tracks::wear_fade(1.0f, 120.0f)).margin(0.01)); // (two minutes on: as the formula says)
+    // between the steps the factor is exactly one; a step takes about 1 %, far over the half float's spacing at kWearMax
+    float a2 = 0.0f; int steps = 0;
+    for (int f = 0; f < 165 * 60; ++f) { const float k = soil_tracks::fade_step(a2, dt); if (k != 1.0f) { ++steps; REQUIRE(k < 0.9902f); REQUIRE(k > 0.98f); } }
+    REQUIRE(steps >= 9); REQUIRE(steps <= 10);
+    REQUIRE(half_rtz(soil_tracks::kWearMax * 0.99f) < soil_tracks::kWearMax);
+}
+
+// [marks2 2026-12-05] The snow's refill through the same half float: in steps of 1 %, and "for ever" stays.
+TEST_CASE("tracks: the snow's refill survives the half float too", "[roads][tracks]") {
+    using namespace vibe;
+    const float dt = 1.0f / 165.0f, tau = 4000.0f;      // (light snowfall: 80 s / 0.02)
+    float old_d = 0.1f, new_d = 0.1f, folds = 0.0f;
+    for (int f = 0; f < int(60.0f / dt); ++f) {
+        old_d = half_rtz(old_d * std::exp(-dt / tau));
+        new_d = half_rtz(new_d * soil_tracks::fade_folds(folds, dt, tau));
+    }
+    REQUIRE(old_d < 0.05f);                                                  // (as it was: half gone in a minute - it should be 1.5 %)
+    REQUIRE(new_d == Catch::Approx(0.1f * std::exp(-60.0f / tau)).margin(0.0005));
+    float fz = 0.0f;
+    for (int f = 0; f < 1000; ++f) REQUIRE(soil_tracks::fade_folds(fz, dt, 1e30f) == 1.0f);   // (lying snow, nothing falling: kept)
+    float f6 = 0.0f, d6 = 0.1f;
+    for (int f = 0; f < int(30.0f / dt); ++f) d6 = half_rtz(d6 * soil_tracks::fade_folds(f6, dt, 6.0f));
+    REQUIRE(d6 == Catch::Approx(0.1f * std::exp(-5.0f)).margin(0.0005));    // (no snow: gone in half a minute, as meant)
+}
+
+// [marks2 2026-12-05] The soil's wear in world-anchored tiles: a tile keeps its slot while marked, a lap of the race track
+// fits the pool, a full pool gives up the tile marked longest ago, two tiles 4096 m apart share a table entry, faded
+// tiles are freed.
+TEST_CASE("tyre tracks in the world: the tiles' pool keeps a lap", "[roads][tracks]") {
+    using namespace vibe::soil_tracks;
+    REQUIRE(kTileM == 64.0f);
+    REQUIRE(tile_of(-0.1f) == -1); REQUIRE(tile_of(0.0f) == 0); REQUIRE(tile_of(1162.0f) == 18);
+    REQUIRE(table_index(-1, 0) == kTableN - 1); REQUIRE(table_index(kTableN, 1) == kTableN);
+    REQUIRE(coarse_radius(0.15f) == kTileTexel);
+    TilePool P;
+    int ev = -1; bool ch = false;
+    const int s0 = P.ensure(18, 36, 0.0, ev, ch);
+    REQUIRE(ev == s0); REQUIRE(ch);                                  // (new: cleared, table written)
+    REQUIRE(P.ensure(18, 36, 1.0, ev, ch) == s0); REQUIRE(ev == -1); REQUIRE_FALSE(ch);
+    // a lap of the race track (x 974..1350, z 2140..2520): its tiles, every one marked, all kept
+    int lap = 0;
+    for (int tz = tile_of(2140.0f); tz <= tile_of(2520.0f); ++tz)
+        for (int tx = tile_of(974.0f); tx <= tile_of(1350.0f); ++tx) { P.ensure(tx, tz, 2.0 + lap, ev, ch); ++lap; }
+    REQUIRE(lap <= kPoolSlots);
+    for (int tz = tile_of(2140.0f); tz <= tile_of(2520.0f); ++tz)
+        for (int tx = tile_of(974.0f); tx <= tile_of(1350.0f); ++tx) REQUIRE(P.find(tx, tz) >= 0);
+    // the pool full: the tile marked longest ago goes, the newest stay
+    for (int k = 0; P.used() < kPoolSlots; ++k) P.ensure(100 + k, 0, 100.0 + k, ev, ch);
+    const int s_old = P.find(tile_of(974.0f), tile_of(2140.0f));
+    REQUIRE(s_old >= 0);
+    const int s_new = P.ensure(-50, -50, 500.0, ev, ch);
+    REQUIRE(s_new == s_old); REQUIRE(ev == s_old);
+    REQUIRE(P.find(tile_of(974.0f), tile_of(2140.0f)) == -1);
+    REQUIRE(P.find(-50, -50) == s_new); REQUIRE(P.used() == kPoolSlots);
+    // two tiles 4096 m apart share an entry: the newer takes it, the older is dropped
+    const int s_far = P.ensure(-50 + kTableN, -50, 501.0, ev, ch);
+    REQUIRE(P.find(-50, -50) == -1); REQUIRE(P.find(-50 + kTableN, -50) == s_far);
+    // faded: freed after kTileLife without a mark
+    REQUIRE(P.expire(501.0 + kTileLife - 1.0) < kPoolSlots);
+    REQUIRE(P.find(-50 + kTableN, -50) == s_far);
+    P.expire(501.0 + kTileLife + 1.0);
+    REQUIRE(P.used() == 0);
+    for (int t : P.table) REQUIRE(t == -1);
+}
+
+// [marks3 2026-12-05] Only wheels on soil claim a tile: a car on the highway claims none, so a lap of the race track
+// keeps all its tiles with the highway's traffic beside it (before: the traffic had the 64 slots full in seconds).
+TEST_CASE("tyre tracks in the world: a wheel on a hard road claims no tile", "[roads][tracks]") {
+    using namespace vibe::soil_tracks;
+    REQUIRE_FALSE(claims_tile(false, 1.8f, false));       // (the highway's lane)
+    REQUIRE_FALSE(claims_tile(false, 5.6f, false));       // (its edge strip)
+    REQUIRE_FALSE(claims_tile(true, 0.0f, true));         // (a dirt track's bridge deck)
+    REQUIRE_FALSE(claims_tile(false, 40.0f, true));       // (a bridge's deck)
+    REQUIRE(claims_tile(true, 0.5f, false));              // (the race track, a dirt road)
+    REQUIRE(claims_tile(false, 6.0f, false));             // (the verge's grass)
+    REQUIRE(claims_tile(false, 1e9f, false));             // (a field, no road near)
+    // a lap of the race track (x 974..1350, z 2140..2520), then traffic on a highway along x = 1440 for ten minutes:
+    // wheels in its two lanes and on its edge strip, every frame of it; the lap's tiles all stay
+    auto lane_dist = [](float x) { return std::abs(x - 1440.0f); };      // (the highway's measure, along a line x = 1440)
+    TilePool P;
+    int ev = -1; bool ch = false;
+    std::vector<std::pair<int, int>> lap;
+    double now = 0.0;
+    for (int tz = tile_of(2140.0f); tz <= tile_of(2520.0f); ++tz)
+        for (int tx = tile_of(974.0f); tx <= tile_of(1350.0f); ++tx) { P.ensure(tx, tz, now, ev, ch); lap.push_back({ tx, tz }); now += 1.0; }
+    int claimed_by_traffic = 0;
+    for (int f = 0; f < 600 * 10; ++f, now += 0.1) {
+        for (float x : { 1436.2f, 1443.8f, 1445.4f }) {
+            for (float z = 1500.0f; z < 4000.0f; z += 73.0f) {
+                const float zz = z + float(f) * 2.5f;
+                if (claims_tile(false, lane_dist(x), false)) { P.ensure(tile_of(x), tile_of(zz), now, ev, ch); ++claimed_by_traffic; }
+            }
+        }
+    }
+    REQUIRE(claimed_by_traffic == 0);
+    for (const auto& t : lap) REQUIRE(P.find(t.first, t.second) >= 0);
+    // (the same traffic WITHOUT the rule - every wheel claiming - would have pushed the lap out: the case it fixes)
+    TilePool Q;
+    for (const auto& t : lap) Q.ensure(t.first, t.second, 0.0, ev, ch);
+    for (int f = 0; f < 600; ++f)
+        for (float z = 1500.0f; z < 4000.0f; z += 73.0f) Q.ensure(tile_of(1443.8f), tile_of(z + float(f) * 2.5f), 100.0 + f, ev, ch);
+    int kept = 0;
+    for (const auto& t : lap) kept += Q.find(t.first, t.second) >= 0 ? 1 : 0;
+    REQUIRE(kept < int(lap.size()));
+}
+
+----- END SOURCE tests/test_road_decks.cpp -----
+
+----- BEGIN SOURCE src/engine/road_profile.h -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/road_profile.h
+BLOB 97c093546cce3aa706f52ca2e473b8a92b020837
+#pragma once
+
+// A road's height along it where it must climb from one fixed level to another (2026-12-05, the road probe's
+// steps: highway.cpp - the hospital's road, the castle lane's landing). Tests: tests/test_road_decks.cpp [profile].
+
+#include <algorithm>
+#include <cstddef>
+#include <vector>
+
+namespace vibe::road_profile {
+
+// 0 .. 1 over x in [0, L]: an even grade, eased in and out over `e` metres at each end (a trapezoid of grade whose
+// area is 1). Its steepest is 1 / (L - e) - where a smoothstep over the same length is 1.5 / L, half as much again in
+// the middle.
+inline float eased_even(float x, float L, float e) {
+    L = (std::max)(L, 1e-3f);
+    e = std::clamp(e, 0.0f, 0.5f * L);
+    x = std::clamp(x, 0.0f, L);
+    const float v = 1.0f / (L - e);
+    if (e > 0.0f && x < e) return 0.5f * v * x * x / e;
+    if (e > 0.0f && x > L - e) return 1.0f - 0.5f * v * (L - x) * (L - x) / e;
+    return v * (x - 0.5f * e);
+}
+
+// Heights `h` at points `run[i]` metres apart (run[i]: from point i to i + 1): those `fixed` keep their height,
+// every other is kept within `grade` (metres a metre) of them along the way - the least change that does.
+inline void limit_to_fixed(std::vector<float>& h, const std::vector<float>& run, const std::vector<bool>& fixed, float grade) {
+    const size_t m = h.size();
+    if (m == 0 || run.size() + 1 < m || fixed.size() < m) return;
+    std::vector<float> lo(m, -1e9f), hi(m, 1e9f);
+    for (size_t i = 0; i < m; ++i) if (fixed[i]) lo[i] = hi[i] = h[i];
+    for (size_t i = 1; i < m; ++i) { lo[i] = (std::max)(lo[i], lo[i - 1] - grade * run[i - 1]); hi[i] = (std::min)(hi[i], hi[i - 1] + grade * run[i - 1]); }
+    for (size_t i = m - 1; i-- > 0;) { lo[i] = (std::max)(lo[i], lo[i + 1] - grade * run[i]); hi[i] = (std::min)(hi[i], hi[i + 1] + grade * run[i]); }
+    for (size_t i = 0; i < m; ++i) if (!fixed[i]) h[i] = lo[i] <= hi[i] ? std::clamp(h[i], lo[i], hi[i]) : 0.5f * (lo[i] + hi[i]);
+}
+
+}  // namespace vibe::road_profile
+
+----- END SOURCE src/engine/road_profile.h -----
+
+----- BEGIN SOURCE shaders/mesh_part_cull.comp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/mesh_part_cull.comp
+BLOB 64e25a0b10c73972cf47a48eefeb90aef57753aa
+#version 460
+#include "depth_conv.glsl"
+// mesh_part_cull.comp - which mesh parts the camera sees this frame, and at which level of
+// detail (vk_engine/mesh_part_cull.cpp; docs/ARCHITECTURE.md "Mesh parts on the GPU").
+//
+// One thread per part that passed the CPU's box-vs-frustum test (castle, sites, highway
+// stretches, rock formations, station, airfield, shop goods, cars, bus ...). It writes ONE
+// VkDrawIndexedIndirectCommand per part: instanceCount 1 or 0, and the index range of the
+// chosen level. draw_castle_meshes draws that command in the depth pre-pass AND the colour pass,
+// so the two always agree (the colour pass tests depth EQUAL against the pre-pass).
+//
+// Tests, in order:
+//   1. the box against the six planes;
+//   2. too small to draw: the same rule as castle_mesh.cpp "WHICH LEVEL" (half the box diagonal
+//      under 1.5 x lod_px pixels at the box's nearest point), lamps kept;
+//   3. far small-object cut (the reference game's mass placement): beyond 1024 m a part whose
+//      half-extent sum is under saturate((d - 1024) / 1024) * 2 m is dropped, lamps kept;
+//   4. occlusion: hiz_test.glsl hiz_box_hidden (last frame's depth, this frame's patch terrain;
+//      the mode from occlusion_begin: no last-frame test on a camera cut). Not within 3 m of the
+//      box (or inside it), not for parts that move or cars (last frame's depth holds their own
+//      old surface; a car's live flex leaves its box).
+//   5. level of detail: picked by the CPU (vk_engine/part_lod.h: the reference game's halving rule
+//      bounded by the error in pixels, up to eight levels), so every pass shows the same triangles.
+//
+// BATCHED parts (flag 8; mesh_part_cull.cpp "Batched draws"): their geometry has a copy in the
+// shared vertex / index buffers, so instead of the slot's own command a visible one is APPENDED to
+// the colour pass's list (and, unless flag 16 keeps it out of the depth pre-pass, to the pre-pass's
+// list), with firstIndex / vertexOffset into the shared buffers and firstInstance = its slot (its
+// record of constants: part_batch.glsl). Counts at [11] (colour) and [12] (pre-pass): each pass
+// draws its list with ONE vkCmdDrawIndexedIndirectCount.
+//
+// SHADOW mode (ext.z = 1; the sun's shadow map, every other frame): the planes are the light box's,
+// no size / far / level tests (the map draws whole meshes), and the occlusion test is against last
+// time's shadow depth (shadow_hiz_test.glsl; binding 2 is then that pyramid). Slot commands only.
+layout(local_size_x = 64) in;
+
+struct Part {
+    vec4  lo;       // .xyz box min (engine coordinates), .w unused
+    vec4  hi;       // .xyz box max
+    uvec4 a;        // whole mesh index count; the drawn level's first index and index count (picked by the CPU: part_lod.h)
+    uvec4 b;        // .w flags (1 occlusion, 2 has levels, 4 keep: a lamp, 8 batched, 16 not in the pre-pass)
+    vec4  err;      // .x the level drawn (-1: the mesh itself; for the counters)
+    uvec4 c;        // batched: first index and vertex offset in the shared buffers
+};
+layout(std430, set = 0, binding = 0) readonly buffer Parts { Part parts[]; };
+// [0..15] counters (VIBE_LOG_PART_CULL), commands (5 uints each) from [16]
+layout(std430, set = 0, binding = 1) buffer Commands { uint cmd[]; };
+layout(set = 0, binding = 2) uniform sampler2DArray u_hiz;      // max-depth pyramids (hiz_test.glsl); shadow mode: last time's shadow depth
+
+layout(push_constant) uniform PC {
+    vec4 planes[6];
+    vec4 cam;       // .xyz eye, .w pixels a metre covers at 1 m (castle_mesh.cpp lod_scale)
+    vec4 params;    // .x part count, .y occlusion mode (hiz_test.glsl: 0 off, 1 the old 4-tap test, else HIZ_* bits; shadow mode: 1 on), .z LOD on, .w lod_px
+    mat4 prev_vp;   // last frame's view-projection (the pyramid's); shadow mode: last shadow map's light view-projection
+    vec4 hiz;       // .xy pyramid level-0 size, .z mip count, .w far cut on (shadow mode: the light box's depth range, m)
+    vec4 ext;       // .x colour list's first uint, .y pre-pass list's first uint, .z shadow mode, .w first part (shadow mode)
+} pc;
+
+#include "hiz_test.glsl"
+#include "shadow_hiz_test.glsl"
+
+void shadow_main(uint i) {
+    Part P = parts[uint(pc.ext.w) + i];
+    vec3 lo = P.lo.xyz, hi = P.hi.xyz;
+    vec3 c = (lo + hi) * 0.5, e = (hi - lo) * 0.5;
+    uint why = 0u;
+    for (int p = 0; p < 6 && why == 0u; ++p)
+        if (dot(pc.planes[p].xyz, c) + pc.planes[p].w < -dot(abs(pc.planes[p].xyz), e)) why = 2u;
+    if (why == 0u && pc.params.y > 0.5 && (P.b.w & 1u) != 0u && shadow_box_hidden(u_hiz, lo, hi, pc.prev_vp, pc.hiz)) why = 5u;
+    uint o = 16u + i * 5u;
+    cmd[o]      = P.a.z;                                   // (the level the camera draws: .a.y first, .a.z count)
+    cmd[o + 1u] = why == 0u ? 1u : 0u;
+    cmd[o + 2u] = P.a.y;
+    cmd[o + 3u] = 0u;
+    cmd[o + 4u] = 0u;
+    atomicAdd(cmd[0], 1u);
+    if (why == 0u) { atomicAdd(cmd[1], 1u); atomicAdd(cmd[9], P.a.z / 3u); }
+    else atomicAdd(cmd[why], 1u);
+}
+
+bool occluded(vec3 lo, vec3 hi) {
+    vec2 rlo = vec2(1e9), rhi = vec2(-1e9);
+    float zmin = 1e9;
+    for (int i = 0; i < 8; ++i) {
+        vec3 p = vec3((i & 1) != 0 ? hi.x : lo.x, (i & 2) != 0 ? hi.y : lo.y, (i & 4) != 0 ? hi.z : lo.z);
+        vec4 c = pc.prev_vp * vec4(p, 1.0);
+        if (c.w <= 0.05) return false;                     // a corner behind last frame's eye
+        vec3 n = c.xyz / c.w;
+        vec2 uv = n.xy * 0.5 + 0.5;
+        rlo = min(rlo, uv); rhi = max(rhi, uv);
+        zmin = min(zmin, dz_std(n.z));
+    }
+    if (!(rlo.x > 0.02 && rlo.y > 0.02 && rhi.x < 0.98 && rhi.y < 0.98)) return false;
+    vec2 ext = (rhi - rlo) * pc.hiz.xy;
+    // (at this mip the rect is at most one texel wide: its four corners cover it)
+    float mip = clamp(ceil(log2(max(max(ext.x, ext.y), 1.0))), 0.0, pc.hiz.z - 1.0);
+    float z = textureLod(u_hiz, vec3(rlo.x, rlo.y, 0.0), mip).r;
+    z = max(z, textureLod(u_hiz, vec3(rhi.x, rlo.y, 0.0), mip).r);
+    z = max(z, textureLod(u_hiz, vec3(rlo.x, rhi.y, 0.0), mip).r);
+    z = max(z, textureLod(u_hiz, vec3(rhi.x, rhi.y, 0.0), mip).r);
+    return zmin > z + 1e-5;
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= uint(pc.params.x)) return;
+    if (pc.ext.z > 0.5) { shadow_main(i); return; }
+    Part P = parts[i];
+    vec3 lo = P.lo.xyz, hi = P.hi.xyz;
+    vec3 c = (lo + hi) * 0.5, e = (hi - lo) * 0.5;
+    uint flags = P.b.w;
+    bool keep = (flags & 4u) != 0u;
+    uint o = 16u + i * 5u;
+    uint count = P.a.x, first = 0u;
+    uint why = 0u;                                          // 0 drawn, 2 frustum, 3 small, 4 far, 5 occluded
+
+    for (int p = 0; p < 6 && why == 0u; ++p)
+        if (dot(pc.planes[p].xyz, c) + pc.planes[p].w < -dot(abs(pc.planes[p].xyz), e)) why = 2u;
+
+    float dn = distance(clamp(pc.cam.xyz, lo, hi), pc.cam.xyz);
+    float d = max(dn, 0.5);
+    float px_m = pc.cam.w / d;
+    if (why == 0u && !keep && pc.params.z > 0.5 && 0.5 * length(hi - lo) * px_m < 1.5 * pc.params.w) why = 3u;
+    if (why == 0u && !keep && pc.hiz.w > 0.5 && dn > 1024.0 && e.x + e.y + e.z < clamp((dn - 1024.0) / 1024.0, 0.0, 1.0) * 2.0) why = 4u;
+    int omode = int(pc.params.y + 0.5);
+    if (why == 0u && omode >= 1 && (flags & 1u) != 0u && dn > 3.0 &&
+        (omode == 1 ? occluded(lo, hi) : hiz_box_hidden(u_hiz, omode, lo, hi, pc.prev_vp, pc.planes, pc.cam.xyz))) why = 5u;
+
+    // (the level: picked by the CPU - vk_engine/part_lod.h, the one rule for every pass - in .a.yz)
+    int lod = int(P.err.x);
+    if (pc.params.z > 0.5) { first = P.a.y; count = P.a.z; } else lod = -1;
+
+    if ((flags & 8u) != 0u) {
+        // Batched: appended to the passes' lists (firstInstance = the slot: its record).
+        if (why == 0u) {
+            uint oc = uint(pc.ext.x) + atomicAdd(cmd[11], 1u) * 5u;
+            cmd[oc] = count; cmd[oc + 1u] = 1u; cmd[oc + 2u] = P.c.x + first; cmd[oc + 3u] = P.c.y; cmd[oc + 4u] = i;
+            if ((flags & 16u) == 0u) {
+                uint od = uint(pc.ext.y) + atomicAdd(cmd[12], 1u) * 5u;
+                cmd[od] = count; cmd[od + 1u] = 1u; cmd[od + 2u] = P.c.x + first; cmd[od + 3u] = P.c.y; cmd[od + 4u] = i;
+            }
+            // (a level cross-fade, flag 32: the old level too, instance index with kPartOldLevelBit - part_batch.glsl)
+            if ((flags & 32u) != 0u && pc.params.z > 0.5) {
+                const uint kOld = 0x40000u;
+                uint oc2 = uint(pc.ext.x) + atomicAdd(cmd[11], 1u) * 5u;
+                cmd[oc2] = P.b.y; cmd[oc2 + 1u] = 1u; cmd[oc2 + 2u] = P.c.x + P.b.x; cmd[oc2 + 3u] = P.c.y; cmd[oc2 + 4u] = i | kOld;
+                if ((flags & 16u) == 0u) {
+                    uint od2 = uint(pc.ext.y) + atomicAdd(cmd[12], 1u) * 5u;
+                    cmd[od2] = P.b.y; cmd[od2 + 1u] = 1u; cmd[od2 + 2u] = P.c.x + P.b.x; cmd[od2 + 3u] = P.c.y; cmd[od2 + 4u] = i | kOld;
+                }
+            }
+        }
+    } else {
+        cmd[o]      = count;
+        cmd[o + 1u] = why == 0u ? 1u : 0u;
+        cmd[o + 2u] = first;
+        cmd[o + 3u] = 0u;
+        cmd[o + 4u] = 0u;
+    }
+
+    // Counters: [0] parts in, [1] drawn, [2..5] dropped by test (frustum, small, far, occluded),
+    // [6..8] drawn at level 1..3, [9] triangles drawn, [10] triangles if all were whole.
+    atomicAdd(cmd[0], 1u);
+    if (why == 0u) {
+        atomicAdd(cmd[1], 1u);
+        if (lod >= 0) atomicAdd(cmd[6u + uint(min(lod, 2))], 1u);
+        atomicAdd(cmd[9], count / 3u);
+        atomicAdd(cmd[10], P.a.x / 3u);
+    } else atomicAdd(cmd[why], 1u);
+}
+
+----- END SOURCE shaders/mesh_part_cull.comp -----
+
+----- BEGIN SOURCE shaders/hiz_test.glsl -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/hiz_test.glsl
+BLOB 9a40ba33cd9b6bcbfffc064cbca1ce29d66a997b
+// hiz_test.glsl - the shared occlusion test of the GPU culls (veg_cull.comp, plant_cull.comp,
+// cluster_cull.comp, static_cluster_cull.comp, tuft_place.comp, terrain_patch_cull.comp).
+// docs/ARCHITECTURE.md "Occlusion test".
+//
+// The pyramid (vegetation.cpp, hiz_build.comp) is one image with two layers, MAX of each 2 x 2:
+//   layer 0  LAST frame's finished depth (terrain included), as STANDARD depth (near 0 .. far 1,
+//            whatever way the buffer runs: dz_std), seen with last frame's view-projection;
+//   layer 1  THIS frame's patch terrain (terrain_patches.cpp, drawn before the culls), as view
+//            distance in metres (1e30 = no ground there), seen with this frame's view.
+// Level 0 is half the render size; level m is max(1, size0 >> m) - a texel of level m holds the
+// texels (t0 >> m) of level 0, so a rect is mapped to whole texels exactly.
+//
+// The test (the reference game's, read from its compiled shaders, in this engine's conventions):
+//   * project the box's 8 corners: the screen rect and the nearest view depth; a corner behind
+//     the eye -> visible;
+//   * layer 0 only: widen the rect by 1.5 x the centre's motion on screen since last frame (in
+//     place of switching the test off while the camera turns); any part of the rect off last
+//     frame's picture -> visible (nothing is known there);
+//   * level = ceil(log2(rect in level-0 texels)) - 2, one coarser while more than 8 texels a
+//     side; every texel of the rect is read (at most 8 x 8);
+//   * hidden when EVERY texel is nearer than the box by a margin (the reference: 0.3 % of the
+//     distance, `saturate(zNear * 0.003)` in its reversed depth), and no texel lies within 1 m
+//     of the eye that saw it (the gun, a hand, the car's own bonnet must hide nothing).
+// The caller first includes depth_conv.glsl.
+#ifndef HIZ_TEST_GLSL
+#define HIZ_TEST_GLSL
+
+// The occlusion mode the C++ passes (one float of each pass's push constants):
+//   0 off, 1 the old test (VIBE_HIZ_OLD=1: four taps, sphere, near skips), else these bits:
+const int HIZ_PREV = 2;      // last frame's pyramid (layer 0) may be used: not a camera cut
+const int HIZ_TERR = 4;      // this frame's terrain pyramid (layer 1) is there
+
+// Depth terms of a view-projection m: the buffer's depth z/w = k + c / w (w = view depth).
+// (Rows 2 and 3 of a perspective view-projection: row2 = k * row3 + c * (0,0,0,1); the
+//  sub-pixel offset of the temporal upscaler is in rows 0 and 1 only.)
+vec2 hiz_zterms(mat4 m) {
+    vec4 r2 = vec4(m[0][2], m[1][2], m[2][2], m[3][2]);
+    vec4 r3 = vec4(m[0][3], m[1][3], m[2][3], m[3][3]);
+    float k = dot(r2.xyz, r3.xyz) / max(dot(r3.xyz, r3.xyz), 1e-20);
+    return vec2(k, r2.w - k * r3.w);
+}
+// Standard depth (dz_std) of a point at view depth w.
+float hiz_std_at(vec2 kc, float w) { return dz_std(kc.x + kc.y / max(w, 1e-4)); }
+
+// Every texel under the uv rect [lo, hi] of `layer` lies in [zlo, zhi]? (pad: level-0 texels
+// added round the rect - a rounding margin, and for layer 1 the frame's sub-pixel offset)
+bool hiz_rect_all(sampler2DArray hiz, int layer, vec2 lo, vec2 hi, float zlo, float zhi, float pad) {
+    if (zhi < zlo) return false;
+    vec2 s0 = vec2(textureSize(hiz, 0).xy);
+    vec2 tl = clamp(floor(lo * s0 - pad), vec2(0.0), s0 - 1.0);
+    vec2 th = clamp(floor(hi * s0 + pad), vec2(0.0), s0 - 1.0);
+    vec2 e = th - tl + 1.0;
+    int nm = textureQueryLevels(hiz);
+    int m = clamp(int(ceil(log2(max(max(e.x, e.y), 1.0)))) - 2, 0, nm - 1);
+    ivec2 a, b;
+    for (int it = 0; it < 4; ++it) {
+        ivec2 sm = max(ivec2(s0) >> m, ivec2(1));
+        a = min(ivec2(tl) >> m, sm - 1);
+        b = min(ivec2(th) >> m, sm - 1);
+        if (all(lessThanEqual(b - a, ivec2(7))) || m >= nm - 1) break;
+        ++m;
+    }
+    b = min(b, a + 7);                 // (only at the top level, which is never wider)
+    for (int y = a.y; y <= b.y; ++y)
+        for (int x = a.x; x <= b.x; ++x) {
+            float v = texelFetch(hiz, ivec3(x, y, layer), m).r;
+            if (v > zhi || v < zlo) return false;
+        }
+    return true;
+}
+
+// Hidden by last frame's depth (layer 0) or by this frame's terrain (layer 1)?
+//   bmin, bmax  the box in the world;   prev_vp  the view the layer-0 pyramid was made for;
+//   pl          this frame's planes (frustum.cpp: left, right, bottom, top, near, far) - this
+//               frame's projection is read from them (x/w = (L - R) / (L + R), ...);
+//   eye         this frame's eye.
+bool hiz_box_hidden(sampler2DArray hiz, int mode, vec3 bmin, vec3 bmax, mat4 prev_vp, vec4 pl[6], vec3 eye) {
+    if (mode < 2) return false;
+    if (all(greaterThan(eye, bmin - 0.25)) && all(lessThan(eye, bmax + 0.25))) return false;
+    vec3 ctr = 0.5 * (bmin + bmax);
+    // This frame's screen position of the centre.
+    float L = dot(pl[0].xyz, ctr) + pl[0].w, R = dot(pl[1].xyz, ctr) + pl[1].w;
+    float B = dot(pl[2].xyz, ctr) + pl[2].w, T = dot(pl[3].xyz, ctr) + pl[3].w;
+    bool cur_ok = L + R > 1e-4 && B + T > 1e-4;
+    vec2 uv_cur = vec2((L - R) / max(L + R, 1e-4), (B - T) / max(B + T, 1e-4)) * 0.5 + 0.5;
+
+    if ((mode & HIZ_PREV) != 0 && cur_ok) {
+        vec2 lo = vec2(1e9), hi = vec2(-1e9);
+        float wmin = 1e30;
+        bool ok = true;
+        for (int k = 0; k < 8; ++k) {
+            vec3 p = vec3((k & 1) != 0 ? bmax.x : bmin.x, (k & 2) != 0 ? bmax.y : bmin.y, (k & 4) != 0 ? bmax.z : bmin.z);
+            vec4 c = prev_vp * vec4(p, 1.0);
+            if (c.w <= 1e-3) { ok = false; break; }
+            vec2 uv = c.xy / c.w * 0.5 + 0.5;
+            lo = min(lo, uv); hi = max(hi, uv);
+            wmin = min(wmin, c.w);
+        }
+        if (ok) {
+            vec4 cc = prev_vp * vec4(ctr, 1.0);
+            vec2 mv = abs(uv_cur - (cc.xy / max(cc.w, 1e-3) * 0.5 + 0.5)) * 1.5;
+            lo -= mv; hi += mv;
+            if (all(greaterThanEqual(lo, vec2(0.0))) && all(lessThanEqual(hi, vec2(1.0)))) {
+                vec2 kc = hiz_zterms(prev_vp);
+                // (the margin: 0.3 % of the distance; then two float steps of standard depth - the
+                //  pyramid holds 1 - d of a reversed buffer, rounded to 6e-8)
+                float zhi = hiz_std_at(kc, wmin / 1.003) - 1.2e-7;
+                float zlo = hiz_std_at(kc, 1.0);
+                if (hiz_rect_all(hiz, 0, lo, hi, zlo, zhi, 0.5)) return true;
+            }
+        }
+    }
+    if ((mode & HIZ_TERR) != 0) {
+        // This frame's view: its forward from the side planes (L + R points along it), the screen
+        // position from the plane pairs. The ground mesh is not the drawn ground to the
+        // centimetre (and things are placed on a coarser ground than it): the box reaches half
+        // a metre higher, and the ground must be nearer by a quarter of a metre more.
+        vec3 fwd = normalize(pl[0].xyz + pl[1].xyz);
+        vec3 tmax = bmax + vec3(0.0, 0.5, 0.0);
+        vec2 lo = vec2(1e9), hi = vec2(-1e9);
+        float wmin = 1e30;
+        for (int k = 0; k < 8; ++k) {
+            vec3 p = vec3((k & 1) != 0 ? tmax.x : bmin.x, (k & 2) != 0 ? tmax.y : bmin.y, (k & 4) != 0 ? tmax.z : bmin.z);
+            float w = dot(fwd, p - eye);
+            float l = dot(pl[0].xyz, p) + pl[0].w, r = dot(pl[1].xyz, p) + pl[1].w;
+            float b = dot(pl[2].xyz, p) + pl[2].w, t = dot(pl[3].xyz, p) + pl[3].w;
+            if (w <= 1e-3 || l + r <= 1e-5 || b + t <= 1e-5) return false;
+            vec2 uv = vec2((l - r) / (l + r), (b - t) / (b + t)) * 0.5 + 0.5;
+            lo = min(lo, uv); hi = max(hi, uv);
+            wmin = min(wmin, w);
+        }
+        if (any(lessThan(lo, vec2(0.0))) || any(greaterThan(hi, vec2(1.0)))) return false;
+        return hiz_rect_all(hiz, 1, lo, hi, 1.0, wmin / 1.003 - 0.25, 1.0);
+    }
+    return false;
+}
+
+// The same for a sphere: its axis-aligned bounding box.
+bool hiz_sphere_hidden(sampler2DArray hiz, int mode, vec3 c, float r, mat4 prev_vp, vec4 pl[6], vec3 eye) {
+    return hiz_box_hidden(hiz, mode, c - vec3(r), c + vec3(r), prev_vp, pl, eye);
+}
+#endif
+
+----- END SOURCE shaders/hiz_test.glsl -----
+
+----- BEGIN SOURCE shaders/hiz_build.comp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/hiz_build.comp
+BLOB 75b5d4cbf286290e10975470e9e6848f22fcb6fa
+#version 460
+#include "depth_conv.glsl"
+// Hi-Z pyramid build for occlusion culling (vegetation.cpp; the test: hiz_test.glsl). Each
+// dispatch writes one mip: texel = MAX (the farthest) of the 2x2 (or 3x3 at odd edges)
+// footprint in the source level. Level 0 reads a depth picture (sampler) directly; higher
+// levels read the previous mip (image).
+//   info.x 1: level 0 of layer 0 from last frame's finished depth, as STANDARD depth;
+//          2: level 0 of layer 1 from this frame's patch terrain (terrain_patches.cpp: depth =
+//             kNear / view depth, 0 = no ground) as view DISTANCE (m; 1e30 = no ground);
+//          3: level 0 from the sun's shadow map as it is (its own standard depth, never reversed -
+//             mesh_part_cull.cpp build_shadow_pyramid);
+//          0: a higher level.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D u_src_depth;     // level 0 source
+layout(set = 0, binding = 1, r32f) uniform readonly image2D u_src;  // mip N-1
+layout(set = 0, binding = 2, r32f) uniform writeonly image2D u_dst; // mip N
+layout(push_constant) uniform PC { ivec4 info; } pc;  // .x level-0 kind (above), .yz src size
+
+const float kPatchNear = 0.05;    // = TerrainPatchState::kNear
+
+void main() {
+    ivec2 d = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 dsz = imageSize(u_dst);
+    if (d.x >= dsz.x || d.y >= dsz.y) return;
+    ivec2 ssz = pc.info.yz;
+    ivec2 s0 = d * 2;
+    float m = 0.0;
+    for (int y = 0; y < 3; ++y)
+        for (int x = 0; x < 3; ++x) {
+            if ((x == 2 && (ssz.x & 1) == 0) || (y == 2 && (ssz.y & 1) == 0)) continue;
+            ivec2 s = min(s0 + ivec2(x, y), ssz - 1);
+            float v;
+            if (pc.info.x == 1) v = dz_std(texelFetch(u_src_depth, s, 0).r);
+            else if (pc.info.x == 3) v = texelFetch(u_src_depth, s, 0).r;
+            else if (pc.info.x == 2) { float p = texelFetch(u_src_depth, s, 0).r; v = p > 1e-12 ? kPatchNear / p : 1e30; }
+            else v = imageLoad(u_src, s).r;
+            m = max(m, v);
+        }
+    imageStore(u_dst, d, vec4(m));
+}
+
+----- END SOURCE shaders/hiz_build.comp -----
+
+----- BEGIN SOURCE src/engine/terrain_clod.h -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/terrain_clod.h
+BLOB 034af7d32bf3613f5db81cfb6f53b461d422daf0
+#pragma once
+
+// Quadtree CDLOD terrain (Decima-class "vertex-free" continuous LOD).
+//
+// Replaces the chunked stride-LOD + tessellation + densify stack with:
+//   - ONE shared grid patch mesh (kClodGridCells² quads + skirt ring),
+//     instanced over quadtree nodes. No per-chunk vertex/index buffers.
+//   - CPU quadtree selection per frame by camera distance: a node whose
+//     closest point lies inside its level's range recurses into its 4
+//     children; otherwise it is emitted whole. Few hundred instances.
+//   - terrain.vert fetches absolute height from the heightmap texture
+//     (binding 17) and geomorphs odd grid vertices toward their even
+//     neighbours inside each level's morph band — the fully-morphed
+//     fine edge is bit-identical to the adjacent coarser node's edge,
+//     so LOD seams are crack-free without stitching. A short skirt is
+//     kept as insurance against sub-pixel fp seams.
+//
+// Physics, the RT BLAS, grass and the brush sculpt keep consuming the
+// SAME Heightmap; the raster surface now follows the heightmap texture
+// directly, so every height consumer agrees by construction (the old
+// densify path resampled the mesh at a different density from the
+// texture, which broke the grass raymarch on densified chunks).
+
+#include "engine/mesh.h"
+
+#include <glm/vec2.hpp>
+#include <glm/vec3.hpp>
+
+#include <vector>
+
+namespace vibe {
+
+struct Heightmap;
+
+// Grid resolution per patch side, in cells. 64 → 65² interior vertices,
+// 8192 interior triangles. At the 16 m leaf node that is 0.25 m
+// triangles near the camera (4× the old LOD0 density before densify).
+constexpr int kClodGridCells = 64;
+
+// Per-instance data consumed by terrain.vert / terrain_shadow.vert at
+// vertex binding 1 (input rate INSTANCE). 32 bytes.
+struct ClodInstance {
+    float origin_x;     // node min-corner world X
+    float origin_z;     // node min-corner world Z
+    float size_m;       // node side length (world metres)
+    float lod;          // quadtree level (0 = leaf) — debug tint only
+    float morph_start;  // camera distance where geomorph begins
+    float morph_end;    // camera distance where geomorph completes (=range)
+    float skirt_depth;  // world metres the skirt ring drops
+    float _pad;
+};
+static_assert(sizeof(ClodInstance) == 32, "instance layout is GPU ABI");
+
+// Selection output: instance + AABB for per-pass frustum culling.
+struct ClodNode {
+    ClodInstance inst;
+    glm::vec3 aabb_min;
+    glm::vec3 aabb_max;
+};
+
+// Min/max height pyramid for node AABBs. Level 0 covers kClodLeafCells
+// heightmap cells per texel; each higher level halves the resolution.
+struct ClodHeightPyramid {
+    int leaf_blocks = 0;             // blocks per side at level 0
+    int levels = 0;
+    // levels[l] is leaf_blocks>>l per side, row-major (min, max) pairs.
+    std::vector<std::vector<glm::vec2>> minmax;
+};
+
+struct ClodParams {
+    float world_origin_x = 0.0f;  // heightmap min-corner world X
+    float world_origin_z = 0.0f;
+    float world_side     = 0.0f;  // heightmap side length (m)
+    float leaf_size_m    = 16.0f; // leaf node side
+    int   levels         = 8;     // leaf..root (root side = leaf<<(levels-1))
+    // Distance at which a LEAF node stops subdividing (range of level 0).
+    // range[l] = range0 * 2^l. Larger = denser terrain further out.
+    float range0         = 50.0f;
+    // Fraction of the range where geomorph begins (e.g. 0.7 → morph
+    // runs over the last 30 % of each level's range).
+    float morph_start_frac = 0.70f;
+};
+
+// Build the shared instanced patch: interior grid + skirt ring.
+// Vertex layout: 3 floats { grid_x, grid_z, skirt_flag }, grid coords in
+// cells [0..kClodGridCells]. Skirt vertices duplicate the border cell
+// coords with skirt_flag = 1; terrain.vert drops them by
+// inst.skirt_depth after the height fetch.
+Mesh build_clod_patch_mesh(VkDevice device, VmaAllocator alloc,
+                           VkQueue queue, uint32_t queue_family);
+
+// Build (or rebuild after sculpt) the min/max pyramid from raw height
+// data ((dim+1)² row-major samples, `cell` metres apart). Raw fields
+// rather than Heightmap so the engine's TerrainData (same layout, its
+// own type) can call without copying 16 MB of heights.
+ClodHeightPyramid build_clod_pyramid(const float* heights, int dim,
+                                     float cell, float leaf_size_m);
+
+// Incremental pyramid refresh after a brush stroke touched heightmap
+// samples [ix0..ix1] × [iz0..iz1]. Rescans only the leaf blocks that
+// overlap the region and propagates the 2×2 reduce upward.
+void update_clod_pyramid_region(ClodHeightPyramid& pyr,
+                                const float* heights, int dim, float cell,
+                                float leaf_size_m,
+                                int ix0, int ix1, int iz0, int iz1);
+
+// Quadtree selection. Emits visible-LOD nodes for the whole world; the
+// caller frustum-culls per pass (camera passes + light shadow pass must
+// share this list so every pass rasterises identical geometry).
+void select_clod_nodes(const ClodParams& p, const ClodHeightPyramid& pyr,
+                       glm::vec3 cam, std::vector<ClodNode>& out);
+
+} // namespace vibe
+
+----- END SOURCE src/engine/terrain_clod.h -----
+
+----- BEGIN SOURCE src/engine/terrain_clod.cpp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/terrain_clod.cpp
+BLOB 09f1f3e923c93e0d827ae627a47108e7d80d9639
+#include "engine/terrain_clod.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace vibe {
+
+// Patch vertex reuses the engine Vertex struct so create_mesh_from_data
+// handles the upload: position = (grid_x, skirt_flag, grid_z). normal/uv
+// are unused by the CLOD vertex shader.
+Mesh build_clod_patch_mesh(VkDevice device, VmaAllocator alloc,
+                           VkQueue queue, uint32_t queue_family) {
+    const int K  = kClodGridCells;
+    const int W  = K + 1;                       // interior verts per side
+    std::vector<Vertex>   verts;
+    std::vector<uint32_t> idx;
+    verts.reserve(W * W + 4 * W);
+    idx.reserve(K * K * 6 + 4 * K * 6);
+
+    // Interior grid.
+    for (int z = 0; z <= K; ++z)
+        for (int x = 0; x <= K; ++x)
+            verts.push_back({ glm::vec3(float(x), 0.0f, float(z)),
+                              glm::vec3(0, 1, 0), glm::vec2(0) });
+    auto vid = [&](int x, int z) { return uint32_t(z * W + x); };
+    for (int z = 0; z < K; ++z) {
+        for (int x = 0; x < K; ++x) {
+            uint32_t a = vid(x, z),     b = vid(x + 1, z);
+            uint32_t c = vid(x, z + 1), d = vid(x + 1, z + 1);
+            idx.insert(idx.end(), { a, c, b,  b, c, d });
+        }
+    }
+
+    // Skirt ring: duplicate each border vertex with skirt_flag = 1 and
+    // stitch a quad strip from the border down to the skirt twin. The
+    // twins share grid coords with their parents, so the geomorph in
+    // terrain.vert moves both identically and the strip stays vertical.
+    auto add_skirt_edge = [&](auto border_vid, int count) {
+        uint32_t first_twin = uint32_t(verts.size());
+        for (int i = 0; i < count; ++i) {
+            Vertex v = verts[border_vid(i)];
+            v.position.y = 1.0f;               // skirt flag
+            verts.push_back(v);
+        }
+        for (int i = 0; i < count - 1; ++i) {
+            uint32_t a = border_vid(i), b = border_vid(i + 1);
+            uint32_t c = first_twin + i, d = first_twin + i + 1;
+            // Two triangles per segment; winding is irrelevant (terrain
+            // pipelines cull NONE on skirts is not guaranteed, so emit
+            // both windings? No — terrain pipeline culls back faces;
+            // emit both triangles double-sided to be safe).
+            idx.insert(idx.end(), { a, c, b,  b, c, d });
+            idx.insert(idx.end(), { a, b, c,  b, d, c });
+        }
+    };
+    add_skirt_edge([&](int i) { return vid(i, 0); }, W);       // north (z=0)
+    add_skirt_edge([&](int i) { return vid(i, K); }, W);       // south
+    add_skirt_edge([&](int i) { return vid(0, i); }, W);       // west
+    add_skirt_edge([&](int i) { return vid(K, i); }, W);       // east
+
+    return create_mesh_from_data(device, alloc, queue, queue_family,
+                                 verts.data(), uint32_t(verts.size()),
+                                 idx.data(),  uint32_t(idx.size()));
+}
+
+ClodHeightPyramid build_clod_pyramid(const float* heights, int dim,
+                                     float cell, float leaf_size_m) {
+    ClodHeightPyramid pyr;
+    if (!heights || dim <= 0 || cell <= 0.0f) return pyr;
+    const int leaf_cells =
+        (std::max)(1, int(std::lround(leaf_size_m / cell)));
+    pyr.leaf_blocks = (std::max)(1, dim / leaf_cells);
+    // Level count down to a single block.
+    int lb = pyr.leaf_blocks;
+    pyr.levels = 1;
+    while (lb > 1) { lb >>= 1; ++pyr.levels; }
+    pyr.minmax.resize(pyr.levels);
+
+    // Level 0: scan each leaf block (+1 sample overlap so block borders
+    // are covered by both neighbours).
+    pyr.minmax[0].resize(size_t(pyr.leaf_blocks) * pyr.leaf_blocks);
+    const int W = dim + 1;
+    for (int bz = 0; bz < pyr.leaf_blocks; ++bz) {
+        for (int bx = 0; bx < pyr.leaf_blocks; ++bx) {
+            int x0 = bx * leaf_cells, z0 = bz * leaf_cells;
+            int x1 = (std::min)(x0 + leaf_cells + 1, W);
+            int z1 = (std::min)(z0 + leaf_cells + 1, W);
+            float mn = 1e30f, mx = -1e30f;
+            for (int z = z0; z < z1; ++z) {
+                const float* row = heights + size_t(z) * W;
+                for (int x = x0; x < x1; ++x) {
+                    float h = row[x];
+                    mn = (std::min)(mn, h);
+                    mx = (std::max)(mx, h);
+                }
+            }
+            pyr.minmax[0][size_t(bz) * pyr.leaf_blocks + bx] = { mn, mx };
+        }
+    }
+    // Upper levels: 2x2 reduce.
+    for (int l = 1; l < pyr.levels; ++l) {
+        int side  = (std::max)(1, pyr.leaf_blocks >> l);
+        int pside = (std::max)(1, pyr.leaf_blocks >> (l - 1));
+        pyr.minmax[l].resize(size_t(side) * side);
+        for (int z = 0; z < side; ++z) {
+            for (int x = 0; x < side; ++x) {
+                glm::vec2 r(1e30f, -1e30f);
+                for (int dz = 0; dz < 2; ++dz)
+                    for (int dx = 0; dx < 2; ++dx) {
+                        int px = (std::min)(x * 2 + dx, pside - 1);
+                        int pz = (std::min)(z * 2 + dz, pside - 1);
+                        glm::vec2 v = pyr.minmax[l - 1][size_t(pz) * pside + px];
+                        r.x = (std::min)(r.x, v.x);
+                        r.y = (std::max)(r.y, v.y);
+                    }
+                pyr.minmax[l][size_t(z) * side + x] = r;
+            }
+        }
+    }
+    return pyr;
+}
+
+void update_clod_pyramid_region(ClodHeightPyramid& pyr,
+                                const float* heights, int dim, float cell,
+                                float leaf_size_m,
+                                int ix0, int ix1, int iz0, int iz1) {
+    if (pyr.levels == 0 || !heights || dim <= 0 || cell <= 0.0f) return;
+    const int leaf_cells =
+        (std::max)(1, int(std::lround(leaf_size_m / cell)));
+    const int W = dim + 1;
+    int bx0 = std::clamp(ix0 / leaf_cells, 0, pyr.leaf_blocks - 1);
+    int bx1 = std::clamp(ix1 / leaf_cells, 0, pyr.leaf_blocks - 1);
+    int bz0 = std::clamp(iz0 / leaf_cells, 0, pyr.leaf_blocks - 1);
+    int bz1 = std::clamp(iz1 / leaf_cells, 0, pyr.leaf_blocks - 1);
+    for (int bz = bz0; bz <= bz1; ++bz) {
+        for (int bx = bx0; bx <= bx1; ++bx) {
+            int x0 = bx * leaf_cells, z0 = bz * leaf_cells;
+            int x1 = (std::min)(x0 + leaf_cells + 1, W);
+            int z1 = (std::min)(z0 + leaf_cells + 1, W);
+            float mn = 1e30f, mx = -1e30f;
+            for (int z = z0; z < z1; ++z) {
+                const float* row = heights + size_t(z) * W;
+                for (int x = x0; x < x1; ++x) {
+                    float h = row[x];
+                    mn = (std::min)(mn, h);
+                    mx = (std::max)(mx, h);
+                }
+            }
+            pyr.minmax[0][size_t(bz) * pyr.leaf_blocks + bx] = { mn, mx };
+        }
+    }
+    // Propagate the touched region up the reduce chain.
+    for (int l = 1; l < pyr.levels; ++l) {
+        bx0 >>= 1; bx1 >>= 1; bz0 >>= 1; bz1 >>= 1;
+        int side  = (std::max)(1, pyr.leaf_blocks >> l);
+        int pside = (std::max)(1, pyr.leaf_blocks >> (l - 1));
+        for (int z = bz0; z <= (std::min)(bz1, side - 1); ++z) {
+            for (int x = bx0; x <= (std::min)(bx1, side - 1); ++x) {
+                glm::vec2 r(1e30f, -1e30f);
+                for (int dz = 0; dz < 2; ++dz)
+                    for (int dx = 0; dx < 2; ++dx) {
+                        int px = (std::min)(x * 2 + dx, pside - 1);
+                        int pz = (std::min)(z * 2 + dz, pside - 1);
+                        glm::vec2 v = pyr.minmax[l - 1][size_t(pz) * pside + px];
+                        r.x = (std::min)(r.x, v.x);
+                        r.y = (std::max)(r.y, v.y);
+                    }
+                pyr.minmax[l][size_t(z) * side + x] = r;
+            }
+        }
+    }
+}
+
+namespace {
+
+float node_dist_xz(glm::vec3 cam, float ox, float oz, float size) {
+    float cx = std::clamp(cam.x, ox, ox + size);
+    float cz = std::clamp(cam.z, oz, oz + size);
+    float dx = cx - cam.x, dz = cz - cam.z;
+    return std::sqrt(dx * dx + dz * dz);
+}
+
+struct SelectCtx {
+    const ClodParams* p;
+    const ClodHeightPyramid* pyr;
+    glm::vec3 cam;
+    std::vector<ClodNode>* out;
+};
+
+// level: 0 = leaf. bx/bz: node coords on that level's grid.
+void select_rec(const SelectCtx& c, int level, int bx, int bz) {
+    const ClodParams& p = *c.p;
+    float size = p.leaf_size_m * float(1 << level);
+    float ox = p.world_origin_x + bx * size;
+    float oz = p.world_origin_z + bz * size;
+
+    // Height bounds from the pyramid. Pyramid level l and quadtree level
+    // l share the same block grid by construction (leaf_blocks ==
+    // world_side / leaf_size), so the lookup is a direct index.
+    glm::vec2 mm(0.0f, 1.0f);
+    if (c.pyr->levels > 0) {
+        // Same-level lookup when the pyramid is deep enough; if the
+        // quadtree has more levels than the pyramid (mismatched params),
+        // pl saturates at the 1-block root where the index is 0 anyway.
+        int pl   = (std::min)(level, c.pyr->levels - 1);
+        int side = (std::max)(1, c.pyr->leaf_blocks >> pl);
+        int px   = std::clamp(bx, 0, side - 1);
+        int pz   = std::clamp(bz, 0, side - 1);
+        mm = c.pyr->minmax[pl][size_t(pz) * side + px];
+    }
+
+    float range = p.range0 * float(1 << level);
+    float d = node_dist_xz(c.cam, ox, oz, size);
+    if (level > 0 && d < range * 0.5f) {
+        // Within the next-finer ring — recurse. (range of level-1 ==
+        // range*0.5; testing the node's own closest point against it
+        // keeps neighbouring levels within one step of each other.)
+        select_rec(c, level - 1, bx * 2,     bz * 2);
+        select_rec(c, level - 1, bx * 2 + 1, bz * 2);
+        select_rec(c, level - 1, bx * 2,     bz * 2 + 1);
+        select_rec(c, level - 1, bx * 2 + 1, bz * 2 + 1);
+        return;
+    }
+
+    ClodNode n;
+    n.inst.origin_x = ox;
+    n.inst.origin_z = oz;
+    n.inst.size_m   = size;
+    n.inst.lod      = float(level);
+    // Geomorph band: last (1 - morph_start_frac) of this level's
+    // selection band. A node drawn at level L exists at distances
+    // [range*0.5 .. range] (closer would have recursed), so the band
+    // sits inside that interval and reaches 1.0 exactly at range —
+    // where the neighbouring node is one level coarser.
+    float band_lo = range * 0.5f;
+    float band_hi = range;
+    n.inst.morph_start = band_lo + (band_hi - band_lo) * p.morph_start_frac;
+    n.inst.morph_end   = band_hi;
+    // Skirt depth scales with node size (hides sub-pixel seams; the
+    // geomorph itself is crack-free at matched edges).
+    n.inst.skirt_depth = (std::max)(1.5f, size * 0.04f);
+    n.inst._pad = 0.0f;
+    n.aabb_min = glm::vec3(ox, mm.x - n.inst.skirt_depth, oz);
+    n.aabb_max = glm::vec3(ox + size, mm.y + 2.0f, oz + size);
+    c.out->push_back(n);
+}
+
+} // namespace
+
+void select_clod_nodes(const ClodParams& p, const ClodHeightPyramid& pyr,
+                       glm::vec3 cam, std::vector<ClodNode>& out) {
+    out.clear();
+    SelectCtx c{ &p, &pyr, cam, &out };
+    // Root level covers the whole world with one node.
+    select_rec(c, p.levels - 1, 0, 0);
+}
+
+} // namespace vibe
+
+----- END SOURCE src/engine/terrain_clod.cpp -----
+
+----- BEGIN SOURCE src/engine/range_alloc.h -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/range_alloc.h
+BLOB 1d78cc4f8fcaed958f59702136ff76049e66656e
+#pragma once
+// A first-fit allocator of ranges [first, first + count) inside a fixed capacity, with merging of
+// freed neighbours. Used for the shared vertex and index buffers of the batched mesh-part draws
+// (vk_engine/mesh_part_cull.cpp): each part's geometry is copied into one range of each.
+// Header-only, no Vulkan: tests/test_range_alloc.cpp.
+
+#include <cstdint>
+#include <iterator>
+#include <map>
+
+namespace vibe {
+
+class RangeAlloc {
+public:
+    static constexpr uint32_t kFail = 0xFFFFFFFFu;
+
+    void reset(uint32_t capacity) {
+        free_.clear();
+        cap_ = capacity;
+        used_ = 0;
+        if (capacity > 0) free_[0] = capacity;
+    }
+    // First fit; kFail when no free range is large enough.
+    uint32_t alloc(uint32_t count) {
+        if (count == 0) return kFail;
+        for (auto it = free_.begin(); it != free_.end(); ++it) {
+            if (it->second < count) continue;
+            const uint32_t first = it->first;
+            const uint32_t left = it->second - count;
+            free_.erase(it);
+            if (left > 0) free_[first + count] = left;
+            used_ += count;
+            return first;
+        }
+        return kFail;
+    }
+    void release(uint32_t first, uint32_t count) {
+        if (count == 0 || first == kFail) return;
+        used_ -= count;
+        auto next = free_.lower_bound(first);
+        // merge with the free range before it
+        if (next != free_.begin()) {
+            auto prev = std::prev(next);
+            if (prev->first + prev->second == first) {
+                first = prev->first;
+                count += prev->second;
+                free_.erase(prev);
+            }
+        }
+        // and with the one after it
+        if (next != free_.end() && first + count == next->first) {
+            count += next->second;
+            free_.erase(next);
+        }
+        free_[first] = count;
+    }
+    // More room at the end (the buffer behind it grew): [capacity, new_capacity) becomes free,
+    // joined to a free range that ends at the old capacity.
+    void grow(uint32_t new_capacity) {
+        if (new_capacity <= cap_) return;
+        const uint32_t first = cap_, count = new_capacity - cap_;
+        cap_ = new_capacity;
+        used_ += count;            // (release takes it off again)
+        release(first, count);
+    }
+    uint32_t capacity() const { return cap_; }
+    uint32_t used() const { return used_; }
+    size_t   free_ranges() const { return free_.size(); }
+
+private:
+    std::map<uint32_t, uint32_t> free_;      // first -> count
+    uint32_t cap_ = 0, used_ = 0;
+};
+
+} // namespace vibe
+
+----- END SOURCE src/engine/range_alloc.h -----
+
+----- BEGIN SOURCE tests/test_range_alloc.cpp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/tests/test_range_alloc.cpp
+BLOB 8292e5717f6d827f8224256b81b2d57ca653ddb5
+#include "engine/range_alloc.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+using vibe::RangeAlloc;
+
+TEST_CASE("RangeAlloc: first fit, release merges neighbours", "[range_alloc]") {
+    RangeAlloc a;
+    a.reset(100);
+    const uint32_t r0 = a.alloc(10), r1 = a.alloc(20), r2 = a.alloc(30);
+    REQUIRE(r0 == 0);
+    REQUIRE(r1 == 10);
+    REQUIRE(r2 == 30);
+    REQUIRE(a.used() == 60);
+    REQUIRE(a.alloc(41) == RangeAlloc::kFail);      // 40 left
+    a.release(r1, 20);
+    REQUIRE(a.alloc(15) == 10);                       // first fit: the hole
+    a.release(10, 15);
+    a.release(r0, 10);
+    a.release(r2, 30);
+    REQUIRE(a.used() == 0);
+    REQUIRE(a.free_ranges() == 1);                    // all merged back into one
+    REQUIRE(a.alloc(100) == 0);
+}
+
+TEST_CASE("RangeAlloc: zero and failed ranges are no-ops", "[range_alloc]") {
+    RangeAlloc a;
+    a.reset(8);
+    REQUIRE(a.alloc(0) == RangeAlloc::kFail);
+    a.release(RangeAlloc::kFail, 4);
+    REQUIRE(a.used() == 0);
+    REQUIRE(a.alloc(8) == 0);
+    REQUIRE(a.alloc(1) == RangeAlloc::kFail);
+}
+
+TEST_CASE("RangeAlloc: grow adds room at the end, joined to a free tail", "[range_alloc]") {
+    RangeAlloc a;
+    a.reset(100);
+    const uint32_t r0 = a.alloc(60);
+    REQUIRE(a.alloc(50) == RangeAlloc::kFail);        // 40 left
+    a.grow(200);
+    REQUIRE(a.capacity() == 200);
+    REQUIRE(a.used() == 60);
+    REQUIRE(a.free_ranges() == 1);                    // the old tail and the new room are one
+    REQUIRE(a.alloc(140) == 60);
+    a.grow(150);                                      // (never shrinks)
+    REQUIRE(a.capacity() == 200);
+    a.release(r0, 60);
+    a.release(60, 140);
+    REQUIRE(a.used() == 0);
+    REQUIRE(a.free_ranges() == 1);
+}
+
+----- END SOURCE tests/test_range_alloc.cpp -----
+
+----- BEGIN SOURCE src/engine/tex_stream.h -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/tex_stream.h
+BLOB 4ad1071fda12964921f3b2f877ed7006fd24d56e
+#pragma once
+// TEXTURE STREAMING - the rule (2026-12-03). No Vulkan here: tests/test_tex_stream.cpp, tag [texstream].
+//
+// A streamed texture keeps only some of its mip chain in video memory: the levels from `resident`
+// (0 = the whole texture) down to 1 x 1. Each frame the engine tells the planner the finest level
+// anybody needs of each texture (`want`, a fractional level of detail from distance and texel
+// density - lod_for) and the planner answers with what to load and what to let go:
+//
+//   NEED       a texture is raised to floor(want) as soon as there is room: most missing levels
+//              first, then the nearest need.
+//   BUDGET     the sum of what is resident never passes `budget_bytes`. When everything asked for
+//              does not fit, EVERY texture gives up the same number of levels (`pressure`) - the
+//              picture loses sharpness evenly instead of one texture going soft.
+//   HYSTERESIS three of them, so nothing is loaded and dropped in turns:
+//              - a level is let go only when the need has been coarser than it by `lod_margin`
+//                for `drop_after_s` seconds on end (walking back and forth past a boundary loads
+//                once), or at once when room is needed for a raise;
+//              - `pressure` goes up as soon as the budget is passed but comes down only when the
+//                sharper state fits in `fill` x budget;
+//              - a raise is given out only when it fits under the budget with what is resident.
+//   NO HITCH   at most `max_jobs` loads under way at a time (the engine reads the file on a
+//              worker, uploads without waiting, swaps the image in when the GPU is done and fades
+//              the sampler's lowest level in - vk_engine/tex_stream_gpu.cpp).
+#include <cstdint>
+#include <vector>
+
+namespace vibe::texstream {
+
+constexpr float kNobody = 99.0f;      // Item::want when nothing asked this round
+
+struct Config {
+    uint64_t budget_bytes = uint64_t(1024) << 20;
+    float    fill         = 0.85f;    // pressure comes down only when the sharper state fits in fill x budget
+    float    drop_after_s = 6.0f;
+    float    lod_margin   = 0.6f;
+    int      max_jobs     = 2;
+    int      quality_bias = 0;        // added to every wanted level (+1: a level coarser everywhere)
+};
+
+struct Item {
+    uint32_t w = 1, h = 1, mips = 1;  // the whole chain
+    uint32_t format = 1;              // texpack::kFormatBC7 / kFormatRGBA8 (bytes per level)
+    int   tail = 0;                   // the coarsest top it is ever cut to
+    int   resident = 0;               // top level in video memory now
+    int   target = -1;                // a load under way to this top (-1: none)
+    bool  pinned = false;             // always wanted whole (the ground's materials, what nobody tracks)
+    float want = kNobody;             // finest level asked for this round (set by the engine before plan())
+    // the planner's own:
+    double justified_at = 0.0;        // the last time its resident level was needed
+    int    window_goal = 0;           // the finest level needed while it was not
+    bool   seen = false;
+};
+
+struct Action { int item = -1; int level = 0; bool raise = false; };
+
+// Bytes in video memory of an item kept from `level` down.
+uint64_t bytes_from(const Item& it, int level);
+// The coarsest top level for a texture when levels over `tail_dim` texels a side may be let go.
+int tail_level(uint32_t w, uint32_t h, uint32_t mips, uint32_t tail_dim);
+
+// The level of detail a surface asks of a texture `tex_w` texels wide: `dist` m away, `pix_angle`
+// radians a rendered pixel, `uv_per_m` texture repeats per metre on the surface, `sampler_bias` the
+// sampler's own (negative under an upscaler), `aniso_levels` how many levels anisotropic filtering
+// may reach below (2 for 4x).
+float lod_for(float dist, float pix_angle, float uv_per_m, uint32_t tex_w, float sampler_bias, float aniso_levels);
+
+struct Planner {
+    Config cfg;
+    int    pressure = 0;              // levels everything gives up to fit the budget
+
+    // What to start now. `now` in seconds; `jobs_running` loads already under way. Sets Item::target
+    // of what it hands out (the engine sets `resident` and clears `target` when the load is in).
+    std::vector<Action> plan(std::vector<Item>& items, double now, int jobs_running);
+    // The level item `it` should have (need, quality, pressure) - what plan() works towards.
+    int goal(const Item& it) const;
+    // Resident bytes (a raise under way counted as done).
+    static uint64_t resident_bytes(const std::vector<Item>& items);
+};
+
+}  // namespace vibe::texstream
+
+----- END SOURCE src/engine/tex_stream.h -----
+
+----- BEGIN SOURCE src/engine/tex_stream.cpp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/tex_stream.cpp
+BLOB 432759d17bf05e6d228024f04434e290bb9e3050
+// Texture streaming: the rule (see tex_stream.h).
+#include "engine/tex_stream.h"
+
+#include "engine/tex_pack.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace vibe::texstream {
+
+uint64_t bytes_from(const Item& it, int level) {
+    const uint32_t l = uint32_t(std::clamp(level, 0, int(it.mips)));
+    return uint64_t(texpack::mip_offset(it.w, it.h, it.mips, it.format) - texpack::mip_offset(it.w, it.h, l, it.format));
+}
+
+int tail_level(uint32_t w, uint32_t h, uint32_t mips, uint32_t tail_dim) {
+    int l = 0;
+    while (l + 1 < int(mips) && std::max(w >> l, h >> l) > tail_dim) ++l;
+    return l;
+}
+
+float lod_for(float dist, float pix_angle, float uv_per_m, uint32_t tex_w, float sampler_bias, float aniso_levels) {
+    const float texels_per_pixel = std::max(dist, 0.02f) * pix_angle * std::max(uv_per_m, 1e-4f) * float(tex_w);
+    return std::log2(std::max(texels_per_pixel, 1e-6f)) + sampler_bias - aniso_levels;
+}
+
+namespace {
+int wanted_level(const Item& it, const Config& cfg, float margin) {
+    if (it.pinned) return 0;
+    if (it.want >= kNobody) return it.tail;
+    const int l = int(std::floor(it.want + float(cfg.quality_bias) - margin));
+    return std::clamp(l, 0, it.tail);
+}
+// current top, a raise under way counted as done
+int effective(const Item& it) { return it.target >= 0 ? std::min(it.target, it.resident) : it.resident; }
+uint64_t sum_at(const std::vector<Item>& items, const Config& cfg, int pressure) {
+    uint64_t s = 0;
+    for (const Item& it : items) s += bytes_from(it, std::min(it.tail, wanted_level(it, cfg, 0.0f) + pressure));
+    return s;
+}
+}  // namespace
+
+int Planner::goal(const Item& it) const { return std::min(it.tail, wanted_level(it, cfg, 0.0f) + pressure); }
+
+uint64_t Planner::resident_bytes(const std::vector<Item>& items) {
+    uint64_t s = 0;
+    for (const Item& it : items) s += bytes_from(it, effective(it));
+    return s;
+}
+
+std::vector<Action> Planner::plan(std::vector<Item>& items, double now, int jobs_running) {
+    std::vector<Action> out;
+    // ---- pressure: the fewest levels everything gives up so that what is asked for fits ----
+    {
+        int need = 0;
+        while (need < 14 && sum_at(items, cfg, need) > cfg.budget_bytes) ++need;
+        if (need > pressure) pressure = need;
+        else
+            while (pressure > need && sum_at(items, cfg, pressure - 1) <= uint64_t(double(cfg.budget_bytes) * double(cfg.fill))) --pressure;
+    }
+    // ---- which levels are still needed (with the margin: a drop wants a clear distance) ----
+    struct Drop { int item, level; uint64_t frees; bool due; };
+    std::vector<Drop> drops;
+    struct Raise { int item, level; float want; };
+    std::vector<Raise> raises;
+    for (int i = 0; i < int(items.size()); ++i) {
+        Item& it = items[size_t(i)];
+        if (!it.seen) { it.seen = true; it.justified_at = now; it.window_goal = it.tail; }
+        const int g = goal(it);
+        const int g_drop = std::min(it.tail, wanted_level(it, cfg, cfg.lod_margin) + pressure);
+        if (g_drop <= it.resident) { it.justified_at = now; it.window_goal = it.tail; }
+        else it.window_goal = std::min(it.window_goal, g_drop);
+        if (it.target >= 0) continue;                       // (a load under way: wait for it)
+        if (g < it.resident) raises.push_back({ i, g, it.want });
+        else if (g_drop > it.resident) {
+            const int to = std::max(it.window_goal, it.resident + 1);
+            drops.push_back({ i, std::min(to, it.tail), bytes_from(it, it.resident) - bytes_from(it, std::min(to, it.tail)),
+                              now - it.justified_at >= double(cfg.drop_after_s) });
+        }
+    }
+    int slots = std::max(0, cfg.max_jobs - jobs_running);
+    uint64_t cur = resident_bytes(items);
+    auto give = [&](int item, int level, bool raise) {
+        Item& it = items[size_t(item)];
+        const uint64_t before = bytes_from(it, effective(it));
+        it.target = level;
+        const uint64_t after = raise ? bytes_from(it, level) : before;      // (a drop frees its memory when it is in)
+        cur = cur - before + after;
+        out.push_back({ item, level, raise });
+        --slots;
+    };
+    std::sort(drops.begin(), drops.end(), [](const Drop& a, const Drop& b) { return a.frees > b.frees; });
+    std::vector<char> dropped(drops.size(), 0);
+    // over the budget (it shrank, or the pressure rose): everything not needed goes now
+    uint64_t freed_pending = 0;
+    for (size_t k = 0; k < drops.size() && slots > 0; ++k) {
+        if (cur - std::min(cur, freed_pending) <= cfg.budget_bytes) break;
+        give(drops[k].item, drops[k].level, false);
+        freed_pending += drops[k].frees;
+        dropped[k] = 1;
+    }
+    // raises: most missing levels first, then the nearest need
+    std::sort(raises.begin(), raises.end(), [&](const Raise& a, const Raise& b) {
+        const int da = items[size_t(a.item)].resident - a.level, db = items[size_t(b.item)].resident - b.level;
+        if (da != db) return da > db;
+        if (a.want != b.want) return a.want < b.want;
+        return a.item < b.item;
+    });
+    for (const Raise& r : raises) {
+        if (slots <= 0) break;
+        Item& it = items[size_t(r.item)];
+        const uint64_t have = bytes_from(it, it.resident);
+        int level = r.level;
+        // (the new image lives beside the old one until the swap, but the old one is freed a few
+        //  frames later: the budget counts the state after the swap)
+        while (level < it.resident && cur - have + bytes_from(it, level) > cfg.budget_bytes) {
+            // make room: let go of what is not needed, without waiting for its delay
+            bool made = false;
+            for (size_t k = 0; k < drops.size() && slots > 1; ++k) {
+                if (dropped[k]) continue;
+                give(drops[k].item, drops[k].level, false);
+                freed_pending += drops[k].frees;
+                dropped[k] = 1;
+                made = true;
+                break;
+            }
+            if (made) break;                // (its memory is free once that drop is in: this raise is asked again then)
+            ++level;                        // nothing to let go: a coarser level that fits
+        }
+        if (level < it.resident && cur - have + bytes_from(it, level) <= cfg.budget_bytes && slots > 0) give(r.item, level, true);
+    }
+    // drops whose delay has passed
+    for (size_t k = 0; k < drops.size() && slots > 0; ++k)
+        if (!dropped[k] && drops[k].due) { give(drops[k].item, drops[k].level, false); dropped[k] = 1; }
+    return out;
+}
+
+}  // namespace vibe::texstream
+
+----- END SOURCE src/engine/tex_stream.cpp -----
+
+----- BEGIN SOURCE tests/test_tex_stream.cpp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/tests/test_tex_stream.cpp
+BLOB 455560ad464fbdd409c057c7f108bb73f5e7cdb0
+#include "engine/tex_stream.h"
+#include "engine/tex_pack.h"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+using namespace vibe::texstream;
+
+namespace {
+Item make(uint32_t side, int resident, float want, bool pinned = false) {
+    Item it;
+    it.w = it.h = side;
+    it.mips = vibe::texpack::full_mip_count(side, side);
+    it.format = vibe::texpack::kFormatBC7;
+    it.tail = tail_level(side, side, it.mips, 256);
+    it.resident = resident < 0 ? it.tail : resident;
+    it.want = want;
+    it.pinned = pinned;
+    return it;
+}
+// the engine's part: every load handed out is in at once
+void land(std::vector<Item>& items, const std::vector<Action>& acts) {
+    for (const Action& a : acts) { items[size_t(a.item)].resident = a.level; items[size_t(a.item)].target = -1; }
+}
+uint64_t mb(uint64_t n) { return n << 20; }
+}  // namespace
+
+TEST_CASE("texstream: sizes and the tail level", "[texstream]") {
+    Item it = make(4096, 0, 0.0f);
+    REQUIRE(it.mips == 13);
+    REQUIRE(it.tail == 4);                                  // 256 a side
+    REQUIRE(bytes_from(it, 0) > bytes_from(it, 1) * 3);     // a level is four times the next
+    REQUIRE(bytes_from(it, it.tail) < 100000);              // the tail: under 100 kB
+    REQUIRE(bytes_from(it, int(it.mips)) == 0);
+    REQUIRE(tail_level(128, 128, 8, 256) == 0);             // a small texture is never cut
+}
+
+TEST_CASE("texstream: the level a surface asks for", "[texstream]") {
+    // 1 mrad a pixel, one repeat per metre, 1024 texels: a texel per pixel at about a metre
+    REQUIRE(lod_for(1.0f, 1.0f / 1024.0f, 1.0f, 1024, 0.0f, 0.0f) == 0.0f);
+    REQUIRE(lod_for(4.0f, 1.0f / 1024.0f, 1.0f, 1024, 0.0f, 0.0f) == 2.0f);       // four times as far: two levels coarser
+    REQUIRE(lod_for(4.0f, 1.0f / 1024.0f, 1.0f, 1024, -1.0f, 2.0f) == -1.0f);     // the sampler's bias and anisotropy ask for finer
+    REQUIRE(lod_for(4.0f, 1.0f / 1024.0f, 0.25f, 4096, 0.0f, 0.0f) == 2.0f);      // a 4 m tile of 4096 = a 1 m tile of 1024
+}
+
+TEST_CASE("texstream: raises go by need, most missing levels first", "[texstream]") {
+    Planner p;
+    p.cfg.max_jobs = 1;
+    std::vector<Item> items = { make(4096, -1, 3.2f), make(4096, -1, 0.3f), make(4096, -1, 2.0f), make(4096, -1, kNobody) };
+    std::vector<Action> a = p.plan(items, 0.0, 0);
+    REQUIRE(a.size() == 1);
+    REQUIRE(a[0].item == 1);            // tail 4 -> 0: four levels missing
+    REQUIRE(a[0].level == 0);
+    REQUIRE(a[0].raise);
+    REQUIRE(items[1].target == 0);
+    REQUIRE(p.plan(items, 0.1, 1).empty());     // the one job is busy
+    land(items, a);
+    a = p.plan(items, 0.2, 0);
+    REQUIRE(a.size() == 1);
+    REQUIRE(a[0].item == 2);            // then 4 -> 2
+    land(items, a);
+    a = p.plan(items, 0.3, 0);
+    REQUIRE(a.size() == 1);
+    REQUIRE(a[0].item == 0);            // then 4 -> 3
+    REQUIRE(a[0].level == 3);
+    land(items, a);
+    REQUIRE(p.plan(items, 0.4, 0).empty());     // nobody asked for the fourth: it stays at its tail
+    REQUIRE(items[3].resident == items[3].tail);
+}
+
+TEST_CASE("texstream: a pinned texture is wanted whole, whoever asks", "[texstream]") {
+    Planner p;
+    std::vector<Item> items = { make(2048, -1, kNobody, true) };
+    land(items, p.plan(items, 0.0, 0));
+    REQUIRE(items[0].resident == 0);
+    for (int i = 1; i < 100; ++i) REQUIRE(p.plan(items, double(i), 0).empty());
+}
+
+TEST_CASE("texstream: the budget is never passed, everything gives up the same levels", "[texstream]") {
+    Planner p;
+    p.cfg.max_jobs = 64;
+    p.cfg.budget_bytes = mb(100);       // six 4096 textures whole would be 128 MB
+    std::vector<Item> items;
+    for (int i = 0; i < 6; ++i) items.push_back(make(4096, -1, 0.0f));
+    for (int t = 0; t < 10; ++t) {
+        land(items, p.plan(items, double(t), 0));
+        REQUIRE(Planner::resident_bytes(items) <= p.cfg.budget_bytes);
+    }
+    REQUIRE(p.pressure == 1);
+    for (const Item& it : items) REQUIRE(it.resident == 1);     // all at 2048, none whole and none at its tail
+}
+
+TEST_CASE("texstream: walking to and fro past a boundary loads once", "[texstream]") {
+    Planner p;
+    std::vector<Item> items = { make(4096, -1, 2.1f) };
+    int loads = 0;
+    for (int t = 0; t < 600; ++t) {
+        items[0].want = (t / 20) % 2 ? 1.9f : 2.1f;          // a level boundary crossed every 20 ticks
+        const std::vector<Action> a = p.plan(items, t * 0.1, 0);
+        loads += int(a.size());
+        land(items, a);
+    }
+    REQUIRE(items[0].resident == 1);
+    REQUIRE(loads == 2);                                    // 4 -> 2, then 2 -> 1; never dropped again
+}
+
+TEST_CASE("texstream: a level is let go only after it was not needed for a while", "[texstream]") {
+    Planner p;
+    p.cfg.drop_after_s = 6.0f;
+    std::vector<Item> items = { make(4096, 0, 0.0f) };
+    REQUIRE(p.plan(items, 0.0, 0).empty());
+    items[0].want = 3.7f;                                   // walked away
+    for (double t = 0.5; t < 6.0; t += 0.5) REQUIRE(p.plan(items, t, 0).empty());
+    items[0].want = 0.2f;                                   // and back in time: nothing happened
+    REQUIRE(p.plan(items, 6.2, 0).empty());
+    items[0].want = 3.7f;
+    for (double t = 6.5; t < 12.0; t += 0.5) REQUIRE(p.plan(items, t, 0).empty());
+    items[0].want = 5.5f;                                   // still further: the drop goes to the finest level needed in the wait
+    REQUIRE(p.plan(items, 12.0, 0).empty());
+    const std::vector<Action> a = p.plan(items, 12.8, 0);
+    REQUIRE(a.size() == 1);
+    REQUIRE_FALSE(a[0].raise);
+    REQUIRE(a[0].level == 3);                               // floor(3.7 - margin)
+}
+
+TEST_CASE("texstream: room for a raise is made at once from what is not needed", "[texstream]") {
+    Planner p;
+    p.cfg.budget_bytes = mb(24);
+    p.cfg.max_jobs = 4;
+    std::vector<Item> items = { make(4096, 0, kNobody), make(4096, -1, 0.0f) };       // the first is whole and nobody needs it
+    std::vector<Action> a = p.plan(items, 0.0, 0);
+    REQUIRE(a.size() == 1);
+    REQUIRE(a[0].item == 0);
+    REQUIRE_FALSE(a[0].raise);                              // dropped without its delay
+    REQUIRE(Planner::resident_bytes(items) <= p.cfg.budget_bytes);
+    land(items, a);
+    a = p.plan(items, 0.1, 0);
+    REQUIRE(a.size() == 1);
+    REQUIRE(a[0].item == 1);
+    REQUIRE(a[0].raise);
+    land(items, a);
+    REQUIRE(items[1].resident == 0);
+    REQUIRE(Planner::resident_bytes(items) <= p.cfg.budget_bytes);
+}
+
+TEST_CASE("texstream: the pressure comes down only when there is clear room", "[texstream]") {
+    Planner p;
+    p.cfg.max_jobs = 64;
+    p.cfg.drop_after_s = 0.0f;
+    std::vector<Item> items;
+    for (int i = 0; i < 4; ++i) items.push_back(make(4096, 0, 0.0f));
+    const uint64_t whole = Planner::resident_bytes(items);  // ~85 MB
+    p.cfg.budget_bytes = whole / 2;                         // another program took video memory
+    for (int t = 0; t < 4; ++t) land(items, p.plan(items, double(t), 0));
+    REQUIRE(p.pressure == 1);
+    REQUIRE(Planner::resident_bytes(items) <= p.cfg.budget_bytes);
+    p.cfg.budget_bytes = whole + whole / 20;                // room for all again, but only just: stays
+    int loads = 0;
+    for (int t = 4; t < 40; ++t) { const auto a = p.plan(items, double(t), 0); loads += int(a.size()); land(items, a); }
+    REQUIRE(p.pressure == 1);
+    REQUIRE(loads == 0);
+    p.cfg.budget_bytes = whole * 2;                         // clear room: sharp again
+    for (int t = 40; t < 44; ++t) land(items, p.plan(items, double(t), 0));
+    REQUIRE(p.pressure == 0);
+    for (const Item& it : items) REQUIRE(it.resident == 0);
+}
+
+TEST_CASE("texstream: a budget swinging round the limit does not thrash", "[texstream]") {
+    Planner p;
+    p.cfg.max_jobs = 64;
+    std::vector<Item> items;
+    for (int i = 0; i < 8; ++i) items.push_back(make(2048, -1, 0.0f));
+    const uint64_t whole = bytes_from(items[0], 0) * 8;
+    int loads = 0;
+    for (int t = 0; t < 400; ++t) {
+        p.cfg.budget_bytes = (t % 2) ? whole - mb(1) : whole + mb(1);       // the driver's budget wobbles each tick
+        const auto a = p.plan(items, t * 0.1, 0);
+        loads += int(a.size());
+        land(items, a);
+        REQUIRE(Planner::resident_bytes(items) <= p.cfg.budget_bytes);
+    }
+    REQUIRE(loads <= 16);               // each texture loaded once or twice, not 400 times
+}
+
+----- END SOURCE tests/test_tex_stream.cpp -----
+
+===== EXPANDED AUDIT Roenbaeck/voxelot @ a769a94927c7270b635b03ececadc2ce2dc390ee =====
+MIT notice above. GPU voxel culling and profiling, not directly compatible with mesh rendering.
+
+----- BEGIN SOURCE shaders/gpu_cull.wgsl -----
+https://github.com/Roenbaeck/voxelot/blob/a769a94927c7270b635b03ececadc2ce2dc390ee/shaders/gpu_cull.wgsl
+BLOB a69a998e90f64b31b7b3408de9f9502a9211b7e5
+struct InstanceInput {
+    position : vec3<f32>,
+    scale : vec3<f32>,
+    custom_color : vec4<f32>,
+    emissive : vec4<f32>,
+    voxel_type : u32,
+    flags : u32, // bit 0: has_mesh, bit 1: has_envelope
+    mesh_index : u32,
+    envelope_index : u32,
+};
+
+struct DrawIndexedIndirectArgs {
+    vertex_count : u32,
+    instance_count : u32,
+    first_index : u32,
+    base_vertex : i32,
+    first_instance : u32,
+};
+
+struct DrawIndirectArgs {
+    vertex_count : u32,
+    instance_count : atomic<u32>,
+    first_vertex : u32,
+    first_instance : u32,
+};
+
+struct CullParams {
+    camera_position : vec3<f32>,
+    candidate_count : u32,
+    camera_forward : vec3<f32>,
+    _pad0 : u32,
+    near_plane : f32,
+    far_plane : f32,
+    camera_right : vec3<f32>,
+    _pad_r0 : u32,
+    camera_up : vec3<f32>,
+    _pad_u0 : u32,
+    fov_tan : f32,
+    aspect : f32,
+    screen_width : f32,
+    screen_height : f32,
+    fog_density : f32,
+    skybox_brightness : f32,
+    impostor_pixel_threshold : f32,
+    impostor_pixel_size : f32,
+    lod_render_distance : f32,
+    detail_cull_distance : f32,
+    envelope_distance : f32,
+    envelope_fade_range : f32,
+    hzb_enabled : u32,
+    max_hzb_mip : u32,
+    // 1 when hzb_tex holds a depth pyramid rendered with hzb_view_proj (last frame).
+    hzb_valid : u32,
+    _pad3 : u32,
+    // View-projection matrix (column-major) of the current frame.
+    view_proj : mat4x4<f32>,
+    // View-projection and camera position the HZB depth was rendered with (previous frame).
+    hzb_view_proj : mat4x4<f32>,
+    hzb_camera_position : vec3<f32>,
+    // Base screen-space dilation (HZB mip-0 pixels) applied to every occlusion test.
+    hzb_margin_px : f32,
+    // Shared horizon haze colour and x = haze base height (water level); used by
+    // impostor.wgsl, which reads this same buffer.
+    haze_color : vec4<f32>,
+    haze_params : vec4<f32>,
+};
+
+// Impostor draw args followed by occlusion-cull statistics (one buffer, so the shader stays
+// within the default limit of 8 storage buffers). Cleared by the CPU before each dispatch.
+struct ImpostorIndirectAndStats {
+    vertex_count : u32,
+    instance_count : atomic<u32>,
+    first_vertex : u32,
+    first_instance : u32,
+    hzb_tested : atomic<u32>,
+    hzb_occluded : atomic<u32>,
+    _pad0 : u32,
+    _pad1 : u32,
+};
+
+@group(0) @binding(0)
+var<storage, read_write> candidates : array<InstanceInput>;
+
+@group(0) @binding(1)
+var<uniform> params : CullParams;
+
+@group(0) @binding(2)
+var<storage, read_write> mesh_indirect : array<DrawIndexedIndirectArgs>;
+
+@group(0) @binding(3)
+var<storage, read_write> fallback_indirect : DrawIndirectArgs;
+
+struct VoxelInstanceRaw {
+    position : vec3<f32>,
+    voxel_type : u32,
+    scale : vec3<f32>,
+    ao_factor : f32,
+    custom_color : vec4<f32>,
+    emissive : vec4<f32>,
+};
+
+@group(0) @binding(4)
+var<storage, read_write> fallback_instances : array<VoxelInstanceRaw>;
+
+@group(0) @binding(5)
+var<storage, read_write> envelope_indirect : array<DrawIndexedIndirectArgs>;
+
+struct ImpostorInstance {
+    position : vec3<f32>,
+    _pad0 : f32,
+    color : vec4<f32>,
+    emissive : vec4<f32>,
+    material : vec4<f32>,
+};
+
+@group(0) @binding(6)
+var<storage, read_write> impostor_indirect : ImpostorIndirectAndStats;
+
+@group(0) @binding(7)
+var<storage, read_write> impostor_instances : array<ImpostorInstance>;
+
+@group(0) @binding(8)
+var hzb_tex : texture_2d<f32>;
+
+@group(0) @binding(9)
+var<storage, read> material_props : array<vec4<f32>>;
+
+// View distance from a [0,1] perspective depth (glam perspective_rh).
+fn hzb_linear_distance(depth : f32) -> f32 {
+    let n = params.near_plane;
+    let f = params.far_plane;
+    return (n * f) / max(f - depth * (f - n), 1e-6);
+}
+
+struct HzbFootprint {
+    farthest : f32, // max depth over the footprint (G channel)
+    nearest : f32,  // min depth over the footprint (R channel)
+    valid : bool,
+};
+
+// Reads the (at most) 2x2 HZB texels at the mip whose texels cover `rect` (mip-0 pixels).
+fn hzb_footprint(rect_min : vec2<f32>, rect_max : vec2<f32>) -> HzbFootprint {
+    var fp : HzbFootprint;
+    fp.valid = false;
+    let size = max(rect_max - rect_min, vec2<f32>(1.0));
+    let level = u32(clamp(ceil(log2(max(size.x, size.y))), 0.0, f32(params.max_hzb_mip)));
+    let mip_dims = vec2<i32>(textureDimensions(hzb_tex, level));
+    let scale = 1.0 / f32(1u << level);
+    let t0 = clamp(vec2<i32>(floor(rect_min * scale)), vec2<i32>(0), mip_dims - 1);
+    let t1 = clamp(vec2<i32>(floor(rect_max * scale)), vec2<i32>(0), mip_dims - 1);
+    // At the top mips the rect may still span more than 2 texels; give up (keep visible).
+    if (any((t1 - t0) > vec2<i32>(1))) {
+        return fp;
+    }
+    var farthest = 0.0;
+    var nearest = 1.0;
+    for (var y = t0.y; y <= t1.y; y++) {
+        for (var x = t0.x; x <= t1.x; x++) {
+            let t = textureLoad(hzb_tex, vec2<i32>(x, y), i32(level)).rg;
+            nearest = min(nearest, t.r);
+            farthest = max(farthest, t.g);
+        }
+    }
+    fp.farthest = farthest;
+    fp.nearest = nearest;
+    fp.valid = true;
+    return fp;
+}
+
+// Conservative occlusion test of a world AABB against the previous frame's HZB.
+// The box is projected with the matrix the HZB was rendered with (reprojection), so camera
+// rotation is exact. Camera translation causes parallax: occluders at distance >= D move
+// by at most |dt| * focal_px / D pixels relative to the box, so the screen rect is dilated
+// by that bound (D = nearest depth in the footprint) before requiring full coverage.
+fn hzb_occluded(box_min : vec3<f32>, box_max : vec3<f32>) -> bool {
+    var rect_min = vec2<f32>(1e30);
+    var rect_max = vec2<f32>(-1e30);
+    var box_nearest = 1.0;
+    let screen = vec2<f32>(params.screen_width, params.screen_height);
+    for (var i = 0u; i < 8u; i++) {
+        let corner = select(box_min, box_max, vec3<bool>((i & 1u) != 0u, (i & 2u) != 0u, (i & 4u) != 0u));
+        let clip = params.hzb_view_proj * vec4<f32>(corner, 1.0);
+        // Box reaches the camera plane: no reliable footprint.
+        if (clip.w <= params.near_plane) {
+            return false;
+        }
+        let ndc = clip.xyz / clip.w;
+        let px = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * screen;
+        rect_min = min(rect_min, px);
+        rect_max = max(rect_max, px);
+        box_nearest = min(box_nearest, ndc.z);
+    }
+    if (box_nearest <= 0.0) {
+        return false;
+    }
+
+    let margin = params.hzb_margin_px;
+    var lo = rect_min - vec2<f32>(margin);
+    var hi = rect_max + vec2<f32>(margin);
+    // Off-screen parts of the box were never rasterized into the HZB.
+    if (any(lo < vec2<f32>(0.0)) || any(hi > screen - vec2<f32>(1.0))) {
+        return false;
+    }
+    var fp = hzb_footprint(lo, hi);
+    if (!fp.valid) {
+        return false;
+    }
+
+    let moved = length(params.camera_position - params.hzb_camera_position);
+    if (moved > 0.0) {
+        let focal_px = params.screen_height / (2.0 * max(params.fov_tan, 1e-4));
+        let parallax_px = moved * focal_px / max(hzb_linear_distance(fp.nearest), params.near_plane);
+        lo = lo - vec2<f32>(parallax_px);
+        hi = hi + vec2<f32>(parallax_px);
+        if (any(lo < vec2<f32>(0.0)) || any(hi > screen - vec2<f32>(1.0))) {
+            return false;
+        }
+        fp = hzb_footprint(lo, hi);
+        if (!fp.valid) {
+            return false;
+        }
+    }
+
+    // Hidden only if the box's nearest point is behind the farthest occluder depth everywhere
+    // in the footprint.
+    return box_nearest > fp.farthest;
+}
+
+@compute @workgroup_size(64)
+fn cs_main(@builtin(global_invocation_id) global_id : vec3<u32>) {
+    let index = global_id.x;
+    if (index >= params.candidate_count) {
+        return;
+    }
+
+    let instance = candidates[index];
+    let half_scale = instance.scale * 0.5;
+    let instance_center = instance.position + half_scale;
+    let to_instance = instance_center - params.camera_position;
+    // Avoid expensive length() by comparing squared distances
+    let dist_sq = dot(to_instance, to_instance);
+    let near_sq = params.near_plane * params.near_plane;
+    let far_sq = params.far_plane * params.far_plane;
+    let lod_sq = params.lod_render_distance * params.lod_render_distance;
+
+    let within_depth = dist_sq >= near_sq && dist_sq <= far_sq;
+
+    // Assume camera_forward is normalized by CPU-side camera; avoid normalize() in shader
+    // Project half_scale onto forward vector to get effective radius along view direction
+    let radius = dot(abs(params.camera_forward), half_scale);
+    let in_front = dot(params.camera_forward, to_instance) > -radius;
+
+    let visible = within_depth && in_front;
+
+    if (visible) {
+        let detail_sq = params.detail_cull_distance * params.detail_cull_distance;
+        // Use envelope_fade_range to bias the threshold so detail remains active through the fade band
+        let env = params.envelope_distance;
+        let fade = params.envelope_fade_range;
+        let env_plus = env + fade;
+        let env_plus_sq = env_plus * env_plus;
+
+        let has_mesh = (instance.flags & 1u) != 0u;
+        let has_envelope = (instance.flags & 2u) != 0u;
+        let cpu_prepopulated = (instance.flags & 4u) != 0u;
+        
+        // Priority:
+        // 1. Detail Mesh (if near enough AND exists)
+        // 2. Envelope Mesh (if exists AND (far enough OR detail missing))
+        // 3. Impostor (if projected size is tiny)
+        // 4. Fallback (if neither exists)
+        
+        // Revised logic: extend detail usage out to (env + fade) so the detail mesh
+        // can smoothly fade towards envelope shading over the configured fade range.
+        var use_detail = has_mesh && (dist_sq <= env_plus_sq);
+        var use_envelope = has_envelope && (!use_detail);
+        
+        // If we want to use detail but don't have it, try envelope
+        if (!has_mesh && has_envelope) {
+            use_envelope = true;
+            use_detail = false;
+        }
+        
+        // If we want to use envelope but don't have it, try detail (if within render distance)
+        if (!has_envelope && has_mesh && dist_sq <= lod_sq) {
+            use_detail = true;
+            use_envelope = false;
+        }
+
+        // CRITICAL FIX: If CPU has already prepopulated individual voxels for this chunk (fallback),
+        // we MUST NOT render the mesh or envelope, otherwise we get z-fighting artifacts.
+        if (cpu_prepopulated) {
+            use_detail = false;
+            use_envelope = false;
+        }
+
+        // Approximate projected size in pixels for impostor decision.
+        let z_cam = dot(to_instance, params.camera_forward);
+        let approx_radius = max(half_scale.x, max(half_scale.y, half_scale.z));
+        let denom = max(z_cam * params.fov_tan, 1e-4);
+        let diameter_px = (approx_radius * params.screen_height) / denom;
+        let use_impostor = (diameter_px <= params.impostor_pixel_threshold) && !use_detail && !use_envelope && !cpu_prepopulated;
+
+        // HZB occlusion against last frame's depth pyramid, reprojected (see hzb_occluded).
+        // Chunks whose voxels the CPU already expanded into fallback instances are drawn
+        // regardless (those instances are not owned by this shader).
+        var occluded = false;
+        if (params.hzb_enabled != 0u && params.hzb_valid != 0u && !cpu_prepopulated) {
+            atomicAdd(&impostor_indirect.hzb_tested, 1u);
+            occluded = hzb_occluded(instance.position, instance.position + instance.scale);
+        }
+        if (occluded) {
+            atomicAdd(&impostor_indirect.hzb_occluded, 1u);
+            candidates[index].flags = instance.flags | 16u; // debug: HZB occluded
+            if (has_mesh) {
+                mesh_indirect[instance.mesh_index].instance_count = 0u;
+            }
+            if (has_envelope) {
+                envelope_indirect[instance.envelope_index].instance_count = 0u;
+            }
+            return;
+        }
+        candidates[index].flags = instance.flags | 8u; // debug: drawn
+
+        if (use_detail) {
+            // Enable mesh draw
+            mesh_indirect[instance.mesh_index].instance_count = 1u;
+            if (has_envelope) {
+                envelope_indirect[instance.envelope_index].instance_count = 0u;
+            }
+        } else if (use_envelope) {
+            // Enable envelope draw
+            envelope_indirect[instance.envelope_index].instance_count = 1u;
+            if (has_mesh) {
+                mesh_indirect[instance.mesh_index].instance_count = 0u;
+            }
+        } else if (use_impostor) {
+            if (!cpu_prepopulated) {
+                let idx = atomicAdd(&impostor_indirect.instance_count, 1u);
+                var imp : ImpostorInstance;
+                let has_color = instance.custom_color.a > 0.0;
+                imp.position = instance.position + half_scale;
+                imp._pad0 = 0.0;
+                imp.color = select(vec4<f32>(0.4, 0.4, 0.45, 0.8), instance.custom_color, has_color);
+                imp.emissive = instance.emissive;
+                imp.material = material_props[min(instance.voxel_type, 255u)];
+                impostor_instances[idx] = imp;
+            }
+        } else {
+            // Add to fallback instances
+            if (!cpu_prepopulated) {
+                let idx = atomicAdd(&fallback_indirect.instance_count, 1u);
+                var raw : VoxelInstanceRaw;
+                raw.position = instance.position;
+                raw.voxel_type = instance.voxel_type;
+                raw.scale = instance.scale;
+                raw.ao_factor = 1.0;
+                raw.custom_color = instance.custom_color;
+                raw.emissive = instance.emissive;
+                fallback_instances[idx] = raw;
+            }
+            
+            
+            if (has_mesh) {
+                mesh_indirect[instance.mesh_index].instance_count = 0u;
+            }
+            if (has_envelope) {
+                envelope_indirect[instance.envelope_index].instance_count = 0u;
+            }
+        }
+    } else {
+        candidates[index].flags = 0u;
+        let has_mesh = (instance.flags & 1u) != 0u;
+        let has_envelope = (instance.flags & 2u) != 0u;
+
+        if (has_mesh) {
+            mesh_indirect[instance.mesh_index].instance_count = 0u;
+        }
+        if (has_envelope) {
+            envelope_indirect[instance.envelope_index].instance_count = 0u;
+        }
+    }
+}
+
+----- END SOURCE shaders/gpu_cull.wgsl -----
+
+----- BEGIN SOURCE src/profiling.rs -----
+https://github.com/Roenbaeck/voxelot/blob/a769a94927c7270b635b03ececadc2ce2dc390ee/src/profiling.rs
+BLOB 1d70880751b2982f6e8b6565fccbc701545b9f80
+use std::sync::Arc;
+
+#[cfg(feature = "cpu-profiling")]
+use std::collections::HashMap;
+#[cfg(feature = "cpu-profiling")]
+use std::sync::Mutex;
+#[cfg(feature = "cpu-profiling")]
+use std::time::Instant;
+
+#[cfg(feature = "cpu-profiling")]
+pub struct Profiler {
+    cpu_records: Mutex<HashMap<&'static str, Vec<f32>>>,
+}
+
+#[cfg(feature = "cpu-profiling")]
+impl Profiler {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            cpu_records: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub fn scope(self: &Arc<Self>, name: &'static str) -> CpuScopeGuard {
+        CpuScopeGuard {
+            name,
+            start: Instant::now(),
+            profiler: Arc::clone(self),
+        }
+    }
+
+    // `scope_cond` removed; profiling is gated by compile-time `cpu-profiling` feature
+
+    fn record(&self, name: &'static str, elapsed: f32) {
+        let mut lock = self.cpu_records.lock().unwrap();
+        lock.entry(name).or_default().push(elapsed);
+    }
+
+    /// Print a short summary (averages) via logging for each scope.
+    pub fn print_summary(&self) {
+        let lock = self.cpu_records.lock().unwrap();
+        if lock.is_empty() {
+            return;
+        }
+        log::info!("--- CPU profiling summary (last values) ---");
+        for (k, v) in lock.iter() {
+            let sum: f32 = v.iter().copied().sum();
+            let avg = sum / (v.len() as f32);
+            log::info!(
+                "{:<32} avg: {:>7.3} ms (samples {})",
+                k,
+                avg * 1000.0,
+                v.len()
+            );
+        }
+    }
+}
+
+#[cfg(feature = "cpu-profiling")]
+pub struct CpuScopeGuard {
+    name: &'static str,
+    start: Instant,
+    profiler: Arc<Profiler>,
+}
+
+#[cfg(feature = "cpu-profiling")]
+impl Drop for CpuScopeGuard {
+    fn drop(&mut self) {
+        let elapsed = (Instant::now() - self.start).as_secs_f32();
+        self.profiler.record(self.name, elapsed);
+    }
+}
+
+// No-op profiler when feature is not enabled
+#[cfg(not(feature = "cpu-profiling"))]
+pub struct Profiler;
+
+#[cfg(not(feature = "cpu-profiling"))]
+impl Profiler {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self)
+    }
+    pub fn scope(self: &Arc<Self>, _name: &'static str) -> DummyGuard {
+        DummyGuard
+    }
+    // `scope_cond` removed; no-op profiler only exposes `scope` in this mode
+    pub fn print_summary(&self) {}
+}
+
+#[cfg(not(feature = "cpu-profiling"))]
+pub struct DummyGuard;
+
+#[cfg(not(feature = "cpu-profiling"))]
+impl Drop for DummyGuard {
+    fn drop(&mut self) {}
+}
+
+----- END SOURCE src/profiling.rs -----
+
+Expansion batch: 15 files. Missing none.
