@@ -66,6 +66,7 @@ struct Options {
     fs::path camera_route;
     double warmup = -1;
     fs::path studio_script, studio_results;  // V1.5: repeatable Studio command steps (requires --studio)
+    fs::path geo_preview; // optional derived geography, Studio only
 };
 
 // Timed camera waypoints for repeatable benchmarks (benchmarks/routes/*.json).
@@ -122,6 +123,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         if (a == "--studio") o.studio = true;
         else if (a == "--studio-script") o.studio_script = next();
         else if (a == "--studio-results") o.studio_results = next();
+        else if (a == "--geo-preview") o.geo_preview = next();
         else if (a == "--world") o.world_dir = next();
         else if (a == "--data") o.data_dir = next();
         else if (a == "--settings") o.settings_path = next();
@@ -185,6 +187,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         throw std::runtime_error("--studio requires an interactive world, not headless/script/fixed camera");
     if (!o.studio_script.empty() && (!o.studio || o.studio_results.empty()))
         throw std::runtime_error("--studio-script requires --studio and --studio-results");
+    if (!o.geo_preview.empty() && !o.studio) throw std::runtime_error("--geo-preview requires --studio");
     return true;
 }
 
@@ -587,6 +590,7 @@ int main(int argc, char** argv) {
     DiagnosticsState ui;
     ui.visible = false;
     studio::Panel studio_panel;
+    studio_panel.geography.path = opt.geo_preview;
     studio::Automation automation;
     if (!opt.studio_script.empty()) {
         try {
@@ -975,6 +979,8 @@ int main(int argc, char** argv) {
                 }
             }
             renderer->begin_frame(cam, L, sim_t);
+            if (inspecting && world.revision())
+                studio_panel.geography.render(*renderer,cam,*world.revision(),store.root().parent_path());
             world.render(*renderer, cam);
             game.render(*renderer, cam, alpha);
             if (ui.physics_debug)
@@ -1145,6 +1151,7 @@ int main(int argc, char** argv) {
     if (automation.active()) automation.write();  // window closed before the script finished
     int code = script.failed || automation.failed || (!opt.studio_script.empty() && !automation.finished) ? 10 : 0;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
+    studio_panel.geography.clear();
     game_ptr.reset();
     world_ptr.reset();
     assets_ptr.reset();

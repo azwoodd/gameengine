@@ -1,0 +1,21 @@
+{
+  "steps": [
+    {"do":"camera", "pos":[0,900,1700], "yaw":0, "pitch":-28},
+    {"do":"geographic_preview", "delay":3, "min_resident":8, "max_resident":32},
+    {"do":"screenshot", "path":"overview.png"},
+    {"do":"camera", "pos":[-1800,500,1000], "yaw":60, "pitch":-25},
+    {"do":"geographic_preview", "delay":2, "min_resident":8, "max_resident":32},
+    {"do":"screenshot", "path":"terrain.png"},
+    {"do":"camera", "pos":[7000,400,7000], "yaw":0, "pitch":-30},
+    {"do":"geographic_preview", "delay":1, "max_resident":0},
+    {"do":"camera", "pos":[0,900,1700], "yaw":0, "pitch":-28},
+    {"do":"geographic_preview", "delay":2, "min_resident":8, "max_resident":32},
+    {"do":"geographic_preview", "enabled":false},
+    {"do":"geographic_preview", "max_resident":0},
+    {"do":"screenshot", "path":"preview-off.png"},
+    {"do":"geographic_preview", "enabled":true},
+    {"do":"geographic_preview", "delay":2, "min_resident":8, "max_resident":32},
+    {"do":"status"},
+    {"do":"quit"}
+  ]
+}

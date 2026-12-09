@@ -3,6 +3,7 @@
 #pragma once
 #include "studio/Catalogue.hpp"
 #include "studio/Editing.hpp"
+#include "studio/GeographicPreview.hpp"
 #include "app/Diagnostics.hpp"
 #include "assets/Payloads.hpp"
 #include <imgui.h>
@@ -14,6 +15,7 @@
 
 namespace bm::studio {
 struct Panel {
+    GeographicPreview geography;
     Catalogue catalogue;
     std::string selected, selected_asset, selected_material, sync_status;
     char query[256]{};
@@ -434,6 +436,7 @@ struct Panel {
                 ImGui::SeparatorText("Published world map");
                 draw_map(*r,game,cam,{std::max(100.f,ImGui::GetContentRegionAvail().x),200.f});
             }
+            geography.ui();
         }
         outliner_w=ImGui::GetWindowWidth();
         ImGui::End();

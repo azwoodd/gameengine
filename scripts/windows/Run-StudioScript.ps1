@@ -7,7 +7,7 @@
     report.json/csv telemetry and runtime.log. Exit 0 only when every step passed.
 #>
 param([Parameter(Mandatory)][string]$World, [Parameter(Mandatory)][string]$Script, [Parameter(Mandatory)][string]$OutDir,
-      [ValidateSet('d3d11', 'd3d12', 'vulkan')][string]$Backend = 'd3d11', [int]$Timeout = 600)
+      [ValidateSet('d3d11', 'd3d12', 'vulkan')][string]$Backend = 'd3d11', [int]$Timeout = 600, [string]$GeoPreview = '')
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $root
@@ -17,10 +17,11 @@ $exe = "$root\build\windows-runtime\engine\BobbinMill.exe"
 if (-not (Test-Path $exe)) { throw "Build the runtime first: $exe" }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $out = (Resolve-Path $OutDir).Path
+$extra = @(); if ($GeoPreview) { $extra = @('--geo-preview', (Resolve-Path $GeoPreview).Path) }
 $ErrorActionPreference = 'Continue'
 & python -B scripts/guard.py --timeout $Timeout -- $exe --studio --world $World --backend $Backend --width 1280 --height 720 `
     --settings "$out\settings.json" --studio-script (Resolve-Path $Script).Path --studio-results "$out\results.json" `
-    --report "$out\report" --log "$out\runtime.log" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '"event"' }
+    --report "$out\report" --log "$out\runtime.log" @extra 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '"event"' }
 $code = $LASTEXITCODE
 Get-Content "$out\runtime.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'studio step|studio:|error' | ForEach-Object { $_.Line }
 Write-Output "studio exit: $code"

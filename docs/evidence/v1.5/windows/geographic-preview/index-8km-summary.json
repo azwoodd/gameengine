@@ -1,0 +1,317 @@
+{
+ "version": 1,
+ "world": {
+  "version": 1,
+  "id": "16552f67-05e4-41fe-a6e7-5a15656d9a37",
+  "crs": "EPSG:27700",
+  "origin_e": 382750,
+  "origin_n": 397500,
+  "h0": 19.5,
+  "chunk_m": 250,
+  "cell_m": 125,
+  "buffer_m": 25
+ },
+ "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+ "size_km": 8,
+ "tile_m": 1000,
+ "protected_owner_cells": [
+  [
+   0,
+   0
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   0,
+   2
+  ],
+  [
+   0,
+   3
+  ],
+  [
+   1,
+   0
+  ],
+  [
+   1,
+   1
+  ],
+  [
+   1,
+   2
+  ],
+  [
+   1,
+   3
+  ],
+  [
+   2,
+   0
+  ],
+  [
+   2,
+   1
+  ],
+  [
+   2,
+   2
+  ],
+  [
+   2,
+   3
+  ],
+  [
+   3,
+   0
+  ],
+  [
+   3,
+   1
+  ],
+  [
+   3,
+   2
+  ],
+  [
+   3,
+   3
+  ],
+  [
+   4,
+   3
+  ]
+ ],
+ "sources": {
+  "terrain": [
+   {
+    "archive": "data/cache/ea/lidar_composite_dtm-2022-1m-SJ89nw.zip",
+    "archive_bytes": 62109753,
+    "archive_sha256": "7f29d54e8c8424cd7319cb977e1fcfee7bc87b2a162a22628b4736080b5a890e",
+    "bounds_bng": [
+     380000.0,
+     395000.0,
+     385000.0,
+     400000.0
+    ],
+    "geotiff": "data/cache/ea/dtm/SJ89nw_DTM_1m.tif",
+    "members": {
+     "SJ89nw_DTM_1m.tfw": "6ed161d165edece652190430aebe0f7618796971856fccd34d6139a44ddca495",
+     "SJ89nw_DTM_1m.tif": "cb8bfc8852f07d9d2a61231234329a37295c71fec15c1e774d9b58ace19dc24c",
+     "SJ89nw_DTM_1m.tif.aux.xml": "4a74294c4880f8c976a1b06ae8350d5e108b20da24ca8fe5a9a025a316021f78",
+     "SJ89nw_DTM_1m.tif.xml": "d05921c48702d2675ae50d7174d1d744161c70b08d91d55c3c9b33702f353b5f",
+     "SJ89nw_DTM_1m_Metadata.gpkg": "5d811dfe4c70b7616426d901d8e3b9dda18b70d9b0e732ea73446efac94485af"
+    },
+    "tile_id": "SJ8095",
+    "tile_label": "SJ89nw",
+    "uri": "https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_dtm/2022/1/SJ8095"
+   }
+  ],
+  "vectors": [
+   {
+    "dataset": "transportation-segment",
+    "sha256": "a21713deb483d063b5c9ac5dcbe1de811ee591991726cf4223a249f6cddf64cb",
+    "coverage_wgs84": [
+     -2.2670677855175625,
+     53.4683140983295,
+     -2.24060738028156,
+     53.48409977433615
+    ],
+    "licence": "See source selection.json and per-feature attribution",
+    "selection": {
+     "acquired": "2026-12-01",
+     "bbox_bng": [
+      382375,
+      396875,
+      384125,
+      398625
+     ],
+     "bbox_wgs84": [
+      -2.2670677855175625,
+      53.4683140983295,
+      -2.24060738028156,
+      53.48409977433615
+     ],
+     "bucket": "https://overturemaps-us-west-2.s3.amazonaws.com",
+     "candidates": [
+      47,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
+      54,
+      55
+     ],
+     "features": 4245,
+     "features_sha256": "a21713deb483d063b5c9ac5dcbe1de811ee591991726cf4223a249f6cddf64cb",
+     "files_listed": 128,
+     "release": "2026-11-18.0",
+     "selected": [
+      {
+       "etag": "06f9d3d3969c92289aae22938797c962-9",
+       "key": "release/2026-11-18.0/theme=transportation/type=segment/part-00049-0b0652c6-3a63-5268-920a-0ba82ae552fb-c000.zstd.parquet",
+       "row_groups": [
+        118,
+        119
+       ],
+       "size": 572741080
+      },
+      {
+       "etag": "60f4824936db1a958b4f08172d551ef0-9",
+       "key": "release/2026-11-18.0/theme=transportation/type=segment/part-00055-58905760-066c-5e58-8c5e-152c33840431-c000.zstd.parquet",
+       "row_groups": [
+        58
+       ],
+       "size": 587425456
+      }
+     ],
+     "theme": "transportation",
+     "type": "segment"
+    }
+   },
+   {
+    "dataset": "base-water",
+    "sha256": "e8408c234f7b64631be8b8cde7839a1c5ca87850635b6037eba23a4cf3f8becc",
+    "coverage_wgs84": [
+     -2.2670677855175625,
+     53.4683140983295,
+     -2.24060738028156,
+     53.48409977433615
+    ],
+    "licence": "See source selection.json and per-feature attribution",
+    "selection": {
+     "acquired": "2026-12-01",
+     "bbox_bng": [
+      382375,
+      396875,
+      384125,
+      398625
+     ],
+     "bbox_wgs84": [
+      -2.2670677855175625,
+      53.4683140983295,
+      -2.24060738028156,
+      53.48409977433615
+     ],
+     "bucket": "https://overturemaps-us-west-2.s3.amazonaws.com",
+     "candidates": [
+      20,
+      21
+     ],
+     "features": 114,
+     "features_sha256": "e8408c234f7b64631be8b8cde7839a1c5ca87850635b6037eba23a4cf3f8becc",
+     "files_listed": 32,
+     "release": "2026-11-18.0",
+     "selected": [
+      {
+       "etag": "57968c64c6f547da47e40bb5afff7fd6-14",
+       "key": "release/2026-11-18.0/theme=base/type=water/part-00020-921940c7-0812-5a4e-b4dc-8d803c5a3407-c000.zstd.parquet",
+       "row_groups": [
+        117
+       ],
+       "size": 872851647
+      },
+      {
+       "etag": "ed6342d29f573e81cce33d996afb0657-11",
+       "key": "release/2026-11-18.0/theme=base/type=water/part-00021-48bc295d-2222-55a8-b0a2-1dadc06959d9-c000.zstd.parquet",
+       "row_groups": [
+        58,
+        59
+       ],
+       "size": 737056759
+      }
+     ],
+     "theme": "base",
+     "type": "water"
+    }
+   },
+   {
+    "dataset": "buildings-building",
+    "sha256": "0394dd9c149467126b04dc32e9eea47897a8b2def6e1bfcbf5fa998aa9655afb",
+    "coverage_wgs84": [
+     -2.2670677855175625,
+     53.4683140983295,
+     -2.24060738028156,
+     53.48409977433615
+    ],
+    "licence": "See source selection.json and per-feature attribution",
+    "selection": {
+     "acquired": "2026-12-01",
+     "bbox_bng": [
+      382375,
+      396875,
+      384125,
+      398625
+     ],
+     "bbox_wgs84": [
+      -2.2670677855175625,
+      53.4683140983295,
+      -2.24060738028156,
+      53.48409977433615
+     ],
+     "bucket": "https://overturemaps-us-west-2.s3.amazonaws.com",
+     "candidates": [
+      117,
+      118,
+      119,
+      121,
+      122,
+      123,
+      124,
+      125,
+      126,
+      127,
+      200,
+      201,
+      202,
+      203,
+      223,
+      224,
+      225,
+      226,
+      227,
+      231,
+      232,
+      233,
+      235,
+      236,
+      238,
+      239
+     ],
+     "features": 1968,
+     "features_sha256": "0394dd9c149467126b04dc32e9eea47897a8b2def6e1bfcbf5fa998aa9655afb",
+     "files_listed": 512,
+     "release": "2026-11-18.0",
+     "selected": [
+      {
+       "etag": "81bb34e72b88c77d0c529c3e338ee6e6-10",
+       "key": "release/2026-11-18.0/theme=buildings/type=building/part-00119-a01b303c-cab4-5880-91bd-fe7bf4a4f1fe-c000.zstd.parquet",
+       "row_groups": [
+        165,
+        167,
+        178,
+        184
+       ],
+       "size": 620083312
+      }
+     ],
+     "theme": "buildings",
+     "type": "building"
+    }
+   }
+  ]
+ },
+ "limitations": [
+  "Uncovered terrain is omitted, never zero-filled",
+  "No physics or publishing",
+  "Vector lines follow measured ground, not engineered bridge/road elevations",
+  "Buildings are footprint outlines, not detailed geometry",
+  "Existing published owner cells excluded from coarse terrain",
+  "Source geographic alignment and vertical datum retained"
+ ],
+ "coverage_fraction": 0.38092041015625
+}

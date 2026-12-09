@@ -1,0 +1,315 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "select",
+      "pass": true,
+      "t": 1.2519184
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "frame",
+      "pass": true,
+      "t": 1.7833065000000001
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 2.8685539000000007
+    },
+    {
+      "detail": {
+        "coverage": 0.38092041015625,
+        "enabled": true,
+        "error": "",
+        "evictions": 1,
+        "gpu_bytes": 2234712,
+        "loads": 33,
+        "peak_gpu_bytes": 2234712,
+        "resident": 32,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "size_km": 8
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 4.8796435
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+        "px": [
+          619.0,
+          357.0
+        ]
+      },
+      "do": "click",
+      "pass": true,
+      "t": 5.440735500000001
+    },
+    {
+      "detail": {
+        "camera": [
+          464.83528953501127,
+          23.300113458389283,
+          -485.8839289868622
+        ],
+        "culled": 4698,
+        "focus_cell": [
+          3,
+          3
+        ],
+        "free_camera": true,
+        "geometry_bytes": 158294208,
+        "meshes_ready": 1227,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 34,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "static_bodies": 386,
+        "texture_bytes": 39639152,
+        "visible": 176
+      },
+      "do": "status",
+      "pass": true,
+      "t": 5.9518298000000005
+    },
+    {
+      "detail": {
+        "pos": [
+          1150,
+          260,
+          420
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 6.4629488
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 9.4740027
+    },
+    {
+      "detail": {
+        "coverage": 0.38092041015625,
+        "enabled": true,
+        "error": "",
+        "evictions": 3,
+        "gpu_bytes": 2219568,
+        "loads": 35,
+        "peak_gpu_bytes": 2234712,
+        "resident": 32,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "size_km": 8
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 9.985083900000001
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-castlefield-d3d12\\edge-preview-on.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 10.9962199
+    },
+    {
+      "detail": {
+        "camera": [
+          1150.0,
+          260.0,
+          420.0
+        ],
+        "culled": 0,
+        "focus_cell": [
+          9,
+          -4
+        ],
+        "free_camera": true,
+        "geometry_bytes": 35401536,
+        "meshes_ready": 42,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 2,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "static_bodies": 0,
+        "texture_bytes": 460704,
+        "visible": 42
+      },
+      "do": "status",
+      "pass": true,
+      "t": 11.790628100000001
+    },
+    {
+      "detail": {
+        "coverage": 0.38092041015625,
+        "enabled": false,
+        "error": "",
+        "evictions": 3,
+        "gpu_bytes": 2219568,
+        "loads": 35,
+        "peak_gpu_bytes": 2234712,
+        "resident": 32,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "size_km": 8
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 12.794024700000001
+    },
+    {
+      "detail": {
+        "coverage": 0.38092041015625,
+        "enabled": false,
+        "error": "",
+        "evictions": 3,
+        "gpu_bytes": 0,
+        "loads": 35,
+        "peak_gpu_bytes": 2234712,
+        "resident": 0,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "size_km": 8
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 13.299528100000002
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-castlefield-d3d12\\edge-preview-off.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 14.305161300000002
+    },
+    {
+      "detail": {
+        "camera": [
+          1150.0,
+          260.0,
+          420.0
+        ],
+        "culled": 0,
+        "focus_cell": [
+          9,
+          -4
+        ],
+        "free_camera": true,
+        "geometry_bytes": 35401536,
+        "meshes_ready": 42,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 2,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "static_bodies": 0,
+        "texture_bytes": 460704,
+        "visible": 42
+      },
+      "do": "status",
+      "pass": true,
+      "t": 14.8775141
+    },
+    {
+      "detail": {
+        "coverage": 0.38092041015625,
+        "enabled": true,
+        "error": "",
+        "evictions": 3,
+        "gpu_bytes": 0,
+        "loads": 35,
+        "peak_gpu_bytes": 2234712,
+        "resident": 0,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "size_km": 8
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 15.3828454
+    },
+    {
+      "detail": {
+        "coverage": 0.38092041015625,
+        "enabled": true,
+        "error": "",
+        "evictions": 3,
+        "gpu_bytes": 2219568,
+        "loads": 67,
+        "peak_gpu_bytes": 2234712,
+        "resident": 32,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "size_km": 8
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 17.3938717
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          1400,
+          2600
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 17.8994867
+    },
+    {
+      "detail": {
+        "coverage": 0.38092041015625,
+        "enabled": true,
+        "error": "",
+        "evictions": 8,
+        "gpu_bytes": 1976304,
+        "loads": 68,
+        "peak_gpu_bytes": 2234712,
+        "resident": 28,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "size_km": 8
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 20.9104979
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-castlefield-d3d12\\overview.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 21.916069699999998
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 22.4827076
+    }
+  ]
+}

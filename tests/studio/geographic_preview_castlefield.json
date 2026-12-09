@@ -1,0 +1,26 @@
+﻿{
+  "comment": "Coarse geographic preview next to the detailed Castlefield world: preview resident, picking and collision unchanged, detailed area pixels unchanged when the layer is toggled.",
+  "steps": [
+    {"do": "select", "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"},
+    {"do": "frame", "yaw": 63, "pitch": -25, "margin": 2.4},
+    {"do": "wait_streaming", "timeout": 40, "delay": 1.0},
+    {"do": "geographic_preview", "enabled": true, "delay": 2, "min_resident": 4, "max_resident": 32},
+    {"do": "click", "at": "selection", "expect": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"},
+    {"do": "status"},
+    {"do": "camera", "pos": [1150, 260, 420], "yaw": 59, "pitch": -22},
+    {"do": "wait_streaming", "timeout": 40, "delay": 3.0},
+    {"do": "geographic_preview", "min_resident": 4, "max_resident": 32},
+    {"do": "screenshot", "path": "edge-preview-on.png", "delay": 1.0},
+    {"do": "status"},
+    {"do": "geographic_preview", "enabled": false, "delay": 1},
+    {"do": "geographic_preview", "max_resident": 0},
+    {"do": "screenshot", "path": "edge-preview-off.png", "delay": 1.0},
+    {"do": "status"},
+    {"do": "geographic_preview", "enabled": true},
+    {"do": "geographic_preview", "delay": 2, "min_resident": 4},
+    {"do": "camera", "pos": [0, 1400, 2600], "yaw": 0, "pitch": -30},
+    {"do": "geographic_preview", "delay": 3, "min_resident": 8},
+    {"do": "screenshot", "path": "overview.png", "delay": 1.0},
+    {"do": "quit"}
+  ]
+}

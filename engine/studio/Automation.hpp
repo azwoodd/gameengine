@@ -461,6 +461,13 @@ struct Automation {
                 if (changed || wall - wait_started > limit)
                     record(s, changed, {{"revision", current_revision}, {"waited_s", wall - wait_started}}, wall);
                 else done = false;
+            } else if (what == "geographic_preview") {
+                if(s.contains("enabled"))panel.geography.enabled=s.at("enabled").get<bool>();
+                const auto state=panel.geography.status();
+                bool ok=state["error"].get<std::string>().empty();
+                if(s.contains("min_resident"))ok=ok&&state["resident"].get<int>()>=s.at("min_resident").get<int>();
+                if(s.contains("max_resident"))ok=ok&&state["resident"].get<int>()<=s.at("max_resident").get<int>();
+                record(s,ok,state,wall);
             } else if (what == "status") {
                 const auto& t = world.telemetry();
                 const auto& a = assets.stats();
