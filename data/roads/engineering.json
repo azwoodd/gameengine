@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "note": "Gameplay defaults for the V1.5 road audit and road tools. Every value is configurable and none is a verified design standard: they are chosen for drivable, walkable game roads. Verified dimensions belong in data/infrastructure/dimensions.json.",
+  "profiles": {
+    "motorway":      {"width_m": 11.0, "min_radius_m": 120.0, "max_grade": 0.06},
+    "trunk":         {"width_m": 10.0, "min_radius_m": 80.0,  "max_grade": 0.07},
+    "primary":       {"width_m": 7.3,  "min_radius_m": 30.0,  "max_grade": 0.08},
+    "secondary":     {"width_m": 7.3,  "min_radius_m": 25.0,  "max_grade": 0.10},
+    "tertiary":      {"width_m": 6.5,  "min_radius_m": 15.0,  "max_grade": 0.10},
+    "residential":   {"width_m": 5.5,  "min_radius_m": 10.0,  "max_grade": 0.12},
+    "unclassified":  {"width_m": 5.5,  "min_radius_m": 10.0,  "max_grade": 0.12},
+    "service":       {"width_m": 3.7,  "min_radius_m": 7.0,   "max_grade": 0.15},
+    "living_street": {"width_m": 4.5,  "min_radius_m": 7.0,   "max_grade": 0.12},
+    "pedestrian":    {"width_m": 3.0,  "min_radius_m": 2.0,   "max_grade": 0.08},
+    "footway":       {"width_m": 1.8,  "min_radius_m": 1.0,   "max_grade": 0.08},
+    "cycleway":      {"width_m": 2.5,  "min_radius_m": 4.0,   "max_grade": 0.07},
+    "track":         {"width_m": 3.0,  "min_radius_m": 6.0,   "max_grade": 0.18},
+    "default":       {"width_m": 5.5,  "min_radius_m": 10.0,  "max_grade": 0.12}
+  },
+  "thresholds": {
+    "grade_window_m": 10.0,
+    "step_m": 0.15,
+    "step_run_m": 2.0,
+    "dip_m": 0.3,
+    "dip_window_m": 40.0,
+    "cut_fill_m": 1.5,
+    "cut_fill_min_length_m": 10.0,
+    "tall_fill_m": 6.0,
+    "junction_level_m": 0.3,
+    "junction_reach_m": 1.0,
+    "deck_depth_m": 1.0,
+    "clearance_over_road_m": 5.0,
+    "clearance_over_rail_m": 5.0,
+    "clearance_over_water_m": 2.5,
+    "freeboard_m": 0.5,
+    "approach_step_m": 0.05
+  },
+  "ground_classes": {
+    "paving":     {"library": "pavement", "uv_m": 2.0, "variation": {"macro": 0.2, "wear": 0.2, "damp": 0.0, "detail": 0.3, "scale_m": 12.0}},
+    "cobbles":    {"library": "cobble",   "uv_m": 2.0, "variation": {"macro": 0.3, "wear": 0.3, "damp": 0.2, "detail": 0.4, "scale_m": 10.0}},
+    "concrete":   {"library": "concrete", "uv_m": 4.0, "variation": {"macro": 0.2, "wear": 0.2, "damp": 0.1, "detail": 0.2, "scale_m": 16.0}},
+    "tarmac":     {"library": "asphalt",  "uv_m": 4.0, "variation": {"macro": 0.3, "wear": 0.3, "damp": 0.1, "detail": 0.3, "scale_m": 20.0}},
+    "soil":       {"library": "soil",     "uv_m": 3.0, "variation": {"macro": 0.4, "wear": 0.0, "damp": 0.3, "detail": 0.4, "scale_m": 14.0}},
+    "gravel":     {"library": "gravel",   "uv_m": 2.0, "variation": {"macro": 0.3, "wear": 0.1, "damp": 0.1, "detail": 0.4, "scale_m": 10.0}},
+    "grass":      {"library": "grass",    "uv_m": 3.0, "variation": {"macro": 0.5, "wear": 0.2, "damp": 0.1, "detail": 0.3, "scale_m": 25.0}},
+    "industrial": {"library": "concrete", "uv_m": 4.0, "variation": {"macro": 0.6, "wear": 0.8, "damp": 0.6, "detail": 0.5, "scale_m": 9.0}}
+  }
+}

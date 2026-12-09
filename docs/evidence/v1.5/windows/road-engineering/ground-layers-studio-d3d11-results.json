@@ -1,0 +1,118 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 0.5193185
+    },
+    {
+      "detail": {
+        "pos": [
+          30,
+          9,
+          40
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 1.0300742
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 3.0411622
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\ground-d3d11\\G1-yard-and-square.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 4.052275
+    },
+    {
+      "detail": {
+        "pos": [
+          26,
+          3,
+          32
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 4.6300228
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\ground-d3d11\\G2-low-grazing.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 5.641138
+    },
+    {
+      "detail": {
+        "pos": [
+          -15,
+          14,
+          -60
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 6.2244405
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\ground-d3d11\\G3-flyover.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 7.2355415
+    },
+    {
+      "detail": {
+        "camera": [
+          -15.0,
+          14.0,
+          -60.0
+        ],
+        "culled": 1,
+        "focus_cell": [
+          -1,
+          0
+        ],
+        "free_camera": true,
+        "geometry_bytes": 1131816,
+        "meshes_ready": 73,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 4,
+        "revision": "9e94bd261966db62ddc3975e2acd1227023f00b3b8900f21d191da63159e546c",
+        "static_bodies": 80,
+        "texture_bytes": 0,
+        "visible": 73
+      },
+      "do": "status",
+      "pass": true,
+      "t": 7.8077329
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 8.3188616
+    }
+  ]
+}

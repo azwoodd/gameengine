@@ -1,0 +1,15 @@
+﻿{
+  "comment": "V1.5 ground layers (industrial yard, paving square) on the road engineering fixture world: oblique views by day.",
+  "steps": [
+    {"do": "view", "time": 13.0},
+    {"do": "camera", "pos": [30, 9, 40], "yaw": 20, "pitch": -28},
+    {"do": "wait_streaming", "timeout": 40, "delay": 2.0},
+    {"do": "screenshot", "path": "G1-yard-and-square.png", "delay": 1.0},
+    {"do": "camera", "pos": [26, 3, 32], "yaw": 5, "pitch": -12},
+    {"do": "screenshot", "path": "G2-low-grazing.png", "delay": 1.0},
+    {"do": "camera", "pos": [-15, 14, -60], "yaw": 160, "pitch": -12},
+    {"do": "screenshot", "path": "G3-flyover.png", "delay": 1.0},
+    {"do": "status"},
+    {"do": "quit"}
+  ]
+}

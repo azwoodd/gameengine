@@ -1,0 +1,638 @@
+{
+ "version": 1,
+ "blend": "Castlefield_V14_LAG_Review.blend",
+ "seconds": 5.78,
+ "roads": 141,
+ "rails": 14,
+ "water": 0,
+ "bridge_joints": 0,
+ "bridge_parts": 0,
+ "terrain_objects": 16,
+ "notes": [
+  "2 road(s) contain bridge spans: cuttings and embankments are not checked on them"
+ ],
+ "summary": {
+  "error": {
+   "insufficient separation": 2
+  },
+  "warning": {
+   "tight radius": 25
+  },
+  "info": {
+   "rail over road": 20
+  }
+ },
+ "findings": [
+  {
+   "kind": "insufficient separation",
+   "severity": "error",
+   "at": [
+    402.789,
+    141.132,
+    11.817
+   ],
+   "subject": "Duke Street | LAG 065",
+   "other": "Manchester and Ordsall Lane Junction Branch \u00b7 track 1 | LAG",
+   "value": 5.6717,
+   "detail": "below Manchester and Ordsall Lane Junction Branch \u00b7 track 1 | LAG by 5.67 m; needs >= 6 m"
+  },
+  {
+   "kind": "insufficient separation",
+   "severity": "error",
+   "at": [
+    401.053,
+    138.256,
+    11.685
+   ],
+   "subject": "Duke Street | LAG 065",
+   "other": "Manchester and Ordsall Lane Junction Branch \u00b7 track 2 | LAG",
+   "value": 5.7835,
+   "detail": "below Manchester and Ordsall Lane Junction Branch \u00b7 track 2 | LAG by 5.78 m; needs >= 6 m"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    365.834,
+    43.378,
+    9.636
+   ],
+   "subject": "Castle Street | LAG 149",
+   "other": null,
+   "value": 2.7052,
+   "detail": "radius 2.7 m < 10 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    6.309,
+    73.755,
+    7.386
+   ],
+   "subject": "Dawson Street | LAG 114",
+   "other": null,
+   "value": 40.3935,
+   "detail": "radius 40.4 m < 80 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    190.664,
+    109.262,
+    6.222
+   ],
+   "subject": "Driveway | LAG 031",
+   "other": null,
+   "value": 4.3356,
+   "detail": "radius 4.3 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    145.711,
+    88.185,
+    6.921
+   ],
+   "subject": "Driveway | LAG 117",
+   "other": null,
+   "value": 3.0717,
+   "detail": "radius 3.1 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    443.672,
+    201.186,
+    13.934
+   ],
+   "subject": "Duke Street | LAG 099",
+   "other": null,
+   "value": 8.042,
+   "detail": "radius 8.0 m < 10 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    466.931,
+    242.166,
+    13.716
+   ],
+   "subject": "Duke Street | LAG 129",
+   "other": null,
+   "value": 6.0481,
+   "detail": "radius 6.0 m < 10 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    363.113,
+    489.513,
+    7.322
+   ],
+   "subject": "Goods Yard Street | LAG 034",
+   "other": null,
+   "value": 1.7908,
+   "detail": "radius 1.8 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    39.466,
+    496.876,
+    6.096
+   ],
+   "subject": "Hampson Street | LAG 010",
+   "other": null,
+   "value": 9.1904,
+   "detail": "radius 9.2 m < 25 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    434.808,
+    35.044,
+    10.982
+   ],
+   "subject": "Parking aisle | LAG 020",
+   "other": null,
+   "value": 2.7829,
+   "detail": "radius 2.8 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    293.747,
+    379.528,
+    7.641
+   ],
+   "subject": "Parking aisle | LAG 059",
+   "other": null,
+   "value": 1.8944,
+   "detail": "radius 1.9 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    476.498,
+    38.136,
+    12.047
+   ],
+   "subject": "Parking aisle | LAG 064",
+   "other": null,
+   "value": 2.7849,
+   "detail": "radius 2.8 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    285.154,
+    238.645,
+    6.541
+   ],
+   "subject": "Parking aisle | LAG 092",
+   "other": null,
+   "value": 3.1192,
+   "detail": "radius 3.1 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    263.484,
+    39.192,
+    8.048
+   ],
+   "subject": "Parking aisle | LAG 156",
+   "other": null,
+   "value": 3.0996,
+   "detail": "radius 3.1 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    244.861,
+    219.034,
+    6.869
+   ],
+   "subject": "Parking aisle | LAG 162",
+   "other": null,
+   "value": 3.7208,
+   "detail": "radius 3.7 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    2.187,
+    151.155,
+    7.488
+   ],
+   "subject": "Regent Road | LAG 025",
+   "other": null,
+   "value": 24.1328,
+   "detail": "radius 24.1 m < 80 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    361.025,
+    363.453,
+    10.119
+   ],
+   "subject": "Science and Industry Museum | LAG 143",
+   "other": null,
+   "value": 3.6794,
+   "detail": "radius 3.7 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    57.154,
+    160.314,
+    6.892
+   ],
+   "subject": "Service access | LAG 019",
+   "other": null,
+   "value": 3.1184,
+   "detail": "radius 3.1 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    436.244,
+    3.403,
+    9.665
+   ],
+   "subject": "Service access | LAG 124",
+   "other": null,
+   "value": 0.8716,
+   "detail": "radius 0.9 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    210.438,
+    204.463,
+    6.708
+   ],
+   "subject": "Service access | LAG 157",
+   "other": null,
+   "value": 5.3703,
+   "detail": "radius 5.4 m < 7 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    16.469,
+    452.279,
+    6.583
+   ],
+   "subject": "Trinity Way | LAG 012",
+   "other": null,
+   "value": 38.1624,
+   "detail": "radius 38.2 m < 80 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    11.98,
+    186.194,
+    6.794
+   ],
+   "subject": "Trinity Way | LAG 101",
+   "other": null,
+   "value": 29.9623,
+   "detail": "radius 30.0 m < 80 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    7.058,
+    240.8,
+    7.06
+   ],
+   "subject": "Trinity Way | LAG 131",
+   "other": null,
+   "value": 24.5612,
+   "detail": "radius 24.6 m < 80 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    5.194,
+    189.216,
+    6.965
+   ],
+   "subject": "Trinity Way | LAG 133",
+   "other": null,
+   "value": 13.8702,
+   "detail": "radius 13.9 m < 80 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    120.096,
+    340.298,
+    6.875
+   ],
+   "subject": "Water Street | LAG 139",
+   "other": null,
+   "value": 16.2119,
+   "detail": "radius 16.2 m < 30 m gameplay turning radius"
+  },
+  {
+   "kind": "tight radius",
+   "severity": "warning",
+   "at": [
+    25.987,
+    264.537,
+    7.147
+   ],
+   "subject": "Water Street | LAG 141",
+   "other": null,
+   "value": 24.4857,
+   "detail": "radius 24.5 m < 30 m gameplay turning radius"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    353.49,
+    106.971,
+    8.769
+   ],
+   "subject": "Castle Street | LAG 149",
+   "other": "Liverpool to Manchester Line \u00b7 track 1 | LAG",
+   "value": 8.8052,
+   "detail": "8.8 m below Liverpool to Manchester Line \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    354.789,
+    103.667,
+    8.785
+   ],
+   "subject": "Castle Street | LAG 149",
+   "other": "Liverpool to Manchester Line \u00b7 track 2 | LAG",
+   "value": 8.7957,
+   "detail": "8.8 m below Liverpool to Manchester Line \u00b7 track 2 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    349.595,
+    116.784,
+    8.734
+   ],
+   "subject": "Castle Street | LAG 149",
+   "other": "Metrolink \u00b7 track 1 | LAG",
+   "value": 14.6497,
+   "detail": "14.6 m below Metrolink \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    350.828,
+    113.677,
+    8.743
+   ],
+   "subject": "Castle Street | LAG 149",
+   "other": "Metrolink \u00b7 track 2 | LAG",
+   "value": 14.6518,
+   "detail": "14.7 m below Metrolink \u00b7 track 2 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    227.176,
+    240.46,
+    6.781
+   ],
+   "subject": "Potato Wharf | LAG 049",
+   "other": "Manchester and Ordsall Lane Junction Branch \u00b7 track 1 | LAG",
+   "value": 8.6353,
+   "detail": "8.6 m below Manchester and Ordsall Lane Junction Branch \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    224.972,
+    237.876,
+    6.759
+   ],
+   "subject": "Potato Wharf | LAG 049",
+   "other": "Manchester and Ordsall Lane Junction Branch \u00b7 track 2 | LAG",
+   "value": 8.631,
+   "detail": "8.6 m below Manchester and Ordsall Lane Junction Branch \u00b7 track 2 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    196.142,
+    74.488,
+    6.683
+   ],
+   "subject": "Service access | LAG 004",
+   "other": "Liverpool to Manchester Line \u00b7 track 1 | LAG",
+   "value": 10.0992,
+   "detail": "10.1 m below Liverpool to Manchester Line \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    184.827,
+    95.17,
+    6.647
+   ],
+   "subject": "Service access | LAG 004",
+   "other": "Upper Castlefield railway \u00b7 track 1 | LAG",
+   "value": 15.4344,
+   "detail": "15.4 m below Upper Castlefield railway \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    186.557,
+    92.008,
+    6.654
+   ],
+   "subject": "Service access | LAG 004",
+   "other": "Upper Castlefield railway \u00b7 track 2 | LAG",
+   "value": 15.4452,
+   "detail": "15.4 m below Upper Castlefield railway \u00b7 track 2 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    191.247,
+    83.435,
+    6.669
+   ],
+   "subject": "Service access | LAG 004",
+   "other": "Metrolink \u00b7 track 1 | LAG",
+   "value": 15.2515,
+   "detail": "15.3 m below Metrolink \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    192.933,
+    80.354,
+    6.674
+   ],
+   "subject": "Service access | LAG 004",
+   "other": "Metrolink \u00b7 track 2 | LAG",
+   "value": 15.2621,
+   "detail": "15.3 m below Metrolink \u00b7 track 2 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    399.261,
+    109.305,
+    11.035
+   ],
+   "subject": "Service access | LAG 128",
+   "other": "Liverpool to Manchester Line \u00b7 track 1 | LAG",
+   "value": 6.7696,
+   "detail": "6.8 m below Liverpool to Manchester Line \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    399.378,
+    105.995,
+    10.982
+   ],
+   "subject": "Service access | LAG 128",
+   "other": "Liverpool to Manchester Line \u00b7 track 2 | LAG",
+   "value": 6.8233,
+   "detail": "6.8 m below Liverpool to Manchester Line \u00b7 track 2 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    398.831,
+    121.453,
+    11.241
+   ],
+   "subject": "Service access | LAG 128",
+   "other": "Metrolink \u00b7 track 1 | LAG",
+   "value": 12.597,
+   "detail": "12.6 m below Metrolink \u00b7 track 1 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    398.946,
+    118.21,
+    11.184
+   ],
+   "subject": "Service access | LAG 128",
+   "other": "Metrolink \u00b7 track 2 | LAG",
+   "value": 12.6557,
+   "detail": "12.7 m below Metrolink \u00b7 track 2 | LAG"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    28.624,
+    463.975,
+    6.302
+   ],
+   "subject": "Trinity Way | LAG 012",
+   "other": "Mapped western rail continuation | 8d29fb55",
+   "value": 7.0136,
+   "detail": "7.0 m below Mapped western rail continuation | 8d29fb55"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    25.781,
+    461.415,
+    6.357
+   ],
+   "subject": "Trinity Way | LAG 012",
+   "other": "Mapped western rail continuation | 252d6614",
+   "value": 6.9428,
+   "detail": "6.9 m below Mapped western rail continuation | 252d6614"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    132.358,
+    354.632,
+    6.913
+   ],
+   "subject": "Water Street | LAG 139",
+   "other": "Mapped western rail continuation | 8d29fb55",
+   "value": 7.3392,
+   "detail": "7.3 m below Mapped western rail continuation | 8d29fb55"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    129.285,
+    351.221,
+    6.903
+   ],
+   "subject": "Water Street | LAG 139",
+   "other": "Mapped western rail continuation | 252d6614",
+   "value": 7.316,
+   "detail": "7.3 m below Mapped western rail continuation | 252d6614"
+  },
+  {
+   "kind": "rail over road",
+   "severity": "info",
+   "at": [
+    142.275,
+    363.032,
+    6.967
+   ],
+   "subject": "Water Street | LAG 140",
+   "other": "Ordsall Chord \u00b7 track 1 | LAG",
+   "value": 6.7644,
+   "detail": "6.8 m below Ordsall Chord \u00b7 track 1 | LAG"
+  }
+ ]
+}
