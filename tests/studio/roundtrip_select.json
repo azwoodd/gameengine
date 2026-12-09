@@ -1,0 +1,14 @@
+{
+  "comment": "V1.5 Phase A round trip, part 1 (template: scripts/windows/Run-StudioRoundTrip.ps1 fills {{PLACEMENT}}). Select a real published placement in Studio, inspect it and send it to WorldBuilder.",
+  "steps": [
+    {"do": "status", "delay": 1.0},
+    {"do": "select", "placement": "{{PLACEMENT}}"},
+    {"do": "inspect", "out": "before-inspect.json"},
+    {"do": "frame", "yaw": 63, "pitch": 0, "margin": 1.4, "screen_x": 0.35},
+    {"do": "wait_streaming", "timeout": 40, "delay": 1.0},
+    {"do": "view", "bounds": true},
+    {"do": "screenshot", "path": "before-selected.png", "delay": 1.0},
+    {"do": "send_to_blender"},
+    {"do": "quit"}
+  ]
+}

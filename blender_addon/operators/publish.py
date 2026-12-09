@@ -11,7 +11,9 @@ from ..services import world as worldinfo
 class _PublishMixin:
     scope: EnumProperty(name="Scope", default="ALL", items=[
         ("ALL", "All", "Every object in the scene"),
-        ("COLLECTION", "Collection", "Objects of the chosen world collection")])
+        ("COLLECTION", "Collection", "Objects of the chosen world collection"),
+        ("SELECTED", "Selected", "Only the selected objects, as a Delta against the active revision "
+                                 "(V1.5 Studio edits); pending deletions stay pending")])
     mode: EnumProperty(name="Mode", default="SCENE", items=[
         ("SCENE", "Scene setting", "Use the mode chosen in the Publish panel"),
         ("AUTO", "Auto", ""), ("DELTA", "Delta", ""), ("FULL", "Full snapshot", "")])

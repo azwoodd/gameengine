@@ -1,0 +1,27 @@
+<#
+.SYNOPSIS
+    Run a Studio command script (tests/studio/*.json) against a world, under preflight + scripts/guard.py.
+.EXAMPLE
+    .\scripts\windows\Run-StudioScript.ps1 -World C:\worlds\Castlefield-V15-Test -Script tests\studio\phase_a_castlefield.json -OutDir build\runtime-evidence\phaseA-d3d11
+    Writes OutDir\results.json (every step, pass/fail, details), screenshots/inspections named by the script,
+    report.json/csv telemetry and runtime.log. Exit 0 only when every step passed.
+#>
+param([Parameter(Mandatory)][string]$World, [Parameter(Mandatory)][string]$Script, [Parameter(Mandatory)][string]$OutDir,
+      [ValidateSet('d3d11', 'd3d12', 'vulkan')][string]$Backend = 'd3d11', [int]$Timeout = 600)
+$ErrorActionPreference = 'Stop'
+$root = (Resolve-Path "$PSScriptRoot\..\..").Path
+Set-Location $root
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$PSScriptRoot\Test-Preflight.ps1"
+if ($LASTEXITCODE -ne 0) { throw 'System busy; not launching.' }
+$exe = "$root\build\windows-runtime\engine\BobbinMill.exe"
+if (-not (Test-Path $exe)) { throw "Build the runtime first: $exe" }
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$out = (Resolve-Path $OutDir).Path
+$ErrorActionPreference = 'Continue'
+& python -B scripts/guard.py --timeout $Timeout -- $exe --studio --world $World --backend $Backend --width 1280 --height 720 `
+    --settings "$out\settings.json" --studio-script (Resolve-Path $Script).Path --studio-results "$out\results.json" `
+    --report "$out\report" --log "$out\runtime.log" 2>&1 | ForEach-Object { "$_" } | Where-Object { $_ -match '"event"' }
+$code = $LASTEXITCODE
+Get-Content "$out\runtime.log" -ErrorAction SilentlyContinue | Select-String -Pattern 'studio step|studio:|error' | ForEach-Object { $_.Line }
+Write-Output "studio exit: $code"
+exit $code

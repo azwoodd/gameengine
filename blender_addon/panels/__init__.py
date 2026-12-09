@@ -576,6 +576,8 @@ class BOBBIN_PT_publish(_Base, bpy.types.Panel):
         col = layout.column(align=True)
         col.enabled = not tasks.busy()
         col.operator("bobbin.publish", text="Publish Collection", icon="OUTLINER_COLLECTION").scope = "COLLECTION"
+        op = col.operator("bobbin.publish", text="Publish Selected (Delta)", icon="RESTRICT_SELECT_OFF")
+        op.scope, op.mode = "SELECTED", "DELTA"
         col.operator("bobbin.publish", text="Publish All", icon="EXPORT").scope = "ALL"
         col.operator("bobbin.publish_and_play", text="Publish & Play", icon="PLAY").scope = "ALL"
         last = publish.last

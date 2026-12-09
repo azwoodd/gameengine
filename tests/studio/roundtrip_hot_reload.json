@@ -1,0 +1,25 @@
+{
+  "comment": "V1.5 Phase A round trip, part 2 (template: Run-StudioRoundTrip.ps1 fills {{PLACEMENT}} and {{REVISION}}). Studio stays open while WorldBuilder publishes the edit (Publish Selected, Delta) and then rolls it back; the engine must acknowledge and hot reload both. The runner publishes once Studio reaches the first wait_revision and rolls back at the second. The camera is framed once (margin leaves room for the edit) so the three screenshots are comparable.",
+  "steps": [
+    {"do": "status", "delay": 1.0},
+    {"do": "select", "placement": "{{PLACEMENT}}"},
+    {"do": "frame", "yaw": 63, "pitch": 0, "margin": 1.8, "screen_x": 0.35},
+    {"do": "wait_streaming", "timeout": 40, "delay": 1.0},
+    {"do": "view", "bounds": true},
+    {"do": "screenshot", "path": "A-original.png", "delay": 1.0},
+    {"do": "inspect", "out": "A-original.json"},
+    {"do": "wait_revision", "not": "{{REVISION}}", "timeout": 900},
+    {"do": "wait_streaming", "timeout": 60, "delay": 1.0},
+    {"do": "status"},
+    {"do": "select", "placement": "{{PLACEMENT}}"},
+    {"do": "inspect", "out": "B-edited.json"},
+    {"do": "screenshot", "path": "B-edited.png", "delay": 1.5},
+    {"do": "wait_revision", "is": "{{REVISION}}", "timeout": 900},
+    {"do": "wait_streaming", "timeout": 60, "delay": 1.0},
+    {"do": "status"},
+    {"do": "select", "placement": "{{PLACEMENT}}"},
+    {"do": "inspect", "out": "A-restored.json"},
+    {"do": "screenshot", "path": "A-restored.png", "delay": 1.5},
+    {"do": "quit"}
+  ]
+}
