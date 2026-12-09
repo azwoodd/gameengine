@@ -62,6 +62,8 @@ class BOBBIN_PT_project(_Base, bpy.types.Panel):
             col.label(text=f"Engine (BOBBIN_ENGINE_DIR): {p.engine_dir or 'not set'}")
         layout.prop(context.scene.bobbin_world, "world_dir")
         layout.operator("bobbin.select_studio_entity", icon="RESTRICT_SELECT_OFF")
+        layout.operator("bobbin.open_studio_session", icon="BLENDER")
+        layout.operator("bobbin.import_studio_preview", icon="IMPORT")
         row = layout.row(align=True)
         row.operator("bobbin.check_project", icon="CHECKMARK")
         row.operator("bobbin.check_gis_python", text="GIS Python", icon="SCRIPT")
