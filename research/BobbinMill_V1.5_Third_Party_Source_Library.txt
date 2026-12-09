@@ -1759,3 +1759,2655 @@ namespace Editor.Core.UndoRedo
 ----- END SOURCE Editor/Core/UndoRedo/IUndoableCommand.cs -----
 
 BATCH 1: 9 source files. Missing: none.
+
+================================================================================
+REPO gino07172002/axiom-game-engine
+COMMIT da2f8a02389041127186b70a9442e7ecc112a1c4
+Transactional edits and regression tests; stable IDs, validation, rollback. Rust reference, preserve WorldBuilder's existing replacement registry.
+LICENSE https://github.com/gino07172002/axiom-game-engine/blob/da2f8a02389041127186b70a9442e7ecc112a1c4/LICENSE
+BLOB 8a889215d0dbec361742cecca39e961244bccc23
+MIT License
+
+Copyright (c) 2026 Axiom Engine contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----- BEGIN SOURCE crates/axiom-core/src/scene_edit.rs -----
+https://github.com/gino07172002/axiom-game-engine/blob/da2f8a02389041127186b70a9442e7ecc112a1c4/crates/axiom-core/src/scene_edit.rs
+BLOB d8b68530b6dd000f47ad2b25c8c1f06781f3f51d
+//! Shared scene graph projection and transactional structural edits.
+use crate::{
+    local::{escape, fingerprint},
+    Diagnostic, Entity, Relation, Transform, World,
+};
+use anyhow::{ensure, Result};
+use glam::{Mat4, Quat};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub struct Hierarchy<'a> {
+    pub objects: BTreeMap<&'a str, &'a Entity>,
+    pub parents: BTreeMap<&'a str, &'a str>,
+    pub children: BTreeMap<Option<&'a str>, Vec<&'a str>>,
+    pub memberships: BTreeMap<&'a str, Vec<&'a str>>,
+    active_scenes: BTreeSet<&'a str>,
+}
+
+impl<'a> Hierarchy<'a> {
+    pub fn new(world: &'a World) -> Self {
+        let objects: BTreeMap<_, _> = world.entities.iter().map(|e| (e.id.as_str(), e)).collect();
+        let parents: BTreeMap<_, _> = world
+            .relations
+            .iter()
+            .filter(|r| r.kind == "parent")
+            .map(|r| (r.source.as_str(), r.target.as_str()))
+            .collect();
+        // Siblings keep the authored entity order (what `move_entity` edits).
+        let mut children: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for id in world.entities.iter().map(|e| e.id.as_str()) {
+            children
+                .entry(parents.get(id).copied())
+                .or_default()
+                .push(id);
+        }
+        let mut memberships: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for scene in &world.scenes {
+            for id in &scene.entities {
+                memberships
+                    .entry(id.as_str())
+                    .or_default()
+                    .push(scene.id.as_str());
+            }
+        }
+        Self {
+            objects,
+            parents,
+            children,
+            memberships,
+            active_scenes: world
+                .scenes
+                .iter()
+                .filter(|s| s.active)
+                .map(|s| s.id.as_str())
+                .collect(),
+        }
+    }
+    pub fn active(&self, id: &str) -> bool {
+        self.memberships
+            .get(id)
+            .is_none_or(|scenes| scenes.iter().any(|s| self.active_scenes.contains(s)))
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TreeQuery {
+    pub parent: Option<String>,
+    pub roots_only: bool,
+    pub scene: Option<String>,
+    pub text: Option<String>,
+    pub limit: Option<usize>,
+    pub max_bytes: Option<usize>,
+    pub cursor: Option<String>,
+}
+
+pub fn tree(world: &World, rev: i64, query: &TreeQuery) -> Result<Value> {
+    let limit = query.limit.unwrap_or(32);
+    let max_bytes = query.max_bytes.unwrap_or(8192);
+    ensure!((1..=128).contains(&limit), "limit must be 1..128");
+    ensure!(
+        (256..=65536).contains(&max_bytes),
+        "max_bytes must be 256..65536"
+    );
+    ensure!(
+        !query.roots_only || query.parent.is_none(),
+        "choose parent or roots_only"
+    );
+    ensure!(
+        query.text.as_ref().is_none_or(|s| s.len() <= 128),
+        "text exceeds 128 bytes"
+    );
+    let graph = Hierarchy::new(world);
+    if let Some(parent) = &query.parent {
+        require_object(&graph, parent)?;
+    }
+    if let Some(scene) = &query.scene {
+        ensure!(
+            world.scenes.iter().any(|s| &s.id == scene),
+            "scene not found {scene}"
+        );
+    }
+    let signature = fingerprint(&(&query.parent, query.roots_only, &query.scene, &query.text))?;
+    let prefix = format!("s1.{rev}.{signature}.");
+    let offset = match &query.cursor {
+        None => 0,
+        Some(cursor) => cursor
+            .strip_prefix(&prefix)
+            .and_then(|s| s.parse().ok())
+            .ok_or_else(|| {
+                Diagnostic::error(
+                    "stale_cursor",
+                    "/query/cursor",
+                    "revision or scene tree filter changed",
+                )
+            })?,
+    };
+    let term = query.text.as_deref().unwrap_or_default().to_lowercase();
+    let rows: Vec<_> = graph
+        .objects
+        .iter()
+        .filter(|&(&id, e)| {
+            let parent = graph.parents.get(id).copied();
+            (!query.roots_only || parent.is_none())
+                && query.parent.as_deref().is_none_or(|p| parent == Some(p))
+                && query
+                    .scene
+                    .as_deref()
+                    .is_none_or(|s| graph.memberships.get(id).is_some_and(|v| v.contains(&s)))
+                && (id.to_lowercase().contains(&term)
+                    || e.label
+                        .as_ref()
+                        .is_some_and(|l| l.to_lowercase().contains(&term)))
+        })
+        .collect();
+    ensure!(offset <= rows.len(), "scene tree cursor out of range");
+    let mut page = Vec::new();
+    let response = |page: &[Value], end: usize| {
+        let next = (end < rows.len()).then(|| format!("{prefix}{end}"));
+        json!({"ok":true,"rev":rev,"total":rows.len(),"objects":page,"next_cursor":next})
+    };
+    let mut result = response(&page, offset);
+    for &(&id, entity) in rows.iter().skip(offset).take(limit) {
+        let mut row = json!({"id":id,"parent":graph.parents.get(id),"active":graph.active(id),
+            "children":graph.children.get(&Some(id)).map_or(0, Vec::len)});
+        if let Some(label) = &entity.label {
+            row["label"] = json!(label);
+        }
+        if let Some(prefab) = &entity.prefab {
+            row["prefab"] = json!(prefab);
+        }
+        page.push(row);
+        let candidate = response(&page, offset + page.len());
+        if serde_json::to_vec(&candidate)?.len() > max_bytes {
+            ensure!(
+                page.len() > 1,
+                "scene tree row exceeds max_bytes; increase the budget"
+            );
+            break;
+        }
+        result = candidate;
+    }
+    Ok(result)
+}
+
+fn require_object<'a>(graph: &Hierarchy<'a>, id: &str) -> Result<&'a Entity> {
+    graph.objects.get(id).copied().ok_or_else(|| {
+        Diagnostic::error(
+            "not_found",
+            format!("/entities/@{}", escape(id)),
+            "entity ID not found",
+        )
+    })
+}
+
+pub(crate) fn local_transform(world: &World, entity: &Entity) -> Result<Option<Transform>> {
+    let mut value = entity
+        .prefab
+        .as_ref()
+        .and_then(|p| world.prefabs.get(p))
+        .and_then(|p| p.components.get("core.transform"))
+        .cloned();
+    if let Some(overrides) = entity.components.get("core.transform") {
+        crate::merge_json(value.get_or_insert(Value::Null), overrides);
+    }
+    value
+        .map(serde_json::from_value)
+        .transpose()
+        .map_err(Into::into)
+}
+
+pub(crate) fn global(world: &World, graph: &Hierarchy<'_>, id: Option<&str>) -> Result<Mat4> {
+    let mut matrix = Mat4::IDENTITY;
+    let mut current = id;
+    let mut visited = BTreeSet::new();
+    while let Some(id) = current {
+        ensure!(visited.insert(id), "parent cycle at {id}");
+        if let Some(transform) = local_transform(world, require_object(graph, id)?)? {
+            transform.validate()?;
+            matrix = transform.matrix() * matrix;
+        }
+        current = graph.parents.get(id).copied();
+    }
+    Ok(matrix)
+}
+
+pub(crate) fn reparent(
+    world: &mut World,
+    id: &str,
+    parent: Option<&str>,
+    keep_world: bool,
+) -> Result<()> {
+    let graph = Hierarchy::new(world);
+    let entity = require_object(&graph, id)?;
+    if graph.parents.get(id).copied() == parent {
+        return Ok(());
+    }
+    let path = format!("/relations/parent/@{}", escape(id));
+    let mut current = parent;
+    let mut visited = BTreeSet::new();
+    while let Some(ancestor) = current {
+        require_object(&graph, ancestor)?;
+        if ancestor == id || !visited.insert(ancestor) {
+            return Err(Diagnostic::error(
+                "parent_cycle",
+                &path,
+                "parent cannot be the object or its descendant",
+            ));
+        }
+        current = graph.parents.get(ancestor).copied();
+    }
+    if keep_world {
+        let invalid_pose = || {
+            Diagnostic::error(
+                "unrepresentable_transform",
+                &path,
+                "keeping world pose requires a valid local TRS; try keeping local pose",
+            )
+        };
+        let old = global(world, &graph, Some(id))?;
+        let new_parent = global(world, &graph, parent)?;
+        let det = new_parent.determinant();
+        if !det.is_finite() || det <= 0.0 {
+            return Err(invalid_pose());
+        }
+        let matrix = new_parent.inverse() * old;
+        let det = matrix.determinant();
+        if !matrix.is_finite() || !det.is_finite() || det <= 0.0 {
+            return Err(invalid_pose());
+        }
+        let (scale, rotation, position) = matrix.to_scale_rotation_translation();
+        let previous = local_transform(world, entity)?.unwrap_or_default();
+        let mut rotation = rotation.normalize();
+        let old_rotation = Quat::from_array(previous.rotation);
+        if rotation.dot(old_rotation) < 0.0 {
+            rotation = -rotation;
+        }
+        let mut transform = Transform {
+            scale: scale.to_array(),
+            rotation: rotation.to_array(),
+            position: position.to_array(),
+        };
+        // Retain prefab inheritance and authored values when decomposition only adds roundoff.
+        if rotation.abs_diff_eq(old_rotation, 1e-6) {
+            transform.rotation = previous.rotation;
+        }
+        if transform
+            .scale
+            .iter()
+            .zip(previous.scale)
+            .all(|(a, b)| (*a - b).abs() <= 1e-6 * b)
+        {
+            transform.scale = previous.scale;
+        }
+        if transform.validate().is_err() {
+            return Err(invalid_pose());
+        }
+        if !transform
+            .matrix()
+            .to_cols_array()
+            .iter()
+            .zip(matrix.to_cols_array())
+            .all(|(a, b)| (*a - b).abs() <= 0.0001 * (1.0 + b.abs()))
+        {
+            return Err(invalid_pose());
+        }
+        let fields = [
+            (
+                "position",
+                transform.position != previous.position,
+                json!(transform.position),
+            ),
+            (
+                "rotation",
+                transform.rotation != previous.rotation,
+                json!(transform.rotation),
+            ),
+            (
+                "scale",
+                transform.scale != previous.scale,
+                json!(transform.scale),
+            ),
+        ];
+        let patch: serde_json::Map<_, _> = fields
+            .into_iter()
+            .filter(|(_, changed, _)| *changed)
+            .map(|(key, _, value)| (key.into(), value))
+            .collect();
+        if !patch.is_empty() {
+            let own = world
+                .entity_mut(id)
+                .unwrap()
+                .components
+                .entry("core.transform".into())
+                .or_insert(Value::Null);
+            crate::merge_json(own, &Value::Object(patch));
+        }
+    }
+    world
+        .relations
+        .retain(|r| r.kind != "parent" || r.source != id);
+    if let Some(parent) = parent {
+        world.relations.push(Relation {
+            source: id.into(),
+            kind: "parent".into(),
+            target: parent.into(),
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn duplicate(world: &mut World, source: &str, id: String) -> Result<()> {
+    crate::valid_id(&id)?;
+    let graph = Hierarchy::new(world);
+    ensure!(
+        !graph.objects.contains_key(id.as_str()),
+        "entity ID already exists {id}"
+    );
+    let mut entity = require_object(&graph, source)?.clone();
+    let parent = graph.parents.get(source).map(|p| p.to_string());
+    entity.id.clone_from(&id);
+    world.entities.push(entity);
+    if let Some(parent) = parent {
+        world.relations.push(Relation {
+            source: id.clone(),
+            kind: "parent".into(),
+            target: parent,
+        });
+    }
+    for scene in &mut world.scenes {
+        if scene.entities.iter().any(|e| e == source) {
+            scene.entities.push(id.clone());
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn move_entity(world: &mut World, id: &str, before: Option<&str>) -> Result<()> {
+    let path = format!("/entities/@{}", escape(id));
+    let from = world
+        .entities
+        .iter()
+        .position(|e| e.id == id)
+        .ok_or_else(|| Diagnostic::error("not_found", &path, "entity ID not found"))?;
+    if before == Some(id) {
+        return Err(Diagnostic::error(
+            "invalid_value",
+            &path,
+            "an entity cannot be moved before itself",
+        ));
+    }
+    if let Some(other) = before.filter(|o| world.entity(o).is_none()) {
+        return Err(Diagnostic::error(
+            "not_found",
+            format!("/entities/@{}", escape(other)),
+            "entity ID not found",
+        ));
+    }
+    let entity = world.entities.remove(from);
+    let to = before
+        .and_then(|other| world.entities.iter().position(|e| e.id == other))
+        .unwrap_or(world.entities.len());
+    world.entities.insert(to, entity);
+    Ok(())
+}
+
+pub(crate) fn membership(world: &mut World, scene: &str, entity: &str, member: bool) -> Result<()> {
+    ensure!(world.entity(entity).is_some(), "entity not found {entity}");
+    let scene = world
+        .scenes
+        .iter_mut()
+        .find(|s| s.id == scene)
+        .ok_or_else(|| {
+            Diagnostic::error(
+                "not_found",
+                format!("/scenes/@{}", escape(scene)),
+                "scene ID not found",
+            )
+        })?;
+    if member {
+        if !scene.entities.iter().any(|e| e == entity) {
+            scene.entities.push(entity.into());
+        }
+    } else {
+        scene.entities.retain(|e| e != entity);
+    }
+    Ok(())
+}
+
+/// Deletes one entity with its relations and scene memberships (`delete_entity`). Genre
+/// compatibility edits reuse it so every entry point cleans up the same references.
+pub fn delete(world: &mut World, id: &str) -> Result<()> {
+    ensure!(world.entity(id).is_some(), "entity not found {id}");
+    // Keep child objects and their local transforms. The batch validator checks typed references.
+    world.entities.retain(|e| e.id != id);
+    world.relations.retain(|r| r.source != id && r.target != id);
+    for scene in &mut world.scenes {
+        scene.entities.retain(|e| e != id);
+    }
+    Ok(())
+}
+
+----- END SOURCE crates/axiom-core/src/scene_edit.rs -----
+
+----- BEGIN SOURCE crates/axiom-fps/tests/transactions.rs -----
+https://github.com/gino07172002/axiom-game-engine/blob/da2f8a02389041127186b70a9442e7ecc112a1c4/crates/axiom-fps/tests/transactions.rs
+BLOB e7d94de7af4b86562095dbef8f4ab8db2f9c0e4d
+use axiom_core::*;
+use axiom_fps::{LegacyWorld as World, State};
+use serde_json::json;
+
+fn set(path: &str, value: serde_json::Value) -> Edit {
+    Edit::set(path, value)
+}
+fn memory() -> Store {
+    Store::memory_with(axiom_fps::registry(), axiom_fps::demo_world().unwrap()).unwrap()
+}
+#[test]
+fn arena_factory_scales_cover_and_spawn() {
+    let mut store = memory();
+    store
+        .apply(
+            None,
+            vec![Edit::Extension(
+                json!({"kind":"make_arena","id":"small","half_size":10.0}),
+            )],
+        )
+        .unwrap();
+    let (_, world) = store.current().unwrap();
+    assert_eq!(world.id, "small");
+    assert_eq!(axiom_fps::from_world(&world).unwrap().arena.half_size, 10.0);
+    world.compile(&axiom_fps::registry()).unwrap();
+}
+
+#[test]
+fn schema_details_are_discoverable() {
+    let mut store = memory();
+    for topic in [None, Some("world"), Some("edits"), Some("behavior")] {
+        store
+            .execute(Request::Schema {
+                topic: topic.map(str::to_string),
+            })
+            .unwrap();
+    }
+    assert!(store
+        .execute(Request::Schema {
+            topic: Some("typo".into())
+        })
+        .is_err());
+}
+
+#[test]
+fn bundled_ir_compiles_to_stable_logical_entities() {
+    let world = World::demo();
+    world.validate().unwrap();
+    let entities = world.compile().unwrap();
+    assert_eq!(entities.len(), 14);
+    assert_eq!(entities[0].id, "player");
+    assert_eq!(entities[1].id, "enemy/0");
+}
+#[test]
+fn batch_is_atomic_on_validation_failure() {
+    let mut store = memory();
+    let before = store.current().unwrap();
+    assert!(store
+        .apply(
+            Some(before.0),
+            vec![
+                set("weapon.damage", json!(90)),
+                set("enemies.count", json!(129))
+            ]
+        )
+        .is_err());
+    assert_eq!(store.current().unwrap(), before);
+}
+#[test]
+fn batch_is_atomic_on_unknown_field_and_type_error() {
+    let mut store = memory();
+    let before = store.current().unwrap();
+    for edit in [
+        set("renderer.memory", json!(1)),
+        set("enemies.count", json!("twelve")),
+    ] {
+        assert!(store
+            .apply(None, vec![set("player.speed", json!(9)), edit])
+            .is_err());
+        assert_eq!(store.current().unwrap(), before);
+    }
+}
+#[test]
+fn optimistic_revision_rejects_stale_agent_edits() {
+    let mut store = memory();
+    store
+        .apply(Some(1), vec![set("enemies.count", json!(12))])
+        .unwrap();
+    let error = store
+        .apply(Some(1), vec![set("weapon.damage", json!(100))])
+        .unwrap_err();
+    assert!(error.to_string().contains("revision conflict"));
+    assert_eq!(store.current().unwrap().0, 2);
+}
+#[test]
+fn restoring_revision_appends_history() {
+    let mut store = memory();
+    let original = store.current().unwrap().1;
+    store
+        .apply(None, vec![set("enemies.count", json!(20))])
+        .unwrap();
+    let result = store
+        .execute(Request::Undo {
+            rev: 1,
+            expected_rev: Some(2),
+        })
+        .unwrap();
+    assert_eq!(result["rev"], 3);
+    assert_eq!(store.current().unwrap().1, original);
+    assert!(store
+        .execute(Request::Undo {
+            rev: 99,
+            expected_rev: None
+        })
+        .is_err());
+    assert_eq!(store.revision().unwrap(), 3);
+}
+#[test]
+fn unchanged_edits_do_not_create_revisions() {
+    let mut store = memory();
+    let result = store
+        .apply(Some(1), vec![set("enemies.count", json!(8))])
+        .unwrap();
+    assert_eq!(result["changed"], false);
+    assert_eq!(store.revision().unwrap(), 1);
+}
+#[test]
+fn invalid_spawn_and_duplicate_ids_are_rejected() {
+    let mut world = World::demo();
+    world.player.spawn = [-6.0, 0.9, 3.0];
+    assert!(world.validate().is_err());
+    let mut world = World::demo();
+    world.obstacles.push(world.obstacles[0].clone());
+    assert!(world.validate().is_err());
+    let mut world = World::demo();
+    world.weapon.damage = f32::NAN;
+    assert!(world.validate().is_err());
+}
+#[test]
+fn bounded_behavior_vm_and_terminal_death() {
+    let b = World::demo().behavior;
+    assert_eq!(b.step(State::Idle, 10.0, 100.0), State::Chase);
+    assert_eq!(b.step(State::Chase, 1.0, 100.0), State::Attack);
+    assert_eq!(b.step(State::Attack, 5.0, 100.0), State::Chase);
+    assert_eq!(b.step(State::Chase, 5.0, 0.0), State::Dead);
+    assert_eq!(b.step(State::Dead, 0.0, 100.0), State::Dead);
+}
+#[test]
+fn query_projection_and_budgets() {
+    let mut store = memory();
+    let value = store
+        .execute(Request::Query {
+            scope: Scope::Entities,
+            limit: Some(2),
+        })
+        .unwrap();
+    assert_eq!(value["entities"].as_array().unwrap().len(), 2);
+    assert_eq!(value["total"], 16);
+    assert!(store.apply(None, vec![]).is_err());
+    assert!(store
+        .apply(None, vec![set("title", json!("x")); 257])
+        .is_err());
+    assert!(parse_request(&" ".repeat(1_048_577)).is_err());
+    assert!(parse_request(r#"{"op":"verify","typo":true}"#).is_err());
+}
+#[test]
+fn edits_validate_final_world_instead_of_intermediate_state() {
+    let mut store = memory();
+    let result = store
+        .apply(
+            None,
+            vec![
+                set("player.spawn", json!([-6.0, 0.9, 3.0])),
+                Edit::Extension(json!({"kind":"remove_obstacle","id":"west-01"})),
+            ],
+        )
+        .unwrap();
+    assert_eq!(result["entities_delta"], -1);
+}
+#[test]
+fn sqlite_persistence_and_two_writer_conflict() {
+    let path = std::env::temp_dir().join(format!(
+        "axiom-test-{}-{}.sqlite",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    {
+        let mut a = axiom_fps::open_store(&path).unwrap();
+        let mut b = axiom_fps::open_store(&path).unwrap();
+        a.apply(Some(1), vec![set("enemies.count", json!(16))])
+            .unwrap();
+        assert!(b
+            .apply(Some(1), vec![set("enemies.count", json!(18))])
+            .is_err());
+        assert_eq!(
+            axiom_fps::from_world(&b.current().unwrap().1)
+                .unwrap()
+                .enemies
+                .count,
+            16
+        );
+    }
+    {
+        let store = axiom_fps::open_store(&path).unwrap();
+        assert_eq!(store.revision().unwrap(), 2);
+        assert_eq!(
+            axiom_fps::from_world(&store.current().unwrap().1)
+                .unwrap()
+                .enemies
+                .count,
+            16
+        );
+    }
+    std::fs::remove_file(path).unwrap();
+}
+
+----- END SOURCE crates/axiom-fps/tests/transactions.rs -----
+
+----- BEGIN SOURCE crates/axiom-core/tests/scene_authoring.rs -----
+https://github.com/gino07172002/axiom-game-engine/blob/da2f8a02389041127186b70a9442e7ecc112a1c4/crates/axiom-core/tests/scene_authoring.rs
+BLOB cbb5661993fb0c1e9cfab29417b64eaaf09a9074
+use axiom_core::{
+    local::Target, parse_request, scene_edit::TreeQuery, CoreEdit, Edit, Entity, Prefab, Registry,
+    Relation, Request, Scene, Store, Transform, World,
+};
+use serde_json::{json, Value};
+
+fn fixture() -> Store {
+    let mut world = World::empty("graph");
+    let mut parent = Entity::new("stage/root");
+    parent
+        .set(
+            "core.transform",
+            Transform {
+                position: [4.0, 0.0, 0.0],
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    let mut child = Entity::new("stage/child");
+    child.label = Some("Cargo".into());
+    child.prefab = Some("props".into());
+    world.prefabs.insert(
+        "props".into(),
+        Prefab {
+            components: [("core.transform".into(), json!({"position":[1,2,3]}))].into(),
+        },
+    );
+    world.entities = vec![parent, child, Entity::new("loose")];
+    world.relations = vec![Relation {
+        kind: "parent".into(),
+        source: "stage/child".into(),
+        target: "stage/root".into(),
+    }];
+    world.scenes = vec![Scene {
+        id: "stage".into(),
+        entities: vec!["stage/root".into(), "stage/child".into()],
+        active: false,
+    }];
+    Store::memory_with(Registry::core(), world).unwrap()
+}
+
+#[test]
+fn scene_tree_is_compact_filterable_and_revision_bound() {
+    let mut store = fixture();
+    let page = store
+        .execute(Request::SceneTree {
+            query: TreeQuery {
+                limit: Some(1),
+                max_bytes: Some(256),
+                ..Default::default()
+            },
+        })
+        .unwrap();
+    assert_eq!(page["objects"][0]["id"], "loose");
+    assert_eq!(page["objects"][0]["active"], true);
+    assert!(serde_json::to_vec(&page).unwrap().len() <= 256);
+    let cursor = page["next_cursor"].as_str().unwrap().to_owned();
+    let q = Request::SceneTree {
+        query: TreeQuery {
+            limit: Some(1),
+            cursor: Some(cursor),
+            ..Default::default()
+        },
+    };
+    let page = store.execute(q.clone()).unwrap();
+    assert_eq!(page["objects"][0]["parent"], "stage/root");
+    assert_eq!(page["objects"][0]["label"], "Cargo");
+    assert_eq!(page["objects"][0]["active"], false);
+    assert!(page["objects"][0].get("components").is_none());
+
+    let filtered = store.execute(parse_request(r#"{"op":"scene_tree","query":{"scene":"stage","parent":"stage/root","text":"cargo"}}"#).unwrap()).unwrap();
+    assert_eq!(filtered["total"], 1);
+    assert_eq!(filtered["objects"][0]["id"], "stage/child");
+    store
+        .apply(
+            Some(1),
+            vec![Edit::Core(CoreEdit::SetField {
+                target: Target::Entity {
+                    id: "stage/child".into(),
+                },
+                field: "/label".into(),
+                value: json!("Renamed Cargo"),
+            })],
+        )
+        .unwrap();
+    let error = axiom_core::error_response(&store.execute(q).unwrap_err());
+    assert_eq!(error["diagnostics"][0]["code"], "stale_cursor");
+    let selected = store.execute(parse_request(r#"{"op":"select","query":{"from":"entities","ids":["stage/child"],"fields":["label"]}}"#).unwrap()).unwrap();
+    assert!(selected.to_string().contains("Renamed Cargo"));
+}
+
+#[test]
+fn scene_reparent_preserves_pose_and_reports_stable_paths() {
+    let mut store = fixture();
+    let edit = Edit::Core(CoreEdit::Reparent {
+        entity: "stage/child".into(),
+        parent: None,
+        keep_world: true,
+    });
+    let preview = store
+        .execute(Request::Preview {
+            expected_rev: Some(1),
+            edits: vec![edit.clone()],
+        })
+        .unwrap();
+    assert_eq!(store.revision().unwrap(), 1);
+    let changes = preview["diff"]["changes"].as_array().unwrap();
+    assert!(changes
+        .iter()
+        .any(|c| c["path"] == "/relations/parent/@stage~1child"));
+    let apply = store.apply(Some(1), vec![edit]).unwrap();
+    assert_eq!(preview["diff"], apply["diff"]);
+    let (_, world) = store.current().unwrap();
+    assert_eq!(
+        world.entity("stage/child").unwrap().components["core.transform"],
+        json!({"position":[5.0,2.0,3.0]})
+    );
+    let compiled = world.compile(&Registry::core()).unwrap();
+    let slot = compiled.indices["stage/child"];
+    assert_eq!(
+        compiled.entities[slot].transform.as_ref().unwrap().position,
+        [5.0, 2.0, 3.0]
+    );
+    assert_eq!(compiled.parents[slot], None);
+
+    let edit = |entity: &str, parent: &str| {
+        Edit::Core(CoreEdit::Reparent {
+            entity: entity.into(),
+            parent: Some(parent.into()),
+            keep_world: false,
+        })
+    };
+    let error = store
+        .apply(
+            Some(2),
+            vec![
+                edit("stage/child", "stage/root"),
+                edit("stage/root", "stage/child"),
+            ],
+        )
+        .unwrap_err();
+    let diagnostic = &axiom_core::error_response(&error)["diagnostics"][0];
+    assert_eq!(diagnostic["code"], "parent_cycle");
+    assert_eq!(diagnostic["path"], "/relations/parent/@stage~1root");
+    assert_eq!(store.revision().unwrap(), 2);
+}
+
+#[test]
+fn duplicate_and_delete_preserve_graph_consistency_and_retry_receipts() {
+    let mut store = fixture();
+    let request = Request::Execute {
+        request_id: "copy-props".into(),
+        runtime_session: None,
+        request: Box::new(Request::Apply {
+            expected_rev: Some(1),
+            edits: vec![Edit::Core(CoreEdit::DuplicateEntity {
+                source: "stage/child".into(),
+                id: "stage/copy".into(),
+            })],
+        }),
+    };
+    assert_eq!(
+        store.execute(request.clone()).unwrap(),
+        store.execute(request).unwrap()
+    );
+    let (_, world) = store.current().unwrap();
+    assert_eq!(
+        world.entity("stage/copy").unwrap().prefab.as_deref(),
+        Some("props")
+    );
+    assert!(world.scenes[0].entities.contains(&"stage/copy".into()));
+    assert!(world
+        .relations
+        .iter()
+        .any(|r| r.source == "stage/copy" && r.target == "stage/root"));
+    let result = store
+        .apply(
+            Some(2),
+            vec![Edit::Core(CoreEdit::DeleteEntity {
+                id: "stage/root".into(),
+            })],
+        )
+        .unwrap();
+    let paths = result["diff"]["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["path"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert!(paths.contains(&"/scenes/@stage/entities/@stage~1root"));
+    let (_, world) = store.current().unwrap();
+    assert!(world.relations.is_empty());
+    assert_eq!(world.scenes[0].entities, ["stage/child", "stage/copy"]);
+    let result = store
+        .apply(
+            Some(3),
+            vec![Edit::Core(CoreEdit::SetSceneMembership {
+                scene: "stage".into(),
+                entity: "stage/copy".into(),
+                member: true,
+            })],
+        )
+        .unwrap();
+    assert_eq!(result["changed"], Value::Bool(false));
+    assert_eq!(result["rev"], 3);
+}
+
+----- END SOURCE crates/axiom-core/tests/scene_authoring.rs -----
+
+================================================================================
+REPO Roenbaeck/voxelot
+COMMIT a769a94927c7270b635b03ececadc2ce2dc390ee
+Voxel memory allocation and world gap diagnostic. Study allocator and test techniques, not voxel migration.
+LICENSE https://github.com/Roenbaeck/voxelot/blob/a769a94927c7270b635b03ececadc2ce2dc390ee/LICENSE
+BLOB dcf8f86d2a473219705c0f713035f4f2bc51438b
+MIT License
+
+Copyright (c) 2025 Lars Rönnbäck
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----- BEGIN SOURCE src/buffer_allocator.rs -----
+https://github.com/Roenbaeck/voxelot/blob/a769a94927c7270b635b03ececadc2ce2dc390ee/src/buffer_allocator.rs
+BLOB 1f4acde3b7c4a923f023637e17aee63f356c1dfb
+//! Slab allocator for managing regions within large GPU buffers
+//!
+//! This module provides a free-list based allocator for subdividing large
+//! GPU buffers into smaller chunks without requiring individual buffer allocations.
+
+use std::fmt;
+
+/// Error type for allocation failures
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AllocationError {
+    /// Not enough contiguous space available
+    OutOfMemory,
+    /// Requested size is larger than total buffer capacity
+    SizeTooLarge,
+}
+
+impl fmt::Display for AllocationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AllocationError::OutOfMemory => write!(f, "Out of memory: no suitable free region"),
+            AllocationError::SizeTooLarge => write!(f, "Allocation size exceeds buffer capacity"),
+        }
+    }
+}
+
+impl std::error::Error for AllocationError {}
+
+/// Represents a free region in the buffer
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct FreeRegion {
+    offset: u64,
+    size: u64,
+}
+
+/// Slab allocator for managing regions within a fixed-size buffer
+///
+/// Uses a sorted free-list with first-fit allocation strategy.
+/// Coalesces adjacent free regions on deallocation.
+pub struct SlabAllocator {
+    /// Total size of the buffer being managed
+    total_size: u64,
+    /// Sorted list of free regions (by offset)
+    free_list: Vec<FreeRegion>,
+    /// Number of currently allocated regions
+    allocated_count: usize,
+    /// Total bytes currently allocated
+    allocated_bytes: u64,
+}
+
+impl SlabAllocator {
+    /// Create a new allocator for a buffer of the given size
+    pub fn new(total_size: u64) -> Self {
+        Self {
+            total_size,
+            free_list: vec![FreeRegion {
+                offset: 0,
+                size: total_size,
+            }],
+            allocated_count: 0,
+            allocated_bytes: 0,
+        }
+    }
+
+    /// Allocate a region of at least `size` bytes
+    ///
+    /// Returns the byte offset of the allocated region on success.
+    /// Uses first-fit strategy: finds the first free region large enough.
+    pub fn allocate(&mut self, size: u64) -> Result<u64, AllocationError> {
+        if size == 0 {
+            return Ok(0); // Allow zero-size allocations (used for empty meshes)
+        }
+
+        if size > self.total_size {
+            return Err(AllocationError::SizeTooLarge);
+        }
+
+        // Find first free region that fits
+        for i in 0..self.free_list.len() {
+            let region = self.free_list[i];
+            if region.size >= size {
+                let offset = region.offset;
+
+                // Split the region: remove allocated portion from free list
+                if region.size == size {
+                    // Exact fit - remove entire region
+                    self.free_list.remove(i);
+                } else {
+                    // Partial fit - shrink the free region
+                    self.free_list[i] = FreeRegion {
+                        offset: region.offset + size,
+                        size: region.size - size,
+                    };
+                }
+
+                self.allocated_count += 1;
+                self.allocated_bytes += size;
+
+                return Ok(offset);
+            }
+        }
+
+        Err(AllocationError::OutOfMemory)
+    }
+
+    /// Allocate a region of at least `size` bytes with `align` alignment.
+    /// Returns a byte offset aligned to `align`.
+    pub fn allocate_aligned(&mut self, size: u64, align: u64) -> Result<u64, AllocationError> {
+        if size == 0 {
+            return Ok(0);
+        }
+        if align == 0 {
+            return self.allocate(size);
+        }
+        if size > self.total_size {
+            return Err(AllocationError::SizeTooLarge);
+        }
+
+        for i in 0..self.free_list.len() {
+            let region = self.free_list[i];
+            // Align the offset within the region
+            let mut aligned_offset = region.offset;
+            if aligned_offset % align != 0 {
+                aligned_offset += align - (aligned_offset % align);
+            }
+            let end = region.offset + region.size;
+            if aligned_offset + size <= end {
+                // We can allocate here. Remove or adjust free regions.
+                // Remove the current region and replace with prefix/suffix as needed.
+                self.free_list.remove(i);
+                // prefix
+                if aligned_offset > region.offset {
+                    self.free_list.insert(
+                        i,
+                        FreeRegion {
+                            offset: region.offset,
+                            size: aligned_offset - region.offset,
+                        },
+                    );
+                }
+                // suffix
+                if aligned_offset + size < end {
+                    let suffix_offset = aligned_offset + size;
+                    let suffix_size = end - suffix_offset;
+                    let insert_idx = self
+                        .free_list
+                        .binary_search_by_key(&suffix_offset, |r| r.offset)
+                        .unwrap_or_else(|p| p);
+                    self.free_list.insert(
+                        insert_idx,
+                        FreeRegion {
+                            offset: suffix_offset,
+                            size: suffix_size,
+                        },
+                    );
+                }
+
+                self.allocated_count += 1;
+                self.allocated_bytes += size;
+                return Ok(aligned_offset);
+            }
+        }
+
+        Err(AllocationError::OutOfMemory)
+    }
+
+    /// Free a previously allocated region
+    ///
+    /// # Arguments
+    /// * `offset` - The offset returned by `allocate()`
+    /// * `size` - The size that was allocated
+    ///
+    /// This will coalesce adjacent free regions to reduce fragmentation.
+    pub fn free(&mut self, offset: u64, size: u64) {
+        if size == 0 {
+            return; // Nothing to free
+        }
+
+        // Create new free region
+        let new_region = FreeRegion { offset, size };
+
+        // Find insertion point (free_list is sorted by offset)
+        let insert_pos = self
+            .free_list
+            .binary_search_by_key(&offset, |r| r.offset)
+            .unwrap_or_else(|pos| pos);
+
+        // Insert the region
+        self.free_list.insert(insert_pos, new_region);
+
+        // Coalesce adjacent regions
+        self.coalesce_at(insert_pos);
+
+        self.allocated_count = self.allocated_count.saturating_sub(1);
+        self.allocated_bytes = self.allocated_bytes.saturating_sub(size);
+    }
+
+    /// Coalesce free regions adjacent to the one at `index`
+    fn coalesce_at(&mut self, index: usize) {
+        // Coalesce with next region
+        while index < self.free_list.len() - 1 {
+            let current = self.free_list[index];
+            let next = self.free_list[index + 1];
+
+            if current.offset + current.size == next.offset {
+                // Adjacent - merge them
+                self.free_list[index].size += next.size;
+                self.free_list.remove(index + 1);
+            } else {
+                break;
+            }
+        }
+
+        // Coalesce with previous region
+        if index > 0 {
+            let prev_idx = index - 1;
+            let prev = self.free_list[prev_idx];
+            let current = self.free_list[index];
+
+            if prev.offset + prev.size == current.offset {
+                // Adjacent - merge them
+                self.free_list[prev_idx].size += current.size;
+                self.free_list.remove(index);
+            }
+        }
+    }
+
+    /// Get the total size of the buffer
+    pub fn total_size(&self) -> u64 {
+        self.total_size
+    }
+
+    /// Get the number of currently allocated regions
+    pub fn allocated_count(&self) -> usize {
+        self.allocated_count
+    }
+
+    /// Get the total bytes currently allocated
+    pub fn allocated_bytes(&self) -> u64 {
+        self.allocated_bytes
+    }
+
+    /// Get the total bytes available (free)
+    pub fn available_bytes(&self) -> u64 {
+        self.free_list.iter().map(|r| r.size).sum()
+    }
+
+    /// Get the largest contiguous free region size
+    pub fn largest_free_region(&self) -> u64 {
+        self.free_list.iter().map(|r| r.size).max().unwrap_or(0)
+    }
+
+    /// Get fragmentation metric (0.0 = no fragmentation, 1.0 = highly fragmented)
+    ///
+    /// Calculated as: 1.0 - (largest_free / total_free)
+    /// If there's only one free region, fragmentation is 0.
+    pub fn fragmentation(&self) -> f32 {
+        let total_free = self.available_bytes();
+        if total_free == 0 {
+            return 0.0; // Completely allocated
+        }
+
+        let largest = self.largest_free_region();
+        if largest == total_free {
+            return 0.0; // All free space is contiguous
+        }
+
+        1.0 - (largest as f32 / total_free as f32)
+    }
+
+    /// Get the number of free regions
+    pub fn free_region_count(&self) -> usize {
+        self.free_list.len()
+    }
+
+    /// Reset the allocator to its initial state (all free)
+    pub fn reset(&mut self) {
+        self.free_list.clear();
+        self.free_list.push(FreeRegion {
+            offset: 0,
+            size: self.total_size,
+        });
+        self.allocated_count = 0;
+        self.allocated_bytes = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_allocate_and_free() {
+        let mut allocator = SlabAllocator::new(1024);
+
+        // Allocate some regions
+        let offset1 = allocator.allocate(100).unwrap();
+        assert_eq!(offset1, 0);
+        assert_eq!(allocator.allocated_count(), 1);
+        assert_eq!(allocator.allocated_bytes(), 100);
+
+        let offset2 = allocator.allocate(200).unwrap();
+        assert_eq!(offset2, 100);
+        assert_eq!(allocator.allocated_count(), 2);
+
+        let offset3 = allocator.allocate(300).unwrap();
+        assert_eq!(offset3, 300);
+
+        // Free middle region
+        allocator.free(offset2, 200);
+        assert_eq!(allocator.allocated_count(), 2);
+        assert_eq!(allocator.allocated_bytes(), 400);
+
+        // Allocate smaller region - should reuse freed space
+        let offset4 = allocator.allocate(50).unwrap();
+        assert_eq!(offset4, 100); // Reuses freed space
+    }
+
+    #[test]
+    fn test_coalescing() {
+        let mut allocator = SlabAllocator::new(1000);
+
+        let o1 = allocator.allocate(100).unwrap();
+        let o2 = allocator.allocate(100).unwrap();
+        let o3 = allocator.allocate(100).unwrap();
+
+        // Free in reverse order - should coalesce
+        allocator.free(o3, 100);
+        allocator.free(o2, 100);
+        allocator.free(o1, 100);
+
+        // Should have single free region now
+        assert_eq!(allocator.free_region_count(), 1);
+        assert_eq!(allocator.largest_free_region(), 1000);
+    }
+
+    #[test]
+    fn test_out_of_memory() {
+        let mut allocator = SlabAllocator::new(100);
+
+        allocator.allocate(50).unwrap();
+        allocator.allocate(30).unwrap();
+
+        // Only 20 bytes left
+        assert!(matches!(
+            allocator.allocate(50),
+            Err(AllocationError::OutOfMemory)
+        ));
+    }
+
+    #[test]
+    fn test_size_too_large() {
+        let mut allocator = SlabAllocator::new(100);
+
+        assert!(matches!(
+            allocator.allocate(200),
+            Err(AllocationError::SizeTooLarge)
+        ));
+    }
+
+    #[test]
+    fn test_fragmentation() {
+        let mut allocator = SlabAllocator::new(1000);
+
+        // Initially no fragmentation
+        assert_eq!(allocator.fragmentation(), 0.0);
+
+        // Allocate some regions
+        let o1 = allocator.allocate(100).unwrap();
+        let _o2 = allocator.allocate(100).unwrap();
+        let o3 = allocator.allocate(100).unwrap();
+
+        // Free non-adjacent regions - creates fragmentation
+        allocator.free(o1, 100);
+        allocator.free(o3, 100);
+
+        // Should have 2 free regions (fragmented)
+        assert!(allocator.fragmentation() > 0.0);
+        assert_eq!(allocator.free_region_count(), 2);
+    }
+
+    #[test]
+    fn test_zero_size_allocation() {
+        let mut allocator = SlabAllocator::new(100);
+
+        let offset = allocator.allocate(0).unwrap();
+        assert_eq!(offset, 0);
+
+        allocator.free(0, 0); // Should not panic
+        assert_eq!(allocator.allocated_count(), 0);
+    }
+}
+
+----- END SOURCE src/buffer_allocator.rs -----
+
+----- BEGIN SOURCE src/bin/check_world_gaps.rs -----
+https://github.com/Roenbaeck/voxelot/blob/a769a94927c7270b635b03ececadc2ce2dc390ee/src/bin/check_world_gaps.rs
+BLOB ab02b53ce3768418e5894b5353eb6f59a308174d
+use serde::Deserialize;
+use std::{env, fs, io, path::Path};
+use voxelot::{
+    cull_visible_voxels_parallel, load_world_file, Camera, Chunk, Palette, RenderConfig, Voxel,
+    VoxelInstance, World, WorldPos,
+};
+
+#[derive(Deserialize)]
+struct Meta {
+    world: MetaWorld,
+    tiles: Vec<MetaTile>,
+}
+
+#[derive(Deserialize)]
+struct MetaWorld {
+    voxel_resolution: i64,
+}
+
+#[derive(Deserialize)]
+struct MetaTile {
+    x: i64,
+    y: i64,
+}
+
+struct Bounds {
+    min_x: i64,
+    min_y: i64,
+    min_z: i64,
+    max_x: i64,
+    max_y: i64,
+    max_z: i64,
+}
+
+fn compute_bounds(world: &World) -> Option<Bounds> {
+    let depth = world.hierarchy_depth();
+    let mut min_x: Option<i64> = None;
+    let mut min_y: Option<i64> = None;
+    let mut min_z: Option<i64> = None;
+    let mut max_x: Option<i64> = None;
+    let mut max_y: Option<i64> = None;
+    let mut max_z: Option<i64> = None;
+
+    fn update_bbox(
+        min_x: &mut Option<i64>,
+        min_y: &mut Option<i64>,
+        min_z: &mut Option<i64>,
+        max_x: &mut Option<i64>,
+        max_y: &mut Option<i64>,
+        max_z: &mut Option<i64>,
+        bx: i64,
+        by: i64,
+        bz: i64,
+        ex: i64,
+        ey: i64,
+        ez: i64,
+    ) {
+        *min_x = Some(min_x.map_or(bx, |v| v.min(bx)));
+        *min_y = Some(min_y.map_or(by, |v| v.min(by)));
+        *min_z = Some(min_z.map_or(bz, |v| v.min(bz)));
+        *max_x = Some(max_x.map_or(ex, |v| v.max(ex)));
+        *max_y = Some(max_y.map_or(ey, |v| v.max(ey)));
+        *max_z = Some(max_z.map_or(ez, |v| v.max(ez)));
+    }
+
+    fn traverse(
+        chunk: &Chunk,
+        level: i32,
+        origin_x: i64,
+        origin_y: i64,
+        origin_z: i64,
+        min_x: &mut Option<i64>,
+        min_y: &mut Option<i64>,
+        min_z: &mut Option<i64>,
+        max_x: &mut Option<i64>,
+        max_y: &mut Option<i64>,
+        max_z: &mut Option<i64>,
+    ) {
+        let scale = 16i64.pow(level as u32);
+
+        for ((lx, ly, lz), voxel) in chunk.iter() {
+            let base_x = origin_x + (lx as i64) * scale;
+            let base_y = origin_y + (ly as i64) * scale;
+            let base_z = origin_z + (lz as i64) * scale;
+
+            match voxel {
+                Voxel::Solid(_) => {
+                    update_bbox(
+                        min_x,
+                        min_y,
+                        min_z,
+                        max_x,
+                        max_y,
+                        max_z,
+                        base_x,
+                        base_y,
+                        base_z,
+                        base_x + scale - 1,
+                        base_y + scale - 1,
+                        base_z + scale - 1,
+                    );
+                }
+                Voxel::Chunk(sub) => {
+                    traverse(
+                        sub,
+                        level - 1,
+                        base_x,
+                        base_y,
+                        base_z,
+                        min_x,
+                        min_y,
+                        min_z,
+                        max_x,
+                        max_y,
+                        max_z,
+                    );
+                }
+            }
+        }
+    }
+
+    traverse(
+        world.root(),
+        depth as i32 - 1,
+        0,
+        0,
+        0,
+        &mut min_x,
+        &mut min_y,
+        &mut min_z,
+        &mut max_x,
+        &mut max_y,
+        &mut max_z,
+    );
+
+    Some(Bounds {
+        min_x: min_x.unwrap_or(0),
+        min_y: min_y.unwrap_or(0),
+        min_z: min_z.unwrap_or(0),
+        max_x: max_x.unwrap_or(0),
+        max_y: max_y.unwrap_or(0),
+        max_z: max_z.unwrap_or(0),
+    })
+}
+
+enum Axis {
+    X,
+    Z,
+}
+
+fn plane_has_voxel(world: &World, axis: Axis, fixed: i64, bounds: &Bounds) -> bool {
+    let (var_min, var_max) = match axis {
+        Axis::X => (bounds.min_z, bounds.max_z),
+        Axis::Z => (bounds.min_x, bounds.max_x),
+    };
+
+    for y in bounds.min_y..=bounds.max_y {
+        for var in var_min..=var_max {
+            let pos = match axis {
+                Axis::X => WorldPos::new(fixed, y, var),
+                Axis::Z => WorldPos::new(var, y, fixed),
+            };
+            if world.get(pos).is_some() {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
+fn column_has_voxel(world: &World, axis: Axis, fixed: i64, var: i64, bounds: &Bounds) -> bool {
+    for y in bounds.min_y..=bounds.max_y {
+        let pos = match axis {
+            Axis::X => WorldPos::new(fixed, y, var),
+            Axis::Z => WorldPos::new(var, y, fixed),
+        };
+        if world.get(pos).is_some() {
+            return true;
+        }
+    }
+    false
+}
+
+fn instance_covers_axis(inst: &VoxelInstance, axis: Axis, coord: i64) -> bool {
+    let (pos, size) = match axis {
+        Axis::X => (inst.position[0], inst.scale[0] as i64),
+        Axis::Z => (inst.position[2], inst.scale[2] as i64),
+    };
+    let max = pos + size - 1;
+    pos <= coord && coord <= max
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let args: Vec<String> = env::args().collect();
+    if args.len() < 3 {
+        eprintln!("Usage: check_world_gaps <world.vhc> <meta.json> [palette.txt]");
+        std::process::exit(1);
+    }
+
+    let world_path = Path::new(&args[1]);
+    let meta_path = Path::new(&args[2]);
+
+    let mut world = load_world_file(world_path)?;
+    let palette_path = args
+        .get(3)
+        .map(String::as_str)
+        .unwrap_or("worlds/palette.txt");
+    let palette = Palette::load(palette_path);
+    world.update_all_lod_metadata(&palette);
+
+    let meta_text = fs::read_to_string(meta_path)?;
+    let meta: Meta = serde_json::from_str(&meta_text)?;
+
+    let tile_coords_x: Vec<i64> = meta.tiles.iter().map(|t| t.x).collect();
+    let tile_coords_y: Vec<i64> = meta.tiles.iter().map(|t| t.y).collect();
+    let min_tile_x = *tile_coords_x.iter().min().unwrap_or(&0);
+    let max_tile_x = *tile_coords_x.iter().max().unwrap_or(&0);
+    let min_tile_y = *tile_coords_y.iter().min().unwrap_or(&0);
+    let max_tile_y = *tile_coords_y.iter().max().unwrap_or(&0);
+
+    let tile_count_x = (max_tile_x - min_tile_x + 1).max(1);
+    let tile_count_z = (max_tile_y - min_tile_y + 1).max(1);
+    let tile_size = meta.world.voxel_resolution;
+
+    let bounds = compute_bounds(&world).ok_or_else(|| {
+        Box::<dyn std::error::Error>::from(io::Error::new(
+            io::ErrorKind::Other,
+            "World appears empty",
+        ))
+    })?;
+
+    println!(
+        "World bounds: x={}..{}, y={}..{}, z={}..{}",
+        bounds.min_x, bounds.max_x, bounds.min_y, bounds.max_y, bounds.min_z, bounds.max_z
+    );
+
+    let base_x = bounds.min_x;
+    let base_z = bounds.min_z;
+
+    let x_boundaries: Vec<i64> = (1..tile_count_x).map(|i| base_x + i * tile_size).collect();
+    let z_boundaries: Vec<i64> = (1..tile_count_z).map(|i| base_z + i * tile_size).collect();
+
+    println!(
+        "Tile grid: {}x{}, tile_size={}",
+        tile_count_x, tile_count_z, tile_size
+    );
+
+    let mut render_config = RenderConfig::default();
+    render_config.far_plane = 10000.0;
+    render_config.lod_render_distance = 10000.0;
+    let camera = Camera::with_config(
+        [
+            (bounds.min_x + bounds.max_x) as f32 / 2.0,
+            bounds.max_y as f32 + 500.0,
+            (bounds.min_z + bounds.max_z) as f32 / 2.0,
+        ],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, -1.0],
+        render_config,
+    );
+
+    let world_size = world.world_size() as f32;
+    let aabb_min = [0.0, 0.0, 0.0];
+    let aabb_max = [world_size, world_size, world_size];
+    println!(
+        "Frustum culls world AABB? {}",
+        camera.frustum_cull_aabb(aabb_min, aabb_max)
+    );
+
+    let scale = 16i64.pow(world.hierarchy_depth() as u32 - 1);
+    for (x, y, z) in world.root().positions() {
+        let cell_min = [
+            (x as i64 * scale) as f32,
+            (y as i64 * scale) as f32,
+            (z as i64 * scale) as f32,
+        ];
+        let cell_max = [
+            ((x as i64 + 1) * scale) as f32,
+            ((y as i64 + 1) * scale) as f32,
+            ((z as i64 + 1) * scale) as f32,
+        ];
+        println!(
+            "Root cell ({},{},{}) frustum? {}",
+            x,
+            y,
+            z,
+            camera.frustum_cull_aabb(cell_min, cell_max)
+        );
+    }
+
+    let (visible_instances, _cull_stats, _visible_chunks) =
+        cull_visible_voxels_parallel(&world, &camera);
+    println!(
+        "Visible instances: {} (scales {:?})",
+        visible_instances.len(),
+        visible_instances
+            .iter()
+            .take(5)
+            .map(|inst| inst.scale)
+            .collect::<Vec<_>>()
+    );
+
+    for &coord in &x_boundaries {
+        let raw = plane_has_voxel(&world, Axis::X, coord, &bounds);
+        let rendered = visible_instances
+            .iter()
+            .any(|inst| instance_covers_axis(inst, Axis::X, coord));
+        let var_min = bounds.min_z;
+        let var_max = bounds.max_z;
+        let total_columns = (var_max - var_min + 1).max(0);
+        let columns_with_voxel = (var_min..=var_max)
+            .filter(|&var| column_has_voxel(&world, Axis::X, coord, var, &bounds))
+            .count() as i64;
+        println!(
+            "X-plane at {}: raw {}, rendered {}, columns {}/{}",
+            coord,
+            if raw { "voxels" } else { "empty" },
+            if rendered { "covered" } else { "missing" },
+            columns_with_voxel,
+            total_columns
+        );
+    }
+
+    for &coord in &z_boundaries {
+        let raw = plane_has_voxel(&world, Axis::Z, coord, &bounds);
+        let rendered = visible_instances
+            .iter()
+            .any(|inst| instance_covers_axis(inst, Axis::Z, coord));
+        let var_min = bounds.min_x;
+        let var_max = bounds.max_x;
+        let total_columns = (var_max - var_min + 1).max(0);
+        let columns_with_voxel = (var_min..=var_max)
+            .filter(|&var| column_has_voxel(&world, Axis::Z, coord, var, &bounds))
+            .count() as i64;
+        println!(
+            "Z-plane at {}: raw {}, rendered {}, columns {}/{}",
+            coord,
+            if raw { "voxels" } else { "empty" },
+            if rendered { "covered" } else { "missing" },
+            columns_with_voxel,
+            total_columns
+        );
+    }
+
+    Ok(())
+}
+
+----- END SOURCE src/bin/check_world_gaps.rs -----
+
+================================================================================
+REPO paraldaMeta/mirage-engine
+COMMIT 51b00c3f99caff54e292244912238d10c441adfa
+Core JS package MIT; asset package excluded. Streaming and chunk lifecycle as architecture references.
+LICENSE https://github.com/paraldaMeta/mirage-engine/blob/51b00c3f99caff54e292244912238d10c441adfa/packages/core/LICENSE
+BLOB e5fcf81afacab49bff12f8f1e0d75da4b15bbcb2
+MIT License
+
+Copyright (c) 2026 灰叔 Racso and Mirage contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----- BEGIN SOURCE packages/core/src/chunk.js -----
+https://github.com/paraldaMeta/mirage-engine/blob/51b00c3f99caff54e292244912238d10c441adfa/packages/core/src/chunk.js
+BLOB 4e496b973581f02fc1508a9af1d3e6031f318ecb
+// Mirage original code.
+// Spatial chunks: a merged batch is one draw call but also one bounding sphere, so the frustum never culls it.
+// This splits a geometry into pieces that are compact in space, each with tight bounds and at most a vertex
+// budget, so three's per-object frustum test (and the occlusion test, hiz.js) has something to reject.
+//
+//   import { chunkGeometry, chunkObject } from '@miragekit/core/chunk';
+//   const parts = chunkGeometry(geo, { maxVertices: 24000, maxSize: 40, minVertices: 1500 });   // BufferGeometry[]
+//   const stats = chunkObject(root, { maxSize: 40 });      // every static mesh under root, replaced in place
+//   new MeshBatch().add(...).finish({ chunk: true | { maxSize: 40 } })                           // the same, at merge time
+//
+// How: triangles are grouped into connected components (welded positions), so a bench or a column is never cut in
+// two; a component larger than `maxSize` is cut by triangle instead. The items are split at the median of the
+// longest axis of their centres until a piece is within `maxVertices` and either within `maxSize` metres or too
+// small to be worth another draw call (`minVertices`: a split never makes a piece below it). Cut components
+// leave shared positions on both sides of the cut: `geometry.userData.locked` (Uint8Array per vertex) marks them
+// so the simplifier (simplify.js, autolod.js) keeps them and LODs of neighbours never crack.
+// A geometry already small in both senses comes back as it was (same object): no extra draw calls for it.
+import * as THREE from 'three';
+
+const DEFAULTS = { maxVertices: 24000, maxSize: 40, minVertices: 1500 };
+
+export function chunkGeometry(geo, opts = {}) {
+  const { maxVertices, maxSize, minVertices } = { ...DEFAULTS, ...opts };
+  const posA = geo.attributes.position, index = geo.index ? geo.index.array : null;
+  const T = index ? (index.length / 3) | 0 : (posA.count / 3) | 0;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const bb = geo.boundingBox, ext = Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z);
+  if (T < 2 || posA.isInterleavedBufferAttribute || (T * 3 <= maxVertices && (ext <= maxSize || T * 3 < 2 * minVertices))) return [geo];
+  const pos = posA.array, vi = (t, k) => (index ? index[t * 3 + k] : t * 3 + k);
+  // weld positions (exact bits) -> components by union-find over triangles
+  const N = posA.count, bits = new Uint32Array(pos.buffer, pos.byteOffset, N * 3);
+  let cap = 1; while (cap < N * 2) cap <<= 1;
+  const table = new Int32Array(cap).fill(-1), pid = new Uint32Array(N);
+  for (let i = 0; i < N; i++) {
+    const a = bits[i * 3], b = bits[i * 3 + 1], c = bits[i * 3 + 2];
+    let h = Math.imul(a ^ Math.imul(b, 0x9E3779B1) ^ Math.imul(c, 0x85EBCA6B), 0xC2B2AE35); h ^= h >>> 15;
+    let s = h & (cap - 1);
+    for (;;) { const j = table[s]; if (j < 0) { table[s] = i; pid[i] = i; break; } if (bits[j * 3] === a && bits[j * 3 + 1] === b && bits[j * 3 + 2] === c) { pid[i] = j; break; } s = (s + 1) & (cap - 1); }
+  }
+  const up = new Uint32Array(N); for (let i = 0; i < N; i++) up[i] = i;
+  const find = (x) => { while (up[x] !== x) { up[x] = up[up[x]]; x = up[x]; } return x; };
+  for (let t = 0; t < T; t++) { const a = find(pid[vi(t, 0)]), b = find(pid[vi(t, 1)]), c = find(pid[vi(t, 2)]); if (b !== a) up[b] = a; if (c !== a) up[find(c)] = a; }
+  // items: a whole component, or (for a component wider than maxSize) each of its triangles
+  const comp = new Int32Array(N).fill(-1), cMin = [], cMax = [], cTris = [];
+  const triComp = new Uint32Array(T);
+  for (let t = 0; t < T; t++) {
+    const r = find(pid[vi(t, 0)]);
+    let c = comp[r];
+    if (c < 0) { c = comp[r] = cTris.length; cTris.push(0); cMin.push(Infinity, Infinity, Infinity); cMax.push(-Infinity, -Infinity, -Infinity); }
+    triComp[t] = c; cTris[c]++;
+    for (let k = 0; k < 3; k++) for (let a = 0, o = vi(t, k) * 3; a < 3; a++) { const v = pos[o + a]; if (v < cMin[c * 3 + a]) cMin[c * 3 + a] = v; if (v > cMax[c * 3 + a]) cMax[c * 3 + a] = v; }
+  }
+  const C = cTris.length, whole = new Uint8Array(C), itemOfComp = new Int32Array(C).fill(-1);
+  const iC = [], iW = [];   // item centre xyz, weight (vertices: 3 per triangle, the worst case)
+  const itemTris = [];      // item -> triangles (array) for whole components; a single triangle otherwise
+  for (let c = 0; c < C; c++) {
+    whole[c] = Math.max(cMax[c * 3] - cMin[c * 3], cMax[c * 3 + 1] - cMin[c * 3 + 1], cMax[c * 3 + 2] - cMin[c * 3 + 2]) <= maxSize && cTris[c] * 3 <= maxVertices ? 1 : 0;
+    if (whole[c]) { itemOfComp[c] = iW.length; iC.push((cMin[c * 3] + cMax[c * 3]) / 2, (cMin[c * 3 + 1] + cMax[c * 3 + 1]) / 2, (cMin[c * 3 + 2] + cMax[c * 3 + 2]) / 2); iW.push(cTris[c] * 3); itemTris.push([]); }
+  }
+  let cut = false;
+  for (let t = 0; t < T; t++) {
+    const c = triComp[t];
+    if (whole[c]) { itemTris[itemOfComp[c]].push(t); continue; }
+    cut = true;
+    const a = vi(t, 0) * 3, b = vi(t, 1) * 3, d = vi(t, 2) * 3;
+    iC.push((pos[a] + pos[b] + pos[d]) / 3, (pos[a + 1] + pos[b + 1] + pos[d + 1]) / 3, (pos[a + 2] + pos[b + 2] + pos[d + 2]) / 3); iW.push(3); itemTris.push(t);
+  }
+  // median splits along the longest axis of the item centres
+  const order = new Uint32Array(iW.length); for (let i = 0; i < order.length; i++) order[i] = i;
+  const out = [];
+  const split = (lo, hi) => {
+    let w = 0; const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+    for (let i = lo; i < hi; i++) { const it = order[i]; w += iW[it]; for (let a = 0; a < 3; a++) { const v = iC[it * 3 + a]; if (v < mn[a]) mn[a] = v; if (v > mx[a]) mx[a] = v; } }
+    const e = [mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]], ax = e[0] >= e[1] && e[0] >= e[2] ? 0 : e[1] >= e[2] ? 1 : 2;
+    if (hi - lo < 2 || (w <= maxVertices && (e[ax] <= maxSize || w < 2 * minVertices))) { out.push([lo, hi]); return; }
+    // sort this range by the axis, then cut where half the weight is (so both sides get about the same vertices)
+    const part = Array.from(order.subarray(lo, hi)).sort((p, q) => iC[p * 3 + ax] - iC[q * 3 + ax]);
+    order.set(part, lo);
+    let acc = 0, mid = lo + 1;
+    for (let i = lo; i < hi - 1; i++) { acc += iW[order[i]]; mid = i + 1; if (acc >= w / 2) break; }
+    split(lo, mid); split(mid, hi);
+  };
+  split(0, order.length);
+  if (out.length === 1) return [geo];
+  // which chunks touch each welded position: more than one = on a cut (locked for the simplifier)
+  const owner = cut ? new Int32Array(N).fill(-1) : null;
+  const chunkTris = out.map(([lo, hi]) => { const ts = []; for (let i = lo; i < hi; i++) { const x = itemTris[order[i]]; if (typeof x === 'number') ts.push(x); else for (const t of x) ts.push(t); } return ts; });
+  if (cut) chunkTris.forEach((ts, ci) => { for (const t of ts) if (!whole[triComp[t]]) for (let k = 0; k < 3; k++) { const p = pid[vi(t, k)]; if (owner[p] === -1) owner[p] = ci; else if (owner[p] !== ci) owner[p] = -2; } });
+  const names = Object.keys(geo.attributes), remap = new Int32Array(N).fill(-1);
+  return chunkTris.map((ts) => {
+    const g = new THREE.BufferGeometry(), src = [];
+    let idx = null;
+    if (index) {
+      idx = new Uint32Array(ts.length * 3);
+      ts.forEach((t, i) => { for (let k = 0; k < 3; k++) { const v = index[t * 3 + k]; if (remap[v] < 0) { remap[v] = src.length; src.push(v); } idx[i * 3 + k] = remap[v]; } });
+      for (const v of src) remap[v] = -1;
+    } else for (const t of ts) src.push(t * 3, t * 3 + 1, t * 3 + 2);
+    for (const name of names) {
+      const a = geo.attributes[name], n = a.itemSize, arr = new a.array.constructor(src.length * n);
+      for (let i = 0; i < src.length; i++) for (let k = 0, o = src[i] * n; k < n; k++) arr[i * n + k] = a.array[o + k];
+      g.setAttribute(name, new THREE.BufferAttribute(arr, n, a.normalized));
+    }
+    if (idx) g.setIndex(new THREE.BufferAttribute(src.length <= 65535 ? new Uint16Array(idx) : idx, 1));
+    if (cut) { const lock = new Uint8Array(src.length); let any = false; for (let i = 0; i < src.length; i++) if (owner[pid[src[i]]] === -2) { lock[i] = 1; any = true; } if (any) g.userData.locked = lock; }
+    g.computeBoundingBox(); g.computeBoundingSphere();
+    return g;
+  });
+}
+
+// every static mesh under root (one material, no skinning / morphs / instancing) is replaced by its chunks, as
+// siblings with the same transform, material, shadow flags, layers and userData. -> { meshes, chunks, split }
+export function chunkObject(root, opts = {}) {
+  const todo = [];
+  root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.isBatchedMesh && !Array.isArray(o.material) && o.geometry?.attributes.position && !o.geometry.morphAttributes?.position && o.userData.chunk !== false && o.parent) todo.push(o); });
+  const stats = { meshes: todo.length, chunks: 0, split: 0 };
+  for (const mesh of todo) {
+    const parts = chunkGeometry(mesh.geometry, opts);
+    stats.chunks += parts.length;
+    if (parts.length === 1) continue;
+    stats.split++;
+    const at = mesh.parent.children.indexOf(mesh), made = parts.map((g, i) => {
+      const m = new THREE.Mesh(g, mesh.material);
+      m.name = `${mesh.name}#${i}`;
+      m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion); m.scale.copy(mesh.scale);
+      m.matrix.copy(mesh.matrix); m.matrixAutoUpdate = mesh.matrixAutoUpdate;
+      m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.layers.mask = mesh.layers.mask; m.renderOrder = mesh.renderOrder; m.frustumCulled = mesh.frustumCulled;
+      m.userData = { ...mesh.userData }; m.customDepthMaterial = mesh.customDepthMaterial; m.customDistanceMaterial = mesh.customDistanceMaterial;
+      return m;
+    });
+    const parent = mesh.parent;
+    parent.remove(mesh);
+    parent.children.splice(at, 0, ...made);
+    for (const m of made) m.parent = parent;
+    mesh.geometry.dispose();
+  }
+  return stats;
+}
+
+----- END SOURCE packages/core/src/chunk.js -----
+
+----- BEGIN SOURCE packages/core/src/stream.js -----
+https://github.com/paraldaMeta/mirage-engine/blob/51b00c3f99caff54e292244912238d10c441adfa/packages/core/src/stream.js
+BLOB 544266b55b345b191dddc11089fe4e73b7b62ddc
+// Mirage original code. Ideas (a priority queue of loads re-sorted every pump, an LRU byte budget with pinned
+// entries) from the tile streaming of NASA-AMMOS 3DTilesRendererJS (Apache-2.0); no code from it.
+import * as THREE from 'three';
+
+// ---------------------------------------------------------------------------
+// Streaming helpers, all opt-in: nothing in the engine uses them unless a world asks.
+//
+//   const jobs = createJobQueue({ concurrency: 1, priority: (job) => distanceTo(job.data) });   // lower runs first
+//   jobs.add('hall', async () => build(), { data: hallCentre });
+//   const cache = createLRU({ budget: 64 << 20, evict: (key, root) => disposeObject(root) });
+//   const up = createUploadBudget(renderer, { bytes: 8 << 20 });  up.add(texture);  ...per frame: up.step();
+//   const lt = watchLongTasks();  ...  lt.stop() -> { count, totalMs, maxMs }
+//
+// Why: three uploads a texture the first time a draw samples it, and links a program the first time a draw uses
+// it, both inside that frame. A module added to the live scene in one go pays all of it in one frame (a hitch). The
+// queue spreads loads by priority, the upload budget spreads texture uploads over frames, and the LRU keeps what
+// was recently near so walking back costs nothing, within a byte budget.
+// ---------------------------------------------------------------------------
+
+const now = () => (globalThis.performance ? performance.now() : Date.now());
+
+/** A priority job queue: at most `concurrency` jobs run at once; when a slot frees, the waiting job with the
+ *  LOWEST priority(job) runs next (re-evaluated at every pick, so a distance-based priority follows the player).
+ *  add() with a key already waiting or running returns that job's promise (and updates its data). */
+export function createJobQueue({ concurrency = 1, priority = (job) => job.priority ?? 0 } = {}) {
+  const waiting = new Map(), running = new Map();
+  let idle = [];
+  function pump() {
+    while (running.size < concurrency && waiting.size) {
+      let best = null, bp = Infinity;
+      for (const job of waiting.values()) { const p = +priority(job); if (best === null || p < bp) { best = job; bp = p; } }
+      waiting.delete(best.key); running.set(best.key, best);
+      Promise.resolve().then(() => best.fn(best)).then(best.resolve, best.reject).finally(() => { running.delete(best.key); pump(); });
+    }
+    if (!waiting.size && !running.size && idle.length) { const l = idle; idle = []; for (const r of l) r(); }
+  }
+  return {
+    /** queue fn(job) under key; options { priority, data } are kept on the job for the priority callback */
+    add(key, fn, { priority: p = 0, data } = {}) {
+      const had = waiting.get(key) || running.get(key);
+      if (had) { had.priority = p; if (data !== undefined) had.data = data; return had.promise; }
+      const job = { key, fn, priority: p, data, cancelled: false };
+      job.promise = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
+      waiting.set(key, job); pump();
+      return job.promise;
+    },
+    /** drop a waiting job (its promise rejects with { cancelled: true }); a running job only gets job.cancelled = true */
+    cancel(key) {
+      const w = waiting.get(key);
+      if (w) { waiting.delete(key); w.cancelled = true; w.reject(Object.assign(new Error(`job "${key}" cancelled`), { cancelled: true })); pump(); return true; }
+      const r = running.get(key); if (r) r.cancelled = true;
+      return false;
+    },
+    has: (key) => waiting.has(key) || running.has(key),
+    get waiting() { return waiting.size; }, get running() { return running.size; },
+    /** resolves when nothing waits and nothing runs */
+    idle: () => (waiting.size || running.size ? new Promise((r) => idle.push(r)) : Promise.resolve()),
+  };
+}
+
+/** An LRU cache with a byte budget: set(key, value, bytes, { pin }) / get(key) (marks it used). When the total passes
+ *  `budget` the least recently used unpinned entries are evicted (evict(key, value) frees them) until it fits again;
+ *  the entry being set is never the one evicted by its own set(). pin(key) keeps an entry (e.g. while it is in the
+ *  scene); unpin(key) makes it evictable again. set(..., { pin: true }) inserts it pinned (no window between the
+ *  insert and the pin in which a full cache could evict it). */
+export function createLRU({ budget = 256 * 1024 * 1024, evict = () => {} } = {}) {
+  const map = new Map();   // insertion order = use order (oldest first)
+  let bytes = 0;
+  const lru = {
+    get bytes() { return bytes; }, get size() { return map.size; }, budget,
+    has: (key) => map.has(key),
+    get(key) { const e = map.get(key); if (!e) return undefined; map.delete(key); map.set(key, e); return e.value; },
+    set(key, value, size = 0, { pin = false } = {}) {
+      const old = map.get(key);
+      if (old) { bytes -= old.bytes; map.delete(key); }
+      map.set(key, { value, bytes: size, pins: (old ? old.pins : 0) + (pin ? 1 : 0) }); bytes += size;
+      lru.trim(lru.budget, key);
+      return value;
+    },
+    pin(key) { const e = map.get(key); if (e) e.pins++; return !!e; },
+    unpin(key) { const e = map.get(key); if (e && e.pins > 0) e.pins--; lru.trim(); },
+    /** remove without evict() (the caller frees it, or keeps it) */
+    delete(key) { const e = map.get(key); if (!e) return false; bytes -= e.bytes; map.delete(key); return true; },
+    /** evict unpinned entries, oldest first, until bytes <= budget (or `to`); returns the keys evicted */
+    trim(to = lru.budget, except) {
+      const out = [];
+      if (bytes <= to) return out;
+      for (const [key, e] of map) {
+        if (bytes <= to) break;
+        if (e.pins || key === except) continue;
+        map.delete(key); bytes -= e.bytes; out.push(key);
+        evict(key, e.value);
+      }
+      return out;
+    },
+    keys: () => [...map.keys()],
+  };
+  return lru;
+}
+
+/** GPU bytes of a texture once uploaded (estimate: RGBA8 / float formats; x 4/3 with mipmaps; 0 before it has an image) */
+export function textureBytes(t) {
+  const img = t?.image, w = img?.width || img?.videoWidth || 0, h = img?.height || img?.videoHeight || 0;
+  if (!w || !h) return 0;
+  if (t.isCompressedTexture && t.mipmaps?.length) return t.mipmaps.reduce((s, m) => s + (m.data?.byteLength || 0), 0);
+  const per = t.type === THREE.FloatType ? 16 : t.type === THREE.HalfFloatType ? 8 : 4;
+  const depth = img.depth || 1;
+  return Math.round(w * h * depth * per * (t.generateMipmaps && t.minFilter !== THREE.LinearFilter && t.minFilter !== THREE.NearestFilter ? 4 / 3 : 1));
+}
+
+/** GPU bytes held by an object tree: its geometries' attributes and index, and the textures its materials sample
+ *  (each counted once). Shared resources are counted in every tree that uses them. */
+export function objectBytes(root) {
+  const seen = new Set();
+  let n = 0;
+  root.traverse((o) => {
+    const g = o.geometry;
+    if (g && !seen.has(g)) {
+      seen.add(g);
+      for (const a of Object.values(g.attributes)) if (!seen.has(a)) { seen.add(a); n += a.array?.byteLength || 0; }
+      if (g.index && !seen.has(g.index)) { seen.add(g.index); n += g.index.array.byteLength; }
+    }
+    if (o.isInstancedMesh && !seen.has(o.instanceMatrix)) { seen.add(o.instanceMatrix); n += o.instanceMatrix.array.byteLength; }
+    for (const t of texturesOf(o)) if (!seen.has(t)) { seen.add(t); n += textureBytes(t); }
+  });
+  return n;
+}
+
+/** the textures an object's materials sample: material maps and sampler uniforms (patch() hooks, ShaderMaterial) */
+export function texturesOf(o) {
+  const out = new Set();
+  for (const m of [].concat(o.material || [])) {
+    if (!m) continue;
+    for (const v of Object.values(m)) if (v && v.isTexture) out.add(v);
+    for (const u of [m.uniforms, m.userData?.hooks?.uniforms]) for (const v of Object.values(u || {})) if (v?.value?.isTexture) out.add(v.value);
+  }
+  return out;
+}
+
+/** free an object tree's geometries, materials and (unless keepTextures) the textures they sample */
+export function disposeObject(root, { keepTextures = false } = {}) {
+  const tex = new Set();
+  root.traverse((o) => {
+    o.geometry?.dispose?.();
+    if (!keepTextures) for (const t of texturesOf(o)) tex.add(t);
+    for (const m of [].concat(o.material || [])) m?.dispose?.();
+  });
+  for (const t of tex) t.dispose();
+}
+
+/** Spread texture uploads over frames: add(texture) queues it; step() (once per frame, before the draw) uploads with
+ *  renderer.initTexture until `bytes` (or `count` textures) were spent this frame; at least one per step, so a
+ *  texture larger than the budget still goes. A texture whose image has not arrived yet waits in the queue, at most
+ *  `maxWaitMs` (10 s: a 404, a loader that never calls back); then, or when it is disposed, it leaves the queue
+ *  unuploaded (three uploads it at its first draw if it ever gets an image). whenDone(textures?) resolves when those
+ *  (default: all queued) are uploaded or have left the queue. A texture disposed after its upload is forgotten, so a
+ *  later add() uploads it again. */
+export function createUploadBudget(renderer, { bytes = 8 * 1024 * 1024, count = Infinity, maxWaitMs = 10000 } = {}) {
+  const queue = [], done = new WeakSet(), gone = new WeakSet(), since = new WeakMap();
+  let waiters = [];
+  // its image arrived: a plain image / bitmap / canvas, a data texture, a compressed texture's levels, a cube's six faces
+  const has = (i) => !!(i && (i.width || i.data));
+  const ready = (t) => t.version > 0 && (Array.isArray(t.image) ? t.image.length > 0 && t.image.every(has) : has(t.image) || t.mipmaps?.length > 0);
+  const settled = (t) => done.has(t) || gone.has(t);
+  const settle = () => { waiters = waiters.filter((w) => { if (w.list.every(settled)) { w.resolve(); return false; } return true; }); };
+  const drop = (t) => { const i = queue.indexOf(t); if (i >= 0) queue.splice(i, 1); done.delete(t); gone.add(t); settle(); };
+  const onDispose = (ev) => { ev.target.removeEventListener('dispose', onDispose); drop(ev.target); };
+  const up = {
+    add(...textures) {
+      for (const t of textures.flat()) {
+        if (!t || done.has(t) || queue.includes(t)) continue;
+        gone.delete(t); since.set(t, now()); queue.push(t);
+        if (!t.hasEventListener('dispose', onDispose)) t.addEventListener('dispose', onDispose);
+      }
+      return up;
+    },
+    get pending() { return queue.length; },
+    uploaded: (t) => done.has(t),
+    /** upload this frame's share; returns { textures, bytes, ms } spent */
+    step() {
+      const t0 = now();
+      let n = 0, b = 0;
+      let dropped = 0;
+      for (let i = 0; i < queue.length && n < count; ) {
+        const t = queue[i];
+        if (!ready(t)) {
+          if (t0 - since.get(t) > maxWaitMs) { queue.splice(i, 1); gone.add(t); dropped++; } else i++;
+          continue;
+        }
+        const tb = textureBytes(t);
+        if (n > 0 && b + tb > bytes) break;
+        renderer.initTexture(t); done.add(t); queue.splice(i, 1);
+        n++; b += tb;
+      }
+      if (n || dropped) settle();
+      return { textures: n, bytes: b, ms: +(now() - t0).toFixed(2) };
+    },
+    whenDone(list = queue.slice()) {
+      list = [].concat(list).filter(Boolean);
+      return list.every(settled) ? Promise.resolve() : new Promise((resolve) => waiters.push({ list, resolve }));
+    },
+  };
+  return up;
+}
+
+/** Count long tasks (> 50 ms on the main thread) from now: PerformanceObserver('longtask') where the browser has it
+ *  (Chromium), else a frame-gap estimate (requestAnimationFrame intervals over 50 ms) so the numbers still mean
+ *  "the page could not draw for this long". stop() -> { count, totalMs, maxMs, source, tasks: [{ start, ms }] } */
+export function watchLongTasks() {
+  const tasks = [];
+  let obs = null, raf = 0, last = 0, source = 'longtask';
+  const P = globalThis.PerformanceObserver;
+  if (P && (P.supportedEntryTypes || []).includes('longtask')) {
+    obs = new P((list) => { for (const e of list.getEntries()) tasks.push({ start: +e.startTime.toFixed(1), ms: +e.duration.toFixed(1) }); });
+    obs.observe({ type: 'longtask' });
+  } else if (globalThis.requestAnimationFrame) {
+    source = 'frame-gap';
+    const tick = (t) => { if (last && t - last > 50) tasks.push({ start: +last.toFixed(1), ms: +(t - last).toFixed(1) }); last = t; raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+  } else source = 'none';
+  const stats = () => ({ count: tasks.length, totalMs: +tasks.reduce((s, t) => s + t.ms, 0).toFixed(1), maxMs: tasks.reduce((m, t) => Math.max(m, t.ms), 0), source, tasks: tasks.slice() });
+  return {
+    stats,
+    stop() { if (obs) { for (const e of obs.takeRecords?.() || []) tasks.push({ start: +e.startTime.toFixed(1), ms: +e.duration.toFixed(1) }); obs.disconnect(); } if (raf) cancelAnimationFrame(raf); return stats(); },
+  };
+}
+
+/** Wait for the next frame to be drawn (requestAnimationFrame, then a macrotask so the frame's own work ran), or a
+ *  plain macrotask where there is no rAF; a hidden tab (no rAF) moves on after `timeout` ms. */
+export function nextFrame(timeout = 100) {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== 'function') { setTimeout(resolve, 0); return; }
+    let done = false;
+    const go = () => { if (!done) { done = true; resolve(); } };
+    const t = setTimeout(go, timeout);
+    requestAnimationFrame(() => { clearTimeout(t); setTimeout(go, 0); });
+  });
+}
+
+----- END SOURCE packages/core/src/stream.js -----
+
+================================================================================
+REPO greggman/sedon
+COMMIT 427e06543f5b0b76769a3aa8bfd41dbb1c5feda1
+WGSL terrain blending, spline node and tests. Port ideas to HLSL/Python only after preserving existing terrain/material behaviour.
+LICENSE https://github.com/greggman/sedon/blob/427e06543f5b0b76769a3aa8bfd41dbb1c5feda1/LICENSE.md
+BLOB 9fddfcf97bfeace9c8e3abf6389116b3ae9a4d6e
+The MIT License (MIT)
+
+Copyright (c) 2026 Gregg Tavares
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+
+----- BEGIN SOURCE src/render/terrain-multi-layer.wgsl -----
+https://github.com/greggman/sedon/blob/427e06543f5b0b76769a3aa8bfd41dbb1c5feda1/src/render/terrain-multi-layer.wgsl
+BLOB ca6c7e22aab1807b2e50c923028b2d5456a452b3
+// Multi-layer terrain material. Up to 4 layers, weighted per pixel by an
+// RGBA splat texture (R = layer 0 weight, …, A = layer 3). Each layer
+// contributes its own albedo, tangent-space normal, height-for-blending,
+// and roughness — packed into 4 texture-2d-arrays so the shader can
+// sample layer i with `textureSample(..., array_index = i)` without
+// growing the bind-group entry count with N.
+//
+// Two refinements over a naive splat blend:
+//   1. Height-weighted blending. Each layer's height channel biases the
+//      blend toward that layer where its local height is high — sharp
+//      transitions ("painted") instead of muddy cross-fades. Strength
+//      controlled by `params.heightBlendSharpness` (0 = pure splat).
+//   2. Blend AFTER lighting. We shade each layer with its own albedo +
+//      normal + roughness, then blend the lit results — so per-layer
+//      roughness produces different specular response. Same trick as
+//      `terrain-splat.wgsl`, extended to 4 layers.
+//
+// Bind group layout matches terrain-multi-layer-kind.ts:
+//   @group(0) — scene uniforms + shared sampler + shadow map (same as PBR)
+//   @group(1) @binding(0) — albedos (texture_2d_array<f32>, depth 4)
+//   @group(1) @binding(1) — normals (texture_2d_array<f32>, depth 4)
+//   @group(1) @binding(2) — heights (texture_2d_array<f32>, depth 4)
+//   @group(1) @binding(3) — roughness (texture_2d_array<f32>, depth 4)
+//   @group(1) @binding(4) — splat (texture_2d<f32>)
+//   @group(1) @binding(5) — params uniform
+
+struct Uniforms {
+  modelView: mat4x4f,
+  projection: mat4x4f,
+  lightViewProj: mat4x4f,
+  lightDirWorld: vec3f,
+  lightColor: vec3f,
+  skyColor: vec3f,
+  ambientIntensity: f32,
+  groundColor: vec3f,
+  fog: vec4f,
+};
+
+struct TerrainParams {
+  tile_scale: vec2f,
+  metallic: f32,
+  height_blend_sharpness: f32,
+};
+
+@group(0) @binding(0) var<uniform> uniforms: Uniforms;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var shadow_map: texture_depth_2d;
+@group(0) @binding(3) var shadow_samp: sampler_comparison;
+
+@group(1) @binding(0) var albedos: texture_2d_array<f32>;
+@group(1) @binding(1) var normals: texture_2d_array<f32>;
+@group(1) @binding(2) var heights: texture_2d_array<f32>;
+@group(1) @binding(3) var roughs:  texture_2d_array<f32>;
+@group(1) @binding(4) var splat:   texture_2d<f32>;
+@group(1) @binding(5) var<uniform> params: TerrainParams;
+
+struct VsIn {
+  @location(0) position: vec3f,
+  @location(1) normal: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) inst_col0: vec4f,
+  @location(4) inst_col1: vec4f,
+  @location(5) inst_col2: vec4f,
+  @location(6) inst_col3: vec4f,
+  @location(7) inst_tint: vec4f,
+};
+
+struct VsOut {
+  @builtin(position) position: vec4f,
+  @location(0) view_pos: vec3f,
+  @location(1) view_normal: vec3f,
+  @location(2) uv: vec2f,
+  @location(3) tint: vec4f,
+  @location(4) world_pos: vec3f,
+};
+
+@vertex
+fn vs_main(in: VsIn) -> VsOut {
+  let inst_mat = mat4x4f(in.inst_col0, in.inst_col1, in.inst_col2, in.inst_col3);
+  let world_pos4 = inst_mat * vec4f(in.position, 1.0);
+  let view_pos4 = uniforms.modelView * world_pos4;
+  var out: VsOut;
+  out.position = uniforms.projection * view_pos4;
+  out.view_pos = view_pos4.xyz;
+  out.world_pos = world_pos4.xyz;
+
+  let inst_3x3 = mat3x3f(in.inst_col0.xyz, in.inst_col1.xyz, in.inst_col2.xyz);
+  let world_normal = inst_3x3 * in.normal;
+  let normal_mat = mat3x3f(
+    uniforms.modelView[0].xyz,
+    uniforms.modelView[1].xyz,
+    uniforms.modelView[2].xyz,
+  );
+  out.view_normal = normal_mat * world_normal;
+  out.uv = in.uv;
+  out.tint = in.inst_tint;
+  return out;
+}
+
+// sample_shadow + POISSON_DISK_16 are concatenated in from shadow-pcf.wgsl
+// at module-creation time (see terrain-multi-layer-kind.ts).
+
+const PI: f32 = 3.14159265359;
+
+fn distribution_ggx(n_dot_h: f32, roughness: f32) -> f32 {
+  let a = roughness * roughness;
+  let a2 = a * a;
+  let n_dot_h2 = n_dot_h * n_dot_h;
+  let denom = n_dot_h2 * (a2 - 1.0) + 1.0;
+  return a2 / max(PI * denom * denom, 0.0001);
+}
+
+fn geometry_schlick_ggx(n_dot_v: f32, roughness: f32) -> f32 {
+  let r = roughness + 1.0;
+  let k = (r * r) / 8.0;
+  return n_dot_v / (n_dot_v * (1.0 - k) + k);
+}
+
+fn geometry_smith(n_dot_v: f32, n_dot_l: f32, roughness: f32) -> f32 {
+  return geometry_schlick_ggx(n_dot_v, roughness) * geometry_schlick_ggx(n_dot_l, roughness);
+}
+
+fn fresnel_schlick(cos_theta: f32, f0: vec3f) -> vec3f {
+  return f0 + (vec3f(1.0) - f0) * pow(clamp(1.0 - cos_theta, 0.0, 1.0), 5.0);
+}
+
+fn shade(albedo: vec3f, view_pos: vec3f, n: vec3f, roughness: f32, metallic: f32, shadow: f32) -> vec3f {
+  let v = normalize(-view_pos);
+  let l_world = normalize(uniforms.lightDirWorld);
+  let view_rot = mat3x3f(
+    uniforms.modelView[0].xyz,
+    uniforms.modelView[1].xyz,
+    uniforms.modelView[2].xyz,
+  );
+  let l = normalize(view_rot * l_world);
+  let h = normalize(v + l);
+
+  let n_dot_v = max(dot(n, v), 0.0);
+  let n_dot_l = max(dot(n, l), 0.0);
+  let n_dot_h = max(dot(n, h), 0.0);
+  let h_dot_v = max(dot(h, v), 0.0);
+
+  let f0 = mix(vec3f(0.04), albedo, metallic);
+  let d = distribution_ggx(n_dot_h, roughness);
+  let g = geometry_smith(n_dot_v, n_dot_l, roughness);
+  let f = fresnel_schlick(h_dot_v, f0);
+  let specular = (d * g * f) / max(4.0 * n_dot_v * n_dot_l, 0.0001);
+
+  let k_s = f;
+  let k_d = (vec3f(1.0) - k_s) * (1.0 - metallic);
+
+  let n_world = transpose(view_rot) * n;
+  let hemi_t = n_world.y * 0.5 + 0.5;
+  let ambient_color = mix(uniforms.groundColor, uniforms.skyColor, hemi_t) * uniforms.ambientIntensity;
+
+  let direct = (k_d * albedo / PI + specular) * uniforms.lightColor * n_dot_l * shadow;
+  let ambient_term = albedo * ambient_color;
+  return direct + ambient_term;
+}
+
+fn apply_fog(lit: vec3f, view_pos_z: f32) -> vec3f {
+  let visibility = exp(-uniforms.fog.w * abs(view_pos_z));
+  return mix(srgb_to_linear(uniforms.fog.xyz), lit, visibility);
+}
+
+fn srgb_to_linear(color: vec3f) -> vec3f {
+  return pow(color, vec3f(2.2));
+}
+
+fn cotangent_frame(n: vec3f, p: vec3f, uv: vec2f) -> mat3x3f {
+  let dp1 = dpdx(p);
+  let dp2 = dpdy(p);
+  let duv1 = dpdx(uv);
+  let duv2 = dpdy(uv);
+
+  let dp2perp = cross(dp2, n);
+  let dp1perp = cross(n, dp1);
+  let t = dp2perp * duv1.x + dp1perp * duv2.x;
+  let b = dp2perp * duv1.y + dp1perp * duv2.y;
+
+  let invmax = inverseSqrt(max(dot(t, t), dot(b, b)));
+  return mat3x3f(t * invmax, b * invmax, n);
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4f {
+  let tiled_uv = in.uv * params.tile_scale;
+  let splat_sample = textureSample(splat, samp, in.uv);
+
+  // Per-layer samples. textureSample on a texture_2d_array takes the
+  // array slice index as the trailing integer arg. Even slots whose
+  // splat weight is zero get sampled (uniform control flow would be
+  // violated otherwise, since textureSample uses implicit derivatives);
+  // their contribution drops to zero in the weighted sum below.
+  let albedo0 = srgb_to_linear(textureSample(albedos, samp, tiled_uv, 0).rgb * in.tint.rgb);
+  let albedo1 = srgb_to_linear(textureSample(albedos, samp, tiled_uv, 1).rgb * in.tint.rgb);
+  let albedo2 = srgb_to_linear(textureSample(albedos, samp, tiled_uv, 2).rgb * in.tint.rgb);
+  let albedo3 = srgb_to_linear(textureSample(albedos, samp, tiled_uv, 3).rgb * in.tint.rgb);
+
+  let n0_raw = textureSample(normals, samp, tiled_uv, 0).rgb * 2.0 - vec3f(1.0);
+  let n1_raw = textureSample(normals, samp, tiled_uv, 1).rgb * 2.0 - vec3f(1.0);
+  let n2_raw = textureSample(normals, samp, tiled_uv, 2).rgb * 2.0 - vec3f(1.0);
+  let n3_raw = textureSample(normals, samp, tiled_uv, 3).rgb * 2.0 - vec3f(1.0);
+
+  let h0 = textureSample(heights, samp, tiled_uv, 0).r;
+  let h1 = textureSample(heights, samp, tiled_uv, 1).r;
+  let h2 = textureSample(heights, samp, tiled_uv, 2).r;
+  let h3 = textureSample(heights, samp, tiled_uv, 3).r;
+
+  let r0 = textureSample(roughs, samp, tiled_uv, 0).r;
+  let r1 = textureSample(roughs, samp, tiled_uv, 1).r;
+  let r2 = textureSample(roughs, samp, tiled_uv, 2).r;
+  let r3 = textureSample(roughs, samp, tiled_uv, 3).r;
+
+  // Height-weighted blending. Each layer's effective weight is
+  //   splat_weight × exp(height × sharpness)
+  // Exponential keeps every weight positive even with negative splat
+  // values, and naturally lets the locally-tallest layer dominate
+  // smoothly. Normalised to unity.
+  let splat_w = vec4f(splat_sample.r, splat_sample.g, splat_sample.b, splat_sample.a);
+  let h_bias = exp(vec4f(h0, h1, h2, h3) * params.height_blend_sharpness);
+  var w = splat_w * h_bias;
+  let total = w.x + w.y + w.z + w.w;
+  // If the splat is all-zero we fall back to layer 0 to avoid a NaN /
+  // black pixel; rarely happens in practice but cheap to guard.
+  if (total < 0.0001) {
+    w = vec4f(1.0, 0.0, 0.0, 0.0);
+  } else {
+    w = w / total;
+  }
+
+  // Normal: blend tangent-space normals first, then perturb the geom
+  // normal in the cotangent frame. Built in the SAME UV space we sample
+  // (tiled_uv) — see terrain-splat.wgsl for why dpdx(in.uv) is too
+  // small at terrain scale to recover the tangent basis.
+  let n_tangent = normalize(
+    w.x * n0_raw + w.y * n1_raw + w.z * n2_raw + w.w * n3_raw,
+  );
+  let n_geom = normalize(in.view_normal);
+  let tbn = cotangent_frame(n_geom, in.view_pos, tiled_uv);
+  let n = normalize(tbn * n_tangent);
+
+  // Per-layer shading, weighted blend of lit results. shadow sampled
+  // once and shared — every layer is at the same world position.
+  let shadow = sample_shadow(in.world_pos);
+  let lit0 = shade(albedo0, in.view_pos, n, r0, params.metallic, shadow);
+  let lit1 = shade(albedo1, in.view_pos, n, r1, params.metallic, shadow);
+  let lit2 = shade(albedo2, in.view_pos, n, r2, params.metallic, shadow);
+  let lit3 = shade(albedo3, in.view_pos, n, r3, params.metallic, shadow);
+  let lit = w.x * lit0 + w.y * lit1 + w.z * lit2 + w.w * lit3;
+
+  let final_color = apply_fog(lit, in.view_pos.z);
+  return vec4f(final_color, 1.0);
+}
+
+----- END SOURCE src/render/terrain-multi-layer.wgsl -----
+
+----- BEGIN SOURCE src/nodes/path-spline.ts -----
+https://github.com/greggman/sedon/blob/427e06543f5b0b76769a3aa8bfd41dbb1c5feda1/src/nodes/path-spline.ts
+BLOB 105112ad8adc353b66e1e180b94cc81eb72f9358
+import { addEdge, addNode, createGraph } from '../core/graph.js';
+import type { NodeDef } from '../core/node-def.js';
+import type { PathValue, PointCloudValue } from '../core/resources.js';
+
+// Author a Catmull-Rom spline through world space from a list of
+// control points carried by a PointCloud input. The canonical
+// authoring path:
+//
+//   points/list (drawn in the 2D editor)
+//     → path/spline (this node, smooth the polyline)
+//     → path/carve-heightfield (cut into terrain)
+//
+// Any other PointCloud source works just as well — phyllotaxis-points
+// for spiral garden walls, grid-distribute for a rectilinear maze, a
+// procedurally generated cloud for game-of-life-style river systems.
+//
+// Uniform Catmull-Rom: the curve passes through every control point
+// (which is what you usually want for road/river authoring — you can
+// SEE where you placed the points) with smooth tangents at each
+// one. The two-point degenerate case collapses to a straight line.
+//
+// Endpoint handling: phantom control points are extrapolated by
+// reflecting the second point through the first (and symmetrically
+// at the tail), so the first and last segments have well-defined
+// tangents without the user having to author dummy points outside
+// the desired range.
+export const pathSplineNode: NodeDef = {
+  id: 'path/spline',
+  category: 'Path',
+  inputs: [
+    {
+      name: 'points',
+      type: 'PointCloud',
+      description:
+        'control points for the spline, in the order they should be visited. Typically wired from [points/list](../../points/list) (drawn in its 2D editor) but any PointCloud-producing node works',
+    },
+    {
+      name: 'width',
+      type: 'Float',
+      default: 4,
+      description: 'full width of the path in world units; the carve / extrude consumers use width/2 as the inner half-width',
+    },
+    {
+      name: 'samples_per_segment',
+      type: 'Int',
+      default: 16,
+      min: 1,
+      description: 'resample resolution between consecutive control points; higher = smoother distance queries downstream',
+    },
+  ],
+  outputs: [
+    {
+      name: 'path',
+      type: 'Path',
+      description: 'resampled polyline (XYZ samples) plus the authored width. Consume with [path/mask](../../path/mask) or [path/carve-heightfield](../../path/carve-heightfield)',
+    },
+  ],
+  doc: {
+    summary: 'Smooth a PointCloud of control points into a resampled Catmull-Rom spline.',
+    description: `
+Takes a PointCloud (typically authored in [points/list](../../points/list)\'s
+2D editor) and tessellates a uniform Catmull-Rom curve through every
+point, resampled at \`samples_per_segment\` per segment.
+
+The curve passes through every control point (which is what you usually
+want for road/river authoring — the points mark the corners of the
+route) with smooth tangents at each one. Two control points collapse to
+a straight line; three or more start to curve.
+
+The output \`Path\` is the resampled polyline plus a width. Feed it
+into [path/mask](../../path/mask) to rasterise a "where the path goes"
+mask, or [path/carve-heightfield](../../path/carve-heightfield) to lower
+the terrain along its route (roads / riverbeds).
+
+Endpoint behaviour: phantom controls are extrapolated by reflecting the
+second point through the first (symmetrically at the tail), so the first
+and last segments curve sensibly without the user having to author
+sacrificial dummy points outside the desired route.
+`,
+    sampleGraph: () => {
+      const g = createGraph();
+      // Sample: a point-list with a small S-curve feeding the spline.
+      const pts = addNode(g, 'points/list', {
+        id: 'pts',
+        position: { x: 0, y: 0 },
+        inputValues: {
+          points: [[-4, 0, -3], [0, 0, 1], [4, 0, -3]],
+        },
+      });
+      const spline = addNode(g, 'path/spline', {
+        id: 'spline',
+        position: { x: 240, y: 0 },
+        inputValues: { width: 4, samples_per_segment: 16 },
+      });
+      addEdge(g, { node: pts.id, socket: 'points' }, { node: spline.id, socket: 'points' });
+      return { graph: g, rootNodeId: 'spline' };
+    },
+  },
+  evaluate(_ctx, inputs): { path: PathValue } {
+    const width = inputs.width as number;
+    const samplesPerSegment = inputs.samples_per_segment as number;
+    const pc = inputs.points as PointCloudValue | undefined;
+
+    const n = pc?.count ?? 0;
+    if (!pc || n < 2) {
+      // Nothing to interpolate. Empty polyline is a valid no-op for
+      // consumers (carve = identity, extrude = empty geometry).
+      return { path: { samples: new Float32Array(0), count: 0, width } };
+    }
+
+    // Extract control points by index. Reading from the typed array
+    // directly avoids the per-segment four lookups via an `at(i)`
+    // function; bounds-check + reflection is folded into `at` below.
+    const pos = pc.positions;
+    const at = (i: number): [number, number, number] => {
+      if (i < 0) {
+        return [
+          2 * pos[0]! - pos[3]!,
+          2 * pos[1]! - pos[4]!,
+          2 * pos[2]! - pos[5]!,
+        ];
+      }
+      if (i >= n) {
+        const a = (n - 1) * 3;
+        const b = (n - 2) * 3;
+        return [
+          2 * pos[a]! - pos[b]!,
+          2 * pos[a + 1]! - pos[b + 1]!,
+          2 * pos[a + 2]! - pos[b + 2]!,
+        ];
+      }
+      const o = i * 3;
+      return [pos[o]!, pos[o + 1]!, pos[o + 2]!];
+    };
+
+    // Uniform Catmull-Rom basis. q(t) = 0.5·((2·p1) + (−p0 + p2)·t +
+    // (2·p0 − 5·p1 + 4·p2 − p3)·t² + (−p0 + 3·p1 − 3·p2 + p3)·t³).
+    const segments = n - 1;
+    const total = segments * samplesPerSegment + 1;
+    const samples = new Float32Array(total * 3);
+    let out = 0;
+    for (let s = 0; s < segments; s++) {
+      const p0 = at(s - 1);
+      const p1 = at(s);
+      const p2 = at(s + 1);
+      const p3 = at(s + 2);
+      for (let i = 0; i < samplesPerSegment; i++) {
+        const t = i / samplesPerSegment;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        samples[out + 0] = 0.5 * (
+          (2 * p1[0]) +
+          (-p0[0] + p2[0]) * t +
+          (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 +
+          (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3
+        );
+        samples[out + 1] = 0.5 * (
+          (2 * p1[1]) +
+          (-p0[1] + p2[1]) * t +
+          (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 +
+          (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3
+        );
+        samples[out + 2] = 0.5 * (
+          (2 * p1[2]) +
+          (-p0[2] + p2[2]) * t +
+          (2 * p0[2] - 5 * p1[2] + 4 * p2[2] - p3[2]) * t2 +
+          (-p0[2] + 3 * p1[2] - 3 * p2[2] + p3[2]) * t3
+        );
+        out += 3;
+      }
+    }
+    // Pin the very last sample to the final control point exactly.
+    // (At t=1 of the last segment the formula evaluates to p2, which is
+    // the last control point — so this is mostly a fp-cleanup.)
+    const last = (n - 1) * 3;
+    samples[out + 0] = pos[last]!;
+    samples[out + 1] = pos[last + 1]!;
+    samples[out + 2] = pos[last + 2]!;
+
+    return { path: { samples, count: total, width } };
+  },
+};
+
+----- END SOURCE src/nodes/path-spline.ts -----
+
+----- BEGIN SOURCE test/unit/path-spline.test.ts -----
+https://github.com/greggman/sedon/blob/427e06543f5b0b76769a3aa8bfd41dbb1c5feda1/test/unit/path-spline.test.ts
+BLOB 2a3d6321c84573b8d0f7450d82a14c420dfac84e
+// path/spline consumes a PointCloud of control points (typically
+// authored in points/list) and emits a resampled Catmull-Rom
+// polyline as a Path. The interface pins:
+//   • count = (n - 1) * samples_per_segment + 1 for n ≥ 2 controls
+//   • count = 0 for fewer than 2 controls (downstream consumers
+//     treat empty paths as no-ops)
+//   • first sample ≈ first control point (the curve passes through
+//     every control)
+//   • last sample EQUALS the last control point (we pin it explicitly
+//     to clean up floating-point drift)
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { pathSplineNode } from '../../src/nodes/path-spline.js';
+import type { PathValue, PointCloudValue } from '../../src/core/resources.js';
+import type { NodeContext } from '../../src/core/node-def.js';
+
+function pcOf(...points: [number, number, number][]): PointCloudValue {
+  const positions = new Float32Array(points.length * 3);
+  for (let i = 0; i < points.length; i++) {
+    positions[i * 3 + 0] = points[i]![0];
+    positions[i * 3 + 1] = points[i]![1];
+    positions[i * 3 + 2] = points[i]![2];
+  }
+  return { positions, count: points.length };
+}
+
+function runSpline(
+  points: PointCloudValue,
+  width = 4,
+  samplesPerSegment = 16,
+): PathValue {
+  const result = pathSplineNode.evaluate(
+    {} as NodeContext,
+    { points, width, samples_per_segment: samplesPerSegment },
+  );
+  return (result as { path: PathValue }).path;
+}
+
+test('path/spline emits empty polyline for fewer than 2 control points', () => {
+  assert.equal(runSpline(pcOf()).count, 0);
+  assert.equal(runSpline(pcOf([0, 0, 0])).count, 0);
+});
+
+test('path/spline preserves width regardless of point count', () => {
+  assert.equal(runSpline(pcOf(), 7.5).width, 7.5);
+  assert.equal(runSpline(pcOf([0, 0, 0], [1, 0, 0]), 7.5).width, 7.5);
+});
+
+test('path/spline sample count = (n-1) * samples_per_segment + 1', () => {
+  const path = runSpline(pcOf([0, 0, 0], [10, 0, 0], [20, 0, 5]), 4, 8);
+  // 2 segments × 8 + 1 closing sample = 17.
+  assert.equal(path.count, 17);
+  assert.equal(path.samples.length, 17 * 3);
+});
+
+test('path/spline passes through first and last control points', () => {
+  const first: [number, number, number] = [-5, 0, -3];
+  const last: [number, number, number] = [7, 0, 4];
+  const path = runSpline(pcOf(first, [0, 0, 1], last), 4, 16);
+  // First sample is exactly the first control (Catmull-Rom q(0) = p1).
+  assert.ok(Math.abs(path.samples[0]! - first[0]) < 1e-5);
+  assert.ok(Math.abs(path.samples[1]! - first[1]) < 1e-5);
+  assert.ok(Math.abs(path.samples[2]! - first[2]) < 1e-5);
+  // Last sample is pinned to the last control exactly.
+  const o = (path.count - 1) * 3;
+  assert.equal(path.samples[o + 0], last[0]);
+  assert.equal(path.samples[o + 1], last[1]);
+  assert.equal(path.samples[o + 2], last[2]);
+});
+
+test('path/spline two-point path produces straight-line samples', () => {
+  // With only two controls, the reflection-extrapolated phantoms make
+  // every interior sample lerp linearly between p1 and p2. Verify a
+  // few midpoints.
+  const path = runSpline(pcOf([0, 0, 0], [10, 0, 0]), 4, 4);
+  // 1 segment × 4 + 1 closing = 5 samples.
+  assert.equal(path.count, 5);
+  // Sample at t=0.5 (index 2) should be at x=5.
+  assert.ok(Math.abs(path.samples[2 * 3 + 0]! - 5) < 1e-5);
+});
+
+----- END SOURCE test/unit/path-spline.test.ts -----
+
+BATCH 2: 10 additional source files. Missing: none.
