@@ -4411,3 +4411,3565 @@ test('path/spline two-point path produces straight-line samples', () => {
 ----- END SOURCE test/unit/path-spline.test.ts -----
 
 BATCH 2: 10 additional source files. Missing: none.
+
+================================================================================
+REPO holoduke/vibe
+COMMIT fe8c16c8caa0139f73d048a478cc85ea1fa74b91
+Further rendering and animation research. Weather surface shader and road sampling; motion matcher dependencies need independent review. CPU atmosphere setup contains Vulkan-specific bindings; use for resource layout and pass scheduling, not direct integration.
+LICENSE https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/LICENSE
+BLOB a17602e062d1edd9c991ef606d1a80ea38f18a49
+MIT License
+
+Copyright (c) 2026 holoduke
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----- BEGIN SOURCE shaders/weather_surface.glsl -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/weather_surface.glsl
+BLOB b42f458ab32cea61be7b63a694a311f419058340
+// Weather on surfaces over time: one pixel's share of the weather state that environment.cpp
+// steps in game time (engine/weather_surface.h; scene.weather / scene.weather_b, scene_ubo.glsl).
+// Used by deferred_lighting.frag (every mesh, car and person), the raymarched ground
+// (terrain_rm_main_gi.glsl) and the glass (glass.frag). Include after scene_ubo.glsl.
+// With WX_RAYS defined (deferred_lighting.frag, after its ray helpers) also wx_sky_cover.
+
+float wx_h12(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+// How wet a surface is now, 0..1: the film the rain left less what has dried since. `rate` is the
+// surface's own drying speed (1 standard; porous / rough and upright faces faster, smooth stone
+// and metal slower, under a crown slower), `sunlit` 0..1 how much of the sun's drying it gets.
+// (the same rule as WeatherSurface::wet_at)
+float wx_wet(float rate, float sunlit) {
+    float D = (scene.weather.y + scene.weather_b.x * clamp(sunlit, 0.0, 1.0)) * rate;
+    return scene.weather.x * (1.0 - smoothstep(0.0, 1.0, D));
+}
+float wx_puddle() { return scene.weather.z; }
+
+// A surface's drying rate from what the G-buffer knows: rough (porous: plaster, wood, cloth,
+// soil) dries faster than smooth (polished stone, paint, metal); upright faces shed their water.
+float wx_rate(float roughness, vec3 N) {
+    return mix(0.75, 1.45, smoothstep(0.30, 0.85, roughness)) * mix(1.0, 1.6, 1.0 - smoothstep(0.35, 0.85, N.y));
+}
+
+// Water running down a steep face in heavy rain (scene.weather.w): thin streams along the fall
+// line, wobbling, broken, with pulses running down them. Roads from ~5 degrees, walls fully.
+// `px` = metres a pixel covers there (beyond a few pixels a stream is only its mean darkening).
+// Returns its strength 0..1; `tilt` = how it leans the normal across the stream (a rounded bead).
+float wx_streams(vec3 wp, vec3 N, float t, float px, out vec3 tilt) {
+    tilt = vec3(0.0);
+    float R = scene.weather.w;
+    if (R < 0.01) return 0.0;
+    float s = length(N.xz);                                  // sine of the slope
+    float steep = smoothstep(0.08, 0.20, s) * smoothstep(-0.25, 0.0, N.y);   // (not on faces turned down)
+    if (steep < 0.01) return 0.0;
+    vec3 g = normalize(vec3(0.0, -1.0, 0.0) + N * N.y);     // the fall line in the surface
+    vec3 a = normalize(cross(N, g));                          // across it
+    float u = dot(wp, a), v = dot(wp, g);
+    float sp = mix(0.9, 0.45, smoothstep(0.3, 0.9, s));      // streams this far apart (m)
+    float wob = 0.30 * sin(v * 0.9 + u * 0.4) + 0.15 * sin(v * 2.3 - u * 1.1);
+    float x = u / sp + wob;
+    float id = floor(x);
+    float h1 = wx_h12(vec2(id, 3.1)), h2 = wx_h12(vec2(id, 7.7)), h3 = wx_h12(vec2(id, 11.3));
+    float on = step(h1, 0.25 + 0.55 * R);
+    float f = fract(x) - 0.5 - (h2 - 0.5) * 0.5;
+    float w = (0.035 + 0.05 * h3) * (0.7 + 0.6 * R) / sp;   // half width, in cells
+    float seg = smoothstep(0.15, 0.45, 0.5 + 0.5 * sin(v * (0.25 + 0.2 * h2) + id * 2.3));
+    float pulse = 0.65 + 0.35 * smoothstep(0.55, 1.0, fract(v * 0.8 - t * (1.2 + 0.8 * h3) + h1 * 5.0));
+    float pxc = px / sp;                                      // a pixel, in cells
+    float far_k = smoothstep(0.5 * w, 2.0 * w, pxc);          // 1: the stream is under a pixel
+    float prof = 1.0 - smoothstep(w * 0.45 + 0.5 * pxc, w + 0.5 * pxc, abs(f));
+    float mean = w * 1.2;                                     // (its share of a cell, seen from far)
+    float m = mix(prof, mean, far_k) * on * seg;
+    tilt = a * clamp(f / max(w, 1e-3), -1.0, 1.0) * 0.6 * prof * (1.0 - far_k);
+    return clamp(R * steep * m * mix(pulse, 1.0, far_k), 0.0, 1.0);
+}
+
+// Rain drops on glass (glass.frag): beads sitting on the pane (scene.weather_b.y: they outlast the
+// wet film) and, while it rains on an upright pane, drops running down with a wet trail. Nothing
+// on a pane with a roof on both sides of it. `px` = metres a pixel covers (drops are millimetres:
+// they fade out past ~1 cm a pixel, the pane keeps a faint haze). Returns xyz = how the drops
+// bend the pane's normal (world), w = how much of the pixel is drop.
+// `car_wet` >= 0: the glass of a car, which carries its own wetness (scene_ubo.glsl car_wet_at).
+vec4 wx_glass_drops(vec3 wp, vec3 N, float px, float car_wet) {
+    float G = scene.weather_b.y, rn = scene.weather_b.w;
+    if (car_wet >= 0.0) { G = car_wet * 0.9; rn *= smoothstep(0.3, 0.8, car_wet); }
+    else if (scene_sheltered(wp + N * 0.3) && scene_sheltered(wp - N * 0.3)) return vec4(0.0);
+    if (G < 0.01 && rn < 0.02) return vec4(0.0);
+    vec3 tx = cross(vec3(0.0, 1.0, 0.0), N);
+    tx = dot(tx, tx) > 1e-4 ? normalize(tx) : vec3(1.0, 0.0, 0.0);
+    vec3 ty = cross(N, tx);                                  // up along an upright pane
+    vec2 q = vec2(dot(wp, tx), dot(wp, ty));
+    float vert = 1.0 - abs(N.y);
+    float vis = 1.0 - smoothstep(0.004, 0.012, px);
+    if (vis < 0.01) return vec4(0.0, 0.0, 0.0, 0.10 * G);
+    vec2 n2 = vec2(0.0);
+    float cov = 0.0;
+    // beads, two sizes
+    for (int L = 0; L < 2; ++L) {
+        float cs = L == 0 ? 0.016 : 0.009;
+        vec2 gq = q / cs + float(L) * vec2(0.37, 0.71);
+        vec2 id = floor(gq);
+        vec2 f = fract(gq) - 0.5;
+        float h = wx_h12(id + float(L) * 17.0);
+        if (h > G * (L == 0 ? 0.55 : 0.8)) continue;
+        vec2 c = (vec2(wx_h12(id + 3.3), wx_h12(id + 9.1)) - 0.5) * 0.45;
+        float r = 0.16 + 0.24 * wx_h12(id + 5.7);
+        vec2 d = f - c;
+        d.y *= mix(1.0, 0.82, vert);                           // (a bead on an upright pane sags)
+        float l = length(d) / r;
+        if (l < 1.0) {
+            float k = 1.0 - smoothstep(0.80, 1.0, l);
+            n2 += d / r * 0.9 * k;
+            cov = max(cov, k);
+        }
+    }
+    // running drops while it rains on an upright pane: one per 3 cm column now and then
+    if (rn > 0.02 && vert > 0.5) {
+        float cw = 0.03, period = 0.55;
+        float col = floor(q.x / cw);
+        float h = wx_h12(vec2(col, 41.0));
+        if (h < rn * 0.6) {
+            float sp = 0.06 + 0.16 * wx_h12(vec2(col, 43.0));
+            float y = mod(q.y + scene.water_params.w * sp + h * 7.0, period);   // 0 at the head, up the trail
+            float xo = (fract(q.x / cw) - 0.5) * cw + 0.003 * sin(q.y * 40.0 + col);
+            float hr = 0.0045;
+            vec2 d = vec2(xo, y - hr) / hr;
+            float l = length(d);
+            if (l < 1.0) {
+                float k = 1.0 - smoothstep(0.75, 1.0, l);
+                n2 += d * 0.9 * k;
+                cov = max(cov, k);
+            } else if (y > hr && y < 0.16) {
+                float tw = 0.0012 * (1.0 - y / 0.16);
+                float k = (1.0 - smoothstep(tw * 0.5, tw, abs(xo))) * 0.5;
+                n2 += vec2(xo / max(tw, 1e-4), 0.0) * 0.4 * k;
+                cov = max(cov, k);
+            }
+        }
+    }
+    return vec4((tx * n2.x + ty * n2.y) * vis, max(cov * vis, 0.10 * G));
+}
+
+#ifdef WX_SHELTER_MAP
+// THE SHELTER MAP (weather_shelter.cpp / weather_shelter.comp; scene binding 66, window in
+// scene.weather_c): what is over the ground round the player, traced from above. Returns
+// x = 1 under a roof (anything solid more than ~0.3 m over the point: a mesh roof, the station's
+// canopy, a bridge, a car), y = how much a crown's leaves over it hold back (0 .. 0.95). Outside
+// the window (or with no map: dry weather, VIBE_NO_SHELTER_MAP) the listed shelter boxes only.
+layout(set = 0, binding = 66) uniform sampler2D u_wx_shelter;
+vec2 wx_cover(vec3 wp) {
+    if (scene_sheltered(wp)) return vec2(1.0, 0.0);
+    vec4 W = scene.weather_c;
+    if (W.z <= 0.0) return vec2(0.0);
+    vec2 uv = (wp.xz - W.xy) / W.z;
+    float edge = min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y));
+    if (edge <= 0.0) return vec2(0.0);
+    vec4 s = textureLod(u_wx_shelter, uv, 0.0);
+    float h = wp.y - W.w;
+    float fade = smoothstep(0.0, 0.04, edge);
+    float roof = smoothstep(0.25, 0.6, s.r - h);
+    float crown = s.g * smoothstep(0.2, 1.0, s.b - h);
+    return vec2(roof, crown) * fade;
+}
+#endif
+
+#ifdef WX_RAYS
+// One ray straight up (40 m) from a surface: 1 = a roof - anything solid over it (no rain, no
+// snow reaches it); else how much the leaves of a crown over it hold back, 0 (open sky) .. 0.95.
+// A person's traced copy is looked through (a ray from a shoulder meets its own head).
+float wx_sky_cover(vec3 o) {
+    float T = 1.0;
+    float t0 = 0.0;
+    for (int k = 0; k < 3; ++k) {
+        rayQueryEXT rq;
+        rayQueryInitializeEXT(rq, topLevelAS, gl_RayFlagsTerminateOnFirstHitEXT, 0x01u, o + vec3(0.0, t0, 0.0), 0.001, vec3(0.0, 1.0, 0.0), 40.0 - t0);
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+                vec4 s = leaf_card_sample(rq);
+                if (s.a > 0.33 && max(max(s.r, s.g), s.b) > 1e-3) T *= 0.6;     // (a leaf: some rain still drips by; bare twigs none)
+            }
+        }
+        if (rayQueryGetIntersectionTypeEXT(rq, true) != gl_RayQueryCommittedIntersectionTriangleEXT) break;
+        if (rayQueryGetIntersectionInstanceShaderBindingTableRecordOffsetEXT(rq, true) != 1u) return 1.0;
+        t0 += rayQueryGetIntersectionTEXT(rq, true) + 0.01;
+        if (t0 > 39.0) break;
+    }
+    return min(1.0 - T, 0.95);
+}
+#endif
+
+----- END SOURCE shaders/weather_surface.glsl -----
+
+----- BEGIN SOURCE shaders/road_at.glsl -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/road_at.glsl
+BLOB ad9ea696c70263c117df2918074ab044b9494701
+// road_at.glsl - moved from terrain_rm_shading_helpers.glsl unchanged (2026-12-04): the ground's scans without
+// their tile showing, for the ground and for a mesh's asphalt (cube.frag) alike. Needs noise2 (road_field.glsl),
+// tile_h21 (scene_ubo.glsl), u_albedo[] / u_normal[].
+#ifndef ROAD_AT_GLSL
+#define ROAD_AT_GLSL
+#include "normal_map.glsl"   // nm_full: a two-channel normal map's blue put back
+// One of the photo-scanned ground sets at `uv`: normal + height (u_normal[idx]) and colour
+// (u_albedo[idx]).
+// ---- Anti-tiling for the tiled ground scans (the reference game's remedy) ----
+// A scan laid out as a plain repeat shows its tile as a grid. So the plane is cut into cells of
+// two tiles, and every cell lays the scan its own way: turned by a quarter, a half or three
+// quarters of a turn and shifted (a quarter turn keeps the texels square on the pixels, so the
+// mip is the same). The cells' borders are bent by noise - no straight seams -, and within 9 % of
+// a cell from a border the neighbouring cell's layout is sampled too and the two are blended
+// (half and half on the border itself), so there is no seam to see: one sample over most of the
+// ground, two near a border, three near a corner. Where a tile is smaller than a few pixels
+// (lod 7 and up) the blend is left out: nothing of a seam is resolved there. A sampled normal is
+// turned back by its cell's angle. The baked ground texture and the per-pixel path both come
+// through here, so they cannot differ. (A cell's turn is hashed from its number modulo 32.)
+struct RmAt { vec2 uv[3]; vec2 cs[3]; float w[3]; int n; };
+void rm_at_cell(inout RmAt A, vec2 cell, vec2 uv, float w) {
+    float h = tile_h21(cell - 32.0 * floor(cell / 32.0) + 0.37);
+    float k = floor(h * 4.0);
+    vec2 cs = k < 0.5 ? vec2(1.0, 0.0) : (k < 1.5 ? vec2(0.0, 1.0) : (k < 2.5 ? vec2(-1.0, 0.0) : vec2(0.0, -1.0)));
+    A.cs[A.n] = cs;
+    A.uv[A.n] = vec2(cs.x * uv.x - cs.y * uv.y, cs.y * uv.x + cs.x * uv.y) + vec2(fract(h * 7.13), fract(h * 13.7));
+    A.w[A.n] = w;
+    A.n++;
+}
+RmAt rm_at(vec2 uv, float lod) {
+    RmAt A;
+    A.n = 0;
+    vec2 p = uv * 0.5 + (vec2(noise2(uv * 0.61 + 3.7), noise2(uv * 0.61 + 21.3)) - 0.5) * 0.30;
+    vec2 c = floor(p), f = p - c;
+    vec2 wn = lod < 7.0 ? 0.5 * (1.0 - smoothstep(0.0, 0.09, min(f, 1.0 - f))) : vec2(0.0);
+    rm_at_cell(A, c, uv, (1.0 - wn.x) * (1.0 - wn.y) + wn.x * wn.y);
+    if (wn.x > 0.004) rm_at_cell(A, c + vec2(f.x < 0.5 ? -1.0 : 1.0, 0.0), uv, wn.x * (1.0 - wn.y));
+    if (wn.y > 0.004) rm_at_cell(A, c + vec2(0.0, f.y < 0.5 ? -1.0 : 1.0), uv, wn.y * (1.0 - wn.x));
+    return A;
+}
+vec4 rm_at_normal(int idx, RmAt A, float lod) {
+    vec4 n = vec4(0.0);
+    for (int i = 0; i < A.n; ++i) {
+        vec4 s = textureLod(u_normal[idx], A.uv[i], lod);
+        s.xyz = nm_full(s.xyz);
+        vec2 v = s.xy - 0.5, cs = A.cs[i];
+        n += vec4(vec2(cs.x * v.x + cs.y * v.y, cs.x * v.y - cs.y * v.x) + 0.5, s.zw) * A.w[i];
+    }
+    return n;
+}
+vec3 rm_at_albedo(int idx, RmAt A, float lod) {
+    vec3 a = vec3(0.0);
+    for (int i = 0; i < A.n; ++i) a += textureLod(u_albedo[idx], A.uv[i], lod).rgb * A.w[i];
+    return a;
+}
+void rm_det_sample(int idx, vec2 uv, float lod, out vec4 n, out vec3 a) {
+    RmAt A = rm_at(uv, lod);
+    n = rm_at_normal(idx, A, lod);
+    a = rm_at_albedo(idx, A, lod);
+}
+#endif
+
+----- END SOURCE shaders/road_at.glsl -----
+
+----- BEGIN SOURCE src/anim/motion_matcher.h -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/anim/motion_matcher.h
+BLOB 2f1b1f9bbbcd359b8d9273812f4b9624115b2909
+#pragma once
+// Motion matching for grounded locomotion: keeps a play position in the database, advances
+// it, and several times a second asks the database for a better frame - one that continues
+// the pose the character is in and goes where the controller is about to take it.
+//
+// The game moves far faster than a person in a capture studio (8 - 12 m/s against 1 - 2), so
+// the request is made at the capture's scale: speeds are mapped into the captured range and
+// the predicted path is shrunk by the same factor. What is left of the difference is covered
+// downstream by playback rate, stride warping and lean (never by distorting the controller).
+#include "anim/motion_db.h"
+#include "anim/trajectory.h"
+
+namespace vibe::anim {
+
+struct MatcherParams {
+    float search_interval = 0.10f;      // seconds between searches while nothing changes
+    float change_interval = 0.04f;      // ... when the request changed (new direction, speed, stance)
+    float change_speed = 0.35f;         // m/s (capture scale) of request change that counts as "changed"
+    float min_switch_interval = 0.07f;  // never switch clips more often than this (no thrashing)
+    float keep_ratio = 0.90f;           // stay unless the best cost is below this share of the current one ...
+    float keep_margin = 0.02f;          // ... by at least this much
+    int   min_hop_frames = 8;           // a jump of fewer frames within the same clip is not worth a transition
+    // HYSTERESIS (2026-12-02): a request that has held still for steady_time keeps what plays unless the best is
+    // below steady_keep_ratio of it - a steady 1.6 m/s walk hopped between start clips 3.5 times a second
+    // (vibe_animbench posture), each hop a small restart of the gait.
+    float steady_time = 0.35f;
+    float steady_keep_ratio = 0.65f;
+    float steady_max_speed = 2.5f;      // game m/s: only the walking band (a run or sprint switching on is the start of a cut or a stop)
+    // Speed mapping game -> capture: 1:1 up to walk_speed, then easing toward run_speed.
+    float walk_speed = 1.0f;
+    float run_speed = 2.1f;
+    float speed_knee = 2.5f;
+    // High-speed split: above fast_speed (game m/s) the path counts for more against the pose,
+    // so reversals at speed pick the new direction at once.
+    float fast_speed = 5.0f;
+    float fast_pose_weight = 0.55f;
+    // A best match whose path cost is above this did not really fit: the request is outside
+    // what was captured. The search is then repeated by path alone (directional fallback).
+    float fallback_traj_cost = 9.0f;
+};
+
+struct MatcherInput {
+    Trajectory traj;                    // game scale, character frame
+    glm::vec2  velocity{0.0f};          // game scale, character frame (x right, z back)
+    uint32_t   require_tags = kTagLocomotion;
+    uint32_t   exclude_tags = 0;
+    float      rate = 1.0f;             // playback rate
+    bool       force_search = false;    // e.g. after landing
+};
+
+struct MatcherState {
+    int       frame = -1;               // database frame; -1 = nothing playing yet
+    float     frac = 0.0f;
+    bool      mirrored = false;
+    float     since_search = 1e9f, since_switch = 1e9f;
+    glm::vec2 last_request{0.0f};
+    float     steady = 0.0f;            // seconds the request has stayed within change_speed of steady_ref
+    glm::vec2 steady_ref{0.0f};
+    uint32_t  last_tags = 0;
+    // debug / statistics
+    MotionMatch last_match;             // the candidate the last search found
+    float       last_current_cost = 0.0f;
+    bool        last_fallback = false;
+    uint32_t    searches = 0, switches = 0;
+};
+
+struct MatcherOutput {
+    int       clip = -1;
+    float     time = 0.0f;              // seconds into the clip
+    bool      mirrored = false;
+    bool      switched = false;         // jumped to another place this update: inertialise
+    bool      searched = false;
+    glm::vec2 root_vel{0.0f};           // the animation's own velocity (character frame, capture scale)
+    float     yaw_rate = 0.0f;
+    float     hips_y = 0.0f;
+    bool      contact[2] = { false, false };    // left, right (after mirroring)
+    float     speed_scale = 1.0f;       // capture speed / game speed of the request (<= 1)
+};
+
+// Game speed -> the capture's equivalent.
+float capture_speed(float game_speed, const MatcherParams& p);
+
+MatcherOutput update_matcher(const MotionDatabase& db, MatcherState& st, const MatcherInput& in, const MatcherParams& p, float dt);
+// Jump straight to a database frame (used by the airborne model); reports it as a switch.
+MatcherOutput matcher_goto(const MotionDatabase& db, MatcherState& st, int frame, bool mirrored);
+// The output for the state as it is (no advance, no search).
+MatcherOutput matcher_output(const MotionDatabase& db, const MatcherState& st);
+
+}  // namespace vibe::anim
+
+----- END SOURCE src/anim/motion_matcher.h -----
+
+----- BEGIN SOURCE src/anim/motion_matcher.cpp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/anim/motion_matcher.cpp
+BLOB 27a347431f4e8065508fb9e1ab79eb4fef918529
+#include "anim/motion_matcher.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace vibe::anim {
+
+float capture_speed(float s, const MatcherParams& p) {
+    if (s <= p.walk_speed) return s;
+    return p.walk_speed + (p.run_speed - p.walk_speed) * (1.0f - std::exp(-(s - p.walk_speed) / std::max(p.speed_knee, 1e-3f)));
+}
+
+MatcherOutput matcher_output(const MotionDatabase& db, const MatcherState& st) {
+    MatcherOutput o;
+    if (st.frame < 0 || !db.ok()) return o;
+    const uint32_t f = uint32_t(st.frame);
+    const MotionRange& r = db.range_of(f);
+    const uint32_t f1 = std::min(f + 1, r.first + r.count - 1);
+    const MotionFrameInfo& a = db.info(f);
+    const MotionFrameInfo& b = db.info(f1);
+    const float sx = st.mirrored ? -1.0f : 1.0f;
+    o.clip = r.clip;
+    o.time = db.time_in_clip(f, st.frac);
+    o.mirrored = st.mirrored;
+    o.root_vel = glm::vec2(sx * glm::mix(a.root_vel_x, b.root_vel_x, st.frac), glm::mix(a.root_vel_z, b.root_vel_z, st.frac));
+    o.yaw_rate = sx * glm::mix(a.yaw_rate, b.yaw_rate, st.frac);
+    o.hips_y = glm::mix(a.hips_y, b.hips_y, st.frac);
+    const bool cl = (a.contact & 1) != 0, cr = (a.contact & 2) != 0;
+    o.contact[0] = st.mirrored ? cr : cl;
+    o.contact[1] = st.mirrored ? cl : cr;
+    return o;
+}
+
+MatcherOutput matcher_goto(const MotionDatabase& db, MatcherState& st, int frame, bool mirrored) {
+    st.frame = std::clamp(frame, 0, int(db.frames()) - 1);
+    st.frac = 0.0f;
+    st.mirrored = mirrored;
+    st.since_switch = 0.0f;
+    ++st.switches;
+    MatcherOutput o = matcher_output(db, st);
+    o.switched = true;
+    return o;
+}
+
+MatcherOutput update_matcher(const MotionDatabase& db, MatcherState& st, const MatcherInput& in, const MatcherParams& p, float dt) {
+    if (!db.ok()) return MatcherOutput{};
+    // ---- advance ----
+    bool at_end = false;
+    if (st.frame >= 0) {
+        const MotionRange& r = db.range_of(uint32_t(st.frame));
+        st.frac += dt * db.sample_rate() * in.rate;
+        const int whole = int(std::floor(st.frac));
+        st.frame += whole;
+        st.frac -= float(whole);
+        const int last = int(r.first + r.count) - 2;                // the frame before the last: frame + 1 stays valid
+        if (st.frame >= last) { st.frame = std::max(last, int(r.first)); st.frac = 0.0f; at_end = true; }
+        // a range that no longer fits the request (stance changed) cannot be kept
+        if ((r.tags & in.require_tags) != in.require_tags || (r.tags & in.exclude_tags) != 0) at_end = true;
+    }
+    st.since_search += dt;
+    st.since_switch += dt;
+
+    // ---- the request at capture scale ----
+    const float speed = glm::length(in.velocity);
+    float end_speed = glm::length(in.traj.vel_end);
+    const float ref = std::max(speed, end_speed);
+    const float k = ref > 1e-3f ? capture_speed(ref, p) / ref : 1.0f;
+    const glm::vec2 request = in.traj.vel_end * k;
+
+    const bool changed = glm::length(request - st.last_request) > p.change_speed || in.require_tags != st.last_tags;
+    // (measured from where the request settled, not from the last search: a slow stop or a turn creeping
+    //  under change_speed a search at a time is no steady request)
+    if (changed || glm::length(request - st.steady_ref) > p.change_speed) { st.steady = 0.0f; st.steady_ref = request; }
+    else st.steady += dt;
+    const bool due = st.frame < 0 || at_end || in.force_search || st.since_search >= p.search_interval ||
+                     (changed && st.since_search >= p.change_interval);
+    bool switched = false, searched = false;
+    if (due) {
+        searched = true;
+        st.since_search = 0.0f;
+        st.last_request = request;
+        st.last_tags = in.require_tags;
+        ++st.searches;
+        MotionQuery q;
+        q.require_tags = in.require_tags;
+        q.exclude_tags = in.exclude_tags;
+        // (a request held steady in the walking band: no start, stop or turn take - they were what a steady
+        //  1.28 m/s sidestep and a 1.6 m/s walk played, stopping and going again every second)
+        const bool steady_band = st.steady >= p.steady_time && ref > 0.3f && ref < p.steady_max_speed;
+        if (steady_band) q.exclude_tags |= kTagTransition;
+        if (st.frame >= 0) db.raw_features(uint32_t(st.frame), st.mirrored, q.raw);
+        for (int h = 0; h < MotionSchema::kHorizons; ++h) {
+            q.raw[15 + 2 * h] = in.traj.pos[h].x * k;
+            q.raw[16 + 2 * h] = in.traj.pos[h].y * k;
+            q.raw[21 + 2 * h] = in.traj.dir[h].x;
+            q.raw[22 + 2 * h] = in.traj.dir[h].y;
+        }
+        float pose_w = st.frame < 0 ? 0.0f : 1.0f;
+        if (speed > p.fast_speed) pose_w *= p.fast_pose_weight;
+        q.group_weight[kFootPos] = q.group_weight[kFootVel] = q.group_weight[kHipVel] = pose_w;
+        MotionMatch best = db.search(q);
+        if (best.frame < 0 && steady_band) { q.exclude_tags = in.exclude_tags; best = db.search(q); }
+        st.last_fallback = false;
+        if (best.frame >= 0 && best.group_cost[kTrajPos] + best.group_cost[kTrajDir] > p.fallback_traj_cost && pose_w > 0.0f) {
+            // Nothing captured continues this pose toward that path: choose by the path alone.
+            q.group_weight[kFootPos] = q.group_weight[kFootVel] = q.group_weight[kHipVel] = 0.0f;
+            best = db.search(q);
+            st.last_fallback = true;
+        }
+        st.last_match = best;
+        float cur_cost = 1e30f;
+        const bool keepable = st.frame >= 0 && !at_end;
+        if (keepable) cur_cost = db.cost(q, uint32_t(st.frame), st.mirrored).cost;
+        if (keepable && (q.exclude_tags & kTagTransition) && (db.range_of(uint32_t(st.frame)).tags & kTagTransition)) cur_cost = 1e30f;   // (leave it)
+        st.last_current_cost = keepable ? cur_cost : 0.0f;
+        if (best.frame >= 0) {
+            const bool same_place = st.frame >= 0 && best.mirrored == st.mirrored &&
+                                    &db.range_of(uint32_t(best.frame)) == &db.range_of(uint32_t(st.frame)) &&
+                                    std::abs(best.frame - st.frame) < p.min_hop_frames;
+            // Standing still stays in the idle it is in: turning the view on the spot is not a reason to
+            // restart it somewhere else.
+            const bool idling = keepable && (in.require_tags & kTagIdle) && (db.range_of(uint32_t(st.frame)).tags & kTagIdle);
+            const float keep = steady_band ? std::min(p.keep_ratio, p.steady_keep_ratio) : p.keep_ratio;
+            const bool better = !idling && best.cost < cur_cost * keep - p.keep_margin;
+            const bool allowed = st.since_switch >= p.min_switch_interval;
+            if (!keepable || (better && !same_place && allowed)) {
+                if (!(same_place && !keepable && best.frame == st.frame)) {
+                    st.frame = best.frame;
+                    st.frac = 0.0f;
+                    st.mirrored = best.mirrored;
+                    st.since_switch = 0.0f;
+                    ++st.switches;
+                    switched = true;
+                }
+            }
+        }
+    }
+    MatcherOutput o = matcher_output(db, st);
+    o.switched = switched;
+    o.searched = searched;
+    o.speed_scale = k;
+    return o;
+}
+
+}  // namespace vibe::anim
+
+----- END SOURCE src/anim/motion_matcher.cpp -----
+
+----- BEGIN SOURCE src/engine/vk_engine/render/atmosphere.cpp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/vk_engine/render/atmosphere.cpp
+BLOB 03ec5c27b0c621fc142b7260957b416f61c6568f
+// Physically based sky + aerial perspective (Hillaire 2020, "A Scalable
+// and Production Ready Sky and Atmosphere Rendering Technique").
+//
+//   transmittance LUT  256x64   - once (atmosphere parameters are static)
+//   multi-scatter LUT  32x32    - once
+//   sky-view LUT       192x108  - every frame (sun / camera height)
+//   aerial perspective 32^3     - every frame (camera frustum froxels)
+//
+// One compute pipeline (shaders/atmosphere.comp, pass in a push constant);
+// every image stays in VK_IMAGE_LAYOUT_GENERAL so the same images are
+// storage targets here and sampled textures in compose.frag.
+
+#include "engine/vk_engine/internal.h"
+#include "engine/vk_engine/scene_ubo.h"
+#include "engine/vk_engine/state/atmosphere.h"
+#include "engine/vk_engine/state/fog.h"
+#include "engine/vk_engine/state/clouds.h"
+#include "engine/vk_engine/state/environment.h"
+#include "engine/vk_engine/state/sun_shadow.h"
+#include "engine/vk_engine/state/lights.h"
+#include "engine/vk_initializers.h"
+#include "engine/vk_pipelines.h"
+#include "engine/log.h"
+#include "engine/globe.h"
+
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+namespace vibe {
+
+namespace {
+constexpr uint32_t kTransW = 256, kTransH = 64;
+constexpr uint32_t kMsW = 32, kMsH = 32;
+constexpr uint32_t kSkyW = 192, kSkyH = 108;
+constexpr uint32_t kApN = 32;
+constexpr float kBottomRadiusKm = 6360.0f;
+
+struct AtmoPC {
+    glm::vec4 sun;     // xyz dir toward sun, w = pass
+    glm::vec4 cam;     // xyz planet-space camera (km), w = aerial scale
+    glm::vec4 eye;     // xyz world camera (m), w = AP max distance (km)
+    glm::mat4 inv_vp;
+};
+}  // namespace
+
+void VulkanEngine::init_atmosphere() {
+    auto make = [&](AtmoImage& im, VkImageType type, uint32_t w, uint32_t h, uint32_t d, const char* name) {
+        VkImageCreateInfo ici{};
+        ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        ici.imageType = type;
+        ici.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+        ici.extent = { w, h, d };
+        ici.mipLevels = 1; ici.arrayLayers = 1;
+        ici.samples = VK_SAMPLE_COUNT_1_BIT;
+        ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ici.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VmaAllocationCreateInfo aci{};
+        aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        vk_check(vmaCreateImage(allocator_, &ici, &aci, &im.image, &im.alloc, nullptr), name);
+        VkImageViewCreateInfo vci{};
+        vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        vci.image = im.image;
+        vci.viewType = (type == VK_IMAGE_TYPE_3D) ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
+        vci.format = ici.format;
+        vci.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vk_check(vkCreateImageView(device_, &vci, nullptr, &im.view), name);
+    };
+    make(atmo_->trans, VK_IMAGE_TYPE_2D, kTransW, kTransH, 1, "atmo transmittance");
+    make(atmo_->ms,    VK_IMAGE_TYPE_2D, kMsW, kMsH, 1, "atmo multiscatter");
+    make(atmo_->sky,   VK_IMAGE_TYPE_2D, kSkyW, kSkyH, 1, "atmo skyview");
+    make(atmo_->ap,    VK_IMAGE_TYPE_3D, kApN, kApN, kApN, "atmo aerial");
+    vkinit::one_time_submit(device_, graphics_queue_, graphics_queue_family_, [&](VkCommandBuffer cb) {
+        for (AtmoImage* im : { &atmo_->trans, &atmo_->ms, &atmo_->sky, &atmo_->ap })
+            vkinit::transition_image(cb, im->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        // Sky-view LUT is read by the raymarched terrain BEFORE this frame's
+        // atmosphere dispatch: start it at zero, not undefined memory.
+        VkMemoryBarrier2 mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr,
+                             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                             VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT };
+        VkDependencyInfo di{}; di.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+        VkClearColorValue z{};
+        VkImageSubresourceRange rr{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vkCmdClearColorImage(cb, atmo_->sky.image, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &rr);
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    {
+        VkSamplerCreateInfo si{};
+        si.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+        si.maxLod = 0.0f;
+        vk_check(vkCreateSampler(device_, &si, nullptr, &atmo_->sampler), "atmo sampler");
+    }
+    {
+        VkDescriptorSetLayoutBinding b[6]{};
+        for (int i = 0; i < 6; ++i) {
+            b[i].binding = uint32_t(i);
+            b[i].descriptorType = (i < 2) ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+                                          : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            b[i].descriptorCount = 1;
+            b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo lci{};
+        lci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        lci.bindingCount = 6; lci.pBindings = b;
+        vk_check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &atmo_->set_layout), "atmo set layout");
+        VkDescriptorPoolSize sizes[] = {
+            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 },
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,          4 },
+        };
+        VkDescriptorPoolCreateInfo pci{};
+        pci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        pci.maxSets = 1; pci.poolSizeCount = 2; pci.pPoolSizes = sizes;
+        vk_check(vkCreateDescriptorPool(device_, &pci, nullptr, &atmo_->pool), "atmo pool");
+        VkDescriptorSetAllocateInfo dai{};
+        dai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        dai.descriptorPool = atmo_->pool; dai.descriptorSetCount = 1; dai.pSetLayouts = &atmo_->set_layout;
+        vk_check(vkAllocateDescriptorSets(device_, &dai, &atmo_->set), "atmo set");
+
+        VkDescriptorImageInfo ii[6] = {
+            { atmo_->sampler, atmo_->trans.view, VK_IMAGE_LAYOUT_GENERAL },
+            { atmo_->sampler, atmo_->ms.view,    VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, atmo_->trans.view, VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, atmo_->ms.view,    VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, atmo_->sky.view,   VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, atmo_->ap.view,    VK_IMAGE_LAYOUT_GENERAL },
+        };
+        VkWriteDescriptorSet w[6]{};
+        for (int i = 0; i < 6; ++i) {
+            w[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w[i].dstSet = atmo_->set;
+            w[i].dstBinding = uint32_t(i);
+            w[i].descriptorCount = 1;
+            w[i].descriptorType = b[i].descriptorType;
+            w[i].pImageInfo = &ii[i];
+        }
+        vkUpdateDescriptorSets(device_, 6, w, 0, nullptr);
+    }
+    {
+        VkPushConstantRange pc{ VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(AtmoPC) };
+        VkPipelineLayoutCreateInfo plci{};
+        plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        plci.setLayoutCount = 1; plci.pSetLayouts = &atmo_->set_layout;
+        plci.pushConstantRangeCount = 1; plci.pPushConstantRanges = &pc;
+        vk_check(vkCreatePipelineLayout(device_, &plci, nullptr, &atmo_->pipeline_layout), "atmo layout");
+        VkShaderModule m = vkpipe::load_shader_module(device_, std::string(VIBE_SHADER_DIR) + "/atmosphere.comp.spv");
+        VkComputePipelineCreateInfo cci{};
+        cci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+        cci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        cci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        cci.stage.module = m;
+        cci.stage.pName = "main";
+        cci.layout = atmo_->pipeline_layout;
+        vk_check(vkCreateComputePipelines(device_, pipeline_cache_, 1, &cci, nullptr, &atmo_->pipeline),
+                 "atmo pipeline");
+        vkDestroyShaderModule(device_, m, nullptr);
+    }
+    // Scene set binding 30: the sky-view LUT for raymarched terrain / water.
+    if (scene_desc_set_) {
+        VkDescriptorImageInfo si{ atmo_->sampler, atmo_->sky.view, VK_IMAGE_LAYOUT_GENERAL };
+        VkWriteDescriptorSet w{};
+        w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w.dstSet = scene_desc_set_; w.dstBinding = 30; w.descriptorCount = 1;
+        w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w.pImageInfo = &si;
+        vkUpdateDescriptorSets(device_, 1, &w, 0, nullptr);
+    }
+    atmo_->luts_ready = false;
+    log::info("[atmosphere] Hillaire 2020 sky: LUTs + aerial perspective ready");
+    init_clouds();
+}
+
+// ---------------------------------------------------------------------
+// Volumetric clouds (shaders/clouds.comp)
+// ---------------------------------------------------------------------
+namespace {
+constexpr uint32_t kCloudW = 1920, kCloudH = 1080;
+constexpr uint32_t kShapeN = 128, kDetailN = 64;
+struct CloudPC {
+    glm::mat4 inv_vp;
+    glm::vec4 eye;      // xyz camera (m), w time (s)
+    glm::vec4 sun;      // xyz toward sun, w mode
+    glm::vec4 params;   // coverage, density, wind m/s, sun intensity (engine * pi)
+    glm::vec4 params2;  // frame, camera planet radius (km), direct-light factor, cloud size
+    glm::vec4 params3;  // cloud base altitude (m), tallest cloud (m), edge softness, erosion
+    glm::vec4 light_col; // direct light colour
+    glm::vec4 wx_a;     // the weather lattice at the camera: cell (xy), place in it (zw)
+    glm::vec4 wx_b;     // its second octave
+    glm::vec4 shape0;   // the shape texture's coordinate at the camera's ground point; w = shadow map extent (m)
+    glm::vec4 jmat;     // d(home) / d(engine xz) at the camera
+    glm::vec4 cirrus;   // the high ice-cloud sheet: amount, its field's place at the camera (xy, shape tiles), its slow change
+    glm::vec4 sun_true; // the real sun (xyz), its light on the cirrus (w)
+};
+// The cloud shadow map's reach round the camera (keep in step: scene_ubo.glsl kCloudShadowExtent).
+constexpr float kCloudShadowExtent = 16384.0f;
+// One tile of the cloud shape texture and one weather cell, in metres at cloud size 1 (clouds.comp).
+constexpr double kCloudShapePeriod = 11000.0, kCloudWeatherCell = 6500.0;
+}  // namespace
+
+// Cloud shadow map. Created by whoever needs it first (the cloud pass that
+// writes it, or the scene / deferred sets that sample it); the scene set is
+// written once it exists.
+void VulkanEngine::init_cloud_shadow_map() {
+    if (!cloud_->shadow_map.image) {
+        VkImageCreateInfo ici{};
+        ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        ici.imageType = VK_IMAGE_TYPE_2D;
+        ici.format = VK_FORMAT_R16_SFLOAT;
+        ici.extent = { 512, 512, 1 };
+        ici.mipLevels = 1; ici.arrayLayers = 1;
+        ici.samples = VK_SAMPLE_COUNT_1_BIT;
+        ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ici.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VmaAllocationCreateInfo aci{};
+        aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        vk_check(vmaCreateImage(allocator_, &ici, &aci, &cloud_->shadow_map.image, &cloud_->shadow_map.alloc, nullptr), "cloud shadow map");
+        VkImageViewCreateInfo vci{};
+        vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        vci.image = cloud_->shadow_map.image;
+        vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        vci.format = VK_FORMAT_R16_SFLOAT;
+        vci.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vk_check(vkCreateImageView(device_, &vci, nullptr, &cloud_->shadow_map.view), "cloud shadow map view");
+        VkSamplerCreateInfo si{};
+        si.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;      // (the map wraps: clouds.comp shadow_map)
+        si.maxLod = 0.0f;
+        vk_check(vkCreateSampler(device_, &si, nullptr, &cloud_->shadow_sampler), "cloud shadow sampler");
+        vkinit::one_time_submit(device_, graphics_queue_, graphics_queue_family_, [&](VkCommandBuffer cb) {
+            vkinit::transition_image(cb, cloud_->shadow_map.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+            VkClearColorValue one{};
+            one.float32[0] = one.float32[1] = one.float32[2] = one.float32[3] = 1.0f;     // open sky
+            VkImageSubresourceRange r{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+            vkCmdClearColorImage(cb, cloud_->shadow_map.image, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &r);
+        });
+    }
+    if (scene_desc_set_ && !cloud_->shadow_bound) {
+        VkDescriptorImageInfo ii{ cloud_->shadow_sampler, cloud_->shadow_map.view, VK_IMAGE_LAYOUT_GENERAL };
+        VkWriteDescriptorSet w{};
+        w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w.dstSet = scene_desc_set_; w.dstBinding = 32; w.descriptorCount = 1;
+        w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w.pImageInfo = &ii;
+        vkUpdateDescriptorSets(device_, 1, &w, 0, nullptr);
+        cloud_->shadow_bound = true;
+    }
+}
+
+void VulkanEngine::destroy_cloud_shadow_map() {
+    if (cloud_->shadow_sampler) vkDestroySampler(device_, cloud_->shadow_sampler, nullptr);
+    if (cloud_->shadow_map.view) vkDestroyImageView(device_, cloud_->shadow_map.view, nullptr);
+    if (cloud_->shadow_map.image) vmaDestroyImage(allocator_, cloud_->shadow_map.image, cloud_->shadow_map.alloc);
+    cloud_->shadow_map = {};
+    cloud_->shadow_sampler = VK_NULL_HANDLE;
+    cloud_->shadow_bound = false;
+}
+
+void VulkanEngine::init_clouds() {
+    init_cloud_shadow_map();
+    auto make = [&](AtmoImage& im, VkImageType type, VkFormat fmt, uint32_t w, uint32_t h, uint32_t d,
+                    const char* name) {
+        VkImageCreateInfo ici{};
+        ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        ici.imageType = type;
+        ici.format = fmt;
+        ici.extent = { w, h, d };
+        ici.mipLevels = 1; ici.arrayLayers = 1;
+        ici.samples = VK_SAMPLE_COUNT_1_BIT;
+        ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ici.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VmaAllocationCreateInfo aci{};
+        aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        vk_check(vmaCreateImage(allocator_, &ici, &aci, &im.image, &im.alloc, nullptr), name);
+        VkImageViewCreateInfo vci{};
+        vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        vci.image = im.image;
+        vci.viewType = (type == VK_IMAGE_TYPE_3D) ? VK_IMAGE_VIEW_TYPE_3D : VK_IMAGE_VIEW_TYPE_2D;
+        vci.format = fmt;
+        vci.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vk_check(vkCreateImageView(device_, &vci, nullptr, &im.view), name);
+    };
+    {
+        VkSamplerCreateInfo si{};
+        si.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        si.magFilter = si.minFilter = VK_FILTER_LINEAR;
+        si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
+        si.maxLod = 0.0f;
+        vk_check(vkCreateSampler(device_, &si, nullptr, &cloud_->sampler), "cloud sampler");
+    }
+    make(cloud_->img,    VK_IMAGE_TYPE_2D, VK_FORMAT_R16G16B16A16_SFLOAT, kCloudW, kCloudH, 1, "cloud layer");
+    make(cloud_->shape,  VK_IMAGE_TYPE_3D, VK_FORMAT_R16_SFLOAT, kShapeN, kShapeN, kShapeN, "cloud shape noise");
+    make(cloud_->detail, VK_IMAGE_TYPE_3D, VK_FORMAT_R16_SFLOAT, kDetailN, kDetailN, kDetailN, "cloud detail noise");
+    vkinit::one_time_submit(device_, graphics_queue_, graphics_queue_family_, [&](VkCommandBuffer cb) {
+        for (AtmoImage* im : { &cloud_->img, &cloud_->shape, &cloud_->detail })
+            vkinit::transition_image(cb, im->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        VkClearColorValue z{};
+        VkImageSubresourceRange r{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        VkMemoryBarrier2 mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr,
+                             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                             VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT };
+        VkDependencyInfo di{}; di.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cb, &di);
+        vkCmdClearColorImage(cb, cloud_->img.image, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &r);
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    {
+        VkDescriptorSetLayoutBinding b[9]{};
+        for (int i = 0; i < 9; ++i) {
+            b[i].binding = uint32_t(i);
+            b[i].descriptorType = (i < 5) ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+                                          : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+            b[i].descriptorCount = 1;
+            b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo lci{};
+        lci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        lci.bindingCount = 9; lci.pBindings = b;
+        vk_check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &cloud_->set_layout), "cloud set layout");
+        VkDescriptorPoolSize sizes[] = {
+            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 5 },
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,          4 },
+        };
+        VkDescriptorPoolCreateInfo pci{};
+        pci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        pci.maxSets = 1; pci.poolSizeCount = 2; pci.pPoolSizes = sizes;
+        vk_check(vkCreateDescriptorPool(device_, &pci, nullptr, &cloud_->pool), "cloud pool");
+        VkDescriptorSetAllocateInfo dai{};
+        dai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        dai.descriptorPool = cloud_->pool; dai.descriptorSetCount = 1; dai.pSetLayouts = &cloud_->set_layout;
+        vk_check(vkAllocateDescriptorSets(device_, &dai, &cloud_->set), "cloud set");
+        // Binding 2 (scene depth) is written every dispatch (view changes on resize).
+        VkDescriptorImageInfo ii[9] = {
+            { atmo_->sampler, atmo_->trans.view,   VK_IMAGE_LAYOUT_GENERAL },
+            { atmo_->sampler, atmo_->sky.view,     VK_IMAGE_LAYOUT_GENERAL },
+            { atmo_->sampler, VK_NULL_HANDLE,     VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL },
+            { cloud_->sampler, cloud_->shape.view, VK_IMAGE_LAYOUT_GENERAL },
+            { cloud_->sampler, cloud_->detail.view, VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, cloud_->img.view,    VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, cloud_->shape.view,  VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, cloud_->detail.view, VK_IMAGE_LAYOUT_GENERAL },
+            { VK_NULL_HANDLE, cloud_->shadow_map.view, VK_IMAGE_LAYOUT_GENERAL },
+        };
+        VkWriteDescriptorSet w[8]{};
+        int n = 0;
+        for (int i = 0; i < 9; ++i) {
+            if (i == 2) continue;
+            w[n].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w[n].dstSet = cloud_->set;
+            w[n].dstBinding = uint32_t(i);
+            w[n].descriptorCount = 1;
+            w[n].descriptorType = b[i].descriptorType;
+            w[n].pImageInfo = &ii[i];
+            ++n;
+        }
+        vkUpdateDescriptorSets(device_, uint32_t(n), w, 0, nullptr);
+    }
+    {
+        VkPushConstantRange pc{ VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(CloudPC) };
+        VkPipelineLayoutCreateInfo plci{};
+        plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        plci.setLayoutCount = 1; plci.pSetLayouts = &cloud_->set_layout;
+        plci.pushConstantRangeCount = 1; plci.pPushConstantRanges = &pc;
+        vk_check(vkCreatePipelineLayout(device_, &plci, nullptr, &cloud_->pipeline_layout), "cloud layout");
+        VkShaderModule m = vkpipe::load_shader_module(device_, std::string(VIBE_SHADER_DIR) + "/clouds.comp.spv");
+        VkComputePipelineCreateInfo cci{};
+        cci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+        cci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        cci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        cci.stage.module = m;
+        cci.stage.pName = "main";
+        cci.layout = cloud_->pipeline_layout;
+        vk_check(vkCreateComputePipelines(device_, pipeline_cache_, 1, &cci, nullptr, &cloud_->pipeline),
+                 "cloud pipeline");
+        vkDestroyShaderModule(device_, m, nullptr);
+    }
+    cloud_->noise_ready = false;
+    log::info("[clouds] volumetric cloud layer ready (1920x1080, 128^3 + 64^3 noise)");
+    init_fog();
+}
+
+void VulkanEngine::destroy_clouds() {
+    destroy_fog();
+    if (cloud_->sampler) vkDestroySampler(device_, cloud_->sampler, nullptr);
+    cloud_->sampler = VK_NULL_HANDLE;
+    if (cloud_->pipeline) vkDestroyPipeline(device_, cloud_->pipeline, nullptr);
+    if (cloud_->pipeline_layout) vkDestroyPipelineLayout(device_, cloud_->pipeline_layout, nullptr);
+    if (cloud_->pool) vkDestroyDescriptorPool(device_, cloud_->pool, nullptr);
+    if (cloud_->set_layout) vkDestroyDescriptorSetLayout(device_, cloud_->set_layout, nullptr);
+    for (AtmoImage* im : { &cloud_->img, &cloud_->shape, &cloud_->detail }) {
+        if (im->view) vkDestroyImageView(device_, im->view, nullptr);
+        if (im->image) vmaDestroyImage(allocator_, im->image, im->alloc);
+        *im = {};
+    }
+    cloud_->pipeline = VK_NULL_HANDLE; cloud_->pipeline_layout = VK_NULL_HANDLE;
+    cloud_->pool = VK_NULL_HANDLE; cloud_->set_layout = VK_NULL_HANDLE; cloud_->set = VK_NULL_HANDLE;
+}
+
+void VulkanEngine::dispatch_clouds(VkCommandBuffer cmd) {
+    if (!cloud_->pipeline || !depth_view_) return;
+    if (cloud_->depth_bound != depth_view_) {   // depth view changes only on resize
+        wait_gpu_frames_idle();
+        cloud_->depth_bound = depth_view_;
+        VkDescriptorImageInfo di{ atmo_->sampler, depth_view_, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+        VkWriteDescriptorSet w{};
+        w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        w.dstSet = cloud_->set; w.dstBinding = 2; w.descriptorCount = 1;
+        w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+        w.pImageInfo = &di;
+        vkUpdateDescriptorSets(device_, 1, &w, 0, nullptr);
+    }
+    const FrameView& fv = current_frame_view_;
+    float p = glm::radians(rt_.sun_pitch_deg), y = glm::radians(rt_.sun_yaw_deg);
+    glm::vec3 sun(std::sin(y) * std::cos(p), std::sin(p), std::cos(y) * std::cos(p));
+    CloudPC pc{};
+    pc.inv_vp = fv.inv_vp;
+    // eye.w x params.z = metres the wind has carried the clouds (added up in descriptors.cpp).
+    pc.eye = glm::vec4(fv.eye_pos, float(cloud_->travel));
+    const float cl_top = glm::clamp(rt_.cloud_base_m, 400.0f, 8000.0f) + glm::clamp(rt_.cloud_tower_m, 300.0f, 12000.0f);
+    // (from above the layer the clouds lie over the land below. The march is made for clouds within some
+    // tens of km: from much higher they turn to blocks, so they fade out between 4 and 14 km above the
+    // layer's top; the planet has its own painted weather, compose.frag planet_surface)
+    const float cl_space = 1.0f - glm::smoothstep(cl_top + 4000.0f, cl_top + 14000.0f, fv.eye_pos.y);
+    pc.params = glm::vec4(glm::clamp(rt_.cloud_coverage, 0.0f, 1.0f) * cl_space,
+                          std::max(0.0f, rt_.cloud_density) * cl_space,
+                          1.0f,
+                          (env_->applied ? env_->base.atmosphere_intensity * env_->cloud_k : rt_.atmosphere_intensity) * 3.14159265f *
+                          // Night: clouds are lit by the moon and a dark sky only - less than half
+                          // of what the sky model alone gave them (they glowed pale).
+                          glm::mix(1.0f, 0.40f, glm::clamp(env_->night, 0.0f, 1.0f)));
+    pc.params2 = glm::vec4(float(frame_number_ % 64), kBottomRadiusKm + std::max(fv.eye_pos.y, 1.0f) * 0.001f,
+                           env_->cloud_direct, glm::clamp(rt_.cloud_scale, 0.3f, 4.0f));
+    pc.params3 = glm::vec4(glm::clamp(rt_.cloud_base_m, 400.0f, 8000.0f), glm::clamp(rt_.cloud_tower_m, 300.0f, 12000.0f),
+                           glm::clamp(rt_.cloud_softness, 0.01f, 1.0f), glm::clamp(rt_.cloud_erosion, 0.0f, 1.0f));
+    pc.light_col = glm::vec4(rt_.sun_color, wx_cur_.overcast);   // w: how grey the deck is (rain clouds are grey, not sky-blue)
+    {
+        // The cloud field is a function of home coordinates (m east / south of home) plus the
+        // wind's travel - the same on every chart, and the same field compose.frag paints from
+        // orbit. Worked out here in double precision for the camera's ground point and handed
+        // over in pieces that are exact in a float; the shader adds the offset from the camera.
+        const globe::Chart& ch = globe::current();
+        const double ex = double(fv.eye_pos.x), ez = double(fv.eye_pos.z);
+        const glm::dvec2 h0 = globe::home_az(globe::to_planet(ch, ex, ez));
+        const double d = 200.0;
+        const glm::dvec2 hx = (globe::home_az(globe::to_planet(ch, ex + d, ez)) - globe::home_az(globe::to_planet(ch, ex - d, ez))) / (2.0 * d);
+        const glm::dvec2 hz = (globe::home_az(globe::to_planet(ch, ex, ez + d)) - globe::home_az(globe::to_planet(ch, ex, ez - d))) / (2.0 * d);
+        const double size = double(glm::clamp(rt_.cloud_scale, 0.3f, 4.0f));
+        const glm::dvec2 hw = h0 + glm::dvec2(1.0, 0.35) * cloud_->travel;             // (carried by the wind)
+        const glm::dvec2 wa = hw / (kCloudWeatherCell * size), wb = wa * 2.17 + 13.0;
+        const glm::dvec2 ca = glm::floor(wa), cb = glm::floor(wb);
+        pc.wx_a = glm::vec4(float(ca.x), float(ca.y), float(wa.x - ca.x), float(wa.y - ca.y));
+        pc.wx_b = glm::vec4(float(cb.x), float(cb.y), float(wb.x - cb.x), float(wb.y - cb.y));
+        const double per = kCloudShapePeriod * size;
+        const glm::dvec3 sc(hw.x / per, -0.025 * cloud_->travel / per, hw.y / per);     // (the wind also carries the shapes slowly downward)
+        pc.shape0 = glm::vec4(float(sc.x - std::floor(sc.x)), float(sc.y - std::floor(sc.y)), float(sc.z - std::floor(sc.z)), kCloudShadowExtent);
+        pc.jmat = glm::vec4(float(hx.x), float(hz.x), float(hx.y), float(hz.y));
+        // Cirrus (clouds.comp cirrus): carried by the high wind, faster than the cumulus and a
+        // little across their way; its amount from the weather - wisps on a fair day, more as
+        // the sky fills (a front coming), hidden by a closed deck anyway.
+        // VIBE_CIRRUS=<0..1>: the amount, fixed (test hook).
+        const glm::dvec2 hc = h0 + glm::dvec2(1.9, 0.15) * cloud_->travel;
+        const glm::dvec2 cf = hc / (16.0 * per);      // (one tile of its field = 16 of the shape texture: clouds.comp)
+        const float cov = glm::clamp(rt_.cloud_coverage, 0.0f, 1.0f);
+        float amount = (0.40f + 0.50f * glm::smoothstep(0.10f, 0.55f, cov)) * (1.0f - 0.7f * glm::smoothstep(0.6f, 1.0f, wx_cur_.rain));
+        static const float kCirrus = std::getenv("VIBE_CIRRUS") ? float(std::atof(std::getenv("VIBE_CIRRUS"))) : -1.0f;
+        if (kCirrus >= 0.0f) amount = kCirrus;
+        pc.cirrus = glm::vec4(amount * cl_space, float(cf.x - std::floor(cf.x)), float(cf.y - std::floor(cf.y)),
+                              float(std::fmod(cloud_->travel / 240000.0, 1.0)));
+        {
+            glm::vec3 st = sun;
+            if (rt_.day_night_enabled && env_->sun_elev > -999.0f) st = env_->sun_dir;
+            const float ai = env_->applied ? env_->base.atmosphere_intensity : rt_.atmosphere_intensity;
+            pc.sun_true = glm::vec4(glm::normalize(st), std::max(0.0f, ai) * 3.14159265f * 0.8f);   // (as the cumulus' sun light, without the night dimming)
+        }
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, cloud_->pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, cloud_->pipeline_layout, 0, 1, &cloud_->set, 0, nullptr);
+    auto barrier = [&]() {
+        VkMemoryBarrier2 mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr,
+                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT |
+                             VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT };
+        VkDependencyInfo dinfo{}; dinfo.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        dinfo.memoryBarrierCount = 1; dinfo.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cmd, &dinfo);
+    };
+    auto run = [&](float mode, uint32_t gx, uint32_t gy, uint32_t gz) {
+        pc.sun = glm::vec4(sun, mode);
+        vkCmdPushConstants(cmd, cloud_->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+        vkCmdDispatch(cmd, gx, gy, gz);
+        barrier();
+    };
+    if (!cloud_->noise_ready) {
+        run(0.0f, kShapeN / 8, kShapeN / 8, kShapeN);
+        run(1.0f, kDetailN / 8, kDetailN / 8, kDetailN);
+        cloud_->noise_ready = true;
+    }
+    run(2.0f, (cloud_->w + 7) / 8, (cloud_->h + 7) / 8, 1);
+    run(3.0f, 512 / 8, 512 / 8, 1);          // sunlight reaching the ground (cloud shadow map)
+}
+
+// The cloud layer was a fixed 1920x1080 - 1.76x the pixels of a 1720x685
+// internal frame it is sampled into 1:1 (sky fill runs at render
+// resolution, before DLSS). Size it to the render extent instead; larger
+// render extents are scaled down to the old pixel budget.
+void VulkanEngine::ensure_cloud_target() {
+    if (!cloud_->pipeline || !cloud_->img.image) return;
+    uint32_t w = std::max(16u, render_extent_.width), h = std::max(16u, render_extent_.height);
+    const double budget = double(kCloudW) * double(kCloudH);
+    if (double(w) * double(h) > budget) {
+        const double k = std::sqrt(budget / (double(w) * double(h)));
+        w = std::max(16u, uint32_t(double(w) * k));
+        h = std::max(16u, uint32_t(double(h) * k));
+    }
+    // The layer smaller than the picture (settings 'cloud_res', 0.5 = half a side: a quarter of the rays).
+    // Clouds have no sharp detail and the sky fill reads the layer with a linear filter, so this is the
+    // cheapest quarter of the sky's cost there is. VIBE_CLOUD_RES=<0.25..1>: the same for one run (test hook).
+    {
+        static const char* e = std::getenv("VIBE_CLOUD_RES");
+        const double s = glm::clamp(e ? std::atof(e) : double(rt_.cloud_res), 0.25, 1.0);
+        w = std::max(16u, uint32_t(double(w) * s + 0.5));
+        h = std::max(16u, uint32_t(double(h) * s + 0.5));
+    }
+    if (w == cloud_->w && h == cloud_->h) return;
+    wait_gpu_frames_idle();
+    if (cloud_->img.view) vkDestroyImageView(device_, cloud_->img.view, nullptr);
+    if (cloud_->img.image) vmaDestroyImage(allocator_, cloud_->img.image, cloud_->img.alloc);
+    cloud_->img = {};
+    VkImageCreateInfo ici{};
+    ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    ici.imageType = VK_IMAGE_TYPE_2D;
+    ici.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+    ici.extent = { w, h, 1 };
+    ici.mipLevels = 1; ici.arrayLayers = 1;
+    ici.samples = VK_SAMPLE_COUNT_1_BIT;
+    ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+    ici.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    VmaAllocationCreateInfo aci{};
+    aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+    vk_check(vmaCreateImage(allocator_, &ici, &aci, &cloud_->img.image, &cloud_->img.alloc, nullptr), "cloud layer");
+    VkImageViewCreateInfo vci{};
+    vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+    vci.image = cloud_->img.image;
+    vci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    vci.format = ici.format;
+    vci.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    vk_check(vkCreateImageView(device_, &vci, nullptr, &cloud_->img.view), "cloud layer view");
+    vkinit::one_time_submit(device_, graphics_queue_, graphics_queue_family_, [&](VkCommandBuffer cb) {
+        vkinit::transition_image(cb, cloud_->img.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        VkClearColorValue z{};
+        VkImageSubresourceRange r{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vkCmdClearColorImage(cb, cloud_->img.image, VK_IMAGE_LAYOUT_GENERAL, &z, 1, &r);
+    });
+    VkDescriptorImageInfo ii{ VK_NULL_HANDLE, cloud_->img.view, VK_IMAGE_LAYOUT_GENERAL };
+    VkWriteDescriptorSet wr{};
+    wr.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+    wr.dstSet = cloud_->set; wr.dstBinding = 5; wr.descriptorCount = 1;
+    wr.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
+    wr.pImageInfo = &ii;
+    vkUpdateDescriptorSets(device_, 1, &wr, 0, nullptr);
+    cloud_->w = w; cloud_->h = h;
+    rewrite_compose_image_bindings();     // compose / sky fill sample it (binding 8)
+    log::infof("[clouds] layer %ux%u (render extent %ux%u)", w, h, render_extent_.width, render_extent_.height);
+}
+
+void VulkanEngine::destroy_atmosphere() {
+    destroy_clouds();
+    if (atmo_->pipeline) vkDestroyPipeline(device_, atmo_->pipeline, nullptr);
+    if (atmo_->pipeline_layout) vkDestroyPipelineLayout(device_, atmo_->pipeline_layout, nullptr);
+    if (atmo_->pool) vkDestroyDescriptorPool(device_, atmo_->pool, nullptr);
+    if (atmo_->set_layout) vkDestroyDescriptorSetLayout(device_, atmo_->set_layout, nullptr);
+    if (atmo_->sampler) vkDestroySampler(device_, atmo_->sampler, nullptr);
+    for (AtmoImage* im : { &atmo_->trans, &atmo_->ms, &atmo_->sky, &atmo_->ap }) {
+        if (im->view) vkDestroyImageView(device_, im->view, nullptr);
+        if (im->image) vmaDestroyImage(allocator_, im->image, im->alloc);
+        *im = {};
+    }
+    atmo_->pipeline = VK_NULL_HANDLE; atmo_->pipeline_layout = VK_NULL_HANDLE;
+    atmo_->pool = VK_NULL_HANDLE; atmo_->set_layout = VK_NULL_HANDLE;
+    atmo_->sampler = VK_NULL_HANDLE; atmo_->set = VK_NULL_HANDLE;
+}
+
+void VulkanEngine::dispatch_atmosphere(VkCommandBuffer cmd) {
+    if (!atmo_->pipeline) return;
+    const FrameView& fv = current_frame_view_;
+    float p = glm::radians(rt_.sun_pitch_deg), y = glm::radians(rt_.sun_yaw_deg);
+    // Dusk / dawn: the sky is lit by the real sun under the horizon.
+    if (env_->applied && env_->sky_real) { p = glm::radians(env_->sky_pitch); y = glm::radians(env_->sky_yaw); }
+    glm::vec3 sun(std::sin(y) * std::cos(p), std::sin(p), std::cos(y) * std::cos(p));
+    AtmoPC pc{};
+    // World Y is metres above sea level; planet frame == world axes.
+    const float h_km = std::max(fv.eye_pos.y, 1.0f) * 0.001f;
+    // The haze's stretch (aerial_scale: the game's distances are short, so the air is made to
+    // act as several times as much of it) is for views along the ground. From the air the
+    // distances are real ones - a view down from 1500 m through six times the air turned the
+    // land to the sky's blue - so it eases back to 1 between 300 m and 4 km up.
+    const float aerial_k = glm::mix(std::max(0.1f, rt_.aerial_scale), 1.0f, glm::smoothstep(0.3f, 4.0f, h_km));
+    pc.cam = glm::vec4(0.0f, kBottomRadiusKm + h_km, 0.0f, std::max(0.1f, aerial_k));
+    pc.eye = glm::vec4(fv.eye_pos, std::max(0.5f, rt_.aerial_max_km));
+    pc.inv_vp = fv.inv_vp;
+
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, atmo_->pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, atmo_->pipeline_layout, 0, 1, &atmo_->set, 0, nullptr);
+    auto barrier = [&]() {
+        VkMemoryBarrier2 mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr,
+                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT |
+                             VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT };
+        VkDependencyInfo di{}; di.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cmd, &di);
+    };
+    auto run = [&](float pass, uint32_t gx, uint32_t gy) {
+        pc.sun = glm::vec4(sun, pass);
+        vkCmdPushConstants(cmd, atmo_->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+        vkCmdDispatch(cmd, gx, gy, 1);
+        barrier();
+    };
+    if (!atmo_->luts_ready) {
+        run(0.0f, (kTransW + 7) / 8, (kTransH + 7) / 8);
+        run(1.0f, (kMsW + 7) / 8, (kMsH + 7) / 8);
+        atmo_->luts_ready = true;
+    }
+    run(2.0f, (kSkyW + 7) / 8, (kSkyH + 7) / 8);
+    run(3.0f, (kApN + 7) / 8, (kApN + 7) / 8);
+    if (rt_.clouds_enabled) dispatch_clouds(cmd);
+}
+
+
+// ---------------------------------------------------------------------
+// Froxel volumetric fog (shaders/froxel_fog.comp)
+// ---------------------------------------------------------------------
+namespace {
+constexpr uint32_t kFogX = 160, kFogY = 90, kFogZ = 64;
+struct FogPC {
+    glm::mat4 inv_vp;
+    glm::vec4 eye;      // xyz camera (m), w time
+    glm::vec4 sun;      // xyz toward sun, w pass
+    glm::vec4 sun_col;  // rgb (engine E * pi), w ground reference height (m)
+    glm::vec4 amb;      // rgb ambient, w frame
+    glm::vec4 params;   // density, height falloff, anisotropy, max distance
+    glm::mat4 prev_vp;  // last frame's view-projection (its volume's)
+    glm::vec4 hist;     // xyz last frame's eye, w 1 = use the history
+    glm::vec4 misc;     // x lake mist, y rain's extra scattering for local lights (1/m), z local-light strength, w frame (+256: no cloud shadow)
+};
+static_assert(sizeof(FogPC) <= 256, "fog push constants");
+// Fog bindings: 0 scene UBO, 1 this frame's inject (sampled), 2 integrated (storage), 3 noise,
+// 4 TLAS, 5 leaf atlas, 6 far-mountain sun shadow, 7 cloud shadow map, 8 last frame's inject
+// (sampled), 9 this frame's inject (storage), 10 the light list (lights.cpp; storage buffer).
+constexpr int kFogBindings = 11;
+}  // namespace
+
+void VulkanEngine::init_fog() {
+    init_cloud_shadow_map();      // (binding 7; made here if the cloud pass has not yet)
+    for (AtmoImage* im : { &fog_->inject, &fog_->inject_b, &fog_->integ }) {
+        VkImageCreateInfo ici{};
+        ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        ici.imageType = VK_IMAGE_TYPE_3D;
+        ici.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+        ici.extent = { kFogX, kFogY, kFogZ };
+        ici.mipLevels = 1; ici.arrayLayers = 1;
+        ici.samples = VK_SAMPLE_COUNT_1_BIT;
+        ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ici.usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+        VmaAllocationCreateInfo aci{};
+        aci.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
+        vk_check(vmaCreateImage(allocator_, &ici, &aci, &im->image, &im->alloc, nullptr), "fog volume");
+        VkImageViewCreateInfo vci{};
+        vci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+        vci.image = im->image;
+        vci.viewType = VK_IMAGE_VIEW_TYPE_3D;
+        vci.format = ici.format;
+        vci.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vk_check(vkCreateImageView(device_, &vci, nullptr, &im->view), "fog volume view");
+    }
+    vkinit::one_time_submit(device_, graphics_queue_, graphics_queue_family_, [&](VkCommandBuffer cb) {
+        VkMemoryBarrier2 mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr,
+                             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                             VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+                             VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT };
+        VkDependencyInfo di{}; di.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb;
+        for (AtmoImage* im : { &fog_->inject, &fog_->inject_b, &fog_->integ })
+            vkinit::transition_image(cb, im->image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+        vkCmdPipelineBarrier2(cb, &di);
+        // Integrated volume = (L 0, T 1) until the first dispatch: no fog. Inject volumes = no
+        // medium (the first frame does not use the history anyway).
+        VkClearColorValue clr{ { 0.0f, 0.0f, 0.0f, 1.0f } };
+        VkClearColorValue zero{ { 0.0f, 0.0f, 0.0f, 0.0f } };
+        VkImageSubresourceRange r{ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        vkCmdClearColorImage(cb, fog_->integ.image, VK_IMAGE_LAYOUT_GENERAL, &clr, 1, &r);
+        vkCmdClearColorImage(cb, fog_->inject.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &r);
+        vkCmdClearColorImage(cb, fog_->inject_b.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &r);
+        vkCmdPipelineBarrier2(cb, &di);
+    });
+    VkDescriptorType types[kFogBindings] = {
+        VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,             // 0: scene UBO
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,     // 1: this frame's inject (integrate reads it)
+        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,              // 2: integrated
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,     // 3: noise
+        VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, // 4
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,     // 5: leaf atlas (card cut-outs)
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,     // 6: whole-map terrain sun shadow
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,     // 7: cloud shadow map
+        VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,     // 8: last frame's inject (history)
+        VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,              // 9: this frame's inject (written)
+        VK_DESCRIPTOR_TYPE_STORAGE_BUFFER };           // 10: the light list (lights.cpp)
+    {
+        VkDescriptorSetLayoutBinding b[kFogBindings]{};
+        for (int i = 0; i < kFogBindings; ++i) {
+            b[i].binding = uint32_t(i);
+            b[i].descriptorType = types[i];
+            b[i].descriptorCount = 1;
+            b[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        }
+        VkDescriptorSetLayoutCreateInfo lci{};
+        lci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        lci.bindingCount = kFogBindings; lci.pBindings = b;
+        vk_check(vkCreateDescriptorSetLayout(device_, &lci, nullptr, &fog_->set_layout), "fog set layout");
+        VkDescriptorPoolSize sizes[] = {
+            { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 4 },
+            { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 12 },
+            { VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 2 },
+            { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 },
+            { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 },
+        };
+        VkDescriptorPoolCreateInfo pci{};
+        pci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+        pci.maxSets = 2; pci.poolSizeCount = 5; pci.pPoolSizes = sizes;
+        vk_check(vkCreateDescriptorPool(device_, &pci, nullptr, &fog_->pool), "fog pool");
+        const VkDescriptorSetLayout lays[2] = { fog_->set_layout, fog_->set_layout };
+        VkDescriptorSetAllocateInfo dai{};
+        dai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+        dai.descriptorPool = fog_->pool; dai.descriptorSetCount = 2; dai.pSetLayouts = lays;
+        vk_check(vkAllocateDescriptorSets(device_, &dai, fog_->sets), "fog sets");
+        fog_->set = fog_->sets[0];
+        for (int k = 0; k < 2; ++k) {
+            const AtmoImage& mine  = k == 0 ? fog_->inject : fog_->inject_b;
+            const AtmoImage& other = k == 0 ? fog_->inject_b : fog_->inject;
+            VkDescriptorBufferInfo ubo{ scene_ubo_buffer_, 0, sizeof(SceneUBO) };
+            VkDescriptorImageInfo ii[kFogBindings] = {
+                {},
+                { atmo_->sampler, mine.view,  VK_IMAGE_LAYOUT_GENERAL },
+                { VK_NULL_HANDLE, fog_->integ.view,  VK_IMAGE_LAYOUT_GENERAL },
+                { cloud_->sampler, cloud_->detail.view, VK_IMAGE_LAYOUT_GENERAL },
+                {}, {}, {},
+                { cloud_->shadow_sampler, cloud_->shadow_map.view, VK_IMAGE_LAYOUT_GENERAL },
+                { atmo_->sampler, other.view, VK_IMAGE_LAYOUT_GENERAL },
+                { VK_NULL_HANDLE, mine.view, VK_IMAGE_LAYOUT_GENERAL },
+            };
+            VkWriteDescriptorSet w[kFogBindings]{};
+            uint32_t n = 0;
+            for (int i : { 0, 1, 2, 3, 7, 8, 9 }) {
+                w[n].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                w[n].dstSet = fog_->sets[k];
+                w[n].dstBinding = uint32_t(i);
+                w[n].descriptorCount = 1;
+                w[n].descriptorType = types[i];
+                if (i == 0) w[n].pBufferInfo = &ubo; else w[n].pImageInfo = &ii[i];
+                ++n;
+            }
+            vkUpdateDescriptorSets(device_, n, w, 0, nullptr);
+            // The light list (binding 10): lamps, cars' lamps, floodlights in the air
+            // (froxel_fog.comp local_lights). Made on first use; without it the shader keeps to
+            // the scene block's lamp slots (the list's flag in lp_flags is off then).
+            if (VkBuffer lb = light_list_buffer(allocator_)) {
+                VkDescriptorBufferInfo lbi{ lb, 0, VK_WHOLE_SIZE };
+                VkWriteDescriptorSet wv{};
+                wv.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                wv.dstSet = fog_->sets[k]; wv.dstBinding = 10; wv.descriptorCount = 1;
+                wv.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+                wv.pBufferInfo = &lbi;
+                vkUpdateDescriptorSets(device_, 1, &wv, 0, nullptr);
+            }
+            if (sun_->horizon_view) {
+                VkDescriptorImageInfo hz{ sun_->horizon_sampler, sun_->horizon_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+                VkWriteDescriptorSet wh{};
+                wh.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                wh.dstSet = fog_->sets[k]; wh.dstBinding = 6; wh.descriptorCount = 1;
+                wh.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                wh.pImageInfo = &hz;
+                vkUpdateDescriptorSets(device_, 1, &wh, 0, nullptr);
+            }
+        }
+    }
+    {
+        VkPushConstantRange pc{ VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(FogPC) };
+        VkPipelineLayoutCreateInfo plci{};
+        plci.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        plci.setLayoutCount = 1; plci.pSetLayouts = &fog_->set_layout;
+        plci.pushConstantRangeCount = 1; plci.pPushConstantRanges = &pc;
+        vk_check(vkCreatePipelineLayout(device_, &plci, nullptr, &fog_->pipeline_layout), "fog layout");
+        VkShaderModule m = vkpipe::load_shader_module(device_, std::string(VIBE_SHADER_DIR) + "/froxel_fog.comp.spv");
+        VkComputePipelineCreateInfo cci{};
+        cci.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO;
+        cci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        cci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+        cci.stage.module = m;
+        cci.stage.pName = "main";
+        cci.layout = fog_->pipeline_layout;
+        vk_check(vkCreateComputePipelines(device_, pipeline_cache_, 1, &cci, nullptr, &fog_->pipeline),
+                 "fog pipeline");
+        vkDestroyShaderModule(device_, m, nullptr);
+    }
+    fog_->tlas_bound = VK_NULL_HANDLE;
+    fog_->have_hist = false;
+    log::info("[fog] froxel volumetric fog ready (160x90x64, RT sun visibility, cloud shadow, local lights, history)");
+}
+
+void VulkanEngine::destroy_fog() {
+    if (fog_->pipeline) vkDestroyPipeline(device_, fog_->pipeline, nullptr);
+    if (fog_->pipeline_layout) vkDestroyPipelineLayout(device_, fog_->pipeline_layout, nullptr);
+    if (fog_->pool) vkDestroyDescriptorPool(device_, fog_->pool, nullptr);
+    if (fog_->set_layout) vkDestroyDescriptorSetLayout(device_, fog_->set_layout, nullptr);
+    for (AtmoImage* im : { &fog_->inject, &fog_->inject_b, &fog_->integ }) {
+        if (im->view) vkDestroyImageView(device_, im->view, nullptr);
+        if (im->image) vmaDestroyImage(allocator_, im->image, im->alloc);
+        *im = {};
+    }
+    fog_->pipeline = VK_NULL_HANDLE; fog_->pipeline_layout = VK_NULL_HANDLE;
+    fog_->pool = VK_NULL_HANDLE; fog_->set_layout = VK_NULL_HANDLE; fog_->set = VK_NULL_HANDLE;
+    fog_->sets[0] = fog_->sets[1] = VK_NULL_HANDLE;
+    fog_->have_hist = false;
+}
+
+void VulkanEngine::dispatch_fog(VkCommandBuffer cmd) {
+    if (!fog_->pipeline || tlas_ == VK_NULL_HANDLE) return;
+    if (fog_->tlas_bound != tlas_) {   // the TLAS handle changes when it is reallocated
+        wait_gpu_frames_idle();
+        for (int k = 0; k < 2; ++k) {
+            VkWriteDescriptorSetAccelerationStructureKHR as{};
+            as.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR;
+            as.accelerationStructureCount = 1;
+            as.pAccelerationStructures = &tlas_;
+            VkWriteDescriptorSet w{};
+            w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            w.pNext = &as;
+            w.dstSet = fog_->sets[k]; w.dstBinding = 4; w.descriptorCount = 1;
+            w.descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+            // Leaf atlas (binding 5) rides along: it is loaded long before the
+            // first TLAS, and the shader alpha-tests leaf cards with it.
+            VkDescriptorImageInfo leaf_ii{ texture_sampler_, albedo_textures_[kTexLeaf].view,
+                                           VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+            VkWriteDescriptorSet wl{};
+            wl.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            wl.dstSet = fog_->sets[k]; wl.dstBinding = 5; wl.descriptorCount = 1;
+            wl.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+            wl.pImageInfo = &leaf_ii;
+            // Far-mountain sun shadow (binding 6): created after the fog set, so it
+            // is bound here too.
+            VkDescriptorImageInfo hz_ii{ sun_->horizon_sampler, sun_->horizon_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+            VkWriteDescriptorSet wh = wl;
+            wh.dstBinding = 6;
+            wh.pImageInfo = &hz_ii;
+            const VkWriteDescriptorSet ws[3] = { w, wl, wh };
+            vkUpdateDescriptorSets(device_, 3, ws, 0, nullptr);
+        }
+        fog_->tlas_bound = tlas_;
+    }
+    const FrameView& fv = current_frame_view_;
+    float p = glm::radians(rt_.sun_pitch_deg), y = glm::radians(rt_.sun_yaw_deg);
+    glm::vec3 sun(std::sin(y) * std::cos(p), std::sin(p), std::cos(y) * std::cos(p));
+    FogPC pc{};
+    pc.inv_vp = fv.inv_vp;
+    pc.eye = glm::vec4(fv.eye_pos, static_cast<float>(glfwGetTime()));
+    pc.sun_col = glm::vec4(last_sun_rgb_ * rt_.sun_intensity * 3.14159265f, rt_.water_level + 1.0f);
+    pc.amb = glm::vec4(last_sky_rgb_ * rt_.ambient_strength * 0.8f, float(frame_number_ % 64));
+    pc.params = glm::vec4(std::max(0.0f, rt_.fog_density), std::max(0.0f, rt_.fog_height_falloff),
+                          glm::clamp(rt_.fog_anisotropy, -0.9f, 0.95f), std::max(20.0f, rt_.fog_max_dist));
+    // Mist on the lake: thickest in the cool hours (dawn, dusk, night),
+    // nearly gone at midday.
+    {
+        const float h = std::fmod(rt_.time_of_day + 24.0f, 24.0f);
+        auto bump = [](float x, float c, float w) { float t = std::clamp(1.0f - std::abs(x - c) / w, 0.0f, 1.0f); return t * t * (3.0f - 2.0f * t); };
+        const float cool = std::max({ bump(h, 6.5f, 3.5f), bump(h, 20.5f, 3.0f), (h < 5.0f || h > 22.0f) ? 0.7f : 0.0f });
+        pc.misc.x = std::clamp(rt_.lake_mist, 0.0f, 3.0f) * (0.15f + 0.85f * cool);
+    }
+    // Local lights in the air (lamps, a car's beam): the rain's drops scatter them too (the fog
+    // density is the rest). VIBE_FOG_LIGHTS=<k>: their strength (0 = off; default 4 - more than the medium alone gives, so a halo reads in a light mist).
+    // VIBE_FOG_NO_CLOUD_SHADOW=1: the cloud layer's shade left out of the fog.
+    {
+        // (VIBE_NO_FOG_LIGHTS=1: the same as VIBE_FOG_LIGHTS=0 - no lamps, beams or flashes in the air)
+        static const float kLights = std::getenv("VIBE_NO_FOG_LIGHTS") ? 0.0f
+                                   : std::getenv("VIBE_FOG_LIGHTS") ? float(std::atof(std::getenv("VIBE_FOG_LIGHTS"))) : 4.0f;
+        static const bool kNoCs = std::getenv("VIBE_FOG_NO_CLOUD_SHADOW") != nullptr;
+        // CRISP LAMPS IN THE RAIN (2026-12-04, the owner: "in night especially in rain lots of lights
+        // are like super blurred"). Two things put a bright cloud round every lamp, pump and canopy
+        // edge in rain: the rain's own scattering here was 0.006 /m (a visibility of ~600 m - a
+        // drizzle's drops are millimetres across and scatter into a narrow forward lobe; heavy rain
+        // is a few km), and the fog density the lights scatter in carries the weather's whole
+        // haze factor (environment.cpp: x5 in the Rain type - that factor is the distance's veil,
+        // not mist round a lamp). Drawn at the froxels' resolution, that cloud was a blocky glow.
+        // Now the drops scatter 0.0012 /m at full rain and the lights see the fog without the
+        // rain / grey-deck / snowfall part of the weather's factor (a mist or Fog type keeps its
+        // halos: that part, 6 x fog, stays). A clear night is unchanged.
+        const float rain_k = glm::clamp(env_->rain, 0.0f, 1.0f);
+        const float veil = 1.0f + 0.6f * wx_cur_.overcast + 2.0f * rain_k + 1.5f * glm::clamp(env_->snowfall, 0.0f, 1.0f);
+        pc.misc.y = 0.0012f * rain_k * veil;          // (x veil: the shader adds it to the density, and the strength below divides both)
+        pc.misc.z = std::max(0.0f, kLights) / veil;
+        static const bool kNoLs = std::getenv("VIBE_FOG_LIGHTS_NO_SHADOW") != nullptr;   // (test: the lights in the air without their shadow rays)
+        pc.misc.w = float(frame_number_ % 256) + (kNoCs ? 256.0f : 0.0f) + (kNoLs ? 512.0f : 0.0f);
+    }
+    // The history: last frame's volume, reprojected. Not after start-up, nor when the eye
+    // jumped (a teleport, a chart change re-centring the coordinates: the old volume stands for
+    // other air). VIBE_FOG_NO_HISTORY=1: off.
+    {
+        static const bool kNoHist = std::getenv("VIBE_FOG_NO_HISTORY") != nullptr || std::getenv("VIBE_NO_FOG_HISTORY") != nullptr;
+        const bool ok = fog_->have_hist && !kNoHist && glm::distance(fog_->last_eye, fv.eye_pos) < 30.0f;
+        pc.prev_vp = ok ? fog_->last_vp : fv.vp;
+        pc.hist = glm::vec4(ok ? fog_->last_eye : fv.eye_pos, ok ? 1.0f : 0.0f);
+        fog_->last_vp = fv.vp; fog_->last_eye = fv.eye_pos; fog_->have_hist = true;
+    }
+    // (The hand torch's beam is NOT injected here: at froxel resolution it was a foggy ball in
+    // front of the lens. It is integrated per pixel instead, see flashlight_beam in
+    // scene_ubo.glsl. A car's beam is - faded out over its first metres.)
+    fog_->cur ^= 1;
+    VkDescriptorSet set = fog_->sets[fog_->cur];
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fog_->pipeline);
+    vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, fog_->pipeline_layout, 0, 1, &set, 0, nullptr);
+    auto barrier = [&]() {
+        VkMemoryBarrier2 mb{ VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, nullptr,
+                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
+                             VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                             VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT |
+                             VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT };
+        VkDependencyInfo di{}; di.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+        di.memoryBarrierCount = 1; di.pMemoryBarriers = &mb;
+        vkCmdPipelineBarrier2(cmd, &di);
+    };
+    barrier();                   // (the volume written now was read as the history a frame ago)
+    pc.sun = glm::vec4(sun, 0.0f);
+    vkCmdPushConstants(cmd, fog_->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+    vkCmdDispatch(cmd, (kFogX + 7) / 8, (kFogY + 7) / 8, kFogZ);
+    barrier();
+    pc.sun.w = 1.0f;
+    vkCmdPushConstants(cmd, fog_->pipeline_layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
+    vkCmdDispatch(cmd, (kFogX + 7) / 8, (kFogY + 7) / 8, 1);
+    barrier();
+}
+
+} // namespace vibe
+
+----- END SOURCE src/engine/vk_engine/render/atmosphere.cpp -----
+
+================================================================================
+REPO shadow-kernel/Vortex-Engine
+COMMIT 2fb0ac869577041168d4db327e4e22a4bc7758dd
+Editor undo/redo and terrain generation. C# design reference for C++ editor; own-source MIT only, third-party code excluded.
+LICENSE https://github.com/shadow-kernel/Vortex-Engine/blob/2fb0ac869577041168d4db327e4e22a4bc7758dd/LICENSE
+BLOB 01ee810de0edb97f3fe933928c160e1a3de10678
+MIT License
+
+Copyright (c) 2026 shadow-kernel and the Vortex Engine contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+This license covers Vortex Engine's own source code. Vortex bundles or links
+several third-party components under their own (permissive) licenses, and can
+optionally use NVIDIA DLSS/Streamline, which is governed by NVIDIA's separate
+proprietary license. See THIRD-PARTY-NOTICES.md for the full list and terms.
+
+
+----- BEGIN SOURCE Editor/Core/UndoRedo/UndoScope.cs -----
+https://github.com/shadow-kernel/Vortex-Engine/blob/2fb0ac869577041168d4db327e4e22a4bc7758dd/Editor/Core/UndoRedo/UndoScope.cs
+BLOB 9aa893c7e7587225581588b5cecd667c956536a0
+﻿using System;
+using Editor.Core.UndoRedo.Commands;
+
+namespace Editor.Core.UndoRedo
+{
+    /// <summary>
+    /// Ermöglicht das Gruppieren mehrerer Aktionen in einer Undo-Transaktion.
+    /// Verwendung mit using-Statement für automatisches Commit/Rollback.
+    /// </summary>
+    /// <example>
+    /// using (var scope = new UndoScope("Complex Operation"))
+    /// {
+    ///     scope.Execute(command1);
+    ///     scope.Execute(command2);
+    ///     scope.Commit(); // Optional - wird auch bei Dispose aufgerufen
+    /// }
+    /// </example>
+    public class UndoScope : IDisposable
+    {
+        private readonly CompositeCommand _compositeCommand;
+        private bool _isCommitted = false;
+        private bool _isDisposed = false;
+
+        /// <summary>
+        /// Name der Transaktion.
+        /// </summary>
+        public string Name => _compositeCommand.Name;
+
+        /// <summary>
+        /// Anzahl der Befehle in dieser Transaktion.
+        /// </summary>
+        public int CommandCount => _compositeCommand.Count;
+
+        /// <summary>
+        /// Erstellt eine neue Undo-Transaktion.
+        /// </summary>
+        /// <param name="name">Name der zusammengesetzten Operation.</param>
+        public UndoScope(string name)
+        {
+            _compositeCommand = new CompositeCommand(name);
+        }
+
+        /// <summary>
+        /// Führt einen Befehl innerhalb dieser Transaktion aus.
+        /// </summary>
+        /// <param name="command">Der auszuführende Befehl.</param>
+        public void Execute(IUndoableCommand command)
+        {
+            if (_isDisposed)
+                throw new ObjectDisposedException(nameof(UndoScope));
+            if (_isCommitted)
+                throw new InvalidOperationException("UndoScope wurde bereits committed.");
+
+            if (command == null)
+                throw new ArgumentNullException(nameof(command));
+
+            command.Execute();
+            _compositeCommand.Add(command);
+        }
+
+        /// <summary>
+        /// Fügt einen Befehl hinzu ohne ihn auszuführen.
+        /// Nützlich wenn der Befehl bereits ausgeführt wurde.
+        /// </summary>
+        /// <param name="command">Der hinzuzufügende Befehl.</param>
+        public void AddExecuted(IUndoableCommand command)
+        {
+            if (_isDisposed)
+                throw new ObjectDisposedException(nameof(UndoScope));
+            if (_isCommitted)
+                throw new InvalidOperationException("UndoScope wurde bereits committed.");
+
+            if (command == null)
+                throw new ArgumentNullException(nameof(command));
+
+            _compositeCommand.Add(command);
+        }
+
+        /// <summary>
+        /// Schließt die Transaktion ab und registriert sie beim UndoRedoManager.
+        /// </summary>
+        public void Commit()
+        {
+            if (_isDisposed)
+                throw new ObjectDisposedException(nameof(UndoScope));
+            if (_isCommitted)
+                return;
+
+            _isCommitted = true;
+
+            if (_compositeCommand.Count > 0)
+            {
+                // Nicht execute aufrufen, da Befehle bereits ausgeführt wurden
+                UndoRedoManager.Instance.Execute(_compositeCommand, execute: false);
+            }
+        }
+
+        /// <summary>
+        /// Macht alle Befehle in dieser Transaktion rückgängig ohne sie zu registrieren.
+        /// </summary>
+        public void Rollback()
+        {
+            if (_isDisposed)
+                throw new ObjectDisposedException(nameof(UndoScope));
+            if (_isCommitted)
+                throw new InvalidOperationException("Kann nicht rollback nach commit ausführen.");
+
+            _compositeCommand.Undo();
+            _isCommitted = true; // Verhindert erneutes Commit
+        }
+
+        public void Dispose()
+        {
+            if (_isDisposed)
+                return;
+
+            _isDisposed = true;
+
+            // Automatisches Commit wenn noch nicht geschehen
+            if (!_isCommitted && _compositeCommand.Count > 0)
+            {
+                Commit();
+            }
+        }
+    }
+}
+
+----- END SOURCE Editor/Core/UndoRedo/UndoScope.cs -----
+
+----- BEGIN SOURCE Editor/Core/UndoRedo/UndoRedoManager.cs -----
+https://github.com/shadow-kernel/Vortex-Engine/blob/2fb0ac869577041168d4db327e4e22a4bc7758dd/Editor/Core/UndoRedo/UndoRedoManager.cs
+BLOB f7915341e48b9f15062f6e6cb27ba52e02fd273a
+﻿using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
+
+namespace Editor.Core.UndoRedo
+{
+    /// <summary>
+    /// Zentraler Manager für Undo/Redo Operationen.
+    /// Verwendet das Singleton-Pattern für globalen Zugriff.
+    /// </summary>
+    public class UndoRedoManager : INotifyPropertyChanged
+    {
+        private static UndoRedoManager _instance;
+        private static readonly object _lock = new object();
+
+        /// <summary>
+        /// Singleton-Instanz des UndoRedoManagers.
+        /// </summary>
+        public static UndoRedoManager Instance
+        {
+            get
+            {
+                if (_instance == null)
+                {
+                    lock (_lock)
+                    {
+                        if (_instance == null)
+                        {
+                            _instance = new UndoRedoManager();
+                        }
+                    }
+                }
+                return _instance;
+            }
+        }
+
+        private readonly Stack<IUndoableCommand> _undoStack = new Stack<IUndoableCommand>();
+        private readonly Stack<IUndoableCommand> _redoStack = new Stack<IUndoableCommand>();
+        private bool _isExecuting = false;
+
+        /// <summary>
+        /// Aktiviert oder deaktiviert den Sound bei Undo/Redo-Limit.
+        /// Standard: true.
+        /// </summary>
+        public bool EnableLimitSound { get; set; } = true;
+
+        /// <summary>
+        /// Maximale Anzahl von Befehlen im Undo-Stack.
+        /// Standard: 300 Befehle (agent sessions — a Claude tool call is one step each — must not silently drop history).
+        /// </summary>
+        public int MaxUndoStackSize { get; set; } = 300;
+
+        /// <summary>
+        /// Zeitfenster in Millisekunden für das Zusammenführen von Befehlen.
+        /// Standard: 500ms.
+        /// </summary>
+        public int MergeTimeWindowMs { get; set; } = 500;
+
+        /// <summary>
+        /// Gibt an, ob ein Undo möglich ist.
+        /// </summary>
+        public bool CanUndo => _undoStack.Count > 0;
+
+        /// <summary>
+        /// Gibt an, ob ein Redo möglich ist.
+        /// </summary>
+        public bool CanRedo => _redoStack.Count > 0;
+
+        /// <summary>
+        /// Gibt den Namen des nächsten Undo-Befehls zurück.
+        /// </summary>
+        public string UndoName => CanUndo ? _undoStack.Peek().Name : string.Empty;
+
+        /// <summary>
+        /// Gibt den Namen des nächsten Redo-Befehls zurück.
+        /// </summary>
+        public string RedoName => CanRedo ? _redoStack.Peek().Name : string.Empty;
+
+        /// <summary>
+        /// Anzahl der Befehle im Undo-Stack.
+        /// </summary>
+        public int UndoCount => _undoStack.Count;
+
+        /// <summary>
+        /// Anzahl der Befehle im Redo-Stack.
+        /// </summary>
+        public int RedoCount => _redoStack.Count;
+
+        /// <summary>
+        /// Event wird ausgelöst, wenn sich der Undo/Redo-Status ändert.
+        /// </summary>
+        public event EventHandler StateChanged;
+
+        /// <summary>
+        /// Event wird ausgelöst, wenn ein Befehl ausgeführt wurde.
+        /// </summary>
+        public event EventHandler<CommandExecutedEventArgs> CommandExecuted;
+
+        /// <summary>
+        /// Event wird ausgelöst, wenn Undo/Redo am Limit ist (keine weiteren Aktionen möglich).
+        /// </summary>
+        public event EventHandler<UndoRedoLimitEventArgs> LimitReached;
+
+        public event PropertyChangedEventHandler PropertyChanged;
+
+        private UndoRedoManager() { }
+
+        /// <summary>
+        /// Führt einen Befehl aus und fügt ihn zum Undo-Stack hinzu.
+        /// </summary>
+        /// <param name="command">Der auszuführende Befehl.</param>
+        /// <param name="execute">Wenn true, wird Execute() aufgerufen. Standard: true.</param>
+        public void Execute(IUndoableCommand command, bool execute = true)
+        {
+            if (command == null)
+                throw new ArgumentNullException(nameof(command));
+
+            if (_isExecuting)
+                return;
+
+            if (_group != null)
+            {
+                // an open group (BeginGroup) collects the command; the whole group becomes one undo step at EndGroup
+                try
+                {
+                    _isExecuting = true;
+                    if (execute)
+                    {
+                        command.Execute();
+                    }
+                }
+                finally
+                {
+                    _isExecuting = false;
+                }
+                _group.Add(command);
+                return;
+            }
+
+            try
+            {
+                _isExecuting = true;
+
+                if (execute)
+                {
+                    command.Execute();
+                }
+
+                // Versuche mit dem letzten Befehl zusammenzuführen
+                if (_undoStack.Count > 0)
+                {
+                    var lastCommand = _undoStack.Peek();
+                    if (command.CanMergeWith(lastCommand))
+                    {
+                        _undoStack.Pop();
+                        command = command.MergeWith(lastCommand);
+                    }
+                }
+
+                _undoStack.Push(command);
+
+                // Redo-Stack leeren, da neue Aktion ausgeführt wurde
+                _redoStack.Clear();
+
+                // Stack-Größe begrenzen
+                TrimUndoStack();
+
+                OnStateChanged();
+                OnCommandExecuted(command, CommandExecutionType.Execute);
+            }
+            finally
+            {
+                _isExecuting = false;
+            }
+        }
+
+        /// <summary>
+        /// Macht den letzten Befehl rückgängig.
+        /// </summary>
+        /// <returns>True wenn ein Befehl rückgängig gemacht wurde.</returns>
+        public bool Undo()
+        {
+            if (_groupDepth > 0)
+                return false;
+
+            if (!CanUndo || _isExecuting)
+            {
+                // Am Limit - Sound abspielen
+                PlayLimitSound(true);
+                OnLimitReached(true);
+                return false;
+            }
+
+            try
+            {
+                _isExecuting = true;
+
+                var command = _undoStack.Pop();
+                command.Undo();
+                _redoStack.Push(command);
+
+                OnStateChanged();
+                OnCommandExecuted(command, CommandExecutionType.Undo);
+
+                return true;
+            }
+            finally
+            {
+                _isExecuting = false;
+            }
+        }
+
+        /// <summary>
+        /// Führt den letzten rückgängig gemachten Befehl erneut aus.
+        /// </summary>
+        /// <returns>True wenn ein Befehl wiederholt wurde.</returns>
+        public bool Redo()
+        {
+            if (_groupDepth > 0)
+                return false;
+
+            if (!CanRedo || _isExecuting)
+            {
+                // Am Limit - Sound abspielen
+                PlayLimitSound(false);
+                OnLimitReached(false);
+                return false;
+            }
+
+            try
+            {
+                _isExecuting = true;
+
+                var command = _redoStack.Pop();
+                command.Redo();
+                _undoStack.Push(command);
+
+                OnStateChanged();
+                OnCommandExecuted(command, CommandExecutionType.Redo);
+
+                return true;
+            }
+            finally
+            {
+                _isExecuting = false;
+            }
+        }
+
+        /// <summary>
+        /// Macht mehrere Befehle auf einmal rückgängig.
+        /// </summary>
+        /// <param name="count">Anzahl der rückgängig zu machenden Befehle.</param>
+        public void UndoMultiple(int count)
+        {
+            for (int i = 0; i < count && CanUndo; i++)
+            {
+                Undo();
+            }
+        }
+
+        /// <summary>
+        /// Führt mehrere rückgängig gemachte Befehle erneut aus.
+        /// </summary>
+        /// <param name="count">Anzahl der wiederherzustellenden Befehle.</param>
+        public void RedoMultiple(int count)
+        {
+            for (int i = 0; i < count && CanRedo; i++)
+            {
+                Redo();
+            }
+        }
+
+        // ------------------------------------------------------------------ groups
+
+        private Commands.CompositeCommand _group;
+        private int _groupDepth;
+
+        /// <summary>True while <see cref="BeginGroup"/> collects commands into one undo step.</summary>
+        public bool IsGrouping => _groupDepth > 0;
+
+        /// <summary>The open group (its commands so far), or null.</summary>
+        public Commands.CompositeCommand CurrentGroup => _group;
+
+        /// <summary>
+        /// Collects every command executed until the matching <see cref="EndGroup"/> into ONE undo step named
+        /// <paramref name="name"/> — a Claude tool call or a macro that creates hundreds of entities reverts with a
+        /// single Undo. Groups nest; only the outermost one reaches the stack. Undo/Redo are refused while a group is open.
+        /// </summary>
+        public void BeginGroup(string name)
+        {
+            if (_groupDepth++ == 0)
+                _group = new Commands.CompositeCommand(string.IsNullOrEmpty(name) ? "Edit" : name);
+        }
+
+        /// <summary>Renames the open group (the operation knows what it did only at the end).</summary>
+        public void RenameGroup(string name)
+        {
+            if (_group != null)
+                _group.Rename(name);
+        }
+
+        /// <summary>
+        /// Closes the group opened by <see cref="BeginGroup"/>. The outermost group becomes one undo step (none when no
+        /// command ran); with <paramref name="commit"/> false its commands are undone instead (an operation that failed
+        /// half-way leaves no trace). Returns the pushed step, or null.
+        /// </summary>
+        public IUndoableCommand EndGroup(bool commit = true)
+        {
+            if (_groupDepth == 0)
+                return null;
+            if (--_groupDepth > 0)
+                return null;
+
+            var group = _group;
+            _group = null;
+            if (group == null || group.Count == 0)
+                return null;
+
+            if (!commit)
+            {
+                try
+                {
+                    _isExecuting = true;
+                    group.Undo();
+                }
+                catch
+                {
+                    // a half-undone group is still better than a stuck manager
+                }
+                finally
+                {
+                    _isExecuting = false;
+                }
+                OnStateChanged();
+                return null;
+            }
+
+            _undoStack.Push(group);
+            _redoStack.Clear();
+            TrimUndoStack();
+            OnStateChanged();
+            OnCommandExecuted(group, CommandExecutionType.Execute);
+            return group;
+        }
+
+        /// <summary>True while <paramref name="command"/> can still be undone (it is on the undo stack).</summary>
+        public bool IsOnUndoStack(IUndoableCommand command)
+        {
+            return command != null && _undoStack.Contains(command);
+        }
+
+        /// <summary>
+        /// Undoes one specific step from the history — the newest one like <see cref="Undo"/>, an older one out of order
+        /// (it is undone and dropped from the stack; the redo stack is cleared because history no longer matches it).
+        /// The caller warns the user when later steps depend on it. Returns false when the step is not on the stack.
+        /// </summary>
+        public bool Revert(IUndoableCommand command)
+        {
+            if (command == null || _isExecuting || _groupDepth > 0 || !_undoStack.Contains(command))
+                return false;
+            if (ReferenceEquals(_undoStack.Peek(), command))
+                return Undo();
+            try
+            {
+                _isExecuting = true;
+                command.Undo();
+                var keep = new List<IUndoableCommand>(_undoStack);   // newest first
+                keep.Remove(command);
+                _undoStack.Clear();
+                for (int i = keep.Count - 1; i >= 0; i--)
+                    _undoStack.Push(keep[i]);
+                _redoStack.Clear();
+            }
+            finally
+            {
+                _isExecuting = false;
+            }
+            OnStateChanged();
+            OnCommandExecuted(command, CommandExecutionType.Undo);
+            return true;
+        }
+
+        /// <summary>
+        /// Leert beide Stacks.
+        /// </summary>
+        public void Clear()
+        {
+            _undoStack.Clear();
+            _redoStack.Clear();
+            OnStateChanged();
+        }
+
+        /// <summary>The undo and redo history as it is now, for <see cref="RestoreHistory"/>.</summary>
+        public sealed class History
+        {
+            internal IUndoableCommand[] Undo, Redo;   // newest first
+        }
+
+        /// <summary>Remember the undo and redo history (editor play keeps it at Play, #423).</summary>
+        public History SaveHistory() => new History { Undo = _undoStack.ToArray(), Redo = _redoStack.ToArray() };
+
+        /// <summary>
+        /// Put a history from <see cref="SaveHistory"/> back and return how many steps it drops. Stop restores the scenes
+        /// of Play, and the steps recorded while playing describe a scene that is gone: undoing one afterwards re-broke the
+        /// restored hierarchy (a re-parent listed the entity twice, a delete duplicated it, an add removed whatever sat at
+        /// its old index). Like Unity, play-time steps go with the play session (#423).
+        /// </summary>
+        public int RestoreHistory(History saved)
+        {
+            if (saved == null) return 0;
+            var keep = new HashSet<IUndoableCommand>(saved.Undo, ReferenceEqualityComparer.Instance);
+            keep.UnionWith(saved.Redo);
+            int dropped = 0;
+            foreach (var c in _undoStack) if (!keep.Contains(c)) dropped++;
+            foreach (var c in _redoStack) if (!keep.Contains(c)) dropped++;
+            _undoStack.Clear();
+            for (int i = saved.Undo.Length - 1; i >= 0; i--) _undoStack.Push(saved.Undo[i]);
+            _redoStack.Clear();
+            for (int i = saved.Redo.Length - 1; i >= 0; i--) _redoStack.Push(saved.Redo[i]);
+            OnStateChanged();
+            return dropped;
+        }
+
+        /// <summary>
+        /// Gibt eine Liste aller Undo-Befehle zurück (neueste zuerst).
+        /// </summary>
+        public IReadOnlyList<IUndoableCommand> GetUndoHistory()
+        {
+            return new List<IUndoableCommand>(_undoStack);
+        }
+
+        /// <summary>
+        /// Gibt eine Liste aller Redo-Befehle zurück (neueste zuerst).
+        /// </summary>
+        public IReadOnlyList<IUndoableCommand> GetRedoHistory()
+        {
+            return new List<IUndoableCommand>(_redoStack);
+        }
+
+        private void TrimUndoStack()
+        {
+            if (_undoStack.Count <= MaxUndoStackSize)
+                return;
+
+            var tempStack = new Stack<IUndoableCommand>();
+            for (int i = 0; i < MaxUndoStackSize; i++)
+            {
+                tempStack.Push(_undoStack.Pop());
+            }
+
+            _undoStack.Clear();
+
+            while (tempStack.Count > 0)
+            {
+                _undoStack.Push(tempStack.Pop());
+            }
+        }
+
+        private void OnStateChanged()
+        {
+            StateChanged?.Invoke(this, EventArgs.Empty);
+            OnPropertyChanged(nameof(CanUndo));
+            OnPropertyChanged(nameof(CanRedo));
+            OnPropertyChanged(nameof(UndoName));
+            OnPropertyChanged(nameof(RedoName));
+            OnPropertyChanged(nameof(UndoCount));
+            OnPropertyChanged(nameof(RedoCount));
+        }
+
+        private void OnCommandExecuted(IUndoableCommand command, CommandExecutionType executionType)
+        {
+            CommandExecuted?.Invoke(this, new CommandExecutedEventArgs(command, executionType));
+        }
+
+        private void OnLimitReached(bool isUndo)
+        {
+            LimitReached?.Invoke(this, new UndoRedoLimitEventArgs(isUndo));
+        }
+
+        /// <summary>
+        /// Spielt einen Sound ab, wenn Undo/Redo am Limit ist.
+        /// </summary>
+        private void PlayLimitSound(bool isUndo)
+        {
+            if (!EnableLimitSound)
+                return;
+
+            try
+            {
+                Editor.Core.Threading.HostShell.PlayAlertSound();
+            }
+            catch
+            {
+                // Sound-Fehler ignorieren
+            }
+        }
+
+        protected void OnPropertyChanged([CallerMemberName] string propertyName = null)
+        {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+    }
+
+    /// <summary>
+    /// Typ der Befehlsausführung.
+    /// </summary>
+    public enum CommandExecutionType
+    {
+        Execute,
+        Undo,
+        Redo
+    }
+
+    /// <summary>
+        /// Event-Argumente für ausgeführte Befehle.
+        /// </summary>
+        public class CommandExecutedEventArgs : EventArgs
+        {
+            public IUndoableCommand Command { get; }
+            public CommandExecutionType ExecutionType { get; }
+
+            public CommandExecutedEventArgs(IUndoableCommand command, CommandExecutionType executionType)
+            {
+                Command = command;
+                ExecutionType = executionType;
+            }
+        }
+
+        /// <summary>
+        /// Event-Argumente wenn Undo/Redo am Limit ist.
+        /// </summary>
+        public class UndoRedoLimitEventArgs : EventArgs
+        {
+            /// <summary>
+            /// True wenn Undo am Limit ist, False wenn Redo am Limit ist.
+            /// </summary>
+            public bool IsUndo { get; }
+
+            public UndoRedoLimitEventArgs(bool isUndo)
+            {
+                IsUndo = isUndo;
+            }
+        }
+    }
+
+----- END SOURCE Editor/Core/UndoRedo/UndoRedoManager.cs -----
+
+----- BEGIN SOURCE Editor/Core/Terrain/TerrainGenerator.cs -----
+https://github.com/shadow-kernel/Vortex-Engine/blob/2fb0ac869577041168d4db327e4e22a4bc7758dd/Editor/Core/Terrain/TerrainGenerator.cs
+BLOB aad6e7dcda011d6cede4fee0f000bf00248e90ae
+using System;
+
+namespace Editor.Core.Terrain
+{
+    /// <summary>The landscape shapes <see cref="TerrainGenerator"/> can raise from noise.</summary>
+    public enum TerrainPreset
+    {
+        /// <summary>Everything at the base height.</summary>
+        Flat = 0,
+        /// <summary>Soft rolling ground: two octaves of smooth noise.</summary>
+        Hills = 1,
+        /// <summary>Ridged peaks with valleys between them (ridged multifractal).</summary>
+        Mountains = 2,
+        /// <summary>Parallel dune ridges with gentle slip faces, a little drift noise.</summary>
+        Dunes = 3,
+        /// <summary>Hills that sink below the base height towards the edges (a coast all round).</summary>
+        Island = 4,
+        /// <summary>A flat floor with a canyon cut through it.</summary>
+        Canyon = 5,
+    }
+
+    /// <summary>
+    /// Procedural starting points for a terrain (#124): a few shapes from value noise — hills, mountains, dunes, an island, a
+    /// canyon — scaled by an amplitude and a wavelength in metres, repeatable by seed. The result is a starting point to sculpt
+    /// on, not a simulation; the Terrain inspector, the hierarchy's Create menu and the <c>generate_terrain</c> tool call it.
+    /// </summary>
+    public static class TerrainGenerator
+    {
+        /// <summary>Fill the heights with the preset. <paramref name="sizeMetres"/> is the terrain's edge; amplitude (m) and
+        /// wavelength (m) size the features; the base height is where flat ground sits. Returns the touched rectangle.</summary>
+        public static SampleRect Generate(TerrainData data, float sizeMetres, TerrainPreset preset, float amplitude, float wavelength, float baseHeight, int seed)
+        {
+            if (data == null) throw new ArgumentNullException(nameof(data));
+            int n = data.Resolution;
+            float cell = sizeMetres / (n - 1);
+            if (wavelength < 1f) wavelength = 1f;
+            if (amplitude < 0f) amplitude = 0f;
+            var rnd = new Random(seed);
+            float ox = (float)rnd.NextDouble() * 1000f, oz = (float)rnd.NextDouble() * 1000f;
+            float ox2 = (float)rnd.NextDouble() * 1000f, oz2 = (float)rnd.NextDouble() * 1000f;
+            float duneAngle = (float)(rnd.NextDouble() * Math.PI);
+            float ca = (float)Math.Cos(duneAngle), sa = (float)Math.Sin(duneAngle);
+            for (int z = 0; z < n; z++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    float wx = x * cell, wz = z * cell;
+                    float h;
+                    switch (preset)
+                    {
+                        case TerrainPreset.Hills:
+                            h = Fbm(wx / wavelength + ox, wz / wavelength + oz, 3, 0.5f) * amplitude;
+                            break;
+                        case TerrainPreset.Mountains:
+                            h = Ridged(wx / wavelength + ox, wz / wavelength + oz, 5) * amplitude;
+                            break;
+                        case TerrainPreset.Dunes:
+                        {
+                            // ridges across the wind: a sawtooth with a gentle windward side and a steeper slip face, bent by drift noise
+                            float drift = (Fbm(wx / (wavelength * 2.5f) + ox2, wz / (wavelength * 2.5f) + oz2, 2, 0.5f) - 0.5f) * wavelength * 0.8f;
+                            float along = (wx * ca + wz * sa + drift) / wavelength;
+                            float f = along - (float)Math.Floor(along);
+                            float ridge = f < 0.7f ? f / 0.7f : 1f - (f - 0.7f) / 0.3f;   // windward 70 %, slip face 30 %
+                            ridge = ridge * ridge * (3f - 2f * ridge);
+                            float bumps = Fbm(wx / (wavelength * 0.35f) + ox, wz / (wavelength * 0.35f) + oz, 2, 0.5f) - 0.5f;
+                            h = ridge * amplitude + bumps * amplitude * 0.18f;
+                            break;
+                        }
+                        case TerrainPreset.Island:
+                        {
+                            float cx = sizeMetres * 0.5f, cz = sizeMetres * 0.5f;
+                            float d = (float)Math.Sqrt((wx - cx) * (wx - cx) + (wz - cz) * (wz - cz)) / (sizeMetres * 0.5f);
+                            float shore = 1f - Smooth(0.55f, 1.0f, d);   // 1 inside, 0 at the edge
+                            float hills = Fbm(wx / wavelength + ox, wz / wavelength + oz, 3, 0.5f);
+                            h = (hills * shore - 0.35f * (1f - shore)) * amplitude;
+                            break;
+                        }
+                        case TerrainPreset.Canyon:
+                        {
+                            float wander = (Fbm(wz / (wavelength * 2f) + ox2, oz2, 2, 0.5f) - 0.5f) * wavelength * 1.5f;
+                            float across = Math.Abs(wx - sizeMetres * 0.5f - wander) / (wavelength * 0.5f);   // 0 in the middle of the cut
+                            float cut = Smooth(0.5f, 1.0f, across);   // 0 inside the canyon, 1 on the plateau
+                            float rough = (Fbm(wx / (wavelength * 0.3f) + ox, wz / (wavelength * 0.3f) + oz, 2, 0.5f) - 0.5f) * 0.12f;
+                            h = (cut - 1f + rough) * amplitude;   // the plateau at the base height, the canyon floor amplitude below
+                            break;
+                        }
+                        default:
+                            h = 0f;
+                            break;
+                    }
+                    data.Heights[z * n + x] = baseHeight + h;
+                }
+            }
+            data.MarkChanged();
+            return new SampleRect { X0 = 0, Z0 = 0, X1 = n - 1, Z1 = n - 1 };
+        }
+
+        public static TerrainPreset ParsePreset(string s)
+        {
+            if (string.IsNullOrWhiteSpace(s)) return TerrainPreset.Hills;
+            switch (s.Trim().ToLowerInvariant())
+            {
+                case "flat": return TerrainPreset.Flat;
+                case "hills": case "hill": case "rolling": return TerrainPreset.Hills;
+                case "mountains": case "mountain": case "peaks": return TerrainPreset.Mountains;
+                case "dunes": case "dune": case "desert": return TerrainPreset.Dunes;
+                case "island": return TerrainPreset.Island;
+                case "canyon": case "valley": return TerrainPreset.Canyon;
+            }
+            throw new ArgumentException("Unknown terrain preset '" + s + "' — flat, hills, mountains, dunes, island or canyon");
+        }
+
+        // ---------------------------------------------------------------- noise
+
+        private static float Smooth(float a, float b, float t)
+        {
+            t = (t - a) / (b - a); if (t < 0f) t = 0f; else if (t > 1f) t = 1f;
+            return t * t * (3f - 2f * t);
+        }
+
+        private static float Hash(int x, int z)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393) + (uint)(z * 668265263);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return ((h ^ (h >> 16)) & 0xFFFFFF) / 16777216f;
+            }
+        }
+
+        /// <summary>Smooth value noise 0..1.</summary>
+        public static float Value(float x, float z)
+        {
+            int x0 = (int)Math.Floor(x), z0 = (int)Math.Floor(z);
+            float fx = x - x0, fz = z - z0;
+            fx = fx * fx * (3f - 2f * fx); fz = fz * fz * (3f - 2f * fz);
+            float a = Hash(x0, z0), b = Hash(x0 + 1, z0), c = Hash(x0, z0 + 1), d = Hash(x0 + 1, z0 + 1);
+            return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+        }
+
+        /// <summary>Fractal sum of value noise, normalised to 0..1.</summary>
+        public static float Fbm(float x, float z, int octaves, float gain)
+        {
+            float sum = 0f, amp = 1f, norm = 0f, freq = 1f;
+            for (int i = 0; i < octaves; i++)
+            {
+                sum += Value(x * freq + i * 17.3f, z * freq - i * 11.7f) * amp;
+                norm += amp; amp *= gain; freq *= 2.1f;
+            }
+            return sum / norm;
+        }
+
+        /// <summary>Ridged multifractal 0..1: sharp crests, broad valleys.</summary>
+        public static float Ridged(float x, float z, int octaves)
+        {
+            float sum = 0f, amp = 0.5f, freq = 1f, weight = 1f, norm = 0f;
+            for (int i = 0; i < octaves; i++)
+            {
+                float v = Value(x * freq + i * 31.1f, z * freq + i * 7.9f) * 2f - 1f;
+                v = 1f - Math.Abs(v);
+                v *= v * weight;
+                weight = Math.Max(0f, Math.Min(1f, v * 2f));
+                sum += v * amp; norm += amp;
+                amp *= 0.5f; freq *= 2.05f;
+            }
+            return sum / norm;
+        }
+    }
+}
+
+----- END SOURCE Editor/Core/Terrain/TerrainGenerator.cs -----
+
+================================================================================
+REPO addable-labs/ashlands
+COMMIT 126437d6bb4ce95e28ea15f06056f71dec06808f
+Weather control, atmospheric transitions; Three.js reference, no runtime dependency proposed.
+LICENSE https://github.com/addable-labs/ashlands/blob/126437d6bb4ce95e28ea15f06056f71dec06808f/LICENSE
+BLOB 668421d35434fa1cddbf3b7fbc65237b41988eb4
+MIT License
+
+Copyright (c) 2026 Peter Blenessy
+Copyright (c) 2026 Addable Labs AB
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----- BEGIN SOURCE src/sky/Weather.ts -----
+https://github.com/addable-labs/ashlands/blob/126437d6bb4ce95e28ea15f06056f71dec06808f/src/sky/Weather.ts
+BLOB ba4c74289896d6ab730eab78f5ab8275b5f1dd8d
+import * as THREE from 'three';
+import type { WeatherState } from '../core/types';
+
+/**
+ * Every art-directed quantity the sky exposes, as a flat bag of scalars so that
+ * transitions are one lerp loop rather than eighteen hand-written blends.
+ * Colours are unpacked into components for the same reason.
+ */
+export interface SkyParams {
+  coverage: number;
+  /** High ice/ash veil, independent of the cumulus deck. Never zero. */
+  cirrus: number;
+  density: number;
+  type: number;
+  sunMul: number;
+  ambMul: number;
+  mieMul: number;
+  msBoost: number;
+  hazeDensity: number;
+  hazeH: number;
+  /** Albedo of the particulate layer's TOP, where the fine fraction is. */
+  hazeR: number;
+  hazeG: number;
+  hazeB: number;
+  /** Albedo of its dense BASE, where the coarse fraction is. */
+  deepR: number;
+  deepG: number;
+  deepB: number;
+  tintR: number;
+  tintG: number;
+  tintB: number;
+  wind: number;
+  gust: number;
+  wetness: number;
+  rain: number;
+  snow: number;
+  ash: number;
+  spore: number;
+  strikeRate: number;
+  starMul: number;
+  audioWind: number;
+  audioRoar: number;
+  audioRain: number;
+}
+
+const KEYS = [
+  'coverage', 'cirrus', 'density', 'type', 'sunMul', 'ambMul', 'mieMul', 'msBoost',
+  'hazeDensity', 'hazeH', 'hazeR', 'hazeG', 'hazeB', 'deepR', 'deepG', 'deepB',
+  'tintR', 'tintG', 'tintB',
+  'wind', 'gust', 'wetness', 'rain', 'snow', 'ash', 'spore', 'strikeRate',
+  'starMul', 'audioWind', 'audioRoar', 'audioRain',
+] as const satisfies readonly (keyof SkyParams)[];
+
+type Kind = WeatherState['kind'];
+
+function p(over: Partial<SkyParams>): SkyParams {
+  return {
+    coverage: 0.22, cirrus: 0.30, density: 1.0, type: 0.45,
+    sunMul: 1.0, ambMul: 1.0, mieMul: 1.0, msBoost: 0.9,
+    hazeDensity: 8.0e-5, hazeH: 320,
+    hazeR: 0.54, hazeG: 0.46, hazeB: 0.35,
+    deepR: 0.54, deepG: 0.46, deepB: 0.35,
+    tintR: 1.0, tintG: 1.0, tintB: 1.0,
+    wind: 4, gust: 2, wetness: 0,
+    rain: 0, snow: 0, ash: 0.05, spore: 0.04, strikeRate: 0,
+    starMul: 1, audioWind: 0.12, audioRoar: 0, audioRain: 0,
+    ...over,
+  };
+}
+
+/**
+ * Ashenreach weather. Note that nothing here is green or gentle: even "clear"
+ * carries a suspended ash load, and the wet states are cold and iron-coloured
+ * rather than pastoral.
+ */
+export const PRESETS: Record<Kind, SkyParams> = {
+  clear: p({
+    // "Clear" on Ashenreach is not an empty sky. The deck stays sparse, but the
+    // standing ash load always leaves a high veil: without it the noon dome was
+    // a featureless vertical ramp that could have been any hour of any day.
+    // cirrus 0.32. Coverage and per-streak opacity are both driven by this one
+    // number; the threshold it feeds now opens ABOVE the shape field's median
+    // (see cirrusLayer), so this is a handful of distinct fallstreaks with bare
+    // sky between them rather than a sheet across the whole dome.
+    //
+    // mieMul 1.00, not 1.65 — and the note that used to sit here was reasoning
+    // about the
+    // wrong end of the dome.
+    //
+    // The claim was that raising the aerosol load was the only way to move the
+    // ZENITH into the sulphur band while leaving the horizon alone. The first
+    // half is true and it is exactly the defect: at 1.65 the vertical Mie
+    // optical depth is 0.16 in green against Rayleigh's 0.108, so the aerosol
+    // out-scatters the molecules at the top of the dome, and because the Mie
+    // forward lobe points AT the zenith whenever the sun is high, a clear noon
+    // integrated to (0.057, 0.045, 0.046) — red-biased, a warm neutral, with no
+    // hue rotation left anywhere in the sky. The review measured the result on
+    // three separate plates: 7 levels of luminance ramp on coast, 4 on vale, no
+    // blue anywhere, "a bleached cream wash that reads as overexposed haze
+    // rather than a sky".
+    //
+    // The second half is simply false, and that is what makes this cheap. The
+    // horizon band is SATURATED: the aerosol's airmass at zero elevation is 84,
+    // so its optical depth there is 6 at this multiplier and 10 at the old one —
+    // both far past the point where any further load changes the colour. So the
+    // multiplier is a zenith control and nothing else. At 1.00 the vertical Mie
+    // depth drops below Rayleigh's, the dome integrates to (0.032, 0.032, 0.039)
+    // — cool, a dusty blue-grey — and #c99a5c at the horizon is untouched to
+    // within a level. That IS the hue rotation the bible asks for, and it is the
+    // one thing a 2002 gradient dome cannot do.
+    // coverage 0.14 and cirrus 0.22, not 0.26 and 0.32 — and this is a LIGHTING
+    // number, not a cloud-form one.
+    //
+    // Measured by ablating each layer out of the environment bake on the ridge
+    // vantage: at 0.26/0.32 the cloud layers together carried 53% of the entire
+    // diffuse irradiance of the world, DOUBLING the hemisphere's irradiance over
+    // the cloud-free dome (0.74 -> 1.55). A deck that doubles the diffuse is four
+    // to six oktas; that is what `cloudy` is authored at, and the name of this
+    // preset has to mean something.
+    //
+    // Why it matters far more than a sky-form question should: the bake is the
+    // only ambient term in the build, so it is what every shadowed surface in the
+    // world is lit by. Cloud is grey and reflects whatever lights it, and at 29
+    // degrees of solar altitude through this ash load that is a beam at
+    // saturation 0.43. So half the world's fill light was a mirror of the key,
+    // the cloud-free dome's hue 222 was outvoted by cloud at hue 31, the IBL
+    // integrated to hue 24, and a surface in shadow came back the same colour as
+    // a surface in sun. That is the "single-hue wash" finding, and no amount of
+    // work on materials or on the grade can fix a scene with one illuminant in it.
+    //
+    // At 0.14/0.22 the layers fall to roughly a quarter of the bake, the dome's
+    // own scattering integral is the majority illuminant again, and the sky over
+    // the shoulder of a ridge is blue rather than a warm lid. The deck is not
+    // deleted — a clear Ashlands noon still carries a broken line of cumulus and
+    // half a dozen fallstreaks, which is what the ash load and the coverage
+    // threshold's position above the shape field's median are for.
+    //
+    // mieMul 0.72, not 1.00, and for exactly the reason the note above already
+    // gives: this is a ZENITH control. The aerosol's airmass at zero elevation is
+    // 84, so its optical depth at the horizon is past the point where any further
+    // load changes the colour — the sulphur band is unchanged to within a level at
+    // any value in this range — while the vertical depth at the zenith is a few
+    // hundredths and every bit of it competes directly with Rayleigh's.
+    //
+    // Measured on the pre-grade ridge plate, the middle third of the sky's area —
+    // between the sulphur band and the zenith, which is most of what a landscape
+    // frame actually shows — came out at (209,209,209): saturation 0.002, an
+    // achromatic bright card sitting exactly where the art bible asks for a hue
+    // rotation, because the aerosol's optical depth was cancelling the molecular
+    // one instead of sitting under it. At 0.72 that band measures hue 206-216 at
+    // saturation 0.03-0.09 and the plate runs blue at the zenith, neutral through
+    // the middle, sulphur at the band. The share of the sky's chroma-bearing
+    // pixels outside hue 0-60 goes from 2.6% to 27%.
+    coverage: 0.14, cirrus: 0.18, type: 0.35, mieMul: 0.72,
+    // 3.0e-4, not 1.0e-4. The Rayleigh + ash column alone extinguishes about 7%
+    // over a kilometre, which is Earth-at-Earth-scale: correct physics for a
+    // 50km vista and functionally zero for a world whose whole visible depth is
+    // one to three kilometres. Measured on the coast frame it left a headland at
+    // 1-2km sitting DARKER than ground five metres from the eye, i.e. aerial
+    // perspective inverted and the background reading as a cardboard cutout. At
+    // 3.0e-4 the total extinction over a kilometre is 0.36, so a surface there
+    // hands back 30% of its own radiance to the air in front of it and both
+    // desaturates and lifts toward the horizon band — the art bible's third
+    // non-negotiable. Pushed to 4.5e-4 it does read as more depth, and it also
+    // drags every value in the frame toward the in-scatter's own chroma, which
+    // is the sun's, which at this ash load is deeply orange; 3.0e-4 is where the
+    // depth cue is unambiguous and the world is still desaturated ochre rather
+    // than Martian. The 300m scale height keeps it out of the upper sky: it is a
+    // boundary-layer load, so it thickens the horizon and leaves the zenith.
+    // 800m scale height, not 300.
+    //
+    // 300m is not a boundary layer, it is a ground fog, and the consequence is
+    // that aerial perspective SWITCHES OFF the moment the camera climbs. On the
+    // ridge vantage the eye sits at 1320m: exp(-1320/300) is 0.012, so the layer
+    // contributed an optical depth of 0.01 over two and a half kilometres and
+    // distant terrain kept 80% of its own radiance while the sky right above it
+    // was four times brighter. That is the "hard fog wall / aerial perspective
+    // inverted" reading — not too much fog, too little, and all of it in the
+    // bottom three hundred metres where the horizon is not.
+    //
+    // Density comes down with the height so the near-field is barely touched
+    // (0.20/km against 0.30/km at the boots) while a ridge-top vantage now has a
+    // real layer in front of it: at 1320m the sea-level fraction goes from 1.2%
+    // to 19%, i.e. sixteen times the extinction at exactly the altitude every
+    // vista shot is taken from.
+    // 1.2e-4 over a 1000m scale height, not 2.0e-4 over 800m — and the quantity
+    // that actually changed is the layer's VERTICAL column, which is what the
+    // sky sees, while its extinction at ridge altitude, which is what the vista
+    // shots see, is nearly held.
+    //
+    // sigma * H is the whole optical depth an upward ray crosses: at 2.0e-4/800
+    // it is 0.16, so a ray fifteen degrees up out of a three-metre eye still ran
+    // od 0.62 of particulate and the layer owned 46% of every sky pixel a
+    // sea-level frame contains. The coast vantage's sky spans elevation 0 to 27
+    // degrees and nothing else, and the dome underneath that layer is hue 213 at
+    // 15 degrees and 224 at 25 — a real blue with a sulphur band under it, the
+    // same rotation the ridge frame is praised for. None of it survived: the
+    // frame measured 0.2% non-warm content at any chroma threshold, which is the
+    // "flat, sunless, cloudless wash" finding in one number.
+    //
+    // sigma * exp(-1320/H) is the extinction at the ridge's eye altitude, and it
+    // is the constraint that stopped this being a free change — the 300m version
+    // of this layer switched aerial perspective off the moment the camera
+    // climbed. Raising H while lowering sigma trades against it far better than
+    // lowering sigma alone: 0.16 -> 0.12 on the column costs only 0.095 -> 0.082
+    // on the ridge's 2.5km vista, i.e. a seventh of the depth cue for a quarter
+    // of the sky back. At the boots the layer still extinguishes 0.24 over two
+    // kilometres, so a headland at that range still hands a fifth of its own
+    // radiance to the air in front of it.
+    //
+    // The horizon band does not move at all: a level ray from sea level crosses
+    // an airmass of ~90 scale heights, so its optical depth is 10 at this value
+    // and 17 at the old one, and both are far past the point where any further
+    // load changes the colour. #c99a5c stays exactly where the palette puts it.
+    hazeDensity: 1.2e-4, hazeH: 1000, hazeR: 0.58, hazeG: 0.48, hazeB: 0.33,
+    // Even on a clear day the bottom of the boundary layer carries the coarse
+    // red grit and the top carries only the bleached fine fraction, so the fog
+    // at the boots is a shade redder than the fog on a ridge line. It is a small
+    // split — this is not weather — but it is the difference between midground
+    // and background being two colours rather than one.
+    //
+    // TRIED AND REVERTED, with the numbers, so the next round does not spend
+    // itself here. 0.507/0.370/0.253 at identical luminance (0.390) — i.e. a
+    // pure chroma correction — was shipped and measured across the whole
+    // ten-shot set. The reasoning was good: read as an albedo, which is what
+    // this is, 0.56/0.36/0.19 is saturation 0.661 at hue 27.6 against the tint
+    // above it at 0.431, and the art bible's entire ground palette (ash #8a7f72
+    // to #4a423b, basalt #2a2622) sits at 0.174-0.203 in the same measure. This
+    // is the reflectance of AIRBORNE GRIT, which is the same oxide dust as the
+    // ground it was torn off, so authoring it three times more saturated than
+    // the ground says the dust is a different mineral in the air than on the
+    // floor. And 'deep' is where a landscape frame lives: the ramp is
+    // mix(deep, tint, smoothstep(0.10, 1.50, hbar/H)) with H = 1000 m here, so
+    // for any eye near the ground the veil past a few hundred metres is ~95%
+    // this number.
+    //
+    // It moved nothing. Whole-frame relative saturation, before -> after, on the
+    // canonical ten: dawn 0.328 -> 0.326, redmtn 0.352 -> 0.349, coast 0.365 ->
+    // 0.363, night 0.327 -> 0.330, ashstorm 0.484 -> 0.483, dusk 0.152 -> 0.150,
+    // vale 0.314 -> 0.319, storm 0.189 -> 0.189, underwater 0.318 -> 0.320,
+    // ridge 0.435 -> 0.432. Every one of those is inside the capture-to-capture
+    // spread of the framing search, and the circular-mean hue of shadowed ground
+    // did not move by a degree on any shot. The gate went 1 fail -> 2 (it pushed
+    // dawn's marginal column seam over its strength threshold), so it was backed
+    // out under the pipeline's revert rule.
+    //
+    // What that measurement is worth: the veil's ALBEDO CHROMA is not the lever,
+    // even though colour-tagging the veil proves the veil owns the pixel. Both
+    // facts are true at once because hazeSSA already takes the bulk reflectance
+    // down to a near-neutral per-event albedo (saturation 0.171 on this preset —
+    // the bible's ash swatch is 0.174) for optically thin paths, and the near and
+    // mid field are optically thin. The frame is warm because the light landing
+    // on the veil is warm, not because the veil is.
+    deepR: 0.56, deepG: 0.36, deepB: 0.19,
+    // A FLAT per-channel tint cannot produce a hue rotation — it is a constant,
+    // and multiplying a gradient by a constant leaves the ratio between any two
+    // points on it unchanged. At 1.10/1.00/0.80 it was worth a 1.375:1 warm bias
+    // over the entire dome, and measured off the sky-view table that is exactly
+    // what was cancelling the rotation the scattering integral already produces:
+    // the raw zenith at noon is (0.36, 0.34, 0.41) — blue — and the tint turned
+    // it into (0.39, 0.34, 0.33). The reviewer's "no zenith blue, no hue shift
+    // from horizon band to zenith, the same colour at both" was measuring this
+    // multiply, not the atmosphere.
+    //
+    // The warmth belongs to the aerosol, which is altitude-dependent, so it
+    // warms the horizon and leaves the zenith alone. What is left here is a
+    // whisker of bronze on the direct beam (this same colour also tints the
+    // sun light delivered to surfaces) and nothing that can flatten a gradient.
+    tintR: 1.03, tintG: 1.00, tintB: 0.94,
+    wind: 4, gust: 2, audioWind: 0.10,
+  }),
+  cloudy: p({
+    // "Cloudy" must not mean "delete the clouds" — but 0.66 was the opposite
+    // mistake. Measured off the half-res cloud buffer on the redmtn vantage it
+    // closed the deck completely: 97% opaque across the entire upper half of the
+    // frame, so every pixel of sky was the SHADED UNDERSIDE of an overcast and
+    // the shot read as a uniform grey-beige card. That is what "overcast" is for.
+    // "Cloudy" is a broken sky — 4 to 6 oktas — where the sun-facing flanks and
+    // the tops are visible through the gaps and the deck has silhouette. 0.50
+    // puts the coverage threshold above the shape field's median, which breaks it.
+    coverage: 0.56, cirrus: 0.38, density: 1.25, type: 0.68, sunMul: 0.88, ambMul: 1.05,
+    // Same rebalance as `clear` above, kept a shade heavier because a cloudy day
+    // genuinely carries more suspended load: the column is 0.14 against clear's
+    // 0.12 and the ridge-altitude extinction is within 8% of what it was.
+    mieMul: 1.05, hazeDensity: 1.4e-4, hazeH: 1000, wind: 8, gust: 4, audioWind: 0.2,
+    hazeR: 0.56, hazeG: 0.47, hazeB: 0.34, deepR: 0.54, deepG: 0.35, deepB: 0.19,
+    tintR: 1.03, tintG: 0.99, tintB: 0.93,
+  }),
+  overcast: p({
+    cirrus: 0.14, coverage: 0.94, density: 1.5, type: 0.28, sunMul: 0.30, ambMul: 1.30,
+    mieMul: 1.30, hazeDensity: 4.2e-4, hazeH: 280,
+    hazeR: 0.36, hazeG: 0.36, hazeB: 0.38,
+    deepR: 0.36, deepG: 0.36, deepB: 0.38,
+    tintR: 0.92, tintG: 0.94, tintB: 1.0,
+    wind: 10, gust: 5, starMul: 0.05, audioWind: 0.3,
+  }),
+  rain: p({
+    cirrus: 0.08, coverage: 0.97, density: 1.5, type: 0.5, sunMul: 0.25, ambMul: 1.35,
+    mieMul: 1.60, hazeDensity: 6.5e-4, hazeH: 300,
+    hazeR: 0.30, hazeG: 0.32, hazeB: 0.36,
+    deepR: 0.30, deepG: 0.32, deepB: 0.36,
+    tintR: 0.86, tintG: 0.92, tintB: 1.0,
+    wind: 12, gust: 7, wetness: 1, rain: 1, starMul: 0.0,
+    audioWind: 0.35, audioRain: 0.75,
+  }),
+  thunder: p({
+    cirrus: 0.08, coverage: 0.96, density: 1.9, type: 0.95, sunMul: 0.19, ambMul: 1.45,
+    mieMul: 1.80, hazeDensity: 8.5e-4, hazeH: 340,
+    hazeR: 0.28, hazeG: 0.29, hazeB: 0.34,
+    deepR: 0.28, deepG: 0.29, deepB: 0.34,
+    tintR: 0.82, tintG: 0.90, tintB: 1.0,
+    wind: 20, gust: 12, wetness: 1, rain: 1.25, strikeRate: 0.16, starMul: 0,
+    audioWind: 0.5, audioRain: 0.9,
+  }),
+  /** The signature: a moving wall of pulverised basalt. Visibility ~120m. */
+  ashstorm: p({
+    // Visibility was 60m at 5.0e-2. That is defensible as weather and indefensible
+    // as a shot: foreground, midground and background all landed inside a 40-level
+    // value band and no land mass could silhouette against anything. 2.5e-2 puts
+    // the extinction horizon near 120m, which still buries the far country and
+    // still leaves three readable depth planes. The 800m scale height is what
+    // gives the layer its vertical gradient — dark at the boots, two stops
+    // brighter at ten degrees up — so the skyline is legible again.
+    coverage: 0.62, cirrus: 0.25, density: 1.1, type: 0.75, sunMul: 0.40, ambMul: 0.85,
+    mieMul: 6.0, msBoost: 1.5,
+    // 1.5e-2 / 700m, down from 2.5e-2 / 800m.
+    //
+    // At 2.5e-2 the column above Ember Mount's 1330m summit still carried an
+    // optical depth of 3.8, so the hero silhouette of the entire province
+    // measured THREE luminance levels off the sky behind it — 97% in-scatter,
+    // which is not aerial perspective, it is erasure. The peak now sits under an
+    // optical depth near 1.0 and reads roughly 20 levels below the sky, while
+    // near-field extinction (1/sigma = 67m at the boots) is still unambiguously
+    // a storm. The shorter scale height is what does the work: it steepens the
+    // vertical gradient so the summit rises out of the densest layer instead of
+    // being buried by a slab that reaches to 2km.
+    hazeDensity: 1.5e-2, hazeH: 700,
+    // The signature weather's palette, and the one place the bible's sulphur
+    // sky and ember belong verbatim. It used to be a single tan (0.62/0.48/0.32,
+    // i.e. #cfb898 on screen) top to bottom, which is why the shot read as one
+    // uniform beige card with no ash-red in it anywhere. The column is now two
+    // materials: the top is the fine fraction that stays airborne, at the
+    // sulphur-sky value #c99a5c, and the base is the coarse basalt grit the wind
+    // is actually tearing off the ground, which is oxide red near the ember end
+    // of the palette. hazeMeanH decides which one a given ray sees, so the storm
+    // has a vertical hue ramp: red-brown at the boots, sulphur overhead.
+    hazeR: 0.68, hazeG: 0.45, hazeB: 0.19,
+    deepR: 0.56, deepG: 0.18, deepB: 0.075,
+    // Ember, not amber. What direct light survives the column has been through
+    // kilometres of iron oxide.
+    tintR: 1.24, tintG: 0.86, tintB: 0.58,
+    wind: 30, gust: 16, wetness: 0, ash: 1, spore: 0, starMul: 0,
+    audioWind: 0.55, audioRoar: 1.0,
+  }),
+  /** Blight: the same particulate carried on a sickly, diseased air. */
+  blight: p({
+    cirrus: 0.38, coverage: 0.55, density: 1.2, type: 0.7, sunMul: 0.30, ambMul: 0.95,
+    mieMul: 3.0, msBoost: 1.4,
+    hazeDensity: 4.0e-3, hazeH: 500,
+    hazeR: 0.40, hazeG: 0.44, hazeB: 0.24,
+    deepR: 0.34, deepG: 0.30, deepB: 0.13,
+    tintR: 1.02, tintG: 1.0, tintB: 0.72,
+    wind: 16, gust: 9, ash: 0.45, spore: 1, starMul: 0.1,
+    audioWind: 0.42, audioRoar: 0.55,
+  }),
+  blizzard: p({
+    cirrus: 0.10, coverage: 0.96, density: 1.6, type: 0.35, sunMul: 0.22, ambMul: 1.5,
+    mieMul: 3.2, msBoost: 1.6,
+    hazeDensity: 2.0e-2, hazeH: 500,
+    hazeR: 0.72, hazeG: 0.76, hazeB: 0.84,
+    deepR: 0.70, deepG: 0.74, deepB: 0.84,
+    tintR: 0.90, tintG: 0.95, tintB: 1.0,
+    wind: 22, gust: 12, wetness: 0.35, snow: 1, ash: 0, spore: 0, starMul: 0,
+    audioWind: 0.75, audioRoar: 0.25,
+  }),
+};
+
+/** Markov weights for autonomous weather. Ash storms brew out of dry cloud. */
+const CHAIN: Record<Kind, Partial<Record<Kind, number>>> = {
+  clear: { clear: 3, cloudy: 5, ashstorm: 1.2, blight: 0.3 },
+  cloudy: { clear: 4, cloudy: 2, overcast: 4, ashstorm: 1.6, rain: 1.2, blight: 0.4 },
+  overcast: { cloudy: 4, rain: 4, thunder: 1.2, blizzard: 0.6, ashstorm: 0.8 },
+  rain: { overcast: 5, thunder: 2, cloudy: 2 },
+  thunder: { rain: 5, overcast: 3 },
+  ashstorm: { cloudy: 4, clear: 3, blight: 1.2, ashstorm: 1 },
+  blight: { ashstorm: 2, cloudy: 3, clear: 2 },
+  blizzard: { overcast: 5, cloudy: 2 },
+};
+
+export const WEATHER_NOTICE: Record<Kind, string> = {
+  clear: 'The haze thins. The sky burns clean.',
+  cloudy: 'Cloud gathers off the Inner Sea.',
+  overcast: 'The light goes flat and grey.',
+  rain: 'Rain comes in off the water.',
+  thunder: 'Thunder walks the ashlands.',
+  ashstorm: 'An ash storm rises out of the west. Find shelter.',
+  blight: 'Blight winds. The air tastes of corruption.',
+  blizzard: 'Snow, driven hard. Vexhal is laughing.',
+};
+
+/**
+ * Blended weather with smooth transitions, gusting wind, and a lightning
+ * generator. Purely numeric — it owns no GPU state.
+ */
+export class WeatherMachine {
+  readonly params: SkyParams = p({});
+  kind: Kind = 'clear';
+  blend = 1;
+
+  readonly windDir = new THREE.Vector2(0.82, 0.57);
+  windSpeed = 4;
+  wetness = 0;
+  /** 0..1 flash energy this frame; drives cloud emission and a light spike. */
+  lightning = 0;
+
+  private from: SkyParams = p({});
+  private to: SkyParams = PRESETS.clear;
+  private t = 1;
+  private dur = 1;
+  private dwell = 0;
+  private heading = Math.atan2(0.57, 0.82);
+  private strikeIn = 4;
+  private flash = 0;
+  private flashSeq = 0;
+  private flashGap = 0;
+
+  constructor() {
+    Object.assign(this.params, PRESETS.clear);
+    Object.assign(this.from, PRESETS.clear);
+    this.dwell = 240;
+  }
+
+  set(kind: Kind, seconds = 25): void {
+    // Reset the dwell timer first: a roll that lands on the current state must
+    // still push the next roll out, or the scheduler spins every frame.
+    this.dwell = 180 + Math.random() * 420;
+    if (kind === this.kind && this.t >= 1) return;
+    Object.assign(this.from, this.params);
+    this.to = PRESETS[kind];
+    this.kind = kind;
+    this.dur = Math.max(0.001, seconds);
+    this.t = 0;
+    this.blend = 0;
+  }
+
+  /** @returns true when the autonomous scheduler picked a new state. */
+  update(dt: number, elapsed: number): boolean {
+    let changed = false;
+    this.dwell -= dt;
+    if (this.dwell <= 0) {
+      this.set(this.roll(), 20 + Math.random() * 40);
+      changed = true;
+    }
+
+    if (this.t < 1) this.t = Math.min(1, this.t + dt / this.dur);
+    // Smoothstep: weather should ease in, not ramp linearly. Run every frame,
+    // not only while blending, so `params` is always a pure function of
+    // (from, to, t) and the gust below can modulate it without compounding.
+    const s = this.t * this.t * (3 - 2 * this.t);
+    for (const k of KEYS) this.params[k] = this.from[k] + (this.to[k] - this.from[k]) * s;
+    this.blend = this.t;
+
+    // Gusting. A storm is not a homogeneous slab of extinction: it arrives in
+    // surges, and the visibility opens and closes with them. Without this the
+    // ash storm is one flat absorption term that never changes — the medium
+    // reads as a fog constant rather than as weather, which is the whole
+    // complaint against the signature shot. Two incommensurate periods plus a
+    // faster third, so the cycle never repeats audibly or visibly, and scaled by
+    // the ash load so ordinary weather is unaffected.
+    const surge =
+      Math.sin(elapsed * 0.21) * Math.sin(elapsed * 0.083 + 1.1) +
+      0.55 * Math.sin(elapsed * 0.43 + 2.3);
+    const stormy = THREE.MathUtils.clamp(this.params.ash + this.params.snow, 0, 1);
+    this.params.hazeDensity *= 1 + 0.28 * surge * stormy;
+    this.params.mieMul *= 1 + 0.14 * surge * stormy;
+
+    // Wind heading wanders; speed gusts on two incommensurate periods so it
+    // never falls into an audible or visible loop.
+    this.heading += (Math.sin(elapsed * 0.037) * 0.5 + Math.sin(elapsed * 0.011) * 0.5) * dt * 0.09;
+    this.windDir.set(Math.cos(this.heading), Math.sin(this.heading));
+    const gust =
+      0.5 + 0.5 * Math.sin(elapsed * 0.31) * Math.sin(elapsed * 0.137 + 1.7) +
+      0.25 * Math.sin(elapsed * 0.91 + 0.4);
+    this.windSpeed = this.params.wind + this.params.gust * gust;
+
+    // Ground dries slowly and wets fast.
+    const target = this.params.wetness;
+    const rate = target > this.wetness ? 0.35 : 0.045;
+    this.wetness += THREE.MathUtils.clamp(target - this.wetness, -rate * dt, rate * dt);
+
+    this.updateLightning(dt);
+    return changed;
+  }
+
+  private updateLightning(dt: number): void {
+    const rate = this.params.strikeRate;
+    if (rate <= 0.0001 && this.flash <= 0.001 && this.flashSeq <= 0) {
+      this.lightning = 0;
+      return;
+    }
+    this.strikeIn -= dt * rate * 12;
+    if (this.strikeIn <= 0) {
+      this.strikeIn = 1 + Math.random() * 4;
+      this.flashSeq = 1 + ((Math.random() * 3) | 0);
+      this.flashGap = 0;
+    }
+    if (this.flashSeq > 0) {
+      this.flashGap -= dt;
+      if (this.flashGap <= 0) {
+        this.flash = 0.6 + Math.random() * 0.4;
+        this.flashSeq--;
+        this.flashGap = 0.06 + Math.random() * 0.16;
+      }
+    }
+    // Fast exponential decay: a strike is a stab of light, not a fade-in.
+    this.flash *= Math.exp(-dt * 9);
+    this.lightning = this.flash;
+  }
+
+  private roll(): Kind {
+    const w = CHAIN[this.kind];
+    let total = 0;
+    for (const k in w) total += w[k as Kind] ?? 0;
+    let r = Math.random() * total;
+    for (const k in w) {
+      r -= w[k as Kind] ?? 0;
+      if (r <= 0) return k as Kind;
+    }
+    return 'cloudy';
+  }
+}
+
+----- END SOURCE src/sky/Weather.ts -----
+
+================================================================================
+REPO poro/nAIVE
+COMMIT 8d9ae5e5391f0ba745f015563e071cf0e2fe1f64
+README explicitly covers naive-core and naive-client under MIT. BSL server excluded. Data-driven commands and editor camera.
+LICENSE https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/LICENSE-MIT
+BLOB d5cc59fb6e099f0ffe145c6b4340cde132252eeb
+MIT License
+
+Copyright (c) 2026 Mark Ollila
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----- BEGIN SOURCE crates/naive-core/src/command.rs -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/crates/naive-core/src/command.rs
+BLOB 0b38fd12fd58c705274b7eda42c47429c507ab25
+//! Wire protocol shared by the runtime socket and its MCP bridge.
+//!
+//! The registry below defines command names, typed arguments and MCP schemas
+//! together. The envelope retains the existing flat JSON protocol so callers
+//! can migrate without changing their messages.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+pub const DEFAULT_TEST_TIMEOUT_SECONDS: u32 = 30;
+pub const MAX_TEST_TIMEOUT_SECONDS: u32 = 300;
+
+/// A hard suite deadline shared by CLI, socket and MCP validation.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(try_from = "u32", into = "u32")]
+pub struct TestTimeoutSeconds(u32);
+
+impl TestTimeoutSeconds {
+    pub fn get(self) -> u32 {
+        self.0
+    }
+}
+
+impl Default for TestTimeoutSeconds {
+    fn default() -> Self {
+        Self(DEFAULT_TEST_TIMEOUT_SECONDS)
+    }
+}
+
+impl TryFrom<u32> for TestTimeoutSeconds {
+    type Error = String;
+    fn try_from(seconds: u32) -> Result<Self, Self::Error> {
+        if (1..=MAX_TEST_TIMEOUT_SECONDS).contains(&seconds) {
+            Ok(Self(seconds))
+        } else {
+            Err(format!(
+                "Test timeout must be between 1 and {MAX_TEST_TIMEOUT_SECONDS} seconds"
+            ))
+        }
+    }
+}
+
+impl From<TestTimeoutSeconds> for u32 {
+    fn from(timeout: TestTimeoutSeconds) -> Self {
+        timeout.0
+    }
+}
+
+trait Argument {
+    fn schema() -> Value;
+    fn required() -> bool {
+        true
+    }
+}
+impl Argument for TestTimeoutSeconds {
+    fn schema() -> Value {
+        json!({"type":"integer", "minimum":1, "maximum":MAX_TEST_TIMEOUT_SECONDS, "default":DEFAULT_TEST_TIMEOUT_SECONDS})
+    }
+}
+impl Argument for String {
+    fn schema() -> Value {
+        json!({"type": "string"})
+    }
+}
+impl Argument for f32 {
+    fn schema() -> Value {
+        json!({"type": "number"})
+    }
+}
+impl Argument for u32 {
+    fn schema() -> Value {
+        json!({"type": "integer", "minimum": 0, "maximum": u32::MAX})
+    }
+}
+impl Argument for bool {
+    fn schema() -> Value {
+        json!({"type": "boolean"})
+    }
+}
+impl Argument for Map<String, Value> {
+    fn schema() -> Value {
+        json!({"type": "object"})
+    }
+}
+impl Argument for [f32; 3] {
+    fn schema() -> Value {
+        json!({"type": "array", "items": {"type":"number"}, "minItems": 3, "maxItems":3})
+    }
+}
+impl Argument for Vec<String> {
+    fn schema() -> Value {
+        json!({"type": "array", "items": {"type":"string"}})
+    }
+}
+impl<T: Argument> Argument for Option<T> {
+    fn schema() -> Value {
+        T::schema()
+    }
+    fn required() -> bool {
+        false
+    }
+}
+
+/// Each command: `Variant => "wire_name", "tool description", { field: Type => "field description", ... }`.
+/// Field descriptions go into the MCP input schema so agents see argument formats.
+macro_rules! commands {
+    ($($variant:ident => $name:literal, $description:literal, {$($field:ident: $ty:ty $(=> $doc:literal)?),* $(,)?});* $(;)?) => {
+        /// Validated commands. Unknown commands/fields and incorrect argument
+        /// types are rejected before they reach the engine thread.
+        #[derive(Debug, Clone, Serialize, Deserialize)]
+        #[serde(tag = "cmd", deny_unknown_fields)]
+        pub enum Command {
+            $(#[serde(rename = $name)] $variant { $($field: $ty),* }),*
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum CommandKind { $($variant),* }
+
+        impl CommandKind {
+            pub const ALL: &'static [Self] = &[$(Self::$variant),*];
+            pub fn name(self) -> &'static str {
+                match self { $(Self::$variant => $name),* }
+            }
+            pub fn from_name(name: &str) -> Option<Self> {
+                match name { $($name => Some(Self::$variant)),*, _ => None }
+            }
+            pub fn tool_definition(self) -> Value {
+                match self { $(Self::$variant => {
+                    #[allow(unused_mut)]
+                    let mut properties = Map::new();
+                    #[allow(unused_mut)]
+                    let mut required: Vec<&str> = Vec::new();
+                    $(
+                        #[allow(unused_mut)]
+                        let mut schema = <$ty as Argument>::schema();
+                        $(schema["description"] = json!($doc);)?
+                        properties.insert(stringify!($field).into(), schema);
+                        if <$ty as Argument>::required() { required.push(stringify!($field)); }
+                    )*
+                    json!({"name": concat!("naive_", $name), "description": $description,
+                        "inputSchema": {"type": "object", "properties": properties,
+                            "required": required, "additionalProperties": false}})
+                }),* }
+            }
+        }
+
+        impl Command {
+            pub fn kind(&self) -> CommandKind {
+                match self { $(Self::$variant { .. } => CommandKind::$variant),* }
+            }
+        }
+    }
+}
+
+commands! {
+    ListEntities => "list_entities", "List all entities in the current scene with their IDs and tags.", {};
+    QueryEntity => "query_entity", "Query component data for an entity by ID.", {
+        entity_id: String => "The entity ID to query",
+        component: Option<String> => "Return only this component, e.g. transform, mesh_renderer, point_light or camera. Omit for all components."
+    };
+    ModifyEntity => "modify_entity", "Patch an existing entity's transform or point light. Other components cannot be changed here; use naive_run_lua for them.", {
+        entity_id: String => "The entity ID to modify",
+        components: Map<String, Value> => "transform {position: [x,y,z], rotation: [x,y,z] in degrees or [x,y,z,w] quaternion, scale: [x,y,z]} and/or point_light {color: [r,g,b], intensity, range}, e.g. {\"transform\": {\"position\": [1, 2, 3]}}"
+    };
+    SpawnEntity => "spawn_entity", "Spawn an entity using the same component format as scene YAML. Meshes are procedural:cube, procedural:sphere or a project path such as assets/meshes/model.glb; materials are procedural:default or a path such as assets/materials/red.yaml. Bodies with rigid_body and collider fall, bounce and collide.", {
+        entity_id: String => "Unique ID for the new entity",
+        components: Option<Map<String, Value>> => "Components: transform {position, rotation (degrees), scale}, mesh_renderer {mesh, material, cast_shadows, receive_shadows}, rigid_body {type: 'dynamic'|'static'|'kinematic', mass, ccd} (needs a collider or character_controller), collider {shape: 'box'|'sphere'|'capsule'|'trimesh', half_extents: [x,y,z], radius, half_height, restitution, friction, is_trigger}, point_light {color, intensity, range}, directional_light, camera {fov, near, far, role}, script {source: 'logic/file.lua'}, health {max, current}, collision_damage, particle_emitter, animator, gaussian_splat {source} (not combined with mesh_renderer). Unknown components are rejected.",
+        tags: Option<Vec<String>> => "Tags for the entity, e.g. [\"enemy\"]"
+    };
+    DestroyEntity => "destroy_entity", "Destroy an entity by ID, including its physics body, script and event listeners.", {
+        entity_id: String => "The entity ID to destroy"
+    };
+    EmitEvent => "emit_event", "Emit a game event that scripts listening with events.on receive.", {
+        event_type: String => "Event type, e.g. player.damaged",
+        data: Option<Map<String, Value>> => "Event payload object; listeners read it as e.data"
+    };
+    QueryEvents => "query_events", "Query recent game events from the event log.", {
+        filter: Option<String> => "Only return events whose type matches this filter",
+        limit: Option<u32> => "Maximum number of events to return (default 100)"
+    };
+    InjectInput => "inject_input", "Inject synthetic keyboard or mouse input into the running game.", {
+        action: String => "key_press, key_release, mouse_press, mouse_release or mouse_motion",
+        key: Option<String> => "Key name for key_press/key_release, e.g. W, Space, E",
+        button: Option<String> => "Mouse button for mouse_press/mouse_release: Left, Right or Middle",
+        dx: Option<f32> => "Horizontal mouse movement for mouse_motion",
+        dy: Option<f32> => "Vertical mouse movement for mouse_motion"
+    };
+    RuntimeControl => "runtime_control", "Pause, resume or get the status of the game runtime.", {
+        action: String => "pause, resume or status"
+    };
+    SaveScene => "save_scene", "Save the current scene as YAML inside the project, keeping authored scripts, physics and gameplay components with live transform and light edits. Entities that scene scripts spawned are left out, since the scripts spawn them again when the scene loads; entities spawned through run_lua are saved. Runtime state that a scene file cannot represent is reported as an error.", {
+        path: Option<String> => "Output path relative to the project root (default scenes/editor_scene.yaml)"
+    };
+    GetSceneYaml => "get_scene_yaml", "Get the current scene as YAML, as save_scene would write it: entities that scene scripts spawned are left out (list_entities shows them). Use it to see the authored entities and their properties before making changes.", {};
+    SetCamera => "set_camera", "Set the editor camera position and orientation. Use look_at to point the camera at a world position.", {
+        position: Option<[f32; 3]> => "Camera position [x, y, z]",
+        yaw: Option<f32> => "Yaw in degrees",
+        pitch: Option<f32> => "Pitch in degrees",
+        look_at: Option<[f32; 3]> => "Point the camera at this world position [x, y, z]"
+    };
+    EditorStatus => "editor_status", "Get editor status: mode, entity count, camera position and scene path.", {};
+    CaptureFrame => "capture_frame", "Render the current frame to a PNG inside the project and return its path, so you can look at what the scene actually shows. By default the image is the 3D scene only; set include_ui to see the HUD as well.", {
+        path: Option<String> => "Where to write the PNG, relative to the project root (default captures/frame.png)",
+        include_ui: Option<bool> => "Also draw the HUD (what Lua drew with ui.text and ui.rect in the last frame) over the scene. Default false."
+    };
+    Benchmark => "benchmark", "Measure what the engine sustains: run whole frames back to back (simulation, swarms and every render pass) into an offscreen target without presenting, then report frames per second, milliseconds per frame and GPU time per pass. Unaffected by vsync or by the window being in the background. The simulation really advances, even while the runtime is paused.", {
+        frames: Option<u32> => "Frames to run (default 240)"
+    };
+    GpuTimings => "gpu_timings", "GPU milliseconds per frame over the last 60 frames, for the whole frame and per render pass (the swarm step is \"swarms\"), from timestamp queries. On screen with vsync the GPU slows to fit the display refresh, so use naive_benchmark to measure headroom.", {};
+    RunTests => "run_tests", "Run the project's Lua tests in an isolated worker while the engine stays responsive, and return each test's result. One suite runs at a time; timed-out work is terminated. The scene on screen is not touched.", {
+        file: Option<String> => "One test file relative to the project, e.g. tests/test_combat.lua. Omit to run every test that naive.yaml configures.",
+        timeout_seconds: Option<TestTimeoutSeconds> => "Hard deadline for the whole suite, including discovery, in seconds (1-300; default 30)."
+    };
+    ScreenshotDiff => "screenshot_diff", "Compare two PNG captures inside the project (for example a capture_frame from before and after a change): report how many pixels changed and by how much, and write a diff image that shows the changed pixels in red over a dimmed copy of the second image.", {
+        a: String => "First PNG, relative to the project, e.g. captures/before.png",
+        b: String => "Second PNG of the same size, e.g. captures/after.png",
+        output: Option<String> => "Where to write the diff image (default captures/diff.png)",
+        threshold: Option<u32> => "Largest per-channel difference (0-255) still counted as unchanged (default 8)"
+    };
+    Undo => "undo", "Undo the last spawn_entity, destroy_entity, modify_entity or run_lua by restoring the scene as it was before it. Scripts restart from init and spawn their entities again; Lua variables, velocities and entities scripts spawned later are not restored. Up to 32 steps; a change made while the scene held state a scene file cannot represent cannot be undone.", {};
+    RunLua => "run_lua", "Run Lua in the running engine, sandboxed with instruction and memory limits. Tables: entity (spawn, spawn_dynamic, destroy, get_position/set_position, get_rotation/set_rotation, set_scale, find_by_tag, damage, heal, set_base_color, set_emission, ...), physics (apply_impulse, apply_force, set_velocity, raycast, hitscan), events (emit, on, off), audio (play_sfx, play_music, stop_music), particles (spawn_burst), camera (shake, world_to_screen), animation, mesh, input and swarm. Use it for batch edits and anything the other tools do not cover.", {
+        code: String => "Lua code to run. Its return value and print() output are returned."
+    }
+}
+
+impl Command {
+    /// Leave time for a bounded worker to be terminated and its error returned.
+    pub fn response_timeout(&self) -> std::time::Duration {
+        let seconds = match self {
+            Self::RunTests {
+                timeout_seconds, ..
+            } => timeout_seconds.unwrap_or_default().get() + 5,
+            _ => 5,
+        };
+        std::time::Duration::from_secs(u64::from(seconds))
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct CommandRequest {
+    pub cmd: String,
+    #[serde(flatten)]
+    pub params: HashMap<String, Value>,
+}
+
+impl CommandRequest {
+    pub fn validate(&self) -> Result<Command, String> {
+        let value = serde_json::to_value(self).map_err(|e| e.to_string())?;
+        validate_numbers(&value)?;
+        serde_json::from_value(value).map_err(|e| format!("Invalid {} command: {}", self.cmd, e))
+    }
+
+    /// MCP and the socket use exactly the same argument validation.
+    pub fn from_tool(name: &str, args: &Value) -> Result<Self, String> {
+        let command = name
+            .strip_prefix("naive_")
+            .and_then(CommandKind::from_name)
+            .ok_or_else(|| format!("Unknown tool: {name}"))?;
+        let args = match args {
+            Value::Null => Map::new(),
+            Value::Object(args) => args.clone(),
+            _ => return Err("Tool arguments must be an object".into()),
+        };
+        if args.contains_key("cmd") {
+            return Err("Tool arguments must not override cmd".into());
+        }
+        let request = Self {
+            cmd: command.name().into(),
+            params: args.into_iter().collect(),
+        };
+        request.validate()?;
+        Ok(request)
+    }
+}
+
+fn validate_numbers(value: &Value) -> Result<(), String> {
+    match value {
+        Value::Number(number) => {
+            let number = number.as_f64().ok_or("Invalid command number")?;
+            if !number.is_finite() || number.abs() > f64::from(f32::MAX) {
+                return Err("Command numbers must fit a finite f32".into());
+            }
+        }
+        Value::Array(values) => {
+            for value in values {
+                validate_numbers(value)?;
+            }
+        }
+        Value::Object(values) => {
+            for value in values.values() {
+                validate_numbers(value)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+impl From<Command> for CommandRequest {
+    fn from(command: Command) -> Self {
+        // Serializing an enum containing only JSON-compatible fields cannot fail.
+        serde_json::from_value(serde_json::to_value(command).expect("serializable command"))
+            .expect("command envelope")
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CommandResponse {
+    pub status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+impl CommandResponse {
+    pub fn ok(data: Value) -> Self {
+        Self {
+            status: "ok".into(),
+            data: Some(data),
+            message: None,
+        }
+    }
+    pub fn ok_empty() -> Self {
+        Self {
+            status: "ok".into(),
+            data: None,
+            message: None,
+        }
+    }
+    pub fn error(message: impl Into<String>) -> Self {
+        Self {
+            status: "error".into(),
+            data: None,
+            message: Some(message.into()),
+        }
+    }
+}
+
+pub fn tool_definitions() -> Vec<Value> {
+    CommandKind::ALL
+        .iter()
+        .map(|kind| kind.tool_definition())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wire_round_trip_preserves_existing_flat_protocol() {
+        let wire = json!({"cmd":"set_camera", "position":[1.0,2.0,3.0], "yaw":90.0});
+        let request: CommandRequest = serde_json::from_value(wire.clone()).unwrap();
+        assert!(matches!(
+            request.validate().unwrap(),
+            Command::SetCamera { .. }
+        ));
+        assert_eq!(serde_json::to_value(request).unwrap(), wire);
+    }
+
+    #[test]
+    fn bridge_and_socket_reject_the_same_invalid_arguments() {
+        for args in [
+            json!({}),
+            json!({"entity_id":12}),
+            json!({"entity_id":"a", "extra":true}),
+        ] {
+            assert!(CommandRequest::from_tool("naive_query_entity", &args).is_err());
+            let mut wire = args;
+            wire["cmd"] = json!("query_entity");
+            assert!(serde_json::from_value::<CommandRequest>(wire)
+                .unwrap()
+                .validate()
+                .is_err());
+        }
+        assert!(CommandRequest::from_tool("naive_set_camera", &json!({"position":[1,2]})).is_err());
+        assert!(CommandRequest::from_tool("naive_benchmark", &json!({"frames":-1})).is_err());
+        assert!(CommandRequest::from_tool("naive_set_camera", &json!({"yaw":1e100})).is_err());
+        assert!(
+            CommandRequest::from_tool("naive_list_entities", &json!({"cmd":"run_lua"})).is_err()
+        );
+    }
+
+    #[test]
+    fn every_tool_uses_the_shared_registry_and_argument_requirements() {
+        for (kind, tool) in CommandKind::ALL.iter().zip(tool_definitions()) {
+            assert_eq!(tool["name"], format!("naive_{}", kind.name()));
+            assert_eq!(tool["inputSchema"]["additionalProperties"], false);
+        }
+        let camera = CommandKind::SetCamera.tool_definition();
+        assert_eq!(
+            camera["inputSchema"]["properties"]["position"]["maxItems"],
+            3
+        );
+        assert_eq!(
+            CommandKind::RunLua.tool_definition()["inputSchema"]["required"],
+            json!(["code"])
+        );
+    }
+
+    #[test]
+    fn every_tool_argument_is_described_for_agents() {
+        for tool in tool_definitions() {
+            let properties = tool["inputSchema"]["properties"].as_object().unwrap();
+            for (field, schema) in properties {
+                assert!(
+                    schema["description"]
+                        .as_str()
+                        .is_some_and(|d| !d.is_empty()),
+                    "{} argument {field} has no description",
+                    tool["name"]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_deadlines_are_validated_and_shared_with_response_timeouts() {
+        for seconds in [0, 301] {
+            assert!(CommandRequest::from_tool(
+                "naive_run_tests",
+                &json!({"timeout_seconds": seconds})
+            )
+            .is_err());
+        }
+        for (arguments, expected) in [(json!({}), 35), (json!({"timeout_seconds": 10}), 15)] {
+            let request = CommandRequest::from_tool("naive_run_tests", &arguments).unwrap();
+            assert_eq!(
+                request.validate().unwrap().response_timeout().as_secs(),
+                expected
+            );
+        }
+        let schema = CommandKind::RunTests.tool_definition();
+        assert_eq!(
+            schema["inputSchema"]["properties"]["timeout_seconds"]["maximum"],
+            MAX_TEST_TIMEOUT_SECONDS
+        );
+        assert_eq!(Command::ListEntities {}.response_timeout().as_secs(), 5);
+    }
+}
+
+----- END SOURCE crates/naive-core/src/command.rs -----
+
+----- BEGIN SOURCE crates/naive-client/src/editor_camera.rs -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/crates/naive-client/src/editor_camera.rs
+BLOB 0af6a75cee2bc2ce183924d1286daa22d378402b
+use glam::{Quat, Vec3};
+
+use crate::camera::CameraState;
+use crate::input::{InputState, Key};
+
+/// Free fly camera for editor mode.
+/// WASD + always-on mouse look, scroll to adjust speed,
+/// Space/Q for up/down, Shift for fast mode.
+pub struct EditorCamera {
+    pub position: Vec3,
+    pub yaw: f32,
+    pub pitch: f32,
+    pub speed: f32,
+    pub sensitivity: f32,
+    pub fov_degrees: f32,
+    pub near: f32,
+    pub far: f32,
+}
+
+impl EditorCamera {
+    pub fn new(position: Vec3, yaw: f32, pitch: f32) -> Self {
+        Self {
+            position,
+            yaw,
+            pitch,
+            speed: 5.0,
+            sensitivity: 0.003,
+            fov_degrees: 75.0,
+            near: 0.1,
+            far: 500.0,
+        }
+    }
+
+    pub fn default_position() -> Self {
+        Self::new(Vec3::new(0.0, 5.0, 10.0), 0.0, -0.3)
+    }
+
+    /// Update camera from input. Mouse look is always active in editor mode.
+    pub fn update(&mut self, input: &InputState, dt: f32) {
+        // Mouse look: always active (no button needed — works on Mac trackpads)
+        let delta = input.mouse_delta();
+        if delta.x.abs() > 0.01 || delta.y.abs() > 0.01 {
+            self.yaw -= delta.x * self.sensitivity;
+            self.pitch = (self.pitch - delta.y * self.sensitivity).clamp(
+                -std::f32::consts::FRAC_PI_2 + 0.01,
+                std::f32::consts::FRAC_PI_2 - 0.01,
+            );
+        }
+
+        // Speed adjustment via scroll wheel
+        let scroll = input.scroll_delta().y;
+        if scroll != 0.0 {
+            self.speed = (self.speed * (1.0 + scroll * 0.1)).clamp(0.5, 200.0);
+        }
+
+        // Movement
+        let speed = if input.key_held(Key::ShiftLeft) || input.key_held(Key::ShiftRight) {
+            self.speed * 3.0
+        } else {
+            self.speed
+        };
+
+        let forward = self.forward();
+        let right = self.right();
+        let up = Vec3::Y;
+
+        let mut movement = Vec3::ZERO;
+
+        if input.key_held(Key::W) {
+            movement += forward;
+        }
+        if input.key_held(Key::S) {
+            movement -= forward;
+        }
+        if input.key_held(Key::A) {
+            movement -= right;
+        }
+        if input.key_held(Key::D) {
+            movement += right;
+        }
+        if input.key_held(Key::Space) {
+            movement += up;
+        }
+        if input.key_held(Key::Q) {
+            movement -= up;
+        }
+
+        if movement.length_squared() > 0.001 {
+            self.position += movement.normalize() * speed * dt;
+        }
+    }
+
+    /// Apply the editor camera to the CameraState GPU uniform.
+    pub fn apply_to_camera_state(
+        &self,
+        camera_state: &mut CameraState,
+        queue: &wgpu::Queue,
+        width: u32,
+        height: u32,
+    ) {
+        let view = self.view(naive_sim::presentation::Viewport::new(width, height));
+        camera_state.update(queue, &view.camera, &view.transform, width, height);
+    }
+
+    pub fn view(
+        &self,
+        viewport: naive_sim::presentation::Viewport,
+    ) -> naive_sim::presentation::CameraView {
+        let camera = crate::components::Camera {
+            fov_degrees: self.fov_degrees,
+            near: self.near,
+            far: self.far,
+            ..Default::default()
+        };
+        let transform = crate::components::Transform {
+            position: self.position,
+            rotation: self.rotation(),
+            ..Default::default()
+        };
+        naive_sim::presentation::CameraView::new(&camera, &transform, viewport)
+    }
+
+    fn forward(&self) -> Vec3 {
+        let (sin_yaw, cos_yaw) = self.yaw.sin_cos();
+        let (sin_pitch, cos_pitch) = self.pitch.sin_cos();
+        Vec3::new(-sin_yaw * cos_pitch, sin_pitch, -cos_yaw * cos_pitch).normalize()
+    }
+
+    fn right(&self) -> Vec3 {
+        self.forward().cross(Vec3::Y).normalize()
+    }
+
+    /// Get the rotation quaternion for this camera.
+    pub fn rotation(&self) -> Quat {
+        Quat::from_rotation_y(self.yaw) * Quat::from_rotation_x(self.pitch)
+    }
+}
+
+----- END SOURCE crates/naive-client/src/editor_camera.rs -----
+
+BATCH 3: 11 additional source files. Missing: none.
