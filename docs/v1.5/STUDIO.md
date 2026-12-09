@@ -1,0 +1,52 @@
+# BobbinMill Studio (V1.5) — editing workspace
+
+`BobbinMill --studio --world <world>` opens the published world in the real runtime renderer with an editor
+around it. Studio never publishes: WorldBuilder (Blender) stays the source of truth and the only publisher.
+
+## Layout
+
+- **Toolbar** (top): Play world / Return to editor · Selection mode · tools Select / Move / Rotate / Scale ·
+  World / Local axes · Snap · Undo / Redo · Frame · camera speed · show/hide Outliner and Inspector.
+- **Outliner** (left, resizable): revision, search, catalogue (placements, assets, materials, cells; staged
+  placements in yellow; double-click a placement to frame it), overlays (bounds, cell grid, map, collision near
+  the view, lit / normals / albedo) and the published-world map (click a cell to fly there).
+- **Inspector** (right, resizable): the selected placement's transform (editable), asset, materials, and the
+  **Staged edits** list with Send edits to WorldBuilder.
+- **Status bar** (bottom): mode, tool, revision, staged count, camera, FPS/CPU/GPU and the controls.
+
+## Viewport controls (edit mode)
+
+| Input | Action |
+|---|---|
+| Right-click (Selection mode on) | select what is under the cursor |
+| Left- or right-drag on empty space | look around (cursor stays free) |
+| W A S D / arrows, Q / E | move; down / up. Shift = x5 |
+| Mouse wheel | dolly forward / back |
+| F | frame the selection between the panels |
+| 1 / 2 / 3 / 4 | Select / Move / Rotate / Scale tool |
+| L | world / local gizmo axes |
+| Ctrl+Z, Ctrl+Y (Ctrl+Shift+Z) | undo / redo staged edits |
+| Tab | capture the mouse for free look (as in V1.4) |
+
+Gizmos: **Move** — drag an arrow along its axis, or the centre square across the ground plane. **Rotate** —
+drag a ring. **Scale** — drag an axis handle or the centre square (placements have uniform scale only).
+Snap: 0.5 m, 15 deg, 0.1. The Inspector also takes typed values (position, heading/pitch/roll, scale) and
+Heading ±15 buttons.
+
+## Edit -> publish
+
+1. Move / rotate / scale placements in Studio. Each edit is a **staged preview**: it renders, picks and collides
+   at the new transform in Studio only; nothing is written to the world.
+2. Inspector > **Send edits to WorldBuilder** writes `store/studio_edits.json` (revision-bound: refused if the
+   active revision changed).
+3. In Blender (world scene loaded): WorldBuilder > **Apply Studio edits**. Every object must still sit at the
+   transform Studio edited from (otherwise nothing is applied); the edited objects are moved and selected.
+   Ctrl+Z undoes it.
+4. Review, then **Publish Selected (Delta)**. The running Studio/engine hot-reloads the new revision; staged
+   edits that the revision now publishes disappear from the list.
+
+Geometry edits use the isolated session instead: Send selection to Blender > Select Studio entity > Open
+isolated session > Import preview > Apply > Publish Selected (Delta).
+
+Not yet: deleting or adding placements from Studio, multi-selection, non-uniform scale, moving a placement
+into another owner cell's streaming set before publish (previews stream with their published cell).

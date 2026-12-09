@@ -1,0 +1,9 @@
+SAME  castlefield_canal_exit: V1.5 (Phase B binary) FAIL 635cf6160e440dfd  V1.4 FAIL 635cf6160e440dfd
+SAME  castlefield_drive: V1.5 (Phase B binary) PASS be1a6cde4ad1fed7  V1.4 PASS be1a6cde4ad1fed7
+SAME  castlefield_exit_blocked: V1.5 (Phase B binary) FAIL 73f4b743d13acadc  V1.4 FAIL 73f4b743d13acadc
+SAME  castlefield_interior: V1.5 (Phase B binary) FAIL a9475a8f11bbef28  V1.4 FAIL a9475a8f11bbef28
+SAME  castlefield_save_load: V1.5 (Phase B binary) PASS aaac77d9ceebe9ed  V1.4 PASS aaac77d9ceebe9ed
+SAME  castlefield_swim: V1.5 (Phase B binary) FAIL 606b044f10bf542c  V1.4 FAIL 606b044f10bf542c
+SAME  castlefield_swim_camera: V1.5 (Phase B binary) FAIL 804870c2bd5fad48  V1.4 FAIL 804870c2bd5fad48
+SAME  castlefield_walk_run_jump: V1.5 (Phase B binary) PASS 1ec17b0ff3d63555  V1.4 PASS 1ec17b0ff3d63555
+identical to the V1.4 binary on every route

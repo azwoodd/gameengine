@@ -1,0 +1,121 @@
+{
+  "mode": "transform",
+  "source": {
+    "object": "Atherton Street | LAG lantern",
+    "mesh": "Cube.002",
+    "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+    "users": 94,
+    "vertices": 655,
+    "z_min": 0.0,
+    "z_max": 7.572018146514893,
+    "fingerprint": "c300e03db7bf6404de1757e4e3d637cf1b1fd182d8597c256386312a15f63359",
+    "collision": "mesh",
+    "materials": [
+      "street_light_trim.002"
+    ],
+    "collections": [
+      "Castlefield | Road-first | Street furniture"
+    ],
+    "matrix_world": [
+      [
+        0.3001043200492859,
+        -0.9539063572883606,
+        0.0,
+        447.5244140625
+      ],
+      [
+        0.9539063572883606,
+        0.3001043200492859,
+        0.0,
+        493.94622802734375
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        10.614944458007812
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "after": {
+    "object": "Atherton Street | LAG lantern",
+    "mesh": "Cube.002",
+    "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+    "users": 94,
+    "vertices": 655,
+    "z_min": 0.0,
+    "z_max": 7.572018146514893,
+    "fingerprint": "c300e03db7bf6404de1757e4e3d637cf1b1fd182d8597c256386312a15f63359",
+    "collision": "mesh",
+    "materials": [
+      "street_light_trim.002"
+    ],
+    "collections": [
+      "Castlefield | Road-first | Street furniture"
+    ],
+    "matrix_world": [
+      [
+        -0.2870126962661743,
+        -1.2198519706726074,
+        0.0,
+        449.55731201171875
+      ],
+      [
+        1.2198519706726074,
+        -0.2870126962661743,
+        0.0,
+        493.94622802734375
+      ],
+      [
+        0.0,
+        0.0,
+        1.253161907196045,
+        10.614944458007812
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "edit": {
+    "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+    "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+    "before": {
+      "runtime_m": [
+        447.524414,
+        10.614944,
+        -493.946228
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.5915639400482178,
+        -0.0,
+        0.8062580823898315
+      ],
+      "scale": 1.0
+    },
+    "after": {
+      "runtime_m": [
+        449.55730050512693,
+        10.614944,
+        -493.946228
+      ],
+      "rotation_xyzw": [
+        0.0,
+        0.78391033411026,
+        0.0,
+        0.6208741068840027
+      ],
+      "scale": 1.253161907196045
+    }
+  }
+}

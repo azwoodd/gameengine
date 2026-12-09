@@ -98,3 +98,22 @@ forbidden). Proposed flow: Studio stages transform edits (preview in the viewpor
 placement IDs) → explicit "Send edits to WorldBuilder" packet like `studio_selection.json` → WorldBuilder applies
 them to the matching objects with checks → **Publish Selected (Delta)** → runtime ack. Record this decision when
 implemented.
+
+
+## Fourth checkpoint — Phase B editing workspace (2026-12-09)
+
+Done and verified (see VALIDATION "Phase B" and `docs/v1.5/STUDIO.md`): CodeWalker-style viewport (selection
+mode + right-click select, drag-look, WASD/QE, wheel), toolbar, move/rotate/scale gizmos, docked Outliner /
+Inspector / status bar, staged transform edits with undo/redo, and the Studio -> WorldBuilder transform path
+(`store/studio_edits.json` -> Apply Studio edits -> Publish Selected (Delta)), proven end to end with hot reload
+and rollback on the copied world. Re-run:
+```powershell
+.\scripts\windows\Run-StudioScript.ps1 -World $world -Script tests\studio\phase_b_editing.json -OutDir build\runtime-evidence\phaseB-d3d11
+.\scripts\windows\Run-BlenderTest.ps1 -Test tests\blender_studio_edits.py "$env:TEMP\bm-edits-$(Get-Random)"
+.\scripts\windows\Run-StudioRoundTrip.ps1 -World $world -Placement <uuid> -Edit Transform
+```
+Next candidates in Phase B: multi-selection and box select; duplicate/delete as staged WorldBuilder operations
+(need tombstone handling in Apply); snapping to the ground (raycast); per-axis gizmo planes; a viewport-only
+render target so the 3D view is not drawn under the panels; persisted panel widths/speed in settings.
+Then Phases C-I as in the brief (Explorer previews, session improvements, geographic guides, roads/terrain,
+engine/Lua, window material, MCP transactions, visual gates).

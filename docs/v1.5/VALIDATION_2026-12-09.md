@@ -166,3 +166,28 @@ protocol tests pass.
   Blender UI use of the session operators; Vulkan.
 - Phases B–I not started: docked editor viewport and toolbar/gizmos, Explorer previews, geographic guides,
   full-world preview, roads/terrain, engine/Lua/Rust work, window material, MCP write transactions.
+
+## Phase B — Studio editing workspace (2026-12-09)
+
+Requested by the user (CodeWalker-style: selection mode, right-click select, simple viewport movement, a
+toolbar with move/rotate/scale gizmos, better GUI). Behaviour only; no CodeWalker code. The gizmo is BobbinMill
+code (no new dependency). User guide: `docs/v1.5/STUDIO.md`.
+
+Implemented: fixed toolbar, resizable docked Outliner and Inspector, status bar, editor theme; Selection mode
+with right-click picking; drag-look with either button, WASD/QE, Shift, wheel dolly, speed slider, F frame
+(fits between the panels); Move (axes + ground plane), Rotate (rings), uniform Scale gizmos with world/local
+axes and snapping; Inspector transform fields; staged edits with undo/redo, revert, conflict handling after
+a revision change; `World::set_preview` (render, bounds, picking, collision body rebuilt at the staged pose;
+Studio only, cleared by every new revision); `store/studio_edits.json`; WorldBuilder **Apply Studio edits**.
+
+| Gate | Result | Evidence (`docs/evidence/v1.5/windows/studio-phase-b/`) |
+|---|---|---|
+| Scripted Studio editing test (`tests/studio/phase_b_editing.json`) | 54/54 D3D11 and D3D12. Gizmo maths exact (2.000 m, [1.000, -1.500] m, 30.000 deg, x1.500); undo x4 / redo x4; the same edits by **injected mouse input** through Dear ImGui (arrow drag 2.03 m, ring 30.7 deg, handle x1.253 — whole-pixel rounding — each identical to the gizmo maths for those pixels, one undo step per drag); right-click selects the moved/scaled lamp at its staged pose (collision rebuilt) and the ground; selection mode off ignores right-clicks; drag-look yaw/pitch exact; W forward 1.40 m, E up 1.40 m, wheel 6.0 m; keys 3 = Rotate, Ctrl+Z undoes the scale; send edits; revert all | `phase-b-*`, `phase-b-gizmos-sheet.jpg` |
+| Repeatability | 7 consecutive identical passes (D3D11). One earlier run reported a mouse scale drag of x3.96 that did not match the gizmo maths; not reproduced since; grab/release logging added to catch it (a real click on the Studio window during an injected drag would explain it, unverified) | runtime logs |
+| WorldBuilder Apply Studio edits (`tests/blender_studio_edits.py`) | PASS: 12 refusals change nothing (stale revision, other world, protocol, extra key, duplicate, non-unit rotation, zero scale, NaN, wrong asset, unknown placement, one locked object = all-or-nothing, object moved in Blender); apply moves only the edited object (runtime -> authoring axes, heading, scale), selects it, keeps mesh/datablocks; re-applying refuses; the real packet Studio wrote parses | `blender-studio-edits.txt` |
+| Real transform round trip (`Run-StudioRoundTrip.ps1 -Edit Transform`) | PASS on lamp `b61a4d97` (94 shared users): gizmo edit in Studio (+2.03 m X, +30.7 deg, x1.253) -> Send edits -> Apply Studio edits in the full review scene (2,633 other objects unmoved) -> plan = 1 placement, 0 assets, nothing exported -> Publish Selected with Studio running `b0ce5ad01e82 -> 6286590c3d20` (52 s), ack 1.3 s later; only that placement changed among 1,427, no asset added, all 1,330 asset records, materials, features, collections identical; Studio hot-reloaded it at exactly the staged transform (0 difference); rollback acked, original restored | `roundtrip-transform/` |
+| Phase A regression with the new layout | 35/35 D3D11 and D3D12 | `phase-a-regression-*.json` |
+| Non-editor runtime (World.cpp now resolves a preview transform) | 8 Castlefield routes identical to the V1.4 binary (status, assertions, simulation hash); native `streaming_tests` 536/536 rebuilt; Python suite unchanged (476 run, same 5 environment-only failures) | `routes-vs-v14.txt` |
+
+Not verified: a person using the gizmos interactively (all input here was injected through Dear ImGui's input
+queue, the same path as the SDL backend); high-DPI scaling; many simultaneous edits; Vulkan.

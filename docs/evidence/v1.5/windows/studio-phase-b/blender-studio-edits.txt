@@ -1,0 +1,46 @@
+﻿{"event": "start", "pid": 11372, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: test directory must be new
+PASS: refused: stale revision
+PASS: nothing moved after refusal: stale revision
+PASS: refused: another world
+PASS: nothing moved after refusal: another world
+PASS: refused: unknown protocol version
+PASS: nothing moved after refusal: unknown protocol version
+PASS: refused: extra packet key
+PASS: nothing moved after refusal: extra packet key
+PASS: refused: duplicate placement
+PASS: nothing moved after refusal: duplicate placement
+PASS: refused: non-unit rotation
+PASS: nothing moved after refusal: non-unit rotation
+PASS: refused: zero scale
+PASS: nothing moved after refusal: zero scale
+PASS: refused: non-finite position
+PASS: nothing moved after refusal: non-finite position
+Studio edits: Edited A: not the editable published mesh Studio edited
+PASS: refused: wrong asset
+PASS: nothing moved after refusal: wrong asset
+Studio edits: dbdc4e68: placement is unloaded, missing or duplicated in this scene
+PASS: refused: unknown placement
+PASS: nothing moved after refusal: unknown placement
+Studio edits: Locked C: hidden or locked
+PASS: refused: all or nothing: one locked object
+PASS: nothing moved after refusal: all or nothing: one locked object
+Studio edits: Edited A: moved in Blender since the published revision Studio edited (publish or undo that change first)
+PASS: refused: object moved in Blender since the revision
+PASS: nothing moved after refusal: object moved in Blender since the revision
+PASS: apply operator succeeds
+PASS: position follows the runtime move in authoring axes (runtime +X, -Z north -> authoring +X, +Y)
+PASS: runtime heading +30 deg = authoring Z +30 deg
+PASS: uniform scale 1.5 x 1.25
+PASS: runtime position round-trips
+PASS: the neighbour sharing the mesh did not move
+PASS: only the edited object is selected and active (ready for Publish Selected)
+PASS: mesh data unchanged (transform edits never re-export geometry)
+PASS: no datablocks created or removed
+PASS: operator is undoable
+Studio edits: Edited A: moved in Blender since the published revision Studio edited (publish or undo that change first)
+PASS: refused: re-applying the same packet (the object no longer sits at 'before')
+PASS: nothing moved after refusal: re-applying the same packet (the object no longer sits at 'before')
+PASS: Studio edits test
+{"event": "finished", "exit_code": 0, "peak_job_commit": 207286272, "group_cpu_seconds": 1.765625, "elapsed": 1.855485399999452}
+blender test exit: 0

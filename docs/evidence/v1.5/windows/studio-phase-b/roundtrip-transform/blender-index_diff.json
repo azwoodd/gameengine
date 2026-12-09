@@ -1,0 +1,62 @@
+{
+  "changed_placements": [
+    "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+  ],
+  "old": {
+    "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+    "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+    "owner_cell": [
+      3,
+      3
+    ],
+    "rotation_xyzw": [
+      0.0,
+      0.591563914,
+      -0.0,
+      0.806258107
+    ],
+    "runtime_m": [
+      447.524414,
+      10.614944,
+      -493.946228
+    ],
+    "scale": 1.0
+  },
+  "new": {
+    "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+    "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+    "owner_cell": [
+      3,
+      3
+    ],
+    "rotation_xyzw": [
+      0.0,
+      0.783910336,
+      -0.0,
+      0.620874049
+    ],
+    "runtime_m": [
+      449.557312,
+      10.614944,
+      -493.946228
+    ],
+    "scale": 1.253162
+  },
+  "asset": {
+    "bounds": [
+      -0.45469236373901367,
+      0.0,
+      -1.2277522087097168,
+      0.45469236373901367,
+      7.572018146514893,
+      1.2277522087097168
+    ],
+    "cast_shadow": true,
+    "collision": "9f59f31803fb703a77bc6da34aa76e66ebe44efbcb9ad36ed9f58b3860c8f64d",
+    "materials": [
+      "9623633b-d526-46ae-8ee4-6fef76a1c475"
+    ],
+    "mesh": "c73b97917dfcee30973447fb2d7ab1cf063d557fd9c97ca19dc6c298496950f0",
+    "streaming": "cell"
+  }
+}

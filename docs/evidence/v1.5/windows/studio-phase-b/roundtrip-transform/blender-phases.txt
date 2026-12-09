@@ -1,0 +1,58 @@
+== phase transform ==
+﻿{"event": "start", "pid": 12556, "memory_mib": 6144, "cpu_percent": 60.0}
+[   0.1s] PASS: Studio sent exactly this placement | ws 191 MiB, peak ws 191 MiB
+[   1.7s] PASS: WorldBuilder targets the copied world only | ws 1355 MiB, peak ws 1355 MiB
+[   1.7s] PASS: exactly one object carries placement b61a4d97-83d7-41ca-9a9b-8a5742a91bfd | ws 1355 MiB, peak ws 1355 MiB
+[   1.7s] PASS: scene object sits at the transform Studio edited from | ws 1356 MiB, peak ws 1356 MiB
+[   1.8s] PASS: Apply Studio edits | ws 1356 MiB, peak ws 1356 MiB
+[   1.8s] PASS: applying edits publishes nothing | ws 1356 MiB, peak ws 1356 MiB
+[   1.8s] PASS: object now at the staged runtime transform | ws 1356 MiB, peak ws 1356 MiB
+[   1.8s] PASS: geometry, asset, materials and collections untouched | ws 1356 MiB, peak ws 1356 MiB
+[   2.3s] PASS: no other object moved (2633 checked) | ws 1356 MiB, peak ws 1356 MiB
+[   2.3s] PASS: exactly the edited object is selected | ws 1356 MiB, peak ws 1356 MiB
+[   2.6s] delta plan summary {'materials': 0, 'assets': 0, 'placements': 1, 'collections': 0, 'features': 0, 'deletes': 0}; notes ['material street_light_trim.002 Metallic: colour output used as a value; the red channel of street_light_trim_metal.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002 Roughness: colour output used as a value; the red channel of street_light_trim_rough.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002: emission texture differs from the base colour; emission not reproduced'] | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: a Delta with changes is planned | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: plan has no deletions, feature or collection changes | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: plan changes no material | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: plan changes exactly one placement, no asset | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: the placement is the Studio selection and keeps its asset | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: planned placement record = the Studio edit | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: nothing exported (transform only) | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: plan review publishes nothing | ws 1372 MiB, peak ws 1373 MiB
+[   2.6s] PASS: phase transform | ws 1373 MiB, peak ws 1373 MiB
+{"event": "finished", "exit_code": 0, "peak_job_commit": 1609768960, "group_cpu_seconds": 8.40625, "elapsed": 4.5072878999999375}
+== phase publish ==
+[   0.1s] PASS: WorldBuilder targets the copied world only | ws 191 MiB, peak ws 191 MiB
+[   0.1s] PASS: applied object 'Atherton Street | LAG lantern' in applied.blend | ws 192 MiB, peak ws 192 MiB
+[   0.1s] PASS: light scene holds the applied geometry | ws 197 MiB, peak ws 197 MiB
+[   0.1s] PASS: light scene holds the reviewed placement transform | ws 197 MiB, peak ws 197 MiB
+[   0.4s] delta plan summary {'materials': 0, 'assets': 0, 'placements': 1, 'collections': 0, 'features': 0, 'deletes': 0}; notes ['material street_light_trim.002 Metallic: colour output used as a value; the red channel of street_light_trim_metal.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002 Roughness: colour output used as a value; the red channel of street_light_trim_rough.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002: emission texture differs from the base colour; emission not reproduced'] | ws 211 MiB, peak ws 213 MiB
+[   0.4s] PASS: a Delta with changes is planned | ws 211 MiB, peak ws 213 MiB
+[   0.4s] PASS: plan has no deletions, feature or collection changes | ws 211 MiB, peak ws 213 MiB
+[   0.4s] PASS: plan changes no material | ws 211 MiB, peak ws 213 MiB
+[   0.4s] PASS: plan changes exactly one placement, no asset | ws 211 MiB, peak ws 213 MiB
+[   0.4s] PASS: the placement is the Studio selection and keeps its asset | ws 211 MiB, peak ws 213 MiB
+[   0.4s] PASS: Delta document identical to the authoring-scene plan | ws 211 MiB, peak ws 213 MiB
+[   0.4s] PASS: GLB comes from the reviewed export (cache hit) | ws 211 MiB, peak ws 213 MiB
+Warning: material street_light_trim.002 Metallic: colour output used as a value; the red channel of street_light_trim_metal.png.002 is used (correct for greyscale maps)
+Warning: material street_light_trim.002 Roughness: colour output used as a value; the red channel of street_light_trim_rough.png.002 is used (correct for greyscale maps)
+Warning: material street_light_trim.002: emission texture differs from the base colour; emission not reproduced
+[   0.7s] PASS: Publish Selected (Delta) started | ws 225 MiB, peak ws 225 MiB
+[  52.7s] PASS: Delta published: b0ce5ad01e82 -> 6286590c3d20 | ws 230 MiB, peak ws 233 MiB
+[  52.7s] PASS: only the Studio placement changed among 1427 placements | ws 233 MiB, peak ws 233 MiB
+[  52.7s] PASS: no asset added; the placement keeps its asset | ws 233 MiB, peak ws 233 MiB
+[  52.7s] PASS: published runtime transform = the Studio edit ([449.557312, 10.614944, -493.946228], scale 1.253162) | ws 233 MiB, peak ws 233 MiB
+[  52.7s] PASS: all 1330 prior asset records unchanged (old asset kept for other users and rollback) | ws 233 MiB, peak ws 233 MiB
+[  52.7s] PASS: materials unchanged | ws 233 MiB, peak ws 233 MiB
+[  52.7s] PASS: features unchanged | ws 233 MiB, peak ws 233 MiB
+[  52.7s] PASS: collections unchanged | ws 233 MiB, peak ws 233 MiB
+[  54.0s] PASS: running engine acknowledged 6286590c3d20: {'reason': 'activated at frame 11027', 'revision': '6286590c3d208b2f75612fdaed235176ef1ba136cc05ecab0b199aa988929c78', 'state': 'active', 'telemetry': {'collisions_ready': 341, 'geometry_bytes': 158294208, 'meshes_ready': 1227, 'texture_bytes': 39639152, 'texture_retiring_bytes': 0, 'textures_ready': 81}} | ws 233 MiB, peak ws 233 MiB
+[  54.0s] PASS: phase publish | ws 233 MiB, peak ws 233 MiB
+== phase rollback ==
+[   0.1s] PASS: WorldBuilder targets the copied world only | ws 191 MiB, peak ws 191 MiB
+[   0.1s] PASS: rolling back 6286590c3d20 -> b0ce5ad01e82 | ws 191 MiB, peak ws 191 MiB
+[   0.2s] PASS: rollback started | ws 197 MiB, peak ws 197 MiB
+[  25.7s] PASS: parent revision active again | ws 208 MiB, peak ws 210 MiB
+[  25.7s] PASS: the edited revision stays in the store (re-selectable) | ws 208 MiB, peak ws 210 MiB
+[  26.9s] PASS: running engine acknowledged the rollback: {'reason': 'activated at frame 16988', 'revision': 'b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076', 'state': 'active', 'telemetry': {'collisions_ready': 341, 'geometry_bytes': 158294208, 'meshes_ready': 1227, 'texture_bytes': 39632192, 'texture_retiring_bytes': 0, 'textures_ready': 76}} | ws 208 MiB, peak ws 210 MiB
+[  26.9s] PASS: phase rollback | ws 208 MiB, peak ws 210 MiB
