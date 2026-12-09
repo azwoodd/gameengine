@@ -815,7 +815,7 @@ std::shared_ptr<GpuTexture> Renderer::create_texture(const DdsImage& img, const 
     return out;
 }
 
-std::shared_ptr<GpuUiImage> Renderer::create_ui_image(const DdsImage& img, std::uint32_t mip, int channel) {
+std::shared_ptr<GpuUiImage> Renderer::create_ui_image(const DdsImage& img, std::uint32_t mip, int channel, bool wrap) {
     require(mip < img.mips.size() && channel >= 0 && channel <= 2, "Invalid editor texture view");
     const auto& m = img.mips[mip];
     require(m.size <= (64u << 20) && m.offset <= img.data.size() && m.size <= img.data.size() - m.offset,
@@ -826,6 +826,7 @@ std::shared_ptr<GpuUiImage> Renderer::create_ui_image(const DdsImage& img, std::
 Texture2D g_Texture; SamplerState g_Texture_sampler;
 cbuffer cbPreview { float4 g_Channel; };
 float4 main(float4 pos : SV_POSITION, float4 color : COLOR, float2 uv : TEXCOORD) : SV_TARGET {
+    if (g_Channel.y > 0.5) uv = frac(uv);  // one mip, sampled at level 0: no derivative seams
     float4 c = g_Texture.SampleLevel(g_Texture_sampler, uv, 0);
     if (g_Channel.x > 1.5) c = float4(c.aaa, 1);
     else if (g_Channel.x > 0.5) c.a = 1;
@@ -862,7 +863,7 @@ float4 main(float4 pos : SV_POSITION, float4 color : COLOR, float2 uv : TEXCOORD
     TextureData data{&sub, 1};
     d_->device->CreateTexture(td, &data, &ui.tex);
     require(bool(ui.tex), "Editor DDS upload failed");
-    float flags[4] = {float(channel), 0, 0, 0};
+    float flags[4] = {float(channel), wrap ? 1.f : 0.f, 0, 0};
     BufferDesc bd;
     bd.Name = "cbPreview"; bd.Size = sizeof(flags); bd.Usage = USAGE_IMMUTABLE; bd.BindFlags = BIND_UNIFORM_BUFFER;
     BufferData cb{flags, sizeof(flags)};

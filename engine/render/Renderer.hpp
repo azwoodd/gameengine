@@ -150,7 +150,8 @@ public:
     void update_mesh_vertices(GpuMesh& mesh, const MeshVertex* vertices, std::size_t count);
     std::shared_ptr<GpuTexture> create_texture(const DdsImage& image, const std::string& name, std::uint32_t source_first_mip);
     // Upload exactly one selected mip. channel: 0 RGBA, 1 opaque RGB, 2 alpha as greyscale.
-    std::shared_ptr<GpuUiImage> create_ui_image(const DdsImage& image, std::uint32_t mip, int channel);
+    // channel 0 RGBA, 1 RGB, 2 alpha; wrap repeats UVs outside 0..1 (model previews of tiling textures).
+    std::shared_ptr<GpuUiImage> create_ui_image(const DdsImage& image, std::uint32_t mip, int channel, bool wrap = false);
     std::shared_ptr<GpuMaterial> create_material(const MaterialDef& def, std::shared_ptr<GpuTexture> base,
                                                  std::shared_ptr<GpuTexture> normal, std::shared_ptr<GpuTexture> orm);
     // Rebinds textures of an existing material (texture residency change). Old textures are released
