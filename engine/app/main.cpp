@@ -695,7 +695,10 @@ int main(int argc, char** argv) {
                 ImGui_ImplSDL3_ProcessEvent(&e);
                 if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) renderer->resize(e.window.data1, e.window.data2);
                 const auto& io = ImGui::GetIO();
-                // In Studio, an uncaptured viewport click selects rather than capturing the pointer.\n                const bool studio_pick = opt.studio && !studio_panel.play && !input.mouse_captured() &&\n                    e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT;\n                if (!studio_pick) input.handle_event(e, io.WantCaptureKeyboard, io.WantCaptureMouse);
+                // In Studio, an uncaptured viewport click selects rather than capturing the pointer.
+                const bool studio_pick = opt.studio && !studio_panel.play && !input.mouse_captured() &&
+                    e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT;
+                if (!studio_pick) input.handle_event(e, io.WantCaptureKeyboard, io.WantCaptureMouse);
             }
         }
         // Apply user settings to the live systems (settings are the single source of truth).
@@ -722,7 +725,10 @@ int main(int argc, char** argv) {
         if (in.quit) running = false;
         if (in.toggle_debug) ui.visible = !ui.visible;
         const bool inspecting = opt.studio && !studio_panel.play;
-        if (opt.studio && game.free_camera() != inspecting) {\n            game.toggle_free_camera();\n            if (inspecting && frame == 0) game.camera_rig().set_free_position(game.focus() + DVec3{0, 8, 15});\n        }
+        if (opt.studio && game.free_camera() != inspecting) {
+            game.toggle_free_camera();
+            if (inspecting && frame == 0) game.camera_rig().set_free_position(game.focus() + DVec3{0, 8, 15});
+        }
         if (opt.studio) in.toggle_free_camera = false;
         if (inspecting) { in.quick_save = false; in.quick_load = false; }
         if (in.toggle_cursor && window) input.set_mouse_captured(!input.mouse_captured());
@@ -896,7 +902,8 @@ int main(int argc, char** argv) {
             opt.cam_yaw = yaw; opt.cam_pitch = pitch;
         }
         DVec3 stream_focus = opt.fixed_camera ? DVec3{opt.cam_x, opt.cam_y, opt.cam_z} : game.focus();
-        // Candidate acknowledgement requires collision around the player. Keep that horizon until activation.\n        if (inspecting && frame>0 && activating.empty()) { stream_focus = cam.position; stream_velocity = {}; }
+        // Candidate acknowledgement requires collision around the player. Keep that horizon until activation.
+        if (inspecting && frame>0 && activating.empty()) { stream_focus = cam.position; stream_velocity = {}; }
         world.update(stream_focus, stream_velocity, frame);
         assets.update(frame, true);
         if (opt.virtual_fps > 0) {
