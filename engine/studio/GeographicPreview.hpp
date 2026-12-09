@@ -10,10 +10,12 @@ namespace bm::studio {
 struct GeographicPreview {
     using json=nlohmann::json;
     struct Tile { double x,y;std::string digest;bool known; };
-    struct Resident { std::shared_ptr<GpuMesh> mesh;DVec3 origin;std::vector<PreviewLine> lines;bool blocks=false;int block_count=0; };
+    struct Resident { std::shared_ptr<GpuMesh> mesh;DVec3 origin;std::vector<PreviewLine> lines;
+        Vec3 line_center;float line_radius=0;bool blocks=false;int block_count=0; };
     fs::path path;
     std::string revision,error;
-    bool enabled=true,attempted=false,reload=false,show_lines=true,show_blocks=true;
+    bool enabled=true,attempted=false,reload=false,show_lines=true,show_blocks=true,cull_lines=true;
+    std::size_t submitted_lines=0,culled_lines=0,culled_line_tiles=0;
     int size_km=0,version=1,buildings=0;double coverage=0;
     nlohmann::json coverage_by_source=nlohmann::json::object();
     std::vector<Tile> tiles;
@@ -48,6 +50,7 @@ struct GeographicPreview {
         tiles=std::move(next);revision=r.digest;
     }
     void render(Renderer& renderer,const Camera& cam,const Revision& r,const fs::path& world){
+        submitted_lines=culled_lines=culled_line_tiles=0;
         if(path.empty())return;
         if(reload){clear();attempted=false;error.clear();tiles.clear();reload=false;}
         if(!enabled){clear();return;}
@@ -87,6 +90,10 @@ struct GeographicPreview {
                 const bool with_blocks=near.count(i)>0;
                 auto decoded=decode_preview_tile(json::parse(raw.begin(),raw.end()),t.x,t.y,with_blocks);
                 Resident value;value.origin=decoded.origin;value.lines=std::move(decoded.lines);
+                // Include every endpoint (also missing-data markers and tall source lines), independently
+                // of mesh bounds. The enclosing sphere is conservative at every frustum plane.
+                AABB line_bounds;for(const auto& line:value.lines){line_bounds.add(line.a);line_bounds.add(line.b);}
+                if(line_bounds.valid()){value.line_center=line_bounds.center();value.line_radius=length(line_bounds.extent())+.01f;}
                 value.blocks=with_blocks;value.block_count=decoded.blocks;
                 if(!decoded.mesh.indices.empty()){
                     const auto estimate=decoded.mesh.vertices.size()*sizeof(MeshVertex)+decoded.mesh.indices.size()*4;
@@ -104,12 +111,20 @@ struct GeographicPreview {
                     float rows[]={1,0,0,offset.x,0,1,0,offset.y,0,0,1,offset.z};std::copy(rows,rows+12,d.rows);
                     renderer.submit(d);
                 }
-                if(show_lines)for(const auto& line:t.lines)renderer.line(line.a+offset,line.b+offset,line.color);
+                if(show_lines&&!t.lines.empty()){
+                    if(cull_lines&&!cam.frustum.sphere_visible(t.line_center+offset,t.line_radius)){
+                        culled_lines+=t.lines.size();++culled_line_tiles;
+                    }else{
+                        submitted_lines+=t.lines.size();
+                        for(const auto& line:t.lines)renderer.line(line.a+offset,line.b+offset,line.color);
+                    }
+                }
             }
         }catch(const std::exception& e){error=e.what();clear();BM_WARN("geographic preview disabled: %s",error.c_str());}
     }
     int resident_blocks()const{int n=0;for(const auto& [i,t]:resident)n+=t.block_count;return n;}
     json status()const{return {{"enabled",enabled},{"version",version},{"coverage_by_source",coverage_by_source},
+        {"cull_lines",cull_lines},{"submitted_lines",submitted_lines},{"culled_lines",culled_lines},{"culled_line_tiles",culled_line_tiles},
         {"buildings",buildings},{"resident_blocks",resident_blocks()},{"show_blocks",show_blocks},{"error",error},{"size_km",size_km},{"coverage",coverage},
         {"resident",resident.size()},{"resident_limit",kResidentTiles},{"gpu_bytes",bytes},{"peak_gpu_bytes",peak_bytes},
         {"loads",loads},{"evictions",evictions},{"revision",revision}};}

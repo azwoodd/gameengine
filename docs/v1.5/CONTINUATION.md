@@ -153,3 +153,14 @@ Next: measured engine improvement and bounded Lua foundation; guarded launchers,
 consolidated vault/project records. Keep the 89% guard, one heavy job, original/V1.4 preservation, and the
 356 unpublished LAG material changes intact. The Studio MCP job expires after one hour and holds the heavy-job
 mutex. The road audit's two Duke Street clearance findings are gameplay-default findings, not engineering certification.
+
+## Tonight usable checkpoint (2026-12-09)
+User prioritised a usable testing kit within remaining usage. Added Start-BobbinMill.ps1 (Studio/Game/Explorer,
+preflight + guard, 40% job cap, one-hour session, MCP opt-in), TONIGHT.md and locally packaged WorldBuilder 1.5.0.
+Blender 5.3 extension build/validate passed (98 files). Three launcher argument plans verified.
+Preview lines now conservatively cull entire off-screen tiles using all endpoints, independently of terrain
+bounds. Native build and D3D11 eight-step A/B smoke passed; status records GPU timings and line counts.
+This short smoke is not a statistically robust GPU benchmark. D3D12 culling regression remains pending.
+Lua acquisition was researched but not integrated; no new linked dependency. Further GUI polish, combined
+launcher and vault records deferred. Local kit: outputs/BobbinMill-Tonight in the chat workspace. Launchers
+use this worktree and the existing test copy, not a portable redistributed world. Original/V1.4 untouched.

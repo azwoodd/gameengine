@@ -493,6 +493,7 @@ struct Automation {
                 if(s.contains("enabled"))panel.geography.enabled=s.at("enabled").get<bool>();
                 if(s.contains("show_blocks"))panel.geography.show_blocks=s.at("show_blocks").get<bool>();
                 if(s.contains("show_lines"))panel.geography.show_lines=s.at("show_lines").get<bool>();
+                if(s.contains("cull_lines"))panel.geography.cull_lines=s.at("cull_lines").get<bool>(); // A/B profiling switch
                 const auto state=panel.geography.status();
                 bool ok=state["error"].get<std::string>().empty();
                 if(s.contains("min_resident"))ok=ok&&state["resident"].get<int>()>=s.at("min_resident").get<int>();
@@ -502,6 +503,7 @@ struct Automation {
                 const auto& t = world.telemetry();
                 const auto& a = assets.stats();
                 record(s, true, {{"revision", r->digest}, {"camera", {cam.position.x, cam.position.y, cam.position.z}},
+                                 {"gpu_ms",panel.gpu_ms},{"geographic_preview",panel.geography.status()},
                                  {"render_cells", t.render_cells}, {"visible", t.visible_instances}, {"culled", t.culled},
                                  {"pending_meshes", t.pending_meshes}, {"static_bodies", t.static_bodies},
                                  {"focus_cell", {t.focus_cell_x, t.focus_cell_z}}, {"meshes_ready", a.meshes_ready},

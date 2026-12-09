@@ -207,3 +207,10 @@ Limitations: CPU orthographic sampled model preview, flat light and base colour/
 Window parallax or alpha material rendering. Painter sorting is approximate. All 1,330 copied-world assets
 have one LOD: LOD 0 and out-of-range clamping tested, genuine multi-LOD switching not yet exercised. Human
 interaction/high-DPI/Vulkan remain unverified. This gate does not repeat every earlier Claude milestone.
+
+## Tonight package
+WorldBuilder 1.5.0 built and validated by Blender 5.3; SHA256
+809cb7b0b6b9f2d02e93b5474e9c15765526e6ebca0cdac625b04da20aebcd09.
+Preview culling build retry PASS at 25% CPU cap; first build stopped at sampled total CPU 89.8%.
+D3D11 A/B smoke 8/8; evidence preview-culling/results.json includes GPU samples and line submission counts.
+No broad performance claim from two samples. Launcher argument plans passed for all three modes.

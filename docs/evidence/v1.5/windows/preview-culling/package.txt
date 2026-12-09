@@ -1,0 +1,11 @@
+{"event": "start", "pid": 25112, "memory_mib": 6144, "cpu_percent": 25.0}
+$ C:\Program Files\Blender Foundation\Blender 5.3\blender.exe --factory-startup --command extension build --source-dir C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\blender_addon --output-filepath C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\outputs\BobbinMill-Tonight\WorldBuilder_V1.5.zip
+building: WorldBuilder_V1.5.zip
+complete
+created: "C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\outputs\BobbinMill-Tonight\WorldBuilder_V1.5.zip", 448445
+$ C:\Program Files\Blender Foundation\Blender 5.3\blender.exe --factory-startup --command extension validate C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\outputs\BobbinMill-Tonight\WorldBuilder_V1.5.zip
+Success parsing TOML in "C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\outputs\BobbinMill-Tonight\WorldBuilder_V1.5.zip"
+98 files, layout verified (blender --command extension build + validate)
+bobbin_mill_worldbuilder 1.5.0
+SHA-256 809cb7b0b6b9f2d02e93b5474e9c15765526e6ebca0cdac625b04da20aebcd09  C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\outputs\BobbinMill-Tonight\WorldBuilder_V1.5.zip
+{"event": "finished", "exit_code": 0, "peak_job_commit": 220418048, "group_cpu_seconds": 3.71875, "elapsed": 3.8643344000010984, "peak_sampled_system_cpu_percent": 17.26}
