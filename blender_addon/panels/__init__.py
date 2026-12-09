@@ -64,6 +64,7 @@ class BOBBIN_PT_project(_Base, bpy.types.Panel):
         layout.operator("bobbin.select_studio_entity", icon="RESTRICT_SELECT_OFF")
         layout.operator("bobbin.open_studio_session", icon="BLENDER")
         layout.operator("bobbin.import_studio_preview", icon="IMPORT")
+        layout.operator("bobbin.apply_studio_preview", icon="CHECKMARK")
         row = layout.row(align=True)
         row.operator("bobbin.check_project", icon="CHECKMARK")
         row.operator("bobbin.check_gis_python", text="GIS Python", icon="SCRIPT")
