@@ -62,3 +62,7 @@ target_link_libraries(bobbin_catalogue PRIVATE bobbin_core)
 add_executable(studio_catalogue_tests ../tests/native/studio_catalogue_tests.cpp)
 target_link_libraries(studio_catalogue_tests PRIVATE bobbin_core)
 add_test(NAME studio_catalogue_tests COMMAND studio_catalogue_tests)
+
+# Native independent metadata explorer; GPU used only to present UI.
+add_executable(BobbinMillExplorer studio/explorer_main.cpp)
+target_link_libraries(BobbinMillExplorer PRIVATE bobbin_runtime)
