@@ -71,7 +71,8 @@ public:
     std::function<bool(std::uint32_t placement)> visibility_filter;  // false = do not draw (portals)
     std::uint32_t highlight = 0xffffffffu;
     bool draw_cell_grid = false, draw_bounds = false;
-    // Placement under a world-space ray (render bounds), for the developer inspector.
+    // Placement under a world-space ray for the developer inspector: streamed collision geometry, then
+    // oriented local bounds of render-only placements (V1.5).
     std::uint32_t pick(const DVec3& origin, const Vec3& dir, float max_dist) const;
     std::uint64_t cell_key(std::int32_t x, std::int32_t z) const { return (std::uint64_t(std::uint32_t(x)) << 32) | std::uint32_t(z); }
     std::vector<std::uint32_t> placements_in_cell(std::int32_t x, std::int32_t z) const;

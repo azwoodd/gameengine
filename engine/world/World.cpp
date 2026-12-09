@@ -440,21 +440,46 @@ bool World::placement_transform(std::uint32_t p, DVec3& pos, Quat& rot, float& s
 std::uint32_t World::placement_body(std::uint32_t p) const { return p < state_.size() ? state_[p].body : kNoBody; }
 
 std::uint32_t World::pick(const DVec3& origin, const Vec3& dir, float max_dist) const {
+    // V1.5 Studio: exact collision geometry first, then oriented local bounds for placements without a body.
+    // (V1.4 ranked bounding spheres by their centre's projection, so large terrain tiles beat the building
+    // under the cursor.)
     if (!rev_) return kNoBody;
     std::uint32_t best = kNoBody;
     float best_t = max_dist;
+    RayHit hit;
+    if (physics_.raycast(origin, dir * max_dist, hit, false) && (hit.user & ~0xffffffffull) == kPlacementUserTag) {
+        auto p = std::uint32_t(hit.user & 0xffffffffull);
+        if (p < state_.size()) {
+            best = p;
+            best_t = float(hit.distance);
+        }
+    }
     for (std::uint32_t p = 0; p < state_.size(); ++p) {
-        if (!state_[p].render_refs) continue;
-        Vec3 center;
-        float radius;
-        world_bounds(p, center, radius);
-        Vec3 oc = Vec3(rev_->placements[p].position - origin) + center;
-        float t = dot(oc, dir);
-        if (t < 0 || t - radius > best_t) continue;
-        float d2 = dot(oc, oc) - t * t;
-        if (d2 > radius * radius) continue;
-        if (t < best_t) {
-            best_t = t;
+        if (!state_[p].render_refs || state_[p].body != kNoBody) continue;  // bodies were ray-cast exactly above
+        const auto& pl = rev_->placements[p];
+        const auto& asset = rev_->assets[pl.asset];
+        if (!asset.has_bounds || !(pl.scale > 0)) continue;
+        const Quat inv = pl.rotation.conjugate();
+        const Vec3 o = inv.rotate(Vec3(origin - pl.position)) * (1.f / pl.scale);
+        const Vec3 d = inv.rotate(dir) * (1.f / pl.scale);  // same ray parameter as world space
+        float t0 = 0.f, t1 = best_t;
+        const float oo[3] = {o.x, o.y, o.z}, dd[3] = {d.x, d.y, d.z};
+        const float lo[3] = {asset.bounds.min.x, asset.bounds.min.y, asset.bounds.min.z};
+        const float hi[3] = {asset.bounds.max.x, asset.bounds.max.y, asset.bounds.max.z};
+        bool miss = false;
+        for (int k = 0; k < 3 && !miss; ++k) {
+            if (std::fabs(dd[k]) < 1e-12f) {
+                miss = oo[k] < lo[k] || oo[k] > hi[k];
+                continue;
+            }
+            float a = (lo[k] - oo[k]) / dd[k], b = (hi[k] - oo[k]) / dd[k];
+            if (a > b) std::swap(a, b);
+            t0 = std::max(t0, a);
+            t1 = std::min(t1, b);
+            miss = t0 > t1;
+        }
+        if (!miss && t0 < best_t) {
+            best_t = t0;
             best = p;
         }
     }

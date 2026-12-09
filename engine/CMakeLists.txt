@@ -66,3 +66,4 @@ add_test(NAME studio_catalogue_tests COMMAND studio_catalogue_tests)
 # Native independent metadata explorer; GPU used only to present UI.
 add_executable(BobbinMillExplorer studio/explorer_main.cpp)
 target_link_libraries(BobbinMillExplorer PRIVATE bobbin_runtime)
+target_include_directories(BobbinMillExplorer PRIVATE "${BOBBIN_TP}/stb")  # V1.5: --screenshot evidence

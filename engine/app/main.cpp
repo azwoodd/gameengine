@@ -5,6 +5,7 @@
 #include "app/Benchmark.hpp"
 #include "app/Diagnostics.hpp"
 #include "studio/Panel.hpp"
+#include "studio/Automation.hpp"
 #include "gameplay/Game.hpp"
 #include "core/Settings.hpp"
 #include "world/CandidatePrep.hpp"
@@ -64,6 +65,7 @@ struct Options {
     float time_of_day = -1;
     fs::path camera_route;
     double warmup = -1;
+    fs::path studio_script, studio_results;  // V1.5: repeatable Studio command steps (requires --studio)
 };
 
 // Timed camera waypoints for repeatable benchmarks (benchmarks/routes/*.json).
@@ -118,6 +120,8 @@ bool parse_args(int argc, char** argv, Options& o) {
             return argv[++i];
         };
         if (a == "--studio") o.studio = true;
+        else if (a == "--studio-script") o.studio_script = next();
+        else if (a == "--studio-results") o.studio_results = next();
         else if (a == "--world") o.world_dir = next();
         else if (a == "--data") o.data_dir = next();
         else if (a == "--settings") o.settings_path = next();
@@ -166,7 +170,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         }
         else if (a == "--help" || a == "-h") {
             std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
-                        "           [--studio] (native development workspace)\n"
+                        "           [--studio] (native development workspace) [--studio-script STEPS.json --studio-results OUT.json]\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
                         "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE] [--msaa 1|2|4|8]\n"
                         "           [--camera-trace OUT.csv]  (per-frame camera position/direction/boom for smoothness analysis)\n"
@@ -179,6 +183,8 @@ bool parse_args(int argc, char** argv, Options& o) {
     }
     if (o.studio && (o.headless || !o.script.empty() || o.fixed_camera || !o.camera_route.empty()))
         throw std::runtime_error("--studio requires an interactive world, not headless/script/fixed camera");
+    if (!o.studio_script.empty() && (!o.studio || o.studio_results.empty()))
+        throw std::runtime_error("--studio-script requires --studio and --studio-results");
     return true;
 }
 
@@ -581,6 +587,15 @@ int main(int argc, char** argv) {
     DiagnosticsState ui;
     ui.visible = false;
     studio::Panel studio_panel;
+    studio::Automation automation;
+    if (!opt.studio_script.empty()) {
+        try {
+            automation.load(opt.studio_script, opt.studio_results);
+        } catch (const std::exception& e) {
+            BM_ERROR("studio script: %s", e.what());
+            return 2;
+        }
+    }
 
     // Revision activation (audit B03): a candidate is validated (index, every payload's digest and
     // semantic type, collision around the player) before it may replace the active world, and it is
@@ -727,7 +742,10 @@ int main(int argc, char** argv) {
         const bool inspecting = opt.studio && !studio_panel.play;
         if (opt.studio && game.free_camera() != inspecting) {
             game.toggle_free_camera();
-            if (inspecting && frame == 0) game.camera_rig().set_free_position(game.focus() + DVec3{0, 8, 15});
+            if (inspecting && frame == 0) {  // elevated overview behind the spawn, clear of nearby buildings
+                game.camera_rig().set_free_position(game.focus() + DVec3{0, 35, 45});
+                game.camera_rig().set_pitch(-0.55f);
+            }
         }
         if (opt.studio) in.toggle_free_camera = false;
         if (inspecting) { in.quick_save = false; in.quick_load = false; }
@@ -942,12 +960,20 @@ int main(int argc, char** argv) {
                     studio_panel.refresh(*r);
                     world.highlight = inspecting ? studio::resolve_placement(*r, studio_panel.selected) : studio::none;
                 }
+                studio_panel.scripted = automation.active();
+                if (automation.active()) {
+                    const auto& io = ImGui::GetIO();
+                    if (automation.update(wall, activating.empty(), studio_panel, world, game, cam, ui_light, ui, store, assets,
+                                          current, io.DisplaySize.x, io.DisplaySize.y))
+                        running = false;
+                }
             }
             renderer->begin_frame(cam, L, sim_t);
             world.render(*renderer, cam);
             game.render(*renderer, cam, alpha);
             if (ui.physics_debug)
-                physics.debug_draw(game.focus(), 60.f, [&](const DVec3& a, const DVec3& b, std::uint32_t c) {
+                physics.debug_draw(inspecting ? cam.position : game.focus(), 60.f,  // Studio: around the inspection camera
+                                   [&](const DVec3& a, const DVec3& b, std::uint32_t c) {
                     renderer->line(Vec3(a - cam.position), Vec3(b - cam.position), c);
                 });
             if (ui.portal_debug) game.interiors().debug_draw(*renderer, cam);
@@ -957,16 +983,20 @@ int main(int argc, char** argv) {
             if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured(), store.root());
             ImGui::Render();
             if (!screenshot_done && sim_t >= opt.screenshot_at) renderer->request_capture();
+            const bool studio_shot = !automation.pending_shot.empty();
+            if (studio_shot) renderer->request_capture();
             renderer->end_frame();
-            if (!screenshot_done) {
+            if (!screenshot_done || studio_shot) {
                 std::vector<std::uint8_t> px;
                 int w = 0, h = 0;
                 if (renderer->take_capture(px, w, h)) {
                     for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;
-                    fs::create_directories(fs::absolute(opt.screenshot).parent_path());
-                    stbi_write_png(opt.screenshot.string().c_str(), w, h, 4, px.data(), w * 4);
-                    BM_INFO("screenshot %s (%dx%d)", opt.screenshot.string().c_str(), w, h);
-                    screenshot_done = true;
+                    const fs::path out = studio_shot ? automation.pending_shot : opt.screenshot;
+                    fs::create_directories(fs::absolute(out).parent_path());
+                    stbi_write_png(out.string().c_str(), w, h, 4, px.data(), w * 4);
+                    BM_INFO("screenshot %s (%dx%d)", out.string().c_str(), w, h);
+                    if (studio_shot) automation.pending_shot.clear();
+                    else screenshot_done = true;
                 }
             }
         }
@@ -1103,7 +1133,8 @@ int main(int argc, char** argv) {
         if (w > 0 && h > 0 && !opt.fullscreen) { g_settings.width = w; g_settings.height = h; }
     }
     persist_settings();
-    int code = script.failed ? 10 : 0;
+    if (automation.active()) automation.write();  // window closed before the script finished
+    int code = script.failed || automation.failed || (!opt.studio_script.empty() && !automation.finished) ? 10 : 0;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
     game_ptr.reset();
     world_ptr.reset();

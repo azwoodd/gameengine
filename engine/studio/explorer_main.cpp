@@ -7,7 +7,12 @@
 #include <imgui_impl_sdl3.h>
 #include <array>
 #include <cstdio>
+#include <fstream>
 #include <memory>
+#include <nlohmann/json.hpp>
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include "stb_image_write.h"
 
 using namespace bm;
 namespace {
@@ -122,6 +127,26 @@ struct Explorer {
             selected=studio::none;preview.clear();search();status="Metadata loaded. Payloads checked only on demand.";
         }catch(const std::exception& e){status=std::string("Reload failed; previous index retained: ")+e.what();}
     }
+    // Command-line selection (V1.5 evidence runs); same state the list selection uses.
+    bool select(int k,const std::string& id){
+        if(!revision)return false;
+        const auto& r=*revision;
+        kind=k;query[0]=0;search();selected=studio::none;preview.clear();
+        if(k==0){auto it=r.asset_index.find(id);if(it!=r.asset_index.end())selected=it->second;}
+        else if(k==1){for(std::uint32_t i=0;i<r.materials.size();++i)if(r.materials[i].id==id){selected=i;break;}}
+        else{auto it=r.placement_index.find(id);if(it!=r.placement_index.end())selected=it->second;}
+        return selected!=studio::none;
+    }
+    // Inspect one payload of the current selection: mesh|collision (models), base|normal|orm|splat (materials).
+    bool inspect_object(const std::string& object){
+        if(!revision||selected==studio::none)return false;
+        const auto& r=*revision;std::string d;
+        if(kind==0){const auto& a=r.assets[selected];d=object=="collision"?a.collision:a.mesh;}
+        else if(kind==1){const auto& m=r.materials[selected];
+            d=object=="normal"?m.tex_normal:object=="orm"?m.tex_orm:object=="splat"?m.tex_splat:m.tex_base;}
+        if(d.empty())return false;
+        preview.inspect(store,d,lod);return preview.error.empty();
+    }
     void object_button(const char* label,const std::string& digest){
         if(digest.empty())return;
         ImGui::PushID(label);
@@ -194,15 +219,35 @@ struct Explorer {
 };
 }
 int main(int argc,char** argv){
-    if(argc<2||argc>3){std::fprintf(stderr,"Usage: BobbinMillExplorer STORE [d3d11|d3d12|vulkan]\n");return 2;}
+    // Usage: BobbinMillExplorer STORE [d3d11|d3d12|vulkan] [--asset|--material|--placement UUID]
+    //        [--object mesh|collision|base|normal|orm|splat] [--lod N] [--screenshot OUT.png] [--report OUT.json]
+    if(argc<2){std::fprintf(stderr,"Usage: BobbinMillExplorer STORE [d3d11|d3d12|vulkan] [--asset|--material|--placement UUID] "
+                                   "[--object NAME] [--lod N] [--screenshot OUT.png] [--report OUT.json]\n");return 2;}
+    std::string auto_id,auto_object="mesh";int auto_kind=-1,auto_lod=0;fs::path auto_shot,auto_report;
+    std::string backend_arg;
+    for(int i=2;i<argc;++i){
+        std::string a=argv[i];
+        auto value=[&]()->std::string{if(i+1>=argc)throw std::runtime_error("missing value for "+a);return argv[++i];};
+        try{
+            if(a=="--asset"){auto_kind=0;auto_id=value();}
+            else if(a=="--material"){auto_kind=1;auto_id=value();}
+            else if(a=="--placement"){auto_kind=2;auto_id=value();}
+            else if(a=="--object")auto_object=value();
+            else if(a=="--lod")auto_lod=std::stoi(value());
+            else if(a=="--screenshot")auto_shot=value();
+            else if(a=="--report")auto_report=value();
+            else if(i==2&&a.rfind("--",0)!=0)backend_arg=a;
+            else{std::fprintf(stderr,"unknown argument %s\n",a.c_str());return 2;}
+        }catch(const std::exception& e){std::fprintf(stderr,"%s\n",e.what());return 2;}
+    }
     RenderSettings settings;
 #if D3D11_SUPPORTED
     settings.backend=Backend::D3D11;
 #else
     settings.backend=Backend::Vulkan;
 #endif
-    if(argc==3){
-        std::string b=argv[2];
+    if(!backend_arg.empty()){
+        const std::string& b=backend_arg;
         if(b=="d3d11")settings.backend=Backend::D3D11;
         else if(b=="d3d12")settings.backend=Backend::D3D12;
         else if(b=="vulkan")settings.backend=Backend::Vulkan;
@@ -224,6 +269,7 @@ int main(int argc,char** argv){
             ImGui_ImplSDL3_InitForOther(window);
             Explorer explorer{fs::path(argv[1])};explorer.reload();
             bool running=true;Camera cam;Lighting light;
+            int frame=0;nlohmann::json report={{"store",argv[1]},{"selection",auto_id},{"object",auto_object}};
             light.sun_intensity=0.f;light.shadow_strength=0.f;
             while(running){
                 SDL_Event e;
@@ -235,8 +281,33 @@ int main(int argc,char** argv){
                 }
                 if(!running)break;
                 if(SDL_GetWindowFlags(window)&SDL_WINDOW_MINIMIZED){SDL_Delay(50);continue;}
+                if(frame==2&&auto_kind>=0){
+                    explorer.lod=auto_lod;
+                    bool selected=explorer.select(auto_kind,auto_id);
+                    bool inspected=selected&&(auto_kind==2||explorer.inspect_object(auto_object));
+                    report["selected"]=selected;report["inspected"]=inspected;
+                    report["details"]=explorer.preview.details;report["error"]=explorer.preview.error;
+                    report["digest"]=explorer.preview.digest;report["edges"]=explorer.preview.edges.size();
+                    if(!selected)rc=10;
+                }
+                const bool shoot=!auto_shot.empty()&&frame==12;
                 renderer.begin_frame(cam,light,0);
-                ImGui_ImplSDL3_NewFrame();ImGui::NewFrame();explorer.ui();ImGui::Render();renderer.end_frame();
+                ImGui_ImplSDL3_NewFrame();ImGui::NewFrame();explorer.ui();ImGui::Render();
+                if(shoot)renderer.request_capture();
+                renderer.end_frame();
+                if(shoot){
+                    std::vector<std::uint8_t> px;int w=0,h=0;
+                    if(renderer.take_capture(px,w,h)){
+                        for(std::size_t i=3;i<px.size();i+=4)px[i]=255;
+                        stbi_write_png(auto_shot.string().c_str(),w,h,4,px.data(),w*4);
+                        report["screenshot"]=auto_shot.string();
+                    }else rc=10;
+                }
+                ++frame;
+                if(!auto_shot.empty()&&frame>12){
+                    if(!auto_report.empty()){std::ofstream f(auto_report,std::ios::binary);f<<report.dump(2);}
+                    running=false;
+                }
             }
             ImGui_ImplSDL3_Shutdown();renderer.shutdown();ImGui::DestroyContext();
         }

@@ -32,6 +32,7 @@ public:
     float yaw() const { return yaw_; }
     float pitch() const { return pitch_; }
     void set_yaw(float y) { yaw_ = y; }
+    void set_pitch(float p) { pitch_ = p; }  // V1.5 Studio commands; clamped to the profile on the next update
     void fill(Camera& cam) const;
     float current_distance() const { return distance_; }
     float desired_distance() const { return profile().distance; }
