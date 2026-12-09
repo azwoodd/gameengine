@@ -1,0 +1,4 @@
+{"event": "start", "pid": 14440, "memory_mib": 6144, "cpu_percent": 40.0}
+[0/2] Re-checking globbed directories...
+[1/2] Linking CXX executable engine\BobbinMillExplorer.exe
+{"event": "finished", "exit_code": 0, "peak_job_commit": 922984448, "group_cpu_seconds": 72.15625, "elapsed": 14.71028120000119, "peak_sampled_system_cpu_percent": 56.97}

@@ -1,0 +1,114 @@
+{
+  "backend": "d3d11",
+  "passed": 8,
+  "cases": [
+    {
+      "case": "rgba",
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "case": "rgb",
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "case": "alpha",
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "case": "mip1",
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "case": "mip3",
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "case": "invalid-mip",
+      "exit": 10,
+      "passed": true
+    },
+    {
+      "case": "report-only",
+      "exit": 0,
+      "passed": true
+    },
+    {
+      "case": "corrupt-payload",
+      "exit": 10,
+      "passed": true
+    }
+  ],
+  "pixels": {
+    "rgba": [
+      [
+        148,
+        148,
+        148
+      ],
+      [
+        0,
+        255,
+        0
+      ],
+      [
+        107,
+        107,
+        211
+      ],
+      [
+        183,
+        183,
+        183
+      ]
+    ],
+    "rgb": [
+      [
+        255,
+        0,
+        0
+      ],
+      [
+        0,
+        255,
+        0
+      ],
+      [
+        0,
+        0,
+        255
+      ],
+      [
+        255,
+        255,
+        255
+      ]
+    ],
+    "alpha": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        255,
+        255,
+        255
+      ],
+      [
+        188,
+        188,
+        188
+      ],
+      [
+        137,
+        137,
+        137
+      ]
+    ]
+  }
+}

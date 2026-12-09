@@ -75,6 +75,16 @@ struct GpuMaterial {
     ~GpuMaterial();
 };
 
+// One editor image; owns its GPU binding until the caller releases it. No world/simulation state.
+struct GpuUiImageImpl;
+struct GpuUiImage {
+    std::unique_ptr<GpuUiImageImpl> impl;
+    std::uint32_t width = 0, height = 0;
+    std::uint64_t bytes = 0;
+    std::uintptr_t texture_id() const;
+    ~GpuUiImage();
+};
+
 struct Camera {
     DVec3 position;      // world
     Vec3 forward{0, 0, -1};
@@ -139,6 +149,8 @@ public:
     // Replaces all vertices of a dynamic mesh (count must equal the mesh's vertex count).
     void update_mesh_vertices(GpuMesh& mesh, const MeshVertex* vertices, std::size_t count);
     std::shared_ptr<GpuTexture> create_texture(const DdsImage& image, const std::string& name, std::uint32_t source_first_mip);
+    // Upload exactly one selected mip. channel: 0 RGBA, 1 opaque RGB, 2 alpha as greyscale.
+    std::shared_ptr<GpuUiImage> create_ui_image(const DdsImage& image, std::uint32_t mip, int channel);
     std::shared_ptr<GpuMaterial> create_material(const MaterialDef& def, std::shared_ptr<GpuTexture> base,
                                                  std::shared_ptr<GpuTexture> normal, std::shared_ptr<GpuTexture> orm);
     // Rebinds textures of an existing material (texture residency change). Old textures are released

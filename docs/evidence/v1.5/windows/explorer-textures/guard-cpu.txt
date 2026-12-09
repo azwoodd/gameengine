@@ -1,0 +1,9 @@
+test_ceiling_boundary (test_guard_cpu.GuardCpuTests.test_ceiling_boundary) ... ok
+test_counter_reset (test_guard_cpu.GuardCpuTests.test_counter_reset) ... ok
+test_counts_idle_once (test_guard_cpu.GuardCpuTests.test_counts_idle_once) ... ok
+test_no_counter_advance (test_guard_cpu.GuardCpuTests.test_no_counter_advance) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 0.021s
+
+OK

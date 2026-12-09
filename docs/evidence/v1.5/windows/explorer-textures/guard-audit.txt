@@ -1,0 +1,12 @@
+test_cpu (__main__.Assurance.test_cpu) ... ok
+test_fail_closed (__main__.Assurance.test_fail_closed) ... ok
+test_live_cancellation (__main__.Assurance.test_live_cancellation) ... ok
+test_mutex_descendant_exit (__main__.Assurance.test_mutex_descendant_exit) ... ok
+Measured group fraction at 1% cap: 0.0114
+{"event": "start", "pid": 30560, "memory_mib": 64, "cpu_percent": 1.0}
+test_system_cpu_ceiling_stops_child (__main__.Assurance.test_system_cpu_ceiling_stops_child) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 5.216s
+
+OK

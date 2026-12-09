@@ -65,6 +65,17 @@ get_exit = api("GetExitCodeProcess", W.BOOL, H, ptr)
 new_mutex = api("CreateMutexW", H, ptr, W.BOOL, W.LPCWSTR)
 release_mutex = api("ReleaseMutex", W.BOOL, H)
 memory = api("GlobalMemoryStatusEx", W.BOOL, ptr)
+system_times = api("GetSystemTimes", W.BOOL, ptr, ptr, ptr)
+
+def cpu_sample():
+    values = [W.FILETIME() for _ in range(3)]  # idle, kernel (includes idle), user
+    checked(system_times(*(C.byref(v) for v in values)))
+    return tuple((v.dwHighDateTime << 32) | v.dwLowDateTime for v in values)
+
+def cpu_load(previous, current):
+    idle, kernel, user = (b - a for a, b in zip(previous, current))
+    total = kernel + user
+    return 0.0 if total <= 0 else max(0.0, min(100.0, 100.0 * (total - idle) / total))
 
 def available():
     state = Memory()
@@ -151,6 +162,7 @@ def run(args):
         if resume(pi.thread) == 0xffffffff:
             raise C.WinError(C.get_last_error())
         start = time.monotonic()
+        last_cpu_time, last_cpu, peak_system_cpu = start, cpu_sample(), 0.0
         log(event="start", pid=pi.pid, memory_mib=args.memory_mib, cpu_percent=actual[1]/100)
         while True:
             status = wait(pi.process, 150)
@@ -162,13 +174,21 @@ def run(args):
                 raise RuntimeError("Cancellation requested")
             if time.monotonic() - start > args.timeout or available() < 4 * 1024**3:
                 raise RuntimeError("Timeout or physical memory pressure")
+            if time.monotonic() - last_cpu_time >= 0.5:
+                sample = cpu_sample()
+                load = cpu_load(last_cpu, sample)
+                peak_system_cpu = max(peak_system_cpu, load)
+                last_cpu_time, last_cpu = time.monotonic(), sample
+                if load >= 89.0:
+                    raise RuntimeError(f"Whole-system CPU ceiling reached ({load:.1f}% >= 89%)")
         result = D()
         checked(get_exit(pi.process, C.byref(result)))
         checked(query_job(job, 9, C.byref(limit), C.sizeof(limit), None))
         accounting = (C.c_longlong * 6)()  # JOBOBJECT_BASIC_ACCOUNTING_INFORMATION
         checked(query_job(job, 1, C.byref(accounting), C.sizeof(accounting), None))
         log(event="finished", exit_code=result.value, peak_job_commit=limit.peak_job,
-            group_cpu_seconds=(accounting[0]+accounting[1])/1e7, elapsed=time.monotonic()-start)
+            group_cpu_seconds=(accounting[0]+accounting[1])/1e7, elapsed=time.monotonic()-start,
+            peak_sampled_system_cpu_percent=round(peak_system_cpu, 2))
         return result.value
     except BaseException as error:
         primary = error

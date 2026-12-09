@@ -1,0 +1,39 @@
+{
+  "details": [
+    "DDS  | 1398276 bytes (verified payload)",
+    "1024 x 1024 | DXGI 99 | 11 mips",
+    "Mip 0: 1024 x 1024 (1048576 bytes)",
+    "Mip 1: 512 x 512 (262144 bytes)",
+    "Mip 2: 256 x 256 (65536 bytes)",
+    "Mip 3: 128 x 128 (16384 bytes)",
+    "Mip 4: 64 x 64 (4096 bytes)",
+    "Mip 5: 32 x 32 (1024 bytes)",
+    "Mip 6: 16 x 16 (256 bytes)",
+    "Mip 7: 8 x 8 (64 bytes)",
+    "Mip 8: 4 x 4 (16 bytes)",
+    "Mip 9: 2 x 2 (16 bytes)",
+    "Mip 10: 1 x 1 (16 bytes)"
+  ],
+  "digest": "fd528dcdc6698cdef1ea4a614d8c9c560398f38ddd905ff6bab26fc368144c91",
+  "edges": 0,
+  "error": "",
+  "inspected": true,
+  "object": "base",
+  "screenshot": "build/runtime-evidence/phase-c/asphalt-mip3-d3d11.png",
+  "selected": true,
+  "selection": "12697238-a1f6-5d38-a9d4-d64029b9a267",
+  "store": "C:/Users/Work/Documents/Codex/2026-12-09/referenced-chatgpt-conversation-this-is-an/work/Castlefield-V15-Test/store",
+  "texture": {
+    "channel": 0,
+    "gpu_bytes": 16384,
+    "height": 128,
+    "mip": 3,
+    "screen_rect": [
+      655.0,
+      383.0,
+      401.0,
+      401.0
+    ],
+    "width": 128
+  }
+}

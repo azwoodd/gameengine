@@ -1,6 +1,9 @@
 # BobbinMill V1.5 — first development checkpoint
 
-This is an **unbuilt development preview**, not a release. Baseline V1.4: `ed568123651e3d83bfdb658226f935ca486c5feb`. Research plan and anthology retained in research/. No V1.4 branch, existing world asset, or user Blender scene modified.
+This is a **development preview**, not a release. Early source-only checkpoint notes below are historical;
+the later Windows validation checkpoints supersede their NOT RUN status. Baseline V1.4:
+`ed568123651e3d83bfdb658226f935ca486c5feb`. Research plan and anthology retained in research/.
+No V1.4 branch, original world asset, or user Blender scene modified.
 
 ## Added
 - Opt-in `BobbinMill --studio --world DIR`: native ImGui overlay over the real runtime scene. Existing free camera, render/collision debug and bounds picker reused. Default game path unchanged by design (regression tests pending).
@@ -117,3 +120,17 @@ Next candidates in Phase B: multi-selection and box select; duplicate/delete as 
 render target so the 3D view is not drawn under the panels; persisted panel widths/speed in settings.
 Then Phases C-I as in the brief (Explorer previews, session improvements, geographic guides, roads/terrain,
 engine/Lua, window material, MCP transactions, visual gates).
+
+## Fifth checkpoint — Explorer DDS pixels (2026-12-09)
+
+Continues Claude's pushed `66bb214` without replaying completed A/B implementation. Explorer now shows real
+DDS pixels with mip, RGBA/RGB/alpha, pan/zoom/fit; wireframe orbit/pan/zoom improved. Guide: `EXPLORER.md`.
+Build and 5/5 native CTests passed. Actual pixel checks: 8/8 on each of D3D11 and D3D12; real Castlefield BC7
+asphalt mip 3 displayed on both. Studio Phase B regression: 54/54 on each backend. Evidence in
+`docs/evidence/v1.5/windows/explorer-textures/`. A new D3D12 shader input-register order defect was caught by
+GPU execution and fixed; no changes to the existing world shaders or publisher.
+
+The Windows guard now samples whole-system CPU and stops its child tree at >=89%, alongside the existing
+job CPU/memory caps, 4 GiB free-memory floor and mutex. One build stopped at 89.1%; a 40% job-cap retry passed.
+Sampling cannot prevent instantaneous unrelated-process spikes. Guard audit 5/5 and counter maths 4/4 passed.
+Do not disable this guard to complete a build. Keep heavy work sequential.

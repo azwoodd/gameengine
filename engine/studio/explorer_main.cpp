@@ -23,7 +23,13 @@ struct Preview {
     AABB bounds;
     std::string error;
     std::string digest;
-    void clear(){edges.clear();details.clear();bounds=AABB{};error.clear();digest.clear();}
+    std::unique_ptr<DdsImage> dds;
+    std::shared_ptr<GpuUiImage> image;
+    int mip=0, channel=0, uploaded_mip=-1, uploaded_channel=-1;
+    float zoom=1.f; ImVec2 pan{0,0};
+    std::array<float,4> image_rect{};
+    void clear(){edges.clear();details.clear();bounds=AABB{};error.clear();digest.clear();
+        dds.reset();image.reset();mip=0;uploaded_mip=uploaded_channel=-1;zoom=1.f;pan={0,0};}
     void edge(Vec3 a,Vec3 b){edges.push_back({a,b});}
     template<class Point>
     void triangles(const std::vector<std::uint32_t>& indices, std::size_t first, std::size_t count, Point point) {
@@ -80,10 +86,50 @@ struct Preview {
                 auto t=parse_dds(payload);
                 details.push_back(format("%u x %u | DXGI %u | %zu mips",t.width,t.height,unsigned(t.format),t.mips.size()));
                 for(std::size_t i=0;i<t.mips.size();++i){const auto& m=t.mips[i];details.push_back(format("Mip %zu: %u x %u (%zu bytes)",i,m.width,m.height,m.size));}
+                dds=std::make_unique<DdsImage>(std::move(t));
             }else throw DataError("Unsupported payload type");
         }catch(const std::exception& e){error=e.what();edges.clear();}
     }
-    void draw(float yaw,float pitch) const{
+    bool upload(Renderer& renderer){
+        if(!dds)return true;
+        if(mip==uploaded_mip&&channel==uploaded_channel)return bool(image);
+        image.reset();uploaded_mip=mip;uploaded_channel=channel;
+        try{image=renderer.create_ui_image(*dds,static_cast<std::uint32_t>(mip),channel);error.clear();}
+        catch(const std::exception& e){error=e.what();}
+        return bool(image);
+    }
+    void draw_texture(Renderer& renderer){
+        if(!dds)return;
+        bool changed=ImGui::SliderInt("Mip level",&mip,0,int(dds->mips.size())-1);
+        const char* channels[]={"RGBA on checkerboard","RGB (ignore alpha)","Alpha (greyscale)"};
+        changed|=ImGui::Combo("Channels",&channel,channels,3);
+        if(changed){zoom=1;pan={0,0};}
+        if(ImGui::Button("Fit texture")){zoom=1;pan={0,0};}
+        ImGui::SameLine();ImGui::TextUnformatted("Wheel: zoom | drag: pan");
+        if(!upload(renderer))return;
+        ImGui::Text("%u x %u | uploaded %llu bytes (one mip)",image->width,image->height,
+                    (unsigned long long)image->bytes);
+        auto p=ImGui::GetCursorScreenPos(),avail=ImGui::GetContentRegionAvail();
+        ImVec2 size{std::max(64.f,avail.x),std::max(64.f,std::min(480.f,avail.y))};
+        ImGui::InvisibleButton("##texture",size);
+        if(ImGui::IsItemHovered())zoom=std::clamp(zoom*std::pow(1.2f,ImGui::GetIO().MouseWheel),.1f,32.f);
+        if(ImGui::IsItemActive()&&ImGui::IsMouseDragging(0)){
+            pan.x+=ImGui::GetIO().MouseDelta.x;pan.y+=ImGui::GetIO().MouseDelta.y;
+        }
+        auto* dl=ImGui::GetWindowDrawList();
+        dl->PushClipRect(p,{p.x+size.x,p.y+size.y},true);
+        for(int y=0;y<int(size.y);y+=16)for(int x=0;x<int(size.x);x+=16){
+            int c=((x/16+y/16)%2)?75:45;
+            dl->AddRectFilled({p.x+float(x),p.y+float(y)},{p.x+float(x+16),p.y+float(y+16)},IM_COL32(c,c,c,255));
+        }
+        float scale=std::min(size.x/image->width,size.y/image->height)*zoom;
+        ImVec2 lo{p.x+(size.x-image->width*scale)*.5f+pan.x,p.y+(size.y-image->height*scale)*.5f+pan.y};
+        image_rect={lo.x,lo.y,image->width*scale,image->height*scale};
+        dl->AddImage(ImTextureRef(static_cast<ImTextureID>(image->texture_id())),lo,
+                     {lo.x+image->width*scale,lo.y+image->height*scale});
+        dl->PopClipRect();
+    }
+    void draw(float& yaw,float& pitch){
         if(edges.empty()||!bounds.valid())return;
         auto p=ImGui::GetCursorScreenPos();
         auto avail=ImGui::GetContentRegionAvail();
@@ -92,17 +138,24 @@ struct Preview {
         dl->AddRectFilled(p,{p.x+size.x,p.y+size.y},IM_COL32(23,27,33,255),4);
         dl->PushClipRect(p,{p.x+size.x,p.y+size.y},true);
         const auto center=bounds.center();
-        float factor=0.42f*std::min(size.x,size.y)/std::max(0.01f,length(bounds.extent()));
+        ImGui::InvisibleButton("##model_view",size);
+        if(ImGui::IsItemHovered())zoom=std::clamp(zoom*std::pow(1.2f,ImGui::GetIO().MouseWheel),.1f,32.f);
+        if(ImGui::IsItemActive()&&ImGui::IsMouseDragging(0)){
+            if(ImGui::GetIO().KeyShift){pan.x+=ImGui::GetIO().MouseDelta.x;pan.y+=ImGui::GetIO().MouseDelta.y;}
+            else{yaw+=ImGui::GetIO().MouseDelta.x*.01f;pitch=std::clamp(pitch+ImGui::GetIO().MouseDelta.y*.01f,-kPi*.49f,kPi*.49f);}
+        }
+        float factor=0.42f*std::min(size.x,size.y)*zoom/std::max(0.01f,length(bounds.extent()));
         auto project=[&](Vec3 v){
             v=v-center;v=Quat::yaw(yaw).rotate(v);
             v=Quat::axis_angle({1,0,0},pitch).rotate(v);
-            return ImVec2{p.x+size.x*.5f+v.x*factor,p.y+size.y*.5f-v.y*factor};
+            return ImVec2{p.x+size.x*.5f+pan.x+v.x*factor,p.y+size.y*.5f+pan.y-v.y*factor};
         };
         for(const auto& e:edges)dl->AddLine(project(e.a),project(e.b),IM_COL32(118,205,182,175),1.f);
-        dl->PopClipRect();ImGui::Dummy(size);
+        dl->PopClipRect();
     }
 };
 struct Explorer {
+    Renderer& renderer;
     RevisionStore store;
     std::shared_ptr<Revision> revision;
     studio::Catalogue cat;
@@ -112,7 +165,7 @@ struct Explorer {
     char query[256]{};
     std::string status;
     float yaw=.45f,pitch=.35f;
-    explicit Explorer(fs::path root):store(std::move(root)){}
+    explicit Explorer(fs::path root,Renderer& r):renderer(r),store(std::move(root)){}
     void search(){
         if(!revision){rows.clear();return;}
         rows=studio::filter(kind==0?cat.asset_keys:kind==1?cat.material_keys:cat.placement_keys,query);
@@ -204,11 +257,19 @@ struct Explorer {
             if(!preview.digest.empty()){
                 ImGui::Separator();ImGui::TextWrapped("Object %s",preview.digest.c_str());
                 if(!preview.error.empty())ImGui::TextWrapped("Payload error: %s",preview.error.c_str());
-                for(const auto& line:preview.details)ImGui::TextUnformatted(line.c_str());
+                if(preview.dds){
+                    if(ImGui::TreeNode("DDS metadata / all mip sizes")){
+                        for(const auto& line:preview.details)ImGui::TextUnformatted(line.c_str());
+                        ImGui::TreePop();
+                    }
+                    preview.draw_texture(renderer);
+                }else for(const auto& line:preview.details)ImGui::TextUnformatted(line.c_str());
                 if(!preview.edges.empty()){
                     ImGui::SliderFloat("Orbit",&yaw,-kPi,kPi);
                     ImGui::SliderFloat("Tilt",&pitch,-kPi*.5f,kPi*.5f);
                     ImGui::TextUnformatted("Sampled wireframe, not full shaded preview");
+                    if(ImGui::Button("Frame model")){preview.zoom=1;preview.pan={0,0};}
+                    ImGui::TextUnformatted("Drag: orbit | Shift+drag: pan | wheel: zoom");
                     preview.draw(yaw,pitch);
                 }
             }
@@ -220,11 +281,13 @@ struct Explorer {
 }
 int main(int argc,char** argv){
     // Usage: BobbinMillExplorer STORE [d3d11|d3d12|vulkan] [--asset|--material|--placement UUID]
-    //        [--object mesh|collision|base|normal|orm|splat] [--lod N] [--screenshot OUT.png] [--report OUT.json]
+    //        [--object mesh|collision|base|normal|orm|splat] [--lod N] [--mip N] [--channel rgba|rgb|alpha]
+    //        [--screenshot OUT.png] [--report OUT.json]
     if(argc<2){std::fprintf(stderr,"Usage: BobbinMillExplorer STORE [d3d11|d3d12|vulkan] [--asset|--material|--placement UUID] "
-                                   "[--object NAME] [--lod N] [--screenshot OUT.png] [--report OUT.json]\n");return 2;}
+                                   "[--object NAME] [--lod N] [--mip N] [--channel rgba|rgb|alpha] "
+                                   "[--screenshot OUT.png] [--report OUT.json]\n");return 2;}
     std::string auto_id,auto_object="mesh";int auto_kind=-1,auto_lod=0;fs::path auto_shot,auto_report;
-    std::string backend_arg;
+    std::string backend_arg;int auto_mip=0,auto_channel=0;
     for(int i=2;i<argc;++i){
         std::string a=argv[i];
         auto value=[&]()->std::string{if(i+1>=argc)throw std::runtime_error("missing value for "+a);return argv[++i];};
@@ -234,6 +297,11 @@ int main(int argc,char** argv){
             else if(a=="--placement"){auto_kind=2;auto_id=value();}
             else if(a=="--object")auto_object=value();
             else if(a=="--lod")auto_lod=std::stoi(value());
+            else if(a=="--mip"){auto_mip=std::stoi(value());if(auto_mip<0)throw std::runtime_error("negative mip");}
+            else if(a=="--channel"){
+                auto c=value();if(c=="rgba")auto_channel=0;else if(c=="rgb")auto_channel=1;
+                else if(c=="alpha")auto_channel=2;else throw std::runtime_error("channel must be rgba, rgb or alpha");
+            }
             else if(a=="--screenshot")auto_shot=value();
             else if(a=="--report")auto_report=value();
             else if(i==2&&a.rfind("--",0)!=0)backend_arg=a;
@@ -267,7 +335,7 @@ int main(int argc,char** argv){
             io.BackendFlags|=ImGuiBackendFlags_RendererHasVtxOffset|ImGuiBackendFlags_RendererHasTextures;
             ImGui::StyleColorsDark();
             ImGui_ImplSDL3_InitForOther(window);
-            Explorer explorer{fs::path(argv[1])};explorer.reload();
+            Explorer explorer{fs::path(argv[1]),renderer};explorer.reload();
             bool running=true;Camera cam;Lighting light;
             int frame=0;nlohmann::json report={{"store",argv[1]},{"selection",auto_id},{"object",auto_object}};
             light.sun_intensity=0.f;light.shadow_strength=0.f;
@@ -285,10 +353,16 @@ int main(int argc,char** argv){
                     explorer.lod=auto_lod;
                     bool selected=explorer.select(auto_kind,auto_id);
                     bool inspected=selected&&(auto_kind==2||explorer.inspect_object(auto_object));
+                    if(inspected&&explorer.preview.dds){
+                        explorer.preview.mip=auto_mip;explorer.preview.channel=auto_channel;
+                        inspected=explorer.preview.upload(renderer);
+                        if(auto image=explorer.preview.image)report["texture"]={{"mip",auto_mip},{"channel",auto_channel},
+                            {"width",image->width},{"height",image->height},{"gpu_bytes",image->bytes}};
+                    }
                     report["selected"]=selected;report["inspected"]=inspected;
                     report["details"]=explorer.preview.details;report["error"]=explorer.preview.error;
                     report["digest"]=explorer.preview.digest;report["edges"]=explorer.preview.edges.size();
-                    if(!selected)rc=10;
+                    if(!selected||!inspected)rc=10;
                 }
                 const bool shoot=!auto_shot.empty()&&frame==12;
                 renderer.begin_frame(cam,light,0);
@@ -296,19 +370,24 @@ int main(int argc,char** argv){
                 if(shoot)renderer.request_capture();
                 renderer.end_frame();
                 if(shoot){
+                    if(explorer.preview.image)report["texture"]["screen_rect"]=explorer.preview.image_rect;
                     std::vector<std::uint8_t> px;int w=0,h=0;
                     if(renderer.take_capture(px,w,h)){
                         for(std::size_t i=3;i<px.size();i+=4)px[i]=255;
-                        stbi_write_png(auto_shot.string().c_str(),w,h,4,px.data(),w*4);
-                        report["screenshot"]=auto_shot.string();
+                        if(stbi_write_png(auto_shot.string().c_str(),w,h,4,px.data(),w*4))report["screenshot"]=auto_shot.string();
+                        else rc=10;
                     }else rc=10;
                 }
                 ++frame;
-                if(!auto_shot.empty()&&frame>12){
-                    if(!auto_report.empty()){std::ofstream f(auto_report,std::ios::binary);f<<report.dump(2);}
+                if((!auto_shot.empty()||!auto_report.empty())&&frame>12){
+                    if(!auto_report.empty()){
+                        std::ofstream f(auto_report,std::ios::binary);f<<report.dump(2);f.close();
+                        if(!f){std::fprintf(stderr,"Could not write report\n");rc=10;}
+                    }
                     running=false;
                 }
             }
+            explorer.preview.clear();
             ImGui_ImplSDL3_Shutdown();renderer.shutdown();ImGui::DestroyContext();
         }
     }

@@ -1,0 +1,11 @@
+{"event": "start", "pid": 4612, "memory_mib": 6144, "cpu_percent": 60.0}
+[0/2] Re-checking globbed directories...
+[1/9] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\render\Renderer.cpp.obj
+[2/9] Linking CXX static library engine\bobbin_runtime.lib
+[3/9] Building CXX object engine\CMakeFiles\BobbinMillExplorer.dir\studio\explorer_main.cpp.obj
+[4/9] Linking CXX executable engine\BobbinMill.exe
+[5/9] Linking CXX executable engine\bobbin_probe.exe
+[6/9] Linking CXX executable engine\runtime_tests.exe
+[7/9] Linking CXX executable engine\streaming_tests.exe
+[8/9] Linking CXX executable engine\BobbinMillExplorer.exe
+{"event": "finished", "exit_code": 0, "peak_job_commit": 1065873408, "group_cpu_seconds": 272.171875, "elapsed": 47.65266189999966, "peak_sampled_system_cpu_percent": 80.05}

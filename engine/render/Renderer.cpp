@@ -150,11 +150,20 @@ enum class Pass { Opaque, Mask, Blend };
 struct UiTexture {
     RefCntAutoPtr<ITexture> tex;
     RefCntAutoPtr<IShaderResourceBinding> srb;
+    RefCntAutoPtr<IPipelineState> pipeline; // optional editor preview pipeline; null uses normal ImGui
 };
 
 }  // namespace
 
+struct GpuUiImageImpl {
+    UiTexture ui;
+    RefCntAutoPtr<IBuffer> constants;
+};
+GpuUiImage::~GpuUiImage() = default;
+std::uintptr_t GpuUiImage::texture_id() const { return reinterpret_cast<std::uintptr_t>(&impl->ui); }
+
 struct Renderer::Impl {
+    RefCntAutoPtr<IPipelineState> pso_ui_preview;
     RenderSettings settings;
     SDL_Window* window = nullptr;
     RefCntAutoPtr<IRenderDevice> device;
@@ -780,6 +789,66 @@ std::shared_ptr<GpuTexture> Renderer::create_texture(const DdsImage& img, const 
     return out;
 }
 
+std::shared_ptr<GpuUiImage> Renderer::create_ui_image(const DdsImage& img, std::uint32_t mip, int channel) {
+    require(mip < img.mips.size() && channel >= 0 && channel <= 2, "Invalid editor texture view");
+    const auto& m = img.mips[mip];
+    require(m.size <= (64u << 20) && m.offset <= img.data.size() && m.size <= img.data.size() - m.offset,
+            "Editor texture exceeds payload budget");
+    if (!d_->pso_ui_preview) {
+        auto vs = d_->shader(SHADER_TYPE_VERTEX, "preview UI VS", shaders::kImGuiVS);
+        auto ps = d_->shader(SHADER_TYPE_PIXEL, "preview UI PS", R"(
+Texture2D g_Texture; SamplerState g_Texture_sampler;
+cbuffer cbPreview { float4 g_Channel; };
+float4 main(float4 pos : SV_POSITION, float4 color : COLOR, float2 uv : TEXCOORD) : SV_TARGET {
+    float4 c = g_Texture.SampleLevel(g_Texture_sampler, uv, 0);
+    if (g_Channel.x > 1.5) c = float4(c.aaa, 1);
+    else if (g_Channel.x > 0.5) c.a = 1;
+    return c * color;
+})");
+        require(vs && ps, "Editor image shader failed");
+        GraphicsPipelineStateCreateInfo ci;
+        ci.PSODesc.Name = "editor image";
+        ci.PSODesc.PipelineType = PIPELINE_TYPE_GRAPHICS;
+        ci.GraphicsPipeline = d_->pso_ui->GetGraphicsPipelineDesc();
+        ci.pVS = vs; ci.pPS = ps;
+        ShaderResourceVariableDesc vars[] = {
+            {SHADER_TYPE_PIXEL, "g_Texture", SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE},
+            {SHADER_TYPE_PIXEL, "cbPreview", SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE}};
+        SamplerDesc sample{FILTER_TYPE_LINEAR, FILTER_TYPE_LINEAR, FILTER_TYPE_POINT,
+                           TEXTURE_ADDRESS_CLAMP, TEXTURE_ADDRESS_CLAMP, TEXTURE_ADDRESS_CLAMP};
+        ImmutableSamplerDesc samplers[] = {{SHADER_TYPE_PIXEL, "g_Texture", sample}};
+        ci.PSODesc.ResourceLayout.Variables = vars;
+        ci.PSODesc.ResourceLayout.NumVariables = 2;
+        ci.PSODesc.ResourceLayout.ImmutableSamplers = samplers;
+        ci.PSODesc.ResourceLayout.NumImmutableSamplers = 1;
+        d_->device->CreateGraphicsPipelineState(ci, &d_->pso_ui_preview);
+        require(bool(d_->pso_ui_preview), "Editor image pipeline failed");
+        d_->pso_ui_preview->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbUI")->Set(d_->cb_ui);
+    }
+    auto out = std::make_shared<GpuUiImage>();
+    out->impl = std::make_unique<GpuUiImageImpl>();
+    auto& ui = out->impl->ui;
+    TextureDesc td;
+    td.Name = "editor DDS mip"; td.Type = RESOURCE_DIM_TEX_2D;
+    td.Width = m.width; td.Height = m.height; td.MipLevels = 1;
+    td.Format = to_diligent(img.format); td.Usage = USAGE_IMMUTABLE; td.BindFlags = BIND_SHADER_RESOURCE;
+    TextureSubResData sub{img.data.data() + m.offset, Uint64(m.row_pitch)};
+    TextureData data{&sub, 1};
+    d_->device->CreateTexture(td, &data, &ui.tex);
+    require(bool(ui.tex), "Editor DDS upload failed");
+    float flags[4] = {float(channel), 0, 0, 0};
+    BufferDesc bd;
+    bd.Name = "cbPreview"; bd.Size = sizeof(flags); bd.Usage = USAGE_IMMUTABLE; bd.BindFlags = BIND_UNIFORM_BUFFER;
+    BufferData cb{flags, sizeof(flags)};
+    d_->device->CreateBuffer(bd, &cb, &out->impl->constants);
+    ui.pipeline = d_->pso_ui_preview;
+    ui.pipeline->CreateShaderResourceBinding(&ui.srb, true);
+    ui.srb->GetVariableByName(SHADER_TYPE_PIXEL, "g_Texture")->Set(ui.tex->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+    ui.srb->GetVariableByName(SHADER_TYPE_PIXEL, "cbPreview")->Set(out->impl->constants);
+    out->width = m.width; out->height = m.height; out->bytes = m.size;
+    return out;
+}
+
 static void bind_material_textures(IShaderResourceBinding* srb, ITextureView* base, ITextureView* normal, ITextureView* orm) {
     if (auto* v = srb->GetVariableByName(SHADER_TYPE_PIXEL, "g_Base")) v->Set(base, SET_SHADER_RESOURCE_FLAG_ALLOW_OVERWRITE);
     if (auto* v = srb->GetVariableByName(SHADER_TYPE_PIXEL, "g_Normal")) v->Set(normal, SET_SHADER_RESOURCE_FLAG_ALLOW_OVERWRITE);
@@ -1289,6 +1358,7 @@ void Renderer::Impl::draw_ui() {
             auto* ui = reinterpret_cast<UiTexture*>(cmd.GetTexID());
             if (!ui) continue;
             if (ui != bound) {
+                ctx->SetPipelineState(ui->pipeline ? ui->pipeline.RawPtr() : pso_ui.RawPtr());
                 ctx->CommitShaderResources(ui->srb, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
                 bound = ui;
             }

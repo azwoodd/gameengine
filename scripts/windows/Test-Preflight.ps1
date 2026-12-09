@@ -4,7 +4,8 @@
 .DESCRIPTION
     V1.5 workstation rule: the machine must not exceed 89% CPU or memory. Heavy jobs start only below
     -CeilingPercent (default 80, leaving headroom for the job itself); scripts/guard.py then enforces its own
-    4 GiB free-memory floor, job commit cap, 60% CPU cap and one-heavy-job lock while the job runs.
+    4 GiB free-memory floor, job commit cap, 60% job CPU cap, sampled 89% whole-system CPU ceiling and
+    one-heavy-job lock while the job runs. Lower the job cap if the whole-system ceiling stops a build.
     Exit 0 = clear to start, 1 = busy.
 #>
 param([int]$CeilingPercent = 80, [int]$Samples = 3)

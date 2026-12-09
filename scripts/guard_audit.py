@@ -17,6 +17,16 @@ def command(code, *options):
             "96", *options, "--", sys.executable, "-c", code]
 
 class Assurance(unittest.TestCase):
+    def test_system_cpu_ceiling_stops_child(self):
+        # Exercise the actual cancellation path without creating workstation load.
+        args=SimpleNamespace(command=[sys.executable,"-c","import time; time.sleep(5)"],
+                             memory_mib=64,cpu_percent=1,timeout=8)
+        with patch.object(guard,"cpu_load",return_value=89.0),self.assertRaisesRegex(RuntimeError,"Whole-system CPU"):
+            guard.run(args)
+        # Cleanup must have released the mutex as well as the process tree.
+        result=subprocess.run(command("pass"),capture_output=True,text=True,timeout=4)
+        self.assertEqual(result.returncode,0,result.stdout)
+
     def test_live_cancellation(self):
         with tempfile.TemporaryDirectory() as d:
             marker=Path(d)/"cancel"
