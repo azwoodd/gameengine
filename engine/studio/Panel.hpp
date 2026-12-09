@@ -13,14 +13,25 @@ struct Panel {
     std::string selected, selected_asset, selected_material, sync_status;
     char query[256]{};
     int kind=0;
-    bool play=false, bounds=false, grid=false;
+    bool play=false, bounds=false, grid=false, show_map=true;
+    int min_cell_x=0,max_cell_x=0,min_cell_n=0,max_cell_n=0;
     bool dirty=true;
     std::vector<std::uint32_t> rows;
     bool refresh(const Revision& r) {
         if (catalogue.digest==r.digest) return false;
         catalogue.rebuild(r);
-        if (resolve_placement(r,selected)==none) selected.clear();
+        auto p=resolve_placement(r,selected);
+        if (p==none) selected.clear();
+        else selected_asset=r.assets[r.placements[p].asset].id;
         if (r.asset_index.find(selected_asset)==r.asset_index.end()) selected_asset.clear();
+        if(!catalogue.cells.empty()){
+            min_cell_x=max_cell_x=catalogue.cells.begin()->first.first;
+            min_cell_n=max_cell_n=catalogue.cells.begin()->first.second;
+            for(const auto& [cell,n]:catalogue.cells){
+                min_cell_x=std::min(min_cell_x,cell.first);max_cell_x=std::max(max_cell_x,cell.first);
+                min_cell_n=std::min(min_cell_n,cell.second);max_cell_n=std::max(max_cell_n,cell.second);
+            }
+        }
         selected_material.clear();
         dirty=true;
         return true;
@@ -30,6 +41,69 @@ struct Panel {
         selected_asset.clear(); selected_material.clear();
         if(i<r.placements.size() && r.placements[i].asset<r.assets.size())
             selected_asset=r.assets[r.placements[i].asset].id;
+    }
+    // Overview is metadata only: no terrain mesh loads. Map axes follow runtime X east / -Z north.
+    void draw_map(const Revision& r,Game& game,const Camera& cam) {
+        if(!show_map)return;
+        ImGui::SetNextWindowPos({8,650},ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize({350,300},ImGuiCond_FirstUseEver);
+        if(ImGui::Begin("Studio | Published world map",&show_map)){
+            if(catalogue.cells.empty())ImGui::TextUnformatted("No published owner cells");
+            else{
+                ImGui::TextUnformatted("Owner cells; north up. Click to fly here in Inspect mode.");
+                const auto pos=ImGui::GetCursorScreenPos();
+                const auto avail=ImGui::GetContentRegionAvail();
+                ImVec2 size{std::max(100.f,avail.x),std::max(100.f,avail.y-30.f)};
+                const double span_x=double(max_cell_x)-min_cell_x+1;
+                const double span_n=double(max_cell_n)-min_cell_n+1;
+                const double scale=std::min(double(size.x-8)/span_x,double(size.y-8)/span_n);
+                const double left=pos.x+(size.x-span_x*scale)*.5;
+                const double top=pos.y+(size.y-span_n*scale)*.5;
+                auto project=[&](double x,double n){return ImVec2{float(left+(x-min_cell_x)*scale),float(top+(double(max_cell_n)+1-n)*scale)};};
+                auto* dl=ImGui::GetWindowDrawList();
+                dl->AddRectFilled(pos,{pos.x+size.x,pos.y+size.y},IM_COL32(22,27,34,255),3);
+                dl->PushClipRect(pos,{pos.x+size.x,pos.y+size.y},true);
+                // Bound draw calls on large indexes; occupancy is sampled, not a terrain image.
+                const auto stride=std::max<std::size_t>(1,(catalogue.cells.size()+4095)/4096);
+                std::size_t ordinal=0;
+                for(const auto& [cell,n]:catalogue.cells){
+                    if(ordinal++%stride)continue;
+                    auto lo=project(cell.first,double(cell.second)+1),hi=project(double(cell.first)+1,cell.second);
+                    float pad=scale>4?0.7f:0.f;
+                    int green=std::min(190,75+int(std::log2(double(n)+1)*16));
+                    dl->AddRectFilled({lo.x+pad,lo.y+pad},{hi.x-pad,hi.y-pad},IM_COL32(60,green,112,255));
+                }
+                auto p=resolve_placement(r,selected);
+                if(p!=none){
+                    auto cell=r.placements[p];
+                    auto lo=project(cell.cell_x,double(cell.cell_z)+1),hi=project(double(cell.cell_x)+1,cell.cell_z);
+                    dl->AddRect(lo,hi,IM_COL32(250,204,90,255),0,0,2.f);
+                }
+                const auto dot_pos=project(cam.position.x/r.cell_m,-cam.position.z/r.cell_m);
+                dl->AddCircleFilled(dot_pos,4.f,IM_COL32(255,255,255,255));
+                dl->PopClipRect();
+                ImGui::InvisibleButton("##map_click",size);
+                if(ImGui::IsItemHovered()){
+                    auto mouse=ImGui::GetMousePos();
+                    double x=(mouse.x-left)/scale+min_cell_x,n=double(max_cell_n)+1-(mouse.y-top)/scale;
+                    if(x>=min_cell_x&&x<double(max_cell_x)+1&&n>=min_cell_n&&n<double(max_cell_n)+1){
+                        auto key=std::make_pair(std::int32_t(std::floor(x)),std::int32_t(std::floor(n)));
+                        auto it=catalogue.cells.find(key);
+                        if(it!=catalogue.cells.end()){
+                            ImGui::SetTooltip("Cell %d, %d | %u owner placements",key.first,key.second,it->second);
+                            if(!play&&ImGui::IsItemClicked()){
+                                double wx=(double(key.first)+.5)*r.cell_m,wz=-(double(key.second)+.5)*r.cell_m;
+                                // Preserve view height when possible; this is camera navigation, not player teleport.
+                                game.camera_rig().set_free_position({wx,cam.position.y,wz});
+                            }
+                        }
+                    }
+                }
+                if(stride>1)ImGui::TextUnformatted("Large index: occupancy sampled");
+                else ImGui::Text("%.0f x %.0f m published extent",span_x*r.cell_m,span_n*r.cell_m);
+            }
+        }
+        ImGui::End();
     }
     void draw(World& world, Game& game, DiagnosticsState& diagnostics, Lighting& lighting,
               const Camera& cam, const FrameTimes& times, bool mouse_captured, const fs::path& store_root) {
@@ -86,6 +160,7 @@ struct Panel {
             } else ImGui::TextUnformatted("No active revision");
             ImGui::Separator();
             ImGui::Checkbox("Bounds",&bounds);ImGui::SameLine();ImGui::Checkbox("Cell grid",&grid);
+            ImGui::Checkbox("World map",&show_map);
             ImGui::Checkbox("Collision overlay (near player)",&diagnostics.physics_debug);
             ImGui::SliderInt("View: lit / normals / albedo",&lighting.debug_view,0,2);
             ImGui::Text("CPU %.2f ms | frame %.2f ms",times.cpu_ms,times.frame_ms);
@@ -150,9 +225,10 @@ struct Panel {
                     break;
                 }
             }
-            ImGui::TextUnformatted("Selection handoff only. Source editing and publish sync are not connected here yet.");
+            ImGui::TextWrapped("WorldBuilder: open isolated edit session, import preview, apply and explicitly Delta publish. Runtime reload uses the existing revision watcher.");
         }
         ImGui::End();
+        if(r)draw_map(*r,game,cam);
         // Use the actual scene camera and logical viewport coordinates; picking uses existing world bounds.
         const auto& io=ImGui::GetIO();
         if(r && !play && !mouse_captured && !io.WantCaptureMouse &&
