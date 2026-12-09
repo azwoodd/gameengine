@@ -710,9 +710,10 @@ int main(int argc, char** argv) {
                 ImGui_ImplSDL3_ProcessEvent(&e);
                 if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) renderer->resize(e.window.data1, e.window.data2);
                 const auto& io = ImGui::GetIO();
-                // In Studio, an uncaptured viewport click selects rather than capturing the pointer.
+                // In Studio's edit mode mouse buttons belong to the viewport (select, look, gizmos): they never
+                // capture the pointer (Tab still does).
                 const bool studio_pick = opt.studio && !studio_panel.play && !input.mouse_captured() &&
-                    e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT;
+                    e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
                 if (!studio_pick) input.handle_event(e, io.WantCaptureKeyboard, io.WantCaptureMouse);
             }
         }
@@ -933,6 +934,10 @@ int main(int argc, char** argv) {
                 world.update(stream_focus, stream_velocity, frame);
             }
         }
+        if (inspecting) {  // Studio moves the inspection camera itself (WASD/QE, speed); mouse-look stays the rig's
+            in.move_x = in.move_y = 0;
+            in.jump = in.sprint = false;
+        }
         game.frame(float(frame_dt), alpha, in, cam);
         if (camera_trace) {
             const auto& rig = game.camera_rig();
@@ -957,10 +962,11 @@ int main(int argc, char** argv) {
             L.wetness = ui_light.wetness;
             if (opt.studio) {
                 if (const auto* r = world.revision()) {
-                    studio_panel.refresh(*r);
+                    studio_panel.refresh(*r, world);
                     world.highlight = inspecting ? studio::resolve_placement(*r, studio_panel.selected) : studio::none;
                 }
-                studio_panel.scripted = automation.active();
+                // A script owns the viewport, except while it injects input on purpose (click, drag_gizmo, ...).
+                studio_panel.scripted = automation.active() && !automation.live_input();
                 if (automation.active()) {
                     const auto& io = ImGui::GetIO();
                     if (automation.update(wall, activating.empty(), studio_panel, world, game, cam, ui_light, ui, store, assets,
@@ -978,8 +984,11 @@ int main(int argc, char** argv) {
                 });
             if (ui.portal_debug) game.interiors().debug_draw(*renderer, cam);
             ImGui_ImplSDL3_NewFrame();
+            if (opt.studio) automation.inject(ImGui::GetIO());  // after the backend, so injected input wins
             ImGui::NewFrame();
-            draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
+            // Studio's status bar replaces the HUD line (the F1 diagnostics window still opens).
+            if (!opt.studio || ui.visible) draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
+            studio_panel.gpu_ms = renderer->stats().gpu_frame_ms;
             if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured(), store.root());
             ImGui::Render();
             if (!screenshot_done && sim_t >= opt.screenshot_at) renderer->request_capture();

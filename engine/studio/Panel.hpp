@@ -1,6 +1,8 @@
-// V1.5 first Studio workspace. Real runtime scene, read-only metadata and existing overlays.
+// V1.5 Studio workspace: the real runtime scene with docked panels, a toolbar, viewport gizmos and staged
+// transform edits. Edits never publish from here: they go to WorldBuilder (store/studio_edits.json).
 #pragma once
 #include "studio/Catalogue.hpp"
+#include "studio/Editing.hpp"
 #include "app/Diagnostics.hpp"
 #include "assets/Payloads.hpp"
 #include <imgui.h>
@@ -17,13 +19,26 @@ struct Panel {
     char query[256]{};
     int kind=0;
     bool play=false, bounds=false, grid=false, show_map=true;
-    bool scripted=false;  // V1.5: a --studio-script owns selection; stray viewport clicks are ignored
+    bool scripted=false;  // V1.5: a --studio-script owns selection; stray viewport input is ignored
     int min_cell_x=0,max_cell_x=0,min_cell_n=0,max_cell_n=0;
     bool dirty=true;
     std::vector<std::uint32_t> rows;
-    bool refresh(const Revision& r) {
+    // V1.5 Phase B editing workspace.
+    EditSession edits;
+    Gizmo gizmo;
+    std::optional<Xform> drag_from;  // staged state when the current gizmo drag began (one undo step per drag)
+    bool selection_mode=true;        // right-click selects in the viewport
+    bool show_outliner=true, show_inspector=true;
+    float outliner_w=300.f, inspector_w=340.f, move_speed=12.f, gpu_ms=0.f;
+    int look_button=-1;              // mouse button currently dragging the view
+    bool right_press_in_view=false;
+    static constexpr float kToolbarH=38.f, kStatusH=26.f;
+
+    bool refresh(const Revision& r,World& world) {
         if (catalogue.digest==r.digest) return false;
         catalogue.rebuild(r);
+        gizmo.end(); drag_from.reset();
+        edits.rebase(world,r);  // World dropped every preview with the old revision
         auto p=resolve_placement(r,selected);
         if (p==none) selected.clear();
         else selected_asset=r.assets[r.placements[p].asset].id;
@@ -56,11 +71,7 @@ struct Panel {
     }
     // Ray through a logical viewport position (pixels) using the actual scene camera.
     static Vec3 screen_ray(const Camera& cam,float mx,float my,float width,float height) {
-        const float nx=2.f*mx/width-1.f, ny=1.f-2.f*my/height;
-        const Vec3 f=normalize(cam.forward), right=normalize(cross(f,cam.up));
-        const Vec3 up=cross(right,f);
-        const float half=std::tan(cam.fov_y*.5f);
-        return normalize(f+right*(nx*half*width/height)+up*(ny*half));
+        return View::of(cam,width,height).ray({mx,my});
     }
     std::uint32_t pick_screen(World& world,const Revision& r,const Camera& cam,float mx,float my,float width,float height,
                               const char* source) {
@@ -69,34 +80,50 @@ struct Panel {
         pick(r,i,source);
         return resolve_placement(r,selected);
     }
+    // The part of the window the docked panels leave for the 3D view (logical pixels: x0, y0, x1, y1).
+    ImVec4 viewport() const {
+        const auto& io=ImGui::GetIO();
+        const float x0=!play&&show_outliner?outliner_w:0.f;
+        const float x1=io.DisplaySize.x-(!play&&show_inspector?inspector_w:0.f);
+        return {x0,kToolbarH,std::max(x0+1.f,x1),std::max(kToolbarH+1.f,io.DisplaySize.y-kStatusH)};
+    }
     // Camera navigation only (never moves the player).
-    // Fit the selection's bounding sphere in view (V1.5: the old heuristic cropped tall objects).
-    // yaw/pitch (radians) choose the view direction, otherwise the current one is kept; screen_x in [-0.8,0.8]
-    // places the target left/right of centre (e.g. clear of the floating Inspector).
+    // Fit the selection's bounding sphere (staged transform if any) in the free viewport. yaw/pitch (radians)
+    // choose the view direction, otherwise the current one is kept. Without screen_x the target is centred in
+    // the area between the docked panels; screen_x in [-0.8,0.8] places it relative to the whole window.
     bool frame_selection(const Revision& r,Game& game,const Camera& cam,float aspect=16.f/9.f,
-                         std::optional<float> yaw={},std::optional<float> pitch={},float margin=1.2f,float screen_x=0.f) {
+                         std::optional<float> yaw={},std::optional<float> pitch={},float margin=1.2f,
+                         std::optional<float> screen_x={}) {
         auto pi=resolve_placement(r,selected);
         if(pi==none) return false;
-        const auto& p=r.placements[pi];
-        const auto& a=r.assets[p.asset];
-        DVec3 centre=p.position;
+        const auto& a=r.assets[r.placements[pi].asset];
+        const Xform x=edits.current(r,selected).value_or(published_xform(r,pi));
+        DVec3 centre=x.position;
         float radius=5.f;
         if(a.has_bounds) {
-            centre=p.position+DVec3(p.rotation.rotate(a.bounds.center()*p.scale));
-            radius=std::max(0.25f,length(a.bounds.extent())*p.scale);
+            centre=x.position+DVec3(x.rotation.rotate(a.bounds.center()*x.scale));
+            radius=std::max(0.25f,length(a.bounds.extent())*x.scale);
+        }
+        float offset=screen_x.value_or(0.f), visible=1.f;
+        if(!screen_x) {
+            const auto v=viewport();
+            const float w=std::max(1.f,ImGui::GetIO().DisplaySize.x);
+            offset=((v.x+v.z)*.5f-w*.5f)/(w*.5f);
+            visible=std::clamp((v.z-v.x)/w,0.2f,1.f);
         }
         auto& rig=game.camera_rig();
         if(yaw) rig.set_yaw(*yaw);
         if(pitch) rig.set_pitch(*pitch);
         Vec3 f=normalize(cam.forward);
         if(yaw||pitch) {
-            const float y=yaw.value_or(rig.yaw()), x=pitch.value_or(rig.pitch());
-            f={-std::sin(y)*std::cos(x),std::sin(x),-std::cos(y)*std::cos(x)};
+            const float y=yaw.value_or(rig.yaw()), p=pitch.value_or(rig.pitch());
+            f={-std::sin(y)*std::cos(p),std::sin(p),-std::cos(y)*std::cos(p)};
         }
         const Vec3 right=normalize(Vec3{-f.z,0.f,f.x});
         const float half_v=cam.fov_y*0.5f, half_h=std::atan(std::tan(half_v)*std::max(0.1f,aspect));
-        const float distance=std::clamp(radius*std::max(1.f,margin)/std::sin(std::min(half_v,half_h)),2.f,400.f);
-        const float side=std::clamp(screen_x,-0.8f,0.8f)*distance*std::tan(half_h);
+        const float half_vis=std::atan(std::tan(half_h)*visible);
+        const float distance=std::clamp(radius*std::max(1.f,margin)/std::sin(std::min(half_v,half_vis)),2.f,400.f);
+        const float side=std::clamp(offset,-0.8f,0.8f)*distance*std::tan(half_h);
         rig.set_free_position(centre-DVec3(f*distance)-DVec3(right*side));
         return true;
     }
@@ -127,6 +154,7 @@ struct Panel {
             out["placement"]={{"id",selected},{"position",{p.position.x,p.position.y,p.position.z}},
                 {"rotation_xyzw",{p.rotation.x,p.rotation.y,p.rotation.z,p.rotation.w}},{"scale",p.scale},
                 {"cell",{p.cell_x,p.cell_z}}};
+            if(auto staged=edits.staged(selected)) out["placement"]["staged"]=xform_json(*staged);
             std::vector<std::string> in;
             for(const auto& [name,members]:r.collections)
                 if(std::find(members.begin(),members.end(),pi)!=members.end()) in.push_back(name);
@@ -181,90 +209,187 @@ struct Panel {
         BM_INFO("studio: camera to cell [%d, %d] via %s",x,n,source);
     }
     // Overview is metadata only: no terrain mesh loads. Map axes follow runtime X east / -Z north.
-    void draw_map(const Revision& r,Game& game,const Camera& cam) {
-        if(!show_map)return;
-        ImGui::SetNextWindowPos({8,650},ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize({350,300},ImGuiCond_FirstUseEver);
-        if(ImGui::Begin("Studio | Published world map",&show_map)){
-            if(catalogue.cells.empty())ImGui::TextUnformatted("No published owner cells");
-            else{
-                ImGui::TextUnformatted("Owner cells; north up. Click to fly here in Inspect mode.");
-                const auto pos=ImGui::GetCursorScreenPos();
-                const auto avail=ImGui::GetContentRegionAvail();
-                ImVec2 size{std::max(100.f,avail.x),std::max(100.f,avail.y-30.f)};
-                const double span_x=double(max_cell_x)-min_cell_x+1;
-                const double span_n=double(max_cell_n)-min_cell_n+1;
-                const double scale=std::min(double(size.x-8)/span_x,double(size.y-8)/span_n);
-                const double left=pos.x+(size.x-span_x*scale)*.5;
-                const double top=pos.y+(size.y-span_n*scale)*.5;
-                auto project=[&](double x,double n){return ImVec2{float(left+(x-min_cell_x)*scale),float(top+(double(max_cell_n)+1-n)*scale)};};
-                auto* dl=ImGui::GetWindowDrawList();
-                dl->AddRectFilled(pos,{pos.x+size.x,pos.y+size.y},IM_COL32(22,27,34,255),3);
-                dl->PushClipRect(pos,{pos.x+size.x,pos.y+size.y},true);
-                // Bound draw calls on large indexes; occupancy is sampled, not a terrain image.
-                const auto stride=std::max<std::size_t>(1,(catalogue.cells.size()+4095)/4096);
-                std::size_t ordinal=0;
-                for(const auto& [cell,n]:catalogue.cells){
-                    if(ordinal++%stride)continue;
-                    auto lo=project(cell.first,double(cell.second)+1),hi=project(double(cell.first)+1,cell.second);
-                    float pad=scale>4?0.7f:0.f;
-                    int green=std::min(190,75+int(std::log2(double(n)+1)*16));
-                    dl->AddRectFilled({lo.x+pad,lo.y+pad},{hi.x-pad,hi.y-pad},IM_COL32(60,green,112,255));
+    void draw_map(const Revision& r,Game& game,const Camera& cam,ImVec2 size) {
+        if(catalogue.cells.empty()) { ImGui::TextUnformatted("No published owner cells"); return; }
+        const auto pos=ImGui::GetCursorScreenPos();
+        const double span_x=double(max_cell_x)-min_cell_x+1;
+        const double span_n=double(max_cell_n)-min_cell_n+1;
+        const double scale=std::min(double(size.x-8)/span_x,double(size.y-8)/span_n);
+        const double left=pos.x+(size.x-span_x*scale)*.5;
+        const double top=pos.y+(size.y-span_n*scale)*.5;
+        auto project=[&](double x,double n){return ImVec2{float(left+(x-min_cell_x)*scale),float(top+(double(max_cell_n)+1-n)*scale)};};
+        auto* dl=ImGui::GetWindowDrawList();
+        dl->AddRectFilled(pos,{pos.x+size.x,pos.y+size.y},IM_COL32(22,27,34,255),3);
+        dl->PushClipRect(pos,{pos.x+size.x,pos.y+size.y},true);
+        // Bound draw calls on large indexes; occupancy is sampled, not a terrain image.
+        const auto stride=std::max<std::size_t>(1,(catalogue.cells.size()+4095)/4096);
+        std::size_t ordinal=0;
+        for(const auto& [cell,n]:catalogue.cells){
+            if(ordinal++%stride)continue;
+            auto lo=project(cell.first,double(cell.second)+1),hi=project(double(cell.first)+1,cell.second);
+            float pad=scale>4?0.7f:0.f;
+            int green=std::min(190,75+int(std::log2(double(n)+1)*16));
+            dl->AddRectFilled({lo.x+pad,lo.y+pad},{hi.x-pad,hi.y-pad},IM_COL32(60,green,112,255));
+        }
+        auto p=resolve_placement(r,selected);
+        if(p!=none){
+            auto cell=r.placements[p];
+            auto lo=project(cell.cell_x,double(cell.cell_z)+1),hi=project(double(cell.cell_x)+1,cell.cell_z);
+            dl->AddRect(lo,hi,IM_COL32(250,204,90,255),0,0,2.f);
+        }
+        const auto dot_pos=project(cam.position.x/r.cell_m,-cam.position.z/r.cell_m);
+        dl->AddCircleFilled(dot_pos,4.f,IM_COL32(255,255,255,255));
+        const Vec3 f=normalize(cam.forward);  // view direction on the map (north up)
+        dl->AddLine(dot_pos,{dot_pos.x+f.x*12.f,dot_pos.y+f.z*12.f},IM_COL32(255,255,255,255),2.f);
+        dl->PopClipRect();
+        ImGui::InvisibleButton("##map_click",size);
+        if(ImGui::IsItemHovered()){
+            auto mouse=ImGui::GetMousePos();
+            double x=(mouse.x-left)/scale+min_cell_x,n=double(max_cell_n)+1-(mouse.y-top)/scale;
+            if(x>=min_cell_x&&x<double(max_cell_x)+1&&n>=min_cell_n&&n<double(max_cell_n)+1){
+                auto key=std::make_pair(std::int32_t(std::floor(x)),std::int32_t(std::floor(n)));
+                auto it=catalogue.cells.find(key);
+                if(it!=catalogue.cells.end()){
+                    ImGui::SetTooltip("Cell %d, %d | %u owner placements",key.first,key.second,it->second);
+                    if(!play&&ImGui::IsItemClicked()) navigate_cell(r,game,cam,key.first,key.second,"map click");
                 }
-                auto p=resolve_placement(r,selected);
-                if(p!=none){
-                    auto cell=r.placements[p];
-                    auto lo=project(cell.cell_x,double(cell.cell_z)+1),hi=project(double(cell.cell_x)+1,cell.cell_z);
-                    dl->AddRect(lo,hi,IM_COL32(250,204,90,255),0,0,2.f);
-                }
-                const auto dot_pos=project(cam.position.x/r.cell_m,-cam.position.z/r.cell_m);
-                dl->AddCircleFilled(dot_pos,4.f,IM_COL32(255,255,255,255));
-                dl->PopClipRect();
-                ImGui::InvisibleButton("##map_click",size);
-                if(ImGui::IsItemHovered()){
-                    auto mouse=ImGui::GetMousePos();
-                    double x=(mouse.x-left)/scale+min_cell_x,n=double(max_cell_n)+1-(mouse.y-top)/scale;
-                    if(x>=min_cell_x&&x<double(max_cell_x)+1&&n>=min_cell_n&&n<double(max_cell_n)+1){
-                        auto key=std::make_pair(std::int32_t(std::floor(x)),std::int32_t(std::floor(n)));
-                        auto it=catalogue.cells.find(key);
-                        if(it!=catalogue.cells.end()){
-                            ImGui::SetTooltip("Cell %d, %d | %u owner placements",key.first,key.second,it->second);
-                            if(!play&&ImGui::IsItemClicked()) navigate_cell(r,game,cam,key.first,key.second,"map click");
-                        }
-                    }
-                }
-                if(stride>1)ImGui::TextUnformatted("Large index: occupancy sampled");
-                else ImGui::Text("%.0f x %.0f m published extent",span_x*r.cell_m,span_n*r.cell_m);
             }
+        }
+        if(stride>1)ImGui::TextUnformatted("Large index: occupancy sampled");
+        else ImGui::Text("%.0f x %.0f m published extent",span_x*r.cell_m,span_n*r.cell_m);
+    }
+
+    // ---- Toolbar, docked panels and status bar ------------------------------------------------------------
+    // Editor look: neutral controls, one blue accent for whatever is switched on (applied once, Studio only).
+    bool themed=false;
+    void theme() {
+        if(themed) return;
+        themed=true;
+        auto& st=ImGui::GetStyle();
+        st.WindowRounding=0.f; st.FrameRounding=3.f; st.GrabRounding=3.f; st.WindowBorderSize=1.f;
+        st.FramePadding={7,4}; st.ItemSpacing={6,5};
+        auto* c=st.Colors;
+        c[ImGuiCol_WindowBg]={0.105f,0.115f,0.13f,0.97f};
+        c[ImGuiCol_TitleBg]=c[ImGuiCol_TitleBgActive]={0.14f,0.155f,0.18f,1.f};
+        c[ImGuiCol_Border]={0.22f,0.24f,0.28f,1.f};
+        c[ImGuiCol_FrameBg]={0.17f,0.185f,0.21f,1.f};
+        c[ImGuiCol_FrameBgHovered]={0.22f,0.24f,0.28f,1.f};
+        c[ImGuiCol_FrameBgActive]={0.26f,0.29f,0.34f,1.f};
+        c[ImGuiCol_Button]={0.20f,0.215f,0.245f,1.f};
+        c[ImGuiCol_ButtonHovered]={0.27f,0.30f,0.35f,1.f};
+        c[ImGuiCol_ButtonActive]={0.20f,0.42f,0.78f,1.f};
+        c[ImGuiCol_Header]={0.20f,0.42f,0.78f,0.55f};
+        c[ImGuiCol_HeaderHovered]={0.24f,0.46f,0.82f,0.75f};
+        c[ImGuiCol_HeaderActive]={0.20f,0.42f,0.78f,1.f};
+        c[ImGuiCol_CheckMark]={0.45f,0.68f,1.f,1.f};
+        c[ImGuiCol_SliderGrab]={0.35f,0.55f,0.9f,1.f};
+        c[ImGuiCol_SliderGrabActive]={0.45f,0.65f,1.f,1.f};
+        c[ImGuiCol_Separator]={0.24f,0.26f,0.30f,1.f};
+        c[ImGuiCol_TableRowBgAlt]={1.f,1.f,1.f,0.03f};
+    }
+    static bool toggle(const char* label,bool on,const char* tip=nullptr) {
+        if(on) {
+            ImGui::PushStyleColor(ImGuiCol_Button,ImVec4{0.20f,0.42f,0.78f,1.f});
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered,ImVec4{0.26f,0.50f,0.88f,1.f});
+        }
+        const bool clicked=ImGui::Button(label);
+        if(on) ImGui::PopStyleColor(2);
+        if(tip && ImGui::IsItemHovered()) ImGui::SetTooltip("%s",tip);
+        return clicked;
+    }
+    static void bar() { ImGui::SameLine(); ImGui::TextDisabled("|"); ImGui::SameLine(); }
+    void undo(World& world,const Revision& r) { if(edits.undo(world,r)) BM_INFO("studio: undo"); }
+    void redo(World& world,const Revision& r) { if(edits.redo(world,r)) BM_INFO("studio: redo"); }
+    void frame_now(const Revision& r,Game& game,const Camera& cam) {
+        const auto& io=ImGui::GetIO();
+        frame_selection(r,game,cam,io.DisplaySize.x/std::max(1.f,io.DisplaySize.y));
+    }
+    void draw_toolbar(World& world,Game& game,const Camera& cam,const Revision* r) {
+        const auto& io=ImGui::GetIO();
+        ImGui::SetNextWindowPos({0,0});
+        ImGui::SetNextWindowSize({io.DisplaySize.x,kToolbarH});
+        ImGui::Begin("##studio_toolbar",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|
+                     ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoBringToFrontOnFocus);
+        if(toggle(play?"Return to editor":"Play world",play,"Play the published world as the player; return to edit")) {
+            play=!play; gizmo.end(); drag_from.reset();
+        }
+        if(!play) {
+            bar();
+            if(toggle("Selection mode",selection_mode,"When on, right-click in the viewport selects")) selection_mode=!selection_mode;
+            bar();
+            const char* names[]={"Select","Move","Rotate","Scale"};
+            const char* tips[]={"No gizmo (1)","Move gizmo (2)","Rotate gizmo (3)","Uniform scale gizmo (4)"};
+            for(int t=0;t<4;++t) {
+                if(t) ImGui::SameLine();
+                if(toggle(names[t],int(gizmo.tool)==t,tips[t])) gizmo.tool=Tool(t);
+            }
+            bar();
+            if(toggle(gizmo.local?"Local":"World",gizmo.local,"Gizmo axes: world or the object's own (L)")) gizmo.local=!gizmo.local;
+            ImGui::SameLine();
+            if(toggle("Snap",gizmo.snap,"Snap moves to 0.5 m, rotations to 15 deg, scale to 0.1")) gizmo.snap=!gizmo.snap;
+            bar();
+            ImGui::BeginDisabled(!r||edits.undo_stack.empty());
+            if(ImGui::Button("Undo")&&r) undo(world,*r);
+            ImGui::EndDisabled(); ImGui::SameLine();
+            ImGui::BeginDisabled(!r||edits.redo_stack.empty());
+            if(ImGui::Button("Redo")&&r) redo(world,*r);
+            ImGui::EndDisabled(); ImGui::SameLine();
+            ImGui::BeginDisabled(!r||resolve_placement(*r,selected)==none);
+            if(ImGui::Button("Frame")&&r) frame_now(*r,game,cam);
+            ImGui::EndDisabled();
+            bar();
+            ImGui::SetNextItemWidth(120);
+            ImGui::SliderFloat("##speed",&move_speed,1.f,200.f,"%.0f m/s",ImGuiSliderFlags_Logarithmic);
+            if(ImGui::IsItemHovered()) ImGui::SetTooltip("Camera speed (Shift: x5)");
+            bar();
+            if(toggle("Outliner",show_outliner)) show_outliner=!show_outliner;
+            ImGui::SameLine();
+            if(toggle("Inspector",show_inspector)) show_inspector=!show_inspector;
         }
         ImGui::End();
     }
-    void draw(World& world, Game& game, DiagnosticsState& diagnostics, Lighting& lighting,
-              const Camera& cam, const FrameTimes& times, bool mouse_captured, const fs::path& store_root) {
-        const auto* r=world.revision();
-        ImGui::SetNextWindowPos({8,38},ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize({350,600},ImGuiCond_FirstUseEver);
-        if (ImGui::Begin("BobbinMill Studio | World / Assets")) {
-            if(ImGui::Button(play?"Return to editor":"Play world")) play=!play;
-            ImGui::SameLine(); ImGui::TextUnformatted(play?"Play":"Inspect");
-            ImGui::TextWrapped("Tab: release/capture mouse. WASD + mouse: navigate. Click the world to select when released.");
+    void draw_status(Game& game,const Camera& cam,const FrameTimes& times,const Revision* r) {
+        const auto& io=ImGui::GetIO();
+        ImGui::SetNextWindowPos({0,io.DisplaySize.y-kStatusH});
+        ImGui::SetNextWindowSize({io.DisplaySize.x,kStatusH});
+        ImGui::Begin("##studio_status",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|
+                     ImGuiWindowFlags_NoSavedSettings|ImGuiWindowFlags_NoBringToFrontOnFocus|ImGuiWindowFlags_NoInputs);
+        ImGui::Text("%s | %s | rev %.12s | %zu staged | cam %.1f %.1f %.1f | %.0f FPS  CPU %.1f ms  GPU %.1f ms",
+                    play?"PLAY":"EDIT",tool_name(gizmo.tool),r?r->digest.c_str():"-",edits.sendable(),
+                    cam.position.x,cam.position.y,cam.position.z,times.frame_ms>0?1000.0/times.frame_ms:0.0,times.cpu_ms,gpu_ms);
+        ImGui::SameLine();
+        if(play) {
+            if(!game.last_message().empty()) ImGui::TextColored({1,0.7f,0.3f,1},"| %s",game.last_message().c_str());
+            else ImGui::TextDisabled("| E interact  F5 save  F9 load  Tab cursor");
+        } else ImGui::TextDisabled("| RMB select  drag look  WASD/QE move  wheel dolly  F frame  1-4 tools  Ctrl+Z/Y");
+        ImGui::End();
+    }
+    void draw_outliner(World& world,Game& game,DiagnosticsState& diagnostics,Lighting& lighting,const Camera& cam,
+                       const Revision* r) {
+        const auto& io=ImGui::GetIO();
+        const float h=io.DisplaySize.y-kToolbarH-kStatusH;
+        ImGui::SetNextWindowPos({0,kToolbarH});
+        ImGui::SetNextWindowSize({outliner_w,h});
+        ImGui::SetNextWindowSizeConstraints({220,h},{std::max(221.f,io.DisplaySize.x*.45f),h});
+        if(ImGui::Begin("Outliner",nullptr,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings)) {
             if(r) {
-                refresh(*r);
-                ImGui::Text("Revision %.12s | %zu cells",r->digest.c_str(),catalogue.cells.size());
-                ImGui::Text("%zu placements | %zu assets",r->placements.size(),r->assets.size());
-                if(ImGui::Button("Pick under crosshair")) pick(*r,world.pick(cam.position,normalize(cam.forward),400.f),"crosshair");
-                ImGui::SameLine(); if(ImGui::Button("Clear")) {selected.clear();selected_asset.clear();selected_material.clear();}
-                if(ImGui::InputText("Search",query,sizeof(query))) dirty=true;
+                ImGui::Text("Revision %.12s",r->digest.c_str());
+                ImGui::TextDisabled("%zu placements | %zu assets | %zu cells",r->placements.size(),r->assets.size(),catalogue.cells.size());
+                ImGui::SetNextItemWidth(-1);
+                if(ImGui::InputTextWithHint("##search","Search ids and names",query,sizeof(query))) dirty=true;
                 const char* types[]={"Placements","Assets","Materials","Cells"};
-                if(ImGui::Combo("Catalogue",&kind,types,4)) dirty=true;
+                ImGui::SetNextItemWidth(-1);
+                if(ImGui::Combo("##catalogue",&kind,types,4)) dirty=true;
                 if(dirty) {
                     rows=kind==0?filter(catalogue.placement_keys,query):kind==1?filter(catalogue.asset_keys,query):
                          kind==2?filter(catalogue.material_keys,query):std::vector<std::uint32_t>{};
                     dirty=false;
                 }
+                const float reserve=150.f+(show_map?250.f:0.f);
+                const float list_h=std::max(120.f,ImGui::GetContentRegionAvail().y-reserve);
                 if(kind<3) {
-                    ImGui::Text("%zu results",rows.size());
-                    ImGui::BeginChild("catalogue",ImVec2(0,240),true);
+                    ImGui::TextDisabled("%zu results",rows.size());
+                    ImGui::BeginChild("catalogue",ImVec2(0,list_h),true);
                     ImGuiListClipper clip;
                     clip.Begin(static_cast<int>(rows.size()));
                     while(clip.Step()) for(int n=clip.DisplayStart;n<clip.DisplayEnd;++n) {
@@ -272,91 +397,273 @@ struct Panel {
                         const auto& name=kind==0?r->placement_ids[i]:kind==1?r->assets[i].id:r->materials[i].name;
                         bool active=kind==0?selected==name:kind==1?selected_asset==name:selected_material==r->materials[i].id;
                         ImGui::PushID(static_cast<int>(i));
+                        const bool staged=kind==0&&edits.edits.count(name);
+                        if(staged) ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(255,214,64,255));
                         if(ImGui::Selectable(name.c_str(),active)) {
                             if(kind==0) pick(*r,i,"catalogue list");
                             else if(kind==1) {selected_asset=name;selected.clear();selected_material.clear();}
                             else {selected_material=r->materials[i].id;selected.clear();selected_asset.clear();}
                         }
+                        if(staged) ImGui::PopStyleColor();
+                        if(kind==0&&ImGui::IsItemHovered()&&ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) frame_now(*r,game,cam);
                         ImGui::PopID();
                     }
                     ImGui::EndChild();
                 } else {
-                    ImGui::TextUnformatted("Owner cells (not residency)");
-                    ImGui::BeginChild("cells",ImVec2(0,240),true);
-                    // Bounded output; large city map UI is a later milestone.
+                    ImGui::TextDisabled("Owner cells (not residency)");
+                    ImGui::BeginChild("cells",ImVec2(0,list_h),true);
                     std::size_t shown=0;
                     for(const auto& [cell,n]:catalogue.cells) {
                         if(shown++==256) {ImGui::TextUnformatted("First 256 cells shown");break;}
-                        ImGui::Text("[%d, %d]  %u placements",cell.first,cell.second,n);
+                        ImGui::PushID(int(shown));
+                        char label[64]; std::snprintf(label,sizeof label,"[%d, %d]  %u placements",cell.first,cell.second,n);
+                        if(ImGui::Selectable(label)) navigate_cell(*r,game,cam,cell.first,cell.second,"cell list");
+                        ImGui::PopID();
                     }
                     ImGui::EndChild();
                 }
             } else ImGui::TextUnformatted("No active revision");
-            ImGui::Separator();
-            ImGui::Checkbox("Bounds",&bounds);ImGui::SameLine();ImGui::Checkbox("Cell grid",&grid);
-            ImGui::Checkbox("World map",&show_map);
-            ImGui::Checkbox(play?"Collision overlay (near player)":"Collision overlay (near view)",&diagnostics.physics_debug);
-            ImGui::SliderInt("View: lit / normals / albedo",&lighting.debug_view,0,2);
-            ImGui::Text("CPU %.2f ms | frame %.2f ms",times.cpu_ms,times.frame_ms);
+            ImGui::SeparatorText("Overlays");
+            ImGui::Checkbox("Bounds",&bounds); ImGui::SameLine(); ImGui::Checkbox("Cell grid",&grid);
+            ImGui::SameLine(); ImGui::Checkbox("Map",&show_map);
+            ImGui::Checkbox("Collision (near view)",&diagnostics.physics_debug);
+            const char* views[]={"Lit","Normals","Albedo"};
+            ImGui::SetNextItemWidth(-1);
+            ImGui::Combo("##view",&lighting.debug_view,views,3);
+            if(r&&show_map) {
+                ImGui::SeparatorText("Published world map");
+                draw_map(*r,game,cam,{std::max(100.f,ImGui::GetContentRegionAvail().x),200.f});
+            }
         }
+        outliner_w=ImGui::GetWindowWidth();
         ImGui::End();
-        world.draw_bounds=bounds;world.draw_cell_grid=grid;
-        world.highlight=r?resolve_placement(*r,selected):none;
-        ImGui::SetNextWindowPos({380,38},ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize({370,300},ImGuiCond_FirstUseEver);
-        if(ImGui::Begin("Studio | Inspector")) {
+    }
+    void transform_editor(World& world,const Revision& r) {
+        auto cur=edits.current(r,selected);
+        if(!cur) return;
+        Xform x=*cur;
+        bool changed=false;
+        const float w=(ImGui::GetContentRegionAvail().x-ImGui::GetStyle().ItemSpacing.x*2)/3.f;
+        auto row=[&](const char* label){ ImGui::TextUnformatted(label); };
+        row("Position (m)  x / y (up) / z");
+        double pos[3]={x.position.x,x.position.y,x.position.z};
+        for(int k=0;k<3;++k) {
+            if(k) ImGui::SameLine();
+            ImGui::PushID(k); ImGui::SetNextItemWidth(w);
+            ImGui::InputDouble("##p",&pos[k],0,0,"%.3f");
+            if(ImGui::IsItemDeactivatedAfterEdit()) { x.position={pos[0],pos[1],pos[2]}; changed=true; }
+            ImGui::PopID();
+        }
+        row("Rotation (deg)  heading / pitch / roll");
+        const Vec3 hpr=to_hpr_deg(x.rotation);
+        float e[3]={hpr.x+0.f,hpr.y+0.f,hpr.z+0.f};
+        for(float& v:e) if(std::fabs(v)<5e-4f) v=0.f;  // no "-0.00"
+        for(int k=0;k<3;++k) {
+            if(k) ImGui::SameLine();
+            ImGui::PushID(10+k); ImGui::SetNextItemWidth(w);
+            ImGui::InputFloat("##r",&e[k],0,0,"%.2f");
+            if(ImGui::IsItemDeactivatedAfterEdit()) { x.rotation=from_hpr_deg({e[0],e[1],e[2]}); changed=true; }
+            ImGui::PopID();
+        }
+        float sc=x.scale;
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputFloat("Scale (uniform)",&sc,0,0,"%.4f");
+        if(ImGui::IsItemDeactivatedAfterEdit()&&sc>0.f) { x.scale=std::clamp(sc,0.01f,100.f); changed=true; }
+        if(ImGui::Button("Heading -15")) { x.rotation=(Quat::yaw(-15.f*kPi/180.f)*x.rotation).normalized(); changed=true; }
+        ImGui::SameLine();
+        if(ImGui::Button("Heading +15")) { x.rotation=(Quat::yaw(15.f*kPi/180.f)*x.rotation).normalized(); changed=true; }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!edits.edits.count(selected));
+        if(ImGui::Button("Revert")) edits.revert(world,r,selected);
+        ImGui::EndDisabled();
+        if(changed) try { edits.stage(world,r,selected,x); } catch(const std::exception& ex) { edits.status=ex.what(); }
+    }
+    void draw_inspector(World& world,Game& game,const Camera& cam,const Revision* r,const fs::path& store_root) {
+        const auto& io=ImGui::GetIO();
+        const float h=io.DisplaySize.y-kToolbarH-kStatusH;
+        ImGui::SetNextWindowPos({io.DisplaySize.x-inspector_w,kToolbarH});
+        ImGui::SetNextWindowSize({inspector_w,h});
+        ImGui::SetNextWindowSizeConstraints({240,h},{std::max(241.f,io.DisplaySize.x*.45f),h});
+        if(ImGui::Begin("Inspector",nullptr,ImGuiWindowFlags_NoMove|ImGuiWindowFlags_NoCollapse|ImGuiWindowFlags_NoSavedSettings)) {
             if(r) {
                 auto pi=resolve_placement(*r,selected);
                 if(pi!=none) {
                     const auto& p=r->placements[pi];
-                    ImGui::TextWrapped("Placement: %s",selected.c_str());
-                    ImGui::Text("Position %.3f %.3f %.3f m",p.position.x,p.position.y,p.position.z);
-                    ImGui::Text("Owner cell [%d, %d] | scale %.3f",p.cell_x,p.cell_z,p.scale);
-                    ImGui::TextUnformatted("Bounds picking is approximate.");
-                    if(!play && ImGui::Button("Send selection to Blender")) {
+                    ImGui::SeparatorText("Placement");
+                    ImGui::TextWrapped("%s",selected.c_str());
+                    if(edits.staged(selected)) ImGui::TextColored({1.f,0.84f,0.25f,1.f},"Staged edit - not published");
+                    else ImGui::TextDisabled("Published transform");
+                    transform_editor(world,*r);
+                    ImGui::TextDisabled("Owner cell [%d, %d]",p.cell_x,p.cell_z);
+                    if(ImGui::Button("Frame (F)")) frame_now(*r,game,cam);
+                    ImGui::SameLine();
+                    if(ImGui::Button("Send selection to Blender")) {
                         try { sync_status=send_selection(*r,store_root); }
                         catch(const std::exception& e) { sync_status=e.what(); }
                     }
                     if(!sync_status.empty()) ImGui::TextWrapped("%s",sync_status.c_str());
-                    if(!play && ImGui::Button("Frame selection"))
-                        frame_selection(*r,game,cam,ImGui::GetIO().DisplaySize.x/std::max(1.f,ImGui::GetIO().DisplaySize.y));
                 }
                 auto ai=r->asset_index.find(selected_asset);
                 if(ai!=r->asset_index.end() && ai->second<r->assets.size()) {
                     const auto& a=r->assets[ai->second];
-                    ImGui::TextWrapped("Asset: %s",a.id.c_str());
+                    ImGui::SeparatorText("Asset");
+                    ImGui::TextWrapped("%s",a.id.c_str());
                     ImGui::Text("Instances: %u",catalogue.uses[ai->second]);
-                    ImGui::TextWrapped("Mesh: %s",a.mesh.c_str());
-                    ImGui::TextWrapped("Collision: %s",a.collision.empty()?"none":a.collision.c_str());
+                    ImGui::TextWrapped("Mesh: %.16s",a.mesh.c_str());
+                    ImGui::TextWrapped("Collision: %.16s",a.collision.empty()?"none":a.collision.c_str());
                     if(a.has_bounds) {
                         auto size=a.bounds.max-a.bounds.min;
-                        ImGui::Text("Local dimensions %.2f x %.2f x %.2f m",size.x,size.y,size.z);
+                        ImGui::Text("Local size %.2f x %.2f x %.2f m",size.x,size.y,size.z);
                     }
-                    for(auto mi:a.materials) if(mi<r->materials.size()) {
-                        const auto& m=r->materials[mi];
-                        ImGui::TextWrapped("Material: %s",m.name.c_str());
-                    }
+                    for(auto mi:a.materials) if(mi<r->materials.size()) ImGui::BulletText("%s",r->materials[mi].name.c_str());
                 }
                 if(!selected_material.empty()) for(const auto& m:r->materials) if(m.id==selected_material) {
-                    ImGui::TextWrapped("Material: %s",m.name.c_str());
+                    ImGui::SeparatorText("Material");
+                    ImGui::TextWrapped("%s",m.name.c_str());
                     ImGui::Text("Metallic %.2f | Roughness %.2f",m.metallic,m.roughness);
                     ImGui::TextWrapped("Base: %s",m.tex_base.c_str());
                     ImGui::TextWrapped("Normal: %s",m.tex_normal.c_str());
                     ImGui::TextWrapped("ORM: %s",m.tex_orm.c_str());
                     break;
                 }
-            }
-            ImGui::TextWrapped("WorldBuilder: open isolated edit session, import preview, apply and explicitly Delta publish. Runtime reload uses the existing revision watcher.");
+                draw_edits(world,*r,store_root);
+            } else ImGui::TextUnformatted("No active revision");
         }
+        inspector_w=ImGui::GetWindowWidth();
         ImGui::End();
-        if(r)draw_map(*r,game,cam);
-        // Use the actual scene camera and logical viewport coordinates; picking uses existing world bounds.
-        const auto& io=ImGui::GetIO();
-        if(r && !play && !mouse_captured && !io.WantCaptureMouse &&
-           ImGui::IsMouseClicked(ImGuiMouseButton_Left) && ImGui::IsMousePosValid()) {
-            const auto mouse=ImGui::GetMousePos();
-            if(scripted) BM_INFO("studio: viewport click ignored while a command script runs");
-            else pick_screen(world,*r,cam,mouse.x,mouse.y,io.DisplaySize.x,io.DisplaySize.y,"viewport click");
+    }
+    void draw_edits(World& world,const Revision& r,const fs::path& store_root) {
+        ImGui::SeparatorText("Staged edits");
+        ImGui::Text("%zu staged%s",edits.sendable(),edits.edits.size()>edits.sendable()?" (+ conflicts)":"");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(edits.edits.empty());
+        if(ImGui::SmallButton("Revert all")) edits.revert_all(world,r);
+        ImGui::EndDisabled();
+        if(!edits.edits.empty() && ImGui::BeginTable("edits",3,ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|ImGuiTableFlags_SizingStretchProp,
+                                                     ImVec2(0,std::min(150.f,22.f*float(edits.edits.size()+1))))) {
+            for(const auto& [id,e]:edits.edits) {
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                if(ImGui::Selectable((id.substr(0,8)+(e.conflict?" !":"")).c_str(),selected==id,ImGuiSelectableFlags_SpanAllColumns))
+                    select_placement(r,id,"edit list");
+                ImGui::TableNextColumn();
+                const DVec3 d=e.after.position-e.before.position;
+                ImGui::Text("%.2f m",std::sqrt(d.x*d.x+d.y*d.y+d.z*d.z));
+                ImGui::TableNextColumn();
+                const float turn=2.f*std::acos(std::min(1.f,std::fabs((e.after.rotation*e.before.rotation.conjugate()).w)))*180.f/kPi;
+                ImGui::Text("%.1f deg  x%.2f",turn,e.after.scale/e.before.scale);
+            }
+            ImGui::EndTable();
+        }
+        ImGui::BeginDisabled(!edits.sendable());
+        if(ImGui::Button("Send edits to WorldBuilder",ImVec2(-1,0))) {
+            try { edits.status=edits.send(r,store_root); } catch(const std::exception& e) { edits.status=e.what(); }
+        }
+        ImGui::EndDisabled();
+        if(!edits.status.empty()) ImGui::TextWrapped("%s",edits.status.c_str());
+        ImGui::TextDisabled("Edits stay previews until WorldBuilder applies them to the source objects and publishes "
+                            "them with Publish Selected (Delta).");
+    }
+
+    // ---- Viewport input: CodeWalker-style navigation, right-click selection and gizmo drags -------------------
+    void viewport_input(World& world,const Revision& r,Game& game,const Camera& cam,bool mouse_captured) {
+        auto& io=ImGui::GetIO();
+        auto& rig=game.camera_rig();
+        const float dt=std::min(0.1f,io.DeltaTime);
+        if(!io.WantCaptureKeyboard) {
+            if(ImGui::IsKeyPressed(ImGuiKey_1,false)) gizmo.tool=Tool::Select;
+            if(ImGui::IsKeyPressed(ImGuiKey_2,false)) gizmo.tool=Tool::Move;
+            if(ImGui::IsKeyPressed(ImGuiKey_3,false)) gizmo.tool=Tool::Rotate;
+            if(ImGui::IsKeyPressed(ImGuiKey_4,false)) gizmo.tool=Tool::Scale;
+            if(ImGui::IsKeyPressed(ImGuiKey_L,false)) gizmo.local=!gizmo.local;
+            if(ImGui::IsKeyPressed(ImGuiKey_F,false)) frame_now(r,game,cam);
+            if(io.KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_Z,false)) { if(io.KeyShift) redo(world,r); else undo(world,r); }
+            if(io.KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_Y,false)) redo(world,r);
+            if(!io.KeyCtrl) {
+                const Vec3 f=normalize(cam.forward), right=normalize(cross(f,cam.up));
+                Vec3 move{};
+                if(ImGui::IsKeyDown(ImGuiKey_W)||ImGui::IsKeyDown(ImGuiKey_UpArrow)) move+=f;
+                if(ImGui::IsKeyDown(ImGuiKey_S)||ImGui::IsKeyDown(ImGuiKey_DownArrow)) move-=f;
+                if(ImGui::IsKeyDown(ImGuiKey_D)||ImGui::IsKeyDown(ImGuiKey_RightArrow)) move+=right;
+                if(ImGui::IsKeyDown(ImGuiKey_A)||ImGui::IsKeyDown(ImGuiKey_LeftArrow)) move-=right;
+                if(ImGui::IsKeyDown(ImGuiKey_E)) move+=Vec3{0,1,0};
+                if(ImGui::IsKeyDown(ImGuiKey_Q)) move-=Vec3{0,1,0};
+                if(length(move)>1e-4f)
+                    rig.set_free_position(rig.position()+DVec3(normalize(move)*(move_speed*(io.KeyShift?5.f:1.f)*dt)));
+            }
+        }
+        if(mouse_captured) { look_button=-1; return; }  // Tab mouse-look owns the pointer
+        const auto vp=viewport();
+        const ImVec2 m=io.MousePos;
+        const bool over=!io.WantCaptureMouse&&ImGui::IsMousePosValid()&&m.x>=vp.x&&m.x<vp.z&&m.y>=vp.y&&m.y<vp.w;
+        const View view=View::of(cam,io.DisplaySize.x,io.DisplaySize.y);
+        auto cur=edits.current(r,selected);
+        // Gizmo drag in progress: preview every frame, rebuild collision and record one undo step on release.
+        if(gizmo.active!=kNoHandle) {
+            if(!cur) { gizmo.end(); drag_from.reset(); }
+            else {
+                const Xform x=gizmo.drag(view,m);
+                const bool released=!ImGui::IsMouseDown(ImGuiMouseButton_Left);
+                try {
+                    edits.set_state(world,r,selected,x,released);
+                    if(released) {
+                        BM_INFO("studio: %s gizmo handle %d released at (%.0f, %.0f): %.4f",tool_name(gizmo.tool),gizmo.active,m.x,m.y,gizmo.readout);
+                        edits.record(selected,drag_from,edits.staged(selected)); gizmo.end(); drag_from.reset();
+                    }
+                } catch(const std::exception& e) { edits.status=e.what(); gizmo.end(); drag_from.reset(); }
+            }
+            return;
+        }
+        gizmo.hovered=(cur&&over&&look_button<0)?gizmo.hit(view,*cur,m):kNoHandle;
+        if(over&&gizmo.hovered!=kNoHandle&&ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            drag_from=edits.staged(selected);
+            if(gizmo.begin(view,*cur,gizmo.hovered,m)) {
+                BM_INFO("studio: %s gizmo handle %d grabbed at (%.0f, %.0f)",tool_name(gizmo.tool),gizmo.active,m.x,m.y);
+                return;
+            }
+            drag_from.reset();
+        }
+        // Drag with either button to look around (cursor stays free); scroll to dolly.
+        if(look_button<0&&over) {
+            if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)) look_button=ImGuiMouseButton_Left;
+            else if(ImGui::IsMouseClicked(ImGuiMouseButton_Right)) look_button=ImGuiMouseButton_Right;
+            if(ImGui::IsMouseClicked(ImGuiMouseButton_Right)) right_press_in_view=true;
+        }
+        if(look_button>=0) {
+            if(ImGui::IsMouseDown(look_button)) {
+                rig.set_yaw(rig.yaw()-io.MouseDelta.x*0.0035f);
+                rig.set_pitch(std::clamp(rig.pitch()-io.MouseDelta.y*0.0035f,-1.5f,1.5f));
+            } else look_button=-1;
+        }
+        if(over&&io.MouseWheel!=0.f)
+            rig.set_free_position(rig.position()+DVec3(normalize(cam.forward)*(io.MouseWheel*std::max(1.f,move_speed*0.25f))));
+        // Selection mode: a right click (not a drag) selects what is under the cursor.
+        if(ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+            if(right_press_in_view&&selection_mode&&io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right]<25.f)
+                pick_screen(world,r,cam,m.x,m.y,io.DisplaySize.x,io.DisplaySize.y,"viewport right-click");
+            right_press_in_view=false;
+        }
+    }
+
+    void draw(World& world, Game& game, DiagnosticsState& diagnostics, Lighting& lighting,
+              const Camera& cam, const FrameTimes& times, bool mouse_captured, const fs::path& store_root) {
+        const auto* r=world.revision();
+        if(r) refresh(*r,world);
+        theme();
+        draw_toolbar(world,game,cam,r);
+        if(!play) {
+            if(show_outliner) draw_outliner(world,game,diagnostics,lighting,cam,r);
+            if(show_inspector) draw_inspector(world,game,cam,r,store_root);
+        }
+        draw_status(game,cam,times,r);
+        world.draw_bounds=bounds;world.draw_cell_grid=grid;
+        world.highlight=r?resolve_placement(*r,selected):none;
+        if(!r||play) { gizmo.end(); look_button=-1; return; }
+        if(scripted) gizmo.hovered=kNoHandle;  // a command script owns selection and edits
+        else viewport_input(world,*r,game,cam,mouse_captured);
+        if(auto cur=edits.current(*r,selected)) {
+            const auto& io=ImGui::GetIO();
+            gizmo.draw(ImGui::GetBackgroundDrawList(),View::of(cam,io.DisplaySize.x,io.DisplaySize.y),*cur);
         }
     }
 };

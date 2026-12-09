@@ -67,6 +67,11 @@ public:
     void set_kinematic(std::uint32_t placement, bool kinematic);
     void set_override(std::uint32_t placement, const DVec3& pos, const Quat& rot);
     bool placement_transform(std::uint32_t placement, DVec3& pos, Quat& rot, float& scale) const;
+    // V1.5 Studio: a staged transform shown instead of the published one (render, bounds, picking and, when
+    // `rebuild_collision`, the static body). Never set outside Studio; a new revision clears every preview.
+    void set_preview(std::uint32_t placement, const DVec3& pos, const Quat& rot, float scale, bool rebuild_collision);
+    void clear_preview(std::uint32_t placement);
+    bool has_preview(std::uint32_t placement) const { return placement < state_.size() && state_[placement].has_preview; }
     std::uint32_t placement_body(std::uint32_t placement) const;
     std::function<bool(std::uint32_t placement)> visibility_filter;  // false = do not draw (portals)
     std::uint32_t highlight = 0xffffffffu;
@@ -88,7 +93,14 @@ private:
         bool kinematic = false, has_override = false;
         DVec3 override_pos;
         Quat override_rot;
+        bool has_preview = false;  // V1.5 Studio staged edit
+        float preview_scale = 1.f;
+        DVec3 preview_pos;
+        Quat preview_rot;
     };
+    // Effective transform: Studio preview, else runtime override (doors), else the published placement.
+    void transform_of(std::uint32_t p, DVec3& pos, Quat& rot, float& scale) const;
+    void rebuild_body(std::uint32_t p);
     struct CellInfo {
         std::vector<std::uint32_t> members;
         float min_y = 1e30f, max_y = -1e30f;

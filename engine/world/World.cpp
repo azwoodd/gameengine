@@ -224,9 +224,11 @@ void World::update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame
             it = pending_bodies_.erase(it);
             continue;
         }
-        ShapeRef shape = PhysicsWorld::scaled(e->shape, pl.scale);
-        DVec3 pos = s.has_override ? s.override_pos : pl.position;
-        Quat rot = s.has_override ? s.override_rot : pl.rotation;
+        DVec3 pos;
+        Quat rot;
+        float scale;
+        transform_of(p, pos, rot, scale);
+        ShapeRef shape = PhysicsWorld::scaled(e->shape, scale);
         std::uint64_t user = kPlacementUserTag | p;
         s.body = s.kinematic ? physics_.add_kinematic(shape, pos, rot, surface_friction(e->surface), user)
                              : physics_.add_static(shape, pos, rot, surface_friction(e->surface), user);
@@ -343,10 +345,12 @@ void World::render(Renderer& r, const Camera& cam) {
         }
         me->last_used_frame = frame_;
         const GpuMesh* mesh = me->gpu.get();
-        DVec3 pos = s.has_override ? s.override_pos : pl.position;
-        Quat rot = s.has_override ? s.override_rot : pl.rotation;
-        Vec3 center = Vec3(pos - cam.position) + rot.rotate(mesh->bounds.center() * pl.scale);
-        float radius = mesh->radius * pl.scale;
+        DVec3 pos;
+        Quat rot;
+        float scale;
+        transform_of(p, pos, rot, scale);
+        Vec3 center = Vec3(pos - cam.position) + rot.rotate(mesh->bounds.center() * scale);
+        float radius = mesh->radius * scale;
         float dist = std::max(0.f, length(center) - radius);
         if (dist > cfg_.max_draw_distance) { ++telemetry_.culled; return; }
         bool visible = cam.frustum.sphere_visible(center, radius);
@@ -355,10 +359,10 @@ void World::render(Renderer& r, const Camera& cam) {
         // LOD: coarsest level whose projected error stays below the pixel threshold, with hysteresis.
         std::uint32_t target = 0;
         for (std::uint32_t l = 1; l < mesh->lods.size(); ++l)
-            if (r.lod_distance(mesh->lods[l].error_m * pl.scale) < dist) target = l;
+            if (r.lod_distance(mesh->lods[l].error_m * scale) < dist) target = l;
         std::uint32_t cur = std::min<std::uint32_t>(s.lod, std::uint32_t(mesh->lods.size() - 1));
-        if (target > cur && dist < r.lod_distance(mesh->lods[target].error_m * pl.scale) * (1 + hyst)) target = cur;
-        if (target < cur && dist > r.lod_distance(mesh->lods[cur].error_m * pl.scale) * (1 - hyst)) target = cur;
+        if (target > cur && dist < r.lod_distance(mesh->lods[target].error_m * scale) * (1 + hyst)) target = cur;
+        if (target < cur && dist > r.lod_distance(mesh->lods[cur].error_m * scale) * (1 - hyst)) target = cur;
         s.lod = std::uint8_t(target);
         auto& mats = materials_cache[pl.asset];
         if (mats.empty()) {
@@ -370,7 +374,7 @@ void World::render(Renderer& r, const Camera& cam) {
         di.mesh = mesh;
         di.lod = target;
         di.materials = &mats;
-        make_rows(pos, rot, pl.scale, cam.position, di.rows);
+        make_rows(pos, rot, scale, cam.position, di.rows);
         if (p == highlight) { di.extra[0] = 0.35f; di.extra[1] = 0.25f; }
         di.center = center;
         di.radius = radius;
@@ -384,7 +388,7 @@ void World::render(Renderer& r, const Camera& cam) {
             ++telemetry_.shadow_instances;
         }
         if (draw_bounds && visible && dist < 150.f)
-            r.box(mesh->bounds, Mat4::trs(Vec3(pos - cam.position), rot, pl.scale), p == highlight ? 0xff00ffffu : 0xff808080u);
+            r.box(mesh->bounds, Mat4::trs(Vec3(pos - cam.position), rot, scale), p == highlight ? 0xff00ffffu : 0xff808080u);
     };
     for (auto key : render_cells_) {
         const auto& cell = cells_[key];
@@ -429,12 +433,46 @@ void World::set_override(std::uint32_t p, const DVec3& pos, const Quat& rot) {
 
 bool World::placement_transform(std::uint32_t p, DVec3& pos, Quat& rot, float& scale) const {
     if (!rev_ || p >= state_.size()) return false;
+    transform_of(p, pos, rot, scale);
+    return true;
+}
+
+void World::transform_of(std::uint32_t p, DVec3& pos, Quat& rot, float& scale) const {
     const auto& s = state_[p];
     const auto& pl = rev_->placements[p];
+    if (s.has_preview) {
+        pos = s.preview_pos;
+        rot = s.preview_rot;
+        scale = s.preview_scale;
+        return;
+    }
     pos = s.has_override ? s.override_pos : pl.position;
     rot = s.has_override ? s.override_rot : pl.rotation;
     scale = pl.scale;
-    return true;
+}
+
+void World::rebuild_body(std::uint32_t p) {
+    auto& s = state_[p];
+    if (s.body == kNoBody) return;
+    physics_.remove(s.body);
+    s.body = kNoBody;
+    pending_bodies_.insert(p);  // re-created by update() from the effective transform
+}
+
+void World::set_preview(std::uint32_t p, const DVec3& pos, const Quat& rot, float scale, bool rebuild_collision) {
+    if (!rev_ || p >= state_.size() || !(scale > 0.f)) return;
+    auto& s = state_[p];
+    s.has_preview = true;
+    s.preview_pos = pos;
+    s.preview_rot = rot.normalized();
+    s.preview_scale = scale;
+    if (rebuild_collision) rebuild_body(p);
+}
+
+void World::clear_preview(std::uint32_t p) {
+    if (!rev_ || p >= state_.size() || !state_[p].has_preview) return;
+    state_[p].has_preview = false;
+    rebuild_body(p);
 }
 
 std::uint32_t World::placement_body(std::uint32_t p) const { return p < state_.size() ? state_[p].body : kNoBody; }
@@ -458,10 +496,14 @@ std::uint32_t World::pick(const DVec3& origin, const Vec3& dir, float max_dist) 
         if (!state_[p].render_refs || state_[p].body != kNoBody) continue;  // bodies were ray-cast exactly above
         const auto& pl = rev_->placements[p];
         const auto& asset = rev_->assets[pl.asset];
-        if (!asset.has_bounds || !(pl.scale > 0)) continue;
-        const Quat inv = pl.rotation.conjugate();
-        const Vec3 o = inv.rotate(Vec3(origin - pl.position)) * (1.f / pl.scale);
-        const Vec3 d = inv.rotate(dir) * (1.f / pl.scale);  // same ray parameter as world space
+        DVec3 pos;
+        Quat rot;
+        float scale;
+        transform_of(p, pos, rot, scale);
+        if (!asset.has_bounds || !(scale > 0)) continue;
+        const Quat inv = rot.conjugate();
+        const Vec3 o = inv.rotate(Vec3(origin - pos)) * (1.f / scale);
+        const Vec3 d = inv.rotate(dir) * (1.f / scale);  // same ray parameter as world space
         float t0 = 0.f, t1 = best_t;
         const float oo[3] = {o.x, o.y, o.z}, dd[3] = {d.x, d.y, d.z};
         const float lo[3] = {asset.bounds.min.x, asset.bounds.min.y, asset.bounds.min.z};

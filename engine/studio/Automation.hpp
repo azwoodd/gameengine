@@ -3,11 +3,13 @@
 // Steps run sequentially, each `delay` seconds (default 0.5) after the previous one completed; the first
 // step waits for the initial revision acknowledgement. Every action calls the same Panel functions as the
 // UI, so scripted runs exercise the human workflow rather than a parallel implementation. Read-only except
-// for the documented Studio outputs: screenshots, the results file and store/studio_selection.json.
+// for the documented Studio outputs: screenshots, the results file, store/studio_selection.json and
+// store/studio_edits.json (staged transform edits are previews until WorldBuilder publishes them).
 #pragma once
 #include "studio/Panel.hpp"
 #include <nlohmann/json.hpp>
 #include <cmath>
+#include <deque>
 #include <fstream>
 
 namespace bm::studio {
@@ -22,6 +24,139 @@ struct Automation {
     bool continue_on_failure = false;  // default: a failed step ends the run (no window left open)
     fs::path results_path, base_dir;
     fs::path pending_shot;     // set by "screenshot"; main captures it at the end of this frame
+    // Injected input (click, drag_gizmo, drag_look, keys, wheel): events go into Dear ImGui's input queue after
+    // the platform backend, one per frame, so the viewport handles them exactly like a person's mouse and keys.
+    struct Injected {
+        enum Kind { Pos, Button, Wheel, Key, Wait } kind = Wait;
+        ImVec2 pos{};
+        int button = 0;
+        bool down = false;
+        float wheel = 0;
+        ImGuiKey key = ImGuiKey_None;
+    };
+    std::deque<Injected> input_queue;
+    ImVec2 held_pos{};
+    bool holding = false;     // an input step is running: keep the injected pointer position every frame
+    int settle = 0;
+    // State captured when an input step starts (for its checks).
+    std::optional<Xform> step_xform, step_sim;
+    std::size_t step_undo = 0;
+    float step_yaw = 0, step_pitch = 0;
+    DVec3 step_cam;
+    json step_expect;
+
+    bool live_input() const { return holding; }
+    void inject(ImGuiIO& io) {
+        if (!holding) return;
+        io.AddMousePosEvent(held_pos.x, held_pos.y);  // last: wins over the OS cursor's position this frame
+        if (input_queue.empty()) return;
+        const auto e = input_queue.front();
+        input_queue.pop_front();
+        if (e.kind == Injected::Pos) { held_pos = e.pos; io.AddMousePosEvent(e.pos.x, e.pos.y); }
+        else if (e.kind == Injected::Button) io.AddMouseButtonEvent(e.button, e.down);
+        else if (e.kind == Injected::Wheel) io.AddMouseWheelEvent(0.f, e.wheel);
+        else if (e.kind == Injected::Key) io.AddKeyEvent(e.key, e.down);
+    }
+    void queue_pos(ImVec2 p, int frames = 1) { for (int i = 0; i < frames; ++i) input_queue.push_back({Injected::Pos, p}); }
+    void queue_button(int b, bool down) { Injected e; e.kind = Injected::Button; e.button = b; e.down = down; input_queue.push_back(e); }
+    void queue_wait(int frames) { for (int i = 0; i < frames; ++i) input_queue.push_back({}); }
+    static ImGuiKey key_named(const std::string& k) {
+        static const std::pair<const char*, ImGuiKey> keys[] = {
+            {"W", ImGuiKey_W}, {"A", ImGuiKey_A}, {"S", ImGuiKey_S}, {"D", ImGuiKey_D}, {"Q", ImGuiKey_Q}, {"E", ImGuiKey_E},
+            {"F", ImGuiKey_F}, {"L", ImGuiKey_L}, {"Z", ImGuiKey_Z}, {"Y", ImGuiKey_Y}, {"1", ImGuiKey_1}, {"2", ImGuiKey_2},
+            {"3", ImGuiKey_3}, {"4", ImGuiKey_4}, {"Ctrl", ImGuiMod_Ctrl}, {"Shift", ImGuiMod_Shift}};
+        for (const auto& [name, key] : keys) if (k == name) return key;
+        throw std::runtime_error("unknown key " + k);
+    }
+    static ImVec2 at_normalised(const json& a, float w, float h) { return {a[0].get<float>() * w, a[1].get<float>() * h}; }
+    // A screen point inside the viewport where picking finds the selection at its current (staged) transform.
+    static std::optional<ImVec2> selection_point(Panel& panel, World& world, const Revision& r, const Camera& cam, float w, float h) {
+        auto pi = resolve_placement(r, panel.selected);
+        auto cur = panel.edits.current(r, panel.selected);
+        if (pi == none || !cur) return std::nullopt;
+        const auto& a = r.assets[r.placements[pi].asset];
+        if (!a.has_bounds) return std::nullopt;
+        const View view = View::of(cam, w, h);
+        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+        for (int i = 0; i < 8; ++i) {
+            const Vec3 c{i & 1 ? a.bounds.max.x : a.bounds.min.x, i & 2 ? a.bounds.max.y : a.bounds.min.y, i & 4 ? a.bounds.max.z : a.bounds.min.z};
+            ImVec2 s;
+            if (!view.project(cur->position + DVec3(cur->rotation.rotate(c * cur->scale)), s)) return std::nullopt;
+            x0 = std::min(x0, s.x); y0 = std::min(y0, s.y); x1 = std::max(x1, s.x); y1 = std::max(y1, s.y);
+        }
+        const auto vp = panel.viewport();
+        std::optional<ImVec2> best;
+        float best_d = 1e9f;
+        const ImVec2 mid{(x0 + x1) * .5f, (y0 + y1) * .5f};
+        for (int iy = 0; iy <= 12; ++iy) for (int ix = 0; ix <= 12; ++ix) {
+            // whole pixels: Dear ImGui reports the mouse position rounded down
+            const ImVec2 p{std::floor(x0 + (x1 - x0) * ix / 12.f), std::floor(y0 + (y1 - y0) * iy / 12.f)};
+            if (p.x < vp.x + 2 || p.x > vp.z - 2 || p.y < vp.y + 2 || p.y > vp.w - 2) continue;
+            if (world.pick(cam.position, view.ray(p), 400.f) != pi) continue;
+            const float d = std::hypot(p.x - mid.x, p.y - mid.y);
+            if (d < best_d) { best_d = d; best = p; }
+        }
+        return best;
+    }
+    // Screen target of a gizmo request (same geometry for gizmo_drag and drag_gizmo).
+    static ImVec2 gizmo_target(Gizmo& g, const View& view, const Xform& cur, int h, ImVec2 m0, const json& s, json& expect) {
+        ImVec2 m1 = m0;
+        const float len = g.length(view, cur);
+        if (g.tool == Tool::Move && h == kCentre) {
+            const auto& o = s.at("offset");
+            view.project(cur.position + DVec3{o[0].get<double>(), 0.0, o[1].get<double>()}, m1);
+            expect = o;
+        } else if (g.tool == Tool::Move) {
+            const double d = s.at("distance").get<double>();
+            view.project(cur.position + DVec3(g.axis(cur, h) * float(len * .8 + d)), m1);
+            expect = d;
+        } else if (g.tool == Tool::Rotate) {
+            const float a = s.at("deg").get<float>() * kPi / 180.f;
+            auto p0 = Gizmo::plane_hit(view, cur.position, g.axis(cur, h), m0);
+            if (p0) view.project(cur.position + DVec3(Quat::axis_angle(g.axis(cur, h), a).rotate(Vec3(*p0 - cur.position))), m1);
+            expect = s["deg"];
+        } else {
+            const float f = s.at("factor").get<float>();
+            view.project(cur.position + DVec3(g.axis(cur, h) * (len * .95f * f)), m1);
+            expect = f;
+        }
+        return m1;
+    }
+    // Compare a gizmo result with the request: 1 cm, 0.5 deg, 1 % for exact positions; `pixels` widens that for
+    // mouse input, which Dear ImGui rounds to whole pixels (5 cm / 3 %, 1.5 deg, 3 %).
+    static bool gizmo_result(const Gizmo& g, int h, const Xform& from, const Xform& x, const json& expect, json& got,
+                             bool pixels = false) {
+        const double move_tol = pixels ? std::max(0.05, 0.03 * std::fabs(expect.is_number() ? expect.get<double>() : 1.0)) : 0.01;
+        const float rot_tol = pixels ? 1.5f : 0.5f, scale_tol = pixels ? 0.03f : 0.01f;
+        if (g.tool == Tool::Move) {
+            const DVec3 d = x.position - from.position;
+            if (h == kCentre) {
+                got = {d.x, d.z};
+                return std::fabs(d.x - expect[0].get<double>()) < move_tol && std::fabs(d.z - expect[1].get<double>()) < move_tol &&
+                       std::fabs(d.y) < 1e-6;
+            }
+            const double along = dot(Vec3(d), g.axis(from, h));
+            got = along;
+            return std::fabs(along - expect.get<double>()) < move_tol;
+        }
+        if (g.tool == Tool::Rotate) {
+            const Quat dq = x.rotation * from.rotation.conjugate();
+            float deg = 2.f * std::acos(std::min(1.f, std::fabs(dq.w))) * 180.f / kPi;
+            if (dot(Vec3{dq.x, dq.y, dq.z}, g.axis(from, h)) * dq.w < 0) deg = -deg;
+            got = deg;
+            return std::fabs(deg - expect.get<float>()) < rot_tol;
+        }
+        got = x.scale / from.scale;
+        return std::fabs(x.scale / from.scale - expect.get<float>()) < scale_tol * expect.get<float>();
+    }
+    static int handle_named(const std::string& hn) {
+        return hn == "x" ? kAxisX : hn == "y" ? kAxisY : hn == "z" ? kAxisZ : hn == "centre" ? kCentre : kNoHandle;
+    }
+    static void set_tool(Gizmo& g, const json& s) {
+        const auto t = s.value("tool", std::string(tool_name(g.tool)));
+        for (int i = 0; i < 4; ++i) if (t == tool_name(Tool(i))) g.tool = Tool(i);
+        g.local = s.value("local", g.local);
+    }
 
     bool active() const { return !steps.empty() && !finished; }
     void load(const fs::path& script, const fs::path& out) {
@@ -86,12 +221,14 @@ struct Automation {
                 game.camera_rig().set_pitch(s.value("pitch", 0.f) * kPi / 180.f);
                 record(s, true, {{"pos", pos}}, wall);
             } else if (what == "frame") {
-                // {"yaw": deg, "pitch": deg, "margin": 1.2, "screen_x": 0.35} all optional
-                std::optional<float> yaw, pitch;
+                // {"yaw": deg, "pitch": deg, "margin": 1.2, "screen_x": 0.35} all optional; without screen_x the
+                // target is centred between the docked panels like the Frame button
+                std::optional<float> yaw, pitch, screen_x;
                 if (s.contains("yaw")) yaw = s["yaw"].get<float>() * kPi / 180.f;
                 if (s.contains("pitch")) pitch = s["pitch"].get<float>() * kPi / 180.f;
+                if (s.contains("screen_x")) screen_x = s["screen_x"].get<float>();
                 bool ok = panel.frame_selection(*r, game, cam, display_w / std::max(1.f, display_h), yaw, pitch,
-                                                s.value("margin", 1.2f), s.value("screen_x", 0.f));
+                                                s.value("margin", 1.2f), screen_x);
                 record(s, ok, {{"placement", panel.selected}}, wall);
             } else if (what == "map_cell") {
                 const auto& c = s.at("cell");
@@ -116,6 +253,189 @@ struct Automation {
                 if (s.contains("map")) panel.show_map = s["map"].get<bool>();
                 if (s.contains("diagnostics")) diagnostics.visible = s["diagnostics"].get<bool>();
                 record(s, true, s, wall);
+            } else if (what == "tool") {  // {"tool": "select|move|rotate|scale", "local": bool, "snap": bool}
+                const auto t = s.value("tool", std::string(tool_name(panel.gizmo.tool)));
+                int found = -1;
+                for (int i = 0; i < 4; ++i) if (t == tool_name(Tool(i))) found = i;
+                if (found >= 0) panel.gizmo.tool = Tool(found);
+                panel.gizmo.local = s.value("local", panel.gizmo.local);
+                panel.gizmo.snap = s.value("snap", panel.gizmo.snap);
+                if (s.contains("selection_mode")) panel.selection_mode = s["selection_mode"].get<bool>();
+                record(s, found >= 0, {{"tool", t}, {"local", panel.gizmo.local}, {"snap", panel.gizmo.snap}}, wall);
+            } else if (what == "transform") {  // stage an exact edit, like typing in the Inspector
+                auto cur = panel.edits.current(*r, panel.selected);
+                if (!cur) throw std::runtime_error("nothing selected");
+                Xform x = *cur;
+                if (s.contains("translate")) { const auto& t = s["translate"]; x.position += DVec3{t[0].get<double>(), t[1].get<double>(), t[2].get<double>()}; }
+                if (s.contains("rotate")) {
+                    const auto& a = s["rotate"].at("axis");
+                    x.rotation = (Quat::axis_angle({a[0].get<float>(), a[1].get<float>(), a[2].get<float>()},
+                                                   s["rotate"].at("deg").get<float>() * kPi / 180.f) * x.rotation).normalized();
+                }
+                if (s.contains("scale")) x.scale *= s["scale"].get<float>();
+                bool ok = panel.edits.stage(world, *r, panel.selected, x);
+                record(s, ok, {{"placement", panel.selected}, {"staged", xform_json(x)}}, wall);
+            } else if (what == "gizmo_drag") {
+                // Drives the gizmo functions directly (no mouse): hit-test the handle at its grab point, then drag
+                // to the screen position of the requested result. {"tool": "move", "handle": "x|y|z|centre",
+                // "distance": m | "offset": [dx, dz] | "deg": a | "factor": f}. drag_gizmo does the same by mouse.
+                auto cur = panel.edits.current(*r, panel.selected);
+                if (!cur) throw std::runtime_error("nothing selected");
+                auto& g = panel.gizmo;
+                set_tool(g, s);
+                if (!g.editing()) throw std::runtime_error("gizmo_drag needs move, rotate or scale");
+                const auto hn = s.value("handle", std::string("x"));
+                const int h = handle_named(hn);
+                const View view = View::of(cam, display_w, display_h);
+                const ImVec2 m0 = g.grab_point(view, *cur, h);
+                const int hit = g.hit(view, *cur, m0);
+                json expect, got;
+                const ImVec2 m1 = gizmo_target(g, view, *cur, h, m0, s, expect);
+                bool ok = hit == h && g.begin(view, *cur, h, m0);
+                Xform x = *cur;
+                if (ok) {
+                    const auto from = panel.edits.staged(panel.selected);
+                    x = g.drag(view, m1);
+                    g.end();
+                    panel.edits.set_state(world, *r, panel.selected, x, true);
+                    panel.edits.record(panel.selected, from, panel.edits.staged(panel.selected));
+                }
+                ok = gizmo_result(g, h, *cur, x, expect, got) && ok;
+                record(s, ok, {{"tool", tool_name(g.tool)}, {"handle", hn}, {"hit", hit}, {"from_px", {m0.x, m0.y}},
+                               {"to_px", {m1.x, m1.y}}, {"requested", expect}, {"result", got}, {"staged", xform_json(x)},
+                               {"ring_plane", g.ring_plane}}, wall);
+            } else if (what == "click" || what == "drag_gizmo" || what == "drag_look" || what == "keys" || what == "wheel") {
+                done = false;
+                if (!holding) {  // queue the events and remember the state to compare against
+                    const View view = View::of(cam, display_w, display_h);
+                    step_xform = panel.edits.current(*r, panel.selected);
+                    step_undo = panel.edits.undo_stack.size();
+                    step_yaw = game.camera_rig().yaw();
+                    step_pitch = game.camera_rig().pitch();
+                    step_cam = game.camera_rig().position();
+                    step_expect = json();
+                    input_queue.clear();
+                    held_pos = {display_w * .5f, display_h * .5f};
+                    if (what == "click") {
+                        ImVec2 at;
+                        if (s.value("at", json()).is_string()) {
+                            auto p = selection_point(panel, world, *r, cam, display_w, display_h);
+                            if (!p) throw std::runtime_error("selection is not visible in the viewport");
+                            at = *p;
+                        } else at = at_normalised(s.at("at"), display_w, display_h);
+                        const int b = s.value("button", std::string("right")) == "left" ? 0 : 1;
+                        queue_pos(at, 3);
+                        queue_button(b, true);
+                        queue_wait(1);
+                        queue_button(b, false);
+                        step_expect = {{"px", {at.x, at.y}}};
+                    } else if (what == "drag_gizmo") {
+                        if (!step_xform) throw std::runtime_error("nothing selected");
+                        auto& g = panel.gizmo;
+                        set_tool(g, s);
+                        const int h = handle_named(s.value("handle", std::string("x")));
+                        ImVec2 m0 = g.grab_point(view, *step_xform, h);
+                        json expect;
+                        ImVec2 m1 = gizmo_target(g, view, *step_xform, h, m0, s, expect);
+                        m0 = {std::floor(m0.x), std::floor(m0.y)};  // what Dear ImGui will report
+                        m1 = {std::floor(m1.x), std::floor(m1.y)};
+                        Gizmo sim = g;  // the result the same maths gives for those pixels
+                        if (!sim.begin(view, *step_xform, h, m0)) throw std::runtime_error("handle cannot be grabbed");
+                        step_sim = sim.drag(view, m1);
+                        queue_pos(m0, 3);
+                        queue_button(0, true);
+                        for (int i = 1; i <= 8; ++i) queue_pos({m0.x + (m1.x - m0.x) * i / 8.f, m0.y + (m1.y - m0.y) * i / 8.f});
+                        queue_pos(m1, 2);
+                        queue_button(0, false);
+                        step_expect = {{"requested", expect}, {"handle", h}, {"from_px", {m0.x, m0.y}}, {"to_px", {m1.x, m1.y}}};
+                    } else if (what == "drag_look") {
+                        const ImVec2 at = at_normalised(s.value("at", json::array({0.5, 0.5})), display_w, display_h);
+                        const auto& by = s.at("by");
+                        const int b = s.value("button", std::string("left")) == "left" ? 0 : 1;
+                        queue_pos(at, 3);
+                        queue_button(b, true);
+                        for (int i = 1; i <= 8; ++i) queue_pos({at.x + by[0].get<float>() * i / 8.f, at.y + by[1].get<float>() * i / 8.f});
+                        queue_button(b, false);
+                        step_expect = {{"by", by}};
+                    } else if (what == "keys") {
+                        Injected e; e.kind = Injected::Key;
+                        std::vector<ImGuiKey> keys;
+                        for (const auto& k : s.at("keys")) keys.push_back(key_named(k.get<std::string>()));
+                        queue_pos(held_pos, 2);
+                        for (auto k : keys) { e.key = k; e.down = true; input_queue.push_back(e); }
+                        queue_wait(s.value("frames", 2));
+                        for (auto it = keys.rbegin(); it != keys.rend(); ++it) { e.key = *it; e.down = false; input_queue.push_back(e); }
+                    } else {  // wheel
+                        const ImVec2 at = at_normalised(s.value("at", json::array({0.5, 0.5})), display_w, display_h);
+                        queue_pos(at, 3);
+                        Injected e; e.kind = Injected::Wheel; e.wheel = s.value("delta", 1.f);
+                        input_queue.push_back(e);
+                    }
+                    holding = true;
+                    settle = 3;
+                } else if (!input_queue.empty() || settle-- > 0) {
+                    // events still being delivered / handled
+                } else {  // evaluate
+                    holding = false;
+                    done = true;
+                    json d = step_expect;
+                    bool ok = true;
+                    if (what == "click") {
+                        d["placement"] = panel.selected;
+                        if (s.contains("expect")) ok = panel.selected == s["expect"].get<std::string>();
+                        if (s.contains("expect_not")) ok = ok && panel.selected != s["expect_not"].get<std::string>();
+                    } else if (what == "drag_gizmo") {
+                        auto now = panel.edits.current(*r, panel.selected);
+                        json got;
+                        ok = now && step_xform && gizmo_result(panel.gizmo, step_expect["handle"].get<int>(), *step_xform, *now,
+                                                               step_expect["requested"], got, true);
+                        const bool same = now && step_sim && std::fabs(now->position.x - step_sim->position.x) < 1e-4 &&
+                                          std::fabs(now->position.y - step_sim->position.y) < 1e-4 &&
+                                          std::fabs(now->position.z - step_sim->position.z) < 1e-4 &&
+                                          quat_close(now->rotation, step_sim->rotation, 1e-5f) && std::fabs(now->scale - step_sim->scale) < 1e-6f;
+                        d["matches_gizmo_maths"] = same;
+                        ok = ok && same && panel.edits.undo_stack.size() == step_undo + 1;  // one undo step per drag
+                        d["result"] = got;
+                        d["undo_steps_added"] = panel.edits.undo_stack.size() - step_undo;
+                        if (now) d["staged"] = xform_json(*now);
+                    } else if (what == "drag_look") {
+                        const float dyaw = game.camera_rig().yaw() - step_yaw, dpitch = game.camera_rig().pitch() - step_pitch;
+                        const float want_yaw = -s["by"][0].get<float>() * 0.0035f, want_pitch = -s["by"][1].get<float>() * 0.0035f;
+                        ok = std::fabs(dyaw - want_yaw) <= 0.25f * std::fabs(want_yaw) + 1e-3f &&
+                             std::fabs(dpitch - want_pitch) <= 0.25f * std::fabs(want_pitch) + 1e-3f;
+                        d["yaw_change"] = dyaw; d["pitch_change"] = dpitch;
+                        d["expected_yaw_change"] = want_yaw; d["expected_pitch_change"] = want_pitch;
+                    } else {
+                        const DVec3 mv = game.camera_rig().position() - step_cam;
+                        d["camera_moved"] = {mv.x, mv.y, mv.z};
+                        if (s.contains("expect_move")) {  // direction in camera terms
+                            const Vec3 f = normalize(cam.forward), rt = normalize(cross(f, cam.up));
+                            const auto dir = s["expect_move"].get<std::string>();
+                            const Vec3 want = dir == "forward" ? f : dir == "back" ? -f : dir == "right" ? rt : dir == "left" ? -rt
+                                            : dir == "up" ? Vec3{0, 1, 0} : Vec3{0, -1, 0};
+                            const float along = dot(Vec3(mv), want);
+                            d["along"] = along;
+                            ok = along > 0.1f && along > 0.9f * float(std::sqrt(mv.x * mv.x + mv.y * mv.y + mv.z * mv.z));
+                        }
+                        if (s.contains("expect_tool")) { d["tool"] = tool_name(panel.gizmo.tool); ok = ok && s["expect_tool"] == tool_name(panel.gizmo.tool); }
+                        if (s.contains("expect_staged")) { d["staged"] = panel.edits.sendable(); ok = ok && s["expect_staged"].get<std::size_t>() == panel.edits.sendable(); }
+                    }
+                    record(s, ok, d, wall);
+                }
+            } else if (what == "undo" || what == "redo") {
+                bool ok = what == "undo" ? panel.edits.undo(world, *r) : panel.edits.redo(world, *r);
+                record(s, ok, {{"staged", panel.edits.sendable()}}, wall);
+            } else if (what == "revert_edits") {
+                panel.edits.revert_all(world, *r);
+                record(s, panel.edits.edits.empty(), {}, wall);
+            } else if (what == "edits") {  // report (and optionally expect a count of) staged edits
+                json d = panel.edits.packet(*r);
+                bool ok = !s.contains("expect") || s["expect"].get<std::size_t>() == panel.edits.sendable();
+                record(s, ok, d, wall);
+            } else if (what == "send_edits") {
+                auto msg = panel.edits.send(*r, store.root());
+                panel.edits.status = msg;
+                record(s, true, {{"status", msg}, {"packet", panel.edits.packet(*r)}}, wall);
             } else if (what == "play") {
                 panel.play = s.value("value", true);
                 record(s, true, {{"play", panel.play}}, wall);
