@@ -359,5 +359,25 @@ class BOBBIN_OT_source_status(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class BOBBIN_OT_refresh_explorer_names(bpy.types.Operator):
+    bl_idname = "bobbin.refresh_explorer_names"
+    bl_label = "Refresh Explorer Names"
+    bl_description = "Refresh readable names for the Asset Explorer without saving the blend or publishing"
+
+    def execute(self, context):
+        from ..services import explorer_names
+        root = world_dir(context)
+        if not root:
+            self.report({"WARNING"}, "Choose the world project first")
+            return {"CANCELLED"}
+        try:
+            counts = explorer_names.update(context.scene, root)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.report({"WARNING"}, str(exc))
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Explorer names refreshed: {counts['placements']} placements, {counts['assets']} models. Reload Explorer.")
+        return {"FINISHED"}
+
+
 classes = (BOBBIN_OT_open_studio_session, BOBBIN_OT_import_studio_preview, BOBBIN_OT_apply_studio_preview,
-           BOBBIN_OT_source_status)
+           BOBBIN_OT_source_status, BOBBIN_OT_refresh_explorer_names)

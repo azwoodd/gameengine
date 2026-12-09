@@ -1,0 +1,32 @@
+{
+  "studio": {
+    "completed": true,
+    "failed": false,
+    "steps": [
+      {
+        "detail": {
+          "placement": "3250b80e-4493-4938-b9a8-d80b6caabbda"
+        },
+        "do": "select",
+        "pass": true,
+        "t": 1.5186291
+      },
+      {
+        "detail": {
+          "placement": "3250b80e-4493-4938-b9a8-d80b6caabbda"
+        },
+        "do": "frame",
+        "pass": true,
+        "t": 1.6297191
+      }
+    ]
+  },
+  "blender_selection": {
+    "asset": "b4a7da94-c3a0-47ef-a0c4-84fb70403316",
+    "placement": "3250b80e-4493-4938-b9a8-d80b6caabbda",
+    "revision": "820d7b7980db6ffddedc545577a106107a6661f0c014f333cabb0feb273732b3",
+    "version": 1,
+    "world": "add59466-488f-4a97-a448-1294a4c76e98"
+  },
+  "revision_unchanged": true
+}

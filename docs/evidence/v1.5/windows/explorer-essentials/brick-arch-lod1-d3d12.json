@@ -1,0 +1,30 @@
+{
+  "collision": "Collision mesh | 3512 vertices | 6712 triangles | surface brick",
+  "collision_edges": 10068,
+  "details": [
+    "Mesh 173ace6b7e2681ff | 571668 bytes (verified payload)",
+    "10230 vertices | 20136 indices | 1 LODs | 1 submeshes",
+    "1 material slots | 0 with base texture (preview mip <= 256 px)"
+  ],
+  "digest": "173ace6b7e2681ffdf5a7e6c2dfcf31c43ebfa89e42b4c2bbf0088944734605b",
+  "drawn_triangles": 3128,
+  "edges": 6714,
+  "error": "",
+  "inspected": true,
+  "label": "Brick pier and rounded arch masonry  (b81333d9)",
+  "lod_shown": 0,
+  "lods": [
+    {
+      "error_m": 0.0,
+      "triangles": 6712
+    }
+  ],
+  "object": "mesh",
+  "screenshot": "build/runtime-evidence/explorer-essentials/brick-arch-lod1-d3d12.png",
+  "selected": true,
+  "selection": "b81333d9-1d4b-4a22-8bf1-5d41749bce5f",
+  "slots": 1,
+  "store": "C:/Users/Work/Documents/Codex/2026-12-09/referenced-chatgpt-conversation-this-is-an/work/Castlefield-V15-Test/store",
+  "textured_slots": 0,
+  "triangles": 6712
+}

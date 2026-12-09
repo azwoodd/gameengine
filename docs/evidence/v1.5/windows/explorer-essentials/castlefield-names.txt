@@ -1,0 +1,10 @@
+preflight: cpu 2.3% | memory 65.8% (5.43 GiB free) | ceiling 80%
+{"event": "start", "pid": 19300, "memory_mib": 6144, "cpu_percent": 60.0}
+00:02.187  blend            | Read blend: "C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\work\Castlefield-V15-Test\Castlefield_V14_LAG_Review.blend"
+Info: Read library: 'D:\Downloads\Linear_Asset_Generator_Personal_v1.1\LAG_v1.1\Asset Library\LAG_Asset_Library.blend', 'D:\Downloads\Linear_Asset_Generator_Personal_v1.1\LAG_v1.1\Asset Library\LAG_Asset_Library.blend', parent '<direct>'
+{"names": {"placements": 1426, "assets": 1313, "collections": 4}, "blend_sha256_unchanged": "eee115ef5a785c4af0c64ba8cab94ee9314c4820f5a00fcb1db9314fefad53ad", "active_unchanged": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076"}
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 1601626112, "group_cpu_seconds": 9.0, "elapsed": 5.961126800000784, "peak_sampled_system_cpu_percent": 44.37}
+blender test exit: 0

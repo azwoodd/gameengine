@@ -1,0 +1,30 @@
+{
+  "collision": "Collision mesh | 138 vertices | 180 triangles | surface asphalt",
+  "collision_edges": 540,
+  "details": [
+    "Mesh 6fc2eaf5c0554f0e | 8868 bytes (verified payload)",
+    "138 vertices | 540 indices | 1 LODs | 1 submeshes",
+    "1 material slots | 1 with base texture (preview mip <= 256 px)"
+  ],
+  "digest": "6fc2eaf5c0554f0eb417814eab49f3ce233a0427a83804c4708d590d8f804de7",
+  "drawn_triangles": 180,
+  "edges": 540,
+  "error": "",
+  "inspected": true,
+  "label": "Liverpool Road | LAG 132  (035e04ba)",
+  "lod_shown": 0,
+  "lods": [
+    {
+      "error_m": 0.0,
+      "triangles": 180
+    }
+  ],
+  "object": "mesh",
+  "screenshot": "build/runtime-evidence/explorer-essentials/textured-road-d3d11.png",
+  "selected": true,
+  "selection": "035e04ba-ba62-4836-9597-545ef5f992f8",
+  "slots": 1,
+  "store": "C:/Users/Work/Documents/Codex/2026-12-09/referenced-chatgpt-conversation-this-is-an/work/Castlefield-V15-Test/store",
+  "textured_slots": 1,
+  "triangles": 180
+}

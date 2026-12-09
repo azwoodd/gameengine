@@ -1,0 +1,30 @@
+{
+  "collision": "Collision mesh | 68 vertices | 40 triangles | surface default",
+  "collision_edges": 120,
+  "details": [
+    "Mesh 7f9126870aeed10e | 4404 bytes (verified payload)",
+    "80 vertices | 120 indices | 1 LODs | 1 submeshes",
+    "1 material slots | 0 with base texture (preview mip <= 256 px)"
+  ],
+  "digest": "7f9126870aeed10e00de24eb365280bb58375e7ae86ead7134403fc4a963d930",
+  "drawn_triangles": 30,
+  "edges": 120,
+  "error": "",
+  "inspected": true,
+  "label": "b4a7da94-c3a0-47ef-a0c4-84fb70403316",
+  "lod_shown": 0,
+  "lods": [
+    {
+      "error_m": 0.0,
+      "triangles": 40
+    }
+  ],
+  "object": "mesh",
+  "screenshot": "build/runtime-evidence/explorer-essentials/building-d3d11.png",
+  "selected": true,
+  "selection": "b4a7da94-c3a0-47ef-a0c4-84fb70403316",
+  "slots": 1,
+  "store": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine/build/mcp-world/store",
+  "textured_slots": 0,
+  "triangles": 40
+}

@@ -191,3 +191,19 @@ Studio only, cleared by every new revision); `store/studio_edits.json`; WorldBui
 
 Not verified: a person using the gizmos interactively (all input here was injected through Dear ImGui's input
 queue, the same path as the SDL backend); high-DPI scaling; many simultaneous edits; Vulkan.
+
+## Explorer essentials — resumed from 83a29ce (2026-12-09)
+
+Evidence: `docs/evidence/v1.5/windows/explorer-essentials/`. Native build PASS (single worker, 40% job CPU cap;
+peak job commit 949 MB). Both D3D11 and D3D12 rendered the building fixture, real Castlefield brick arch
+(6,712 triangles, collision overlay) and Liverpool Road asphalt (180 triangles, one real DDS texture slot).
+Screenshots inspected. DDS pixel regression: 8/8 each. Names exporter real Blender tests PASS, including an
+injected post-publish write failure that leaves the successful revision intact. Real copied-scene refresh:
+1,426 placements / 1,313 assets / 4 collections; source blend hash and active revision unchanged. Published
+hierarchy shown correctly (4 collections, 1,422 loose placements). Real Studio + Explorer select/frame and
+Blender selection packet PASS in one guarded job, with no revision change.
+
+Limitations: CPU orthographic sampled model preview, flat light and base colour/texture only; no normal/ORM,
+Window parallax or alpha material rendering. Painter sorting is approximate. All 1,330 copied-world assets
+have one LOD: LOD 0 and out-of-range clamping tested, genuine multi-LOD switching not yet exercised. Human
+interaction/high-DPI/Vulkan remain unverified. This gate does not repeat every earlier Claude milestone.

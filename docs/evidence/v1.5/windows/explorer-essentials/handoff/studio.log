@@ -1,0 +1,17 @@
+[    0.000] info  Bobbin Mill 1.0 | world C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-world | data C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\data
+[    1.384] info  renderer: d3d11 on NVIDIA GeForce RTX 3070 (vendor 0x10de device 0x2484, adapter-reported local 8018 MiB)
+[    1.392] info  studio inbox: listening in C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-world\store\studio_inbox
+[    1.480] info  revision 820d7b7980db validated: 131 objects checked in 0.08 s
+[    1.480] info  world: revision 820d7b7980db, 82 placements in 4 cells, 0 always resident
+[    1.480] info  event: revision 820d7b7980db active
+[    1.497] info  event: player 5b0b6d3e-7a52-4c55-9a0f-000000000001 spawned at (-6.00, 0.20, 5.00)
+[    1.498] info  event: vehicle 'hatchback' ready
+[    1.498] info  event: vehicle 'hatchback' ready
+[    1.501] info  event: revision 820d7b7980db acknowledged active
+[    2.900] info  studio inbox: request explorer-17968577083528428 (2 steps)
+[    2.999] info  studio: selection 3250b80e-4493-4938-b9a8-d80b6caabbda via studio script
+[    2.999] info  studio step select: PASS
+[    3.110] info  studio step frame: PASS
+[    3.121] info  studio inbox: request explorer-17968577083528428 finished
+[    3.327] info  studio inbox: request handoff-quit-7730092a5af047aca03d04a61e5ab881 (1 steps)
+[    3.827] info  studio step quit: PASS

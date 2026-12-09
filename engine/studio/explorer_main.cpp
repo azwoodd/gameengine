@@ -167,6 +167,8 @@ struct Preview {
                             auto t=parse_dds(store.read_object(md.tex_base));
                             std::uint32_t mip=0;
                             while(mip+1<t.mips.size()&&std::max(t.mips[mip].width,t.mips[mip].height)>kPreviewTexturePx)++mip;
+                            require(std::max(t.mips[mip].width,t.mips[mip].height)<=kPreviewTexturePx,
+                                    "Texture has no mip within the 256 px model-preview budget");
                             slot.tex=renderer.create_ui_image(t,mip,1,true);slot.tex_px=std::max(t.mips[mip].width,t.mips[mip].height);
                             ++textured;
                         }catch(const std::exception& e){details.push_back(format("Slot %zu texture not shown: %s",s,e.what()));}
@@ -300,7 +302,7 @@ struct SourceInfo {
     std::map<std::string,std::string> placement_names, asset_names, collection_names, placement_collection;
     std::map<std::string,json> asset_source;  // latest WorldBuilder record per asset (GLB, collision mode, LOD)
     std::string note;
-    void load(const fs::path& store_root){
+    void load(const fs::path& store_root,const std::string& active){
         *this=SourceInfo{};
         const auto wb=store_root.parent_path()/"source"/"worldbuilder";
         auto names=read_json_bounded(wb/"names.json");
@@ -320,6 +322,7 @@ struct SourceInfo {
         auto state=read_json_bounded(wb/"state.json");
         if(state.is_object()&&state.contains("revisions")&&state["revisions"].is_object()){
             for(auto& [digest,rev]:state["revisions"].items()){
+                if(digest!=active)continue; // hashes are not chronological; never show another revision's source
                 if(!rev.is_object()||!rev.contains("assets")||!rev["assets"].is_object())continue;
                 for(auto& [id,rec]:rev["assets"].items())if(rec.is_object()){auto copy=rec;copy["revision"]=digest;asset_source[id]=copy;}
             }
@@ -363,7 +366,7 @@ struct Explorer {
             if(!active)throw DataError("No active revision");
             auto r=store.load(*active);
             studio::Catalogue next;next.rebuild(*r);
-            SourceInfo info;info.load(store.root());
+            SourceInfo info;info.load(store.root(),r->digest);
             // Readable names are searchable too.
             for(std::size_t i=0;i<r->assets.size();++i)if(auto n=info.asset(r->assets[i].id);!n.empty())next.asset_keys[i]+=" "+studio::lower(n);
             for(std::size_t i=0;i<r->placements.size();++i)if(auto n=info.placement(r->placement_ids[i]);!n.empty())next.placement_keys[i]+=" "+studio::lower(n);
@@ -414,11 +417,14 @@ struct Explorer {
     }
     bool studio_listening()const{
         auto hb=read_json_bounded(store.root()/"studio_inbox"/"heartbeat.json");
-        return hb.is_object()&&hb.contains("time")&&hb["time"].is_number()&&unix_now()-hb["time"].get<double>()<3.0;
+        if(!hb.is_object()||!hb.contains("time")||!hb["time"].is_number()||!revision)return false;
+        const double age=unix_now()-hb["time"].get<double>();
+        return std::isfinite(age)&&age>=0&&age<3.0&&str_at(hb,"revision")==revision->digest;
     }
     bool locate_in_studio(){
         auto pi=placement_for_selection();
         if(pi==studio::none){handoff="Nothing placed to locate (this model has no instances).";return false;}
+        if(store.active().value_or("")!=revision->digest){handoff="The active revision changed: Reload first.";return false;}
         if(!studio_listening()){handoff="Studio is not listening. Start it with the engine MCP inbox: Run-StudioScript.ps1 -World <world> -Inbox -OutDir <dir> (or Start-BobbinMill.ps1 -Studio).";return false;}
         const auto id="explorer-"+std::to_string(std::chrono::system_clock::now().time_since_epoch().count());
         json req={{"version",1},{"id",id},{"steps",json::array({
@@ -474,18 +480,20 @@ struct Explorer {
             for(std::size_t s=0;s<a.materials.size();++s){
                 auto mi=a.materials[s];if(mi>=r.materials.size())continue;
                 ImGui::PushID(int(s));
-                if(ImGui::SmallButton("open"))go(1,mi);
+                bool open=ImGui::SmallButton("open");
                 ImGui::SameLine();const auto& m=r.materials[mi];
                 ImGui::TextWrapped("Slot %zu: %s%s%s%s",s,m.name.c_str(),m.tex_base.empty()?"":" | base",m.tex_normal.empty()?"":" | normal",m.tex_orm.empty()?"":" | ORM");
                 ImGui::PopID();
+                if(open){ImGui::TreePop();go(1,mi);return;}
             }
             ImGui::TreePop();
         }
         if(ImGui::TreeNode("users","Used by %u placements",cat.uses[selected])){
             int shown=0;
             for(std::uint32_t i=0;i<r.placements.size()&&shown<50;++i)if(r.placements[i].asset==selected){
-                ImGui::PushID(int(i));if(ImGui::SmallButton("open"))go(2,i);ImGui::SameLine();
+                ImGui::PushID(int(i));bool open=ImGui::SmallButton("open");ImGui::SameLine();
                 ImGui::TextUnformatted(label(2,i).c_str());ImGui::PopID();++shown;
+                if(open){ImGui::TreePop();go(2,i);return;}
             }
             if(cat.uses[selected]>50)ImGui::TextDisabled("... first 50 shown");
             ImGui::TreePop();
@@ -502,8 +510,9 @@ struct Explorer {
         for(std::uint32_t i=0;i<r.assets.size();++i)for(auto mi:r.assets[i].materials)if(mi==selected){users.push_back(i);break;}
         if(ImGui::TreeNode("musers","Used by %zu models",users.size())){
             for(std::size_t n=0;n<users.size()&&n<100;++n){
-                ImGui::PushID(int(users[n]));if(ImGui::SmallButton("open"))go(0,users[n]);ImGui::SameLine();
+                ImGui::PushID(int(users[n]));bool open=ImGui::SmallButton("open");ImGui::SameLine();
                 ImGui::TextUnformatted(label(0,users[n]).c_str());ImGui::PopID();
+                if(open){ImGui::TreePop();go(0,users[n]);return;}
             }
             ImGui::TreePop();
         }

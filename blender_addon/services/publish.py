@@ -318,6 +318,11 @@ def start_publish(context, plan, on_finish=None):
                 except ReferenceError:
                     pass
             state.save()
+            try:
+                from . import explorer_names
+                explorer_names.update(scene, plan["root"])
+            except Exception as exc:
+                task.note(f"Published successfully; Explorer names could not be refreshed: {exc}")
             task.revision = rev
             _set_last("published", f"{exit_message(0)} {rev[:12]} ({plan['mode'].lower()})", rev, plan.get("summary"))
             from . import large_world   # V1.4: published objects are no longer "modified"

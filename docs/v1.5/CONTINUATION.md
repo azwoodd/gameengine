@@ -134,3 +134,22 @@ The Windows guard now samples whole-system CPU and stops its child tree at >=89%
 job CPU/memory caps, 4 GiB free-memory floor and mutex. One build stopped at 89.1%; a 40% job-cap retry passed.
 Sampling cannot prevent instantaneous unrelated-process spikes. Guard audit 5/5 and counter maths 4/4 passed.
 Do not disable this guard to complete a build. Keep heavy work sequential.
+
+## Sixth checkpoint — Explorer essentials and Claude handoff verified (2026-12-09)
+
+Resumed from clean pushed `83a29ce`, not the older checkpoint. Claude's intervening completed milestones are
+geographic preview v2 (`2a2e822`), Window material (`928633e`), building workflow (`3f4e88f`), road/ground-layer
+hardening (`612da8b`) and opt-in engine MCP writes (`f42d88b`). Their guides and committed evidence remain
+under `docs/v1.5/` and `docs/evidence/v1.5/windows/`; they were not all re-run in this Explorer gate.
+
+The previously untested shaded Explorer now ran on D3D11 and D3D12, including real textured Castlefield
+geometry, collision, readable labels, published hierarchy, and Studio/Blender handoff. DDS regressions pass
+8/8 per backend. Added the missing WorldBuilder names exporter and explicit refresh operator. Fixed newly
+found Explorer defects: provenance from the wrong revision, acceptance of future/stale Studio heartbeat,
+active-revision mismatch on Locate, dependency navigation continuing with changed selection, and a base
+texture without a bounded mip. Guide and honest limits: `EXPLORER.md`; evidence: `explorer-essentials/`.
+
+Next: measured engine improvement and bounded Lua foundation; guarded launchers, package and user guide;
+consolidated vault/project records. Keep the 89% guard, one heavy job, original/V1.4 preservation, and the
+356 unpublished LAG material changes intact. The Studio MCP job expires after one hour and holds the heavy-job
+mutex. The road audit's two Duke Street clearance findings are gameplay-default findings, not engineering certification.

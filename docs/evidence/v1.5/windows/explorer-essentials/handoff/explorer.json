@@ -1,0 +1,23 @@
+{
+  "collision": "",
+  "collision_edges": 0,
+  "details": [],
+  "digest": "",
+  "edges": 0,
+  "error": "",
+  "handoff": "Asked Studio to select and frame 3250b80e-4493-4938-b9a8-d80b6caabbda.",
+  "handoff_blender": "Sent to WorldBuilder. In Blender choose WorldBuilder > Select Studio entity, then Open isolated Studio edit session.",
+  "inspected": true,
+  "label": "3250b80e-4493-4938-b9a8-d80b6caabbda",
+  "locate_studio": true,
+  "lod_shown": -1,
+  "lods": [],
+  "object": "mesh",
+  "open_blender": true,
+  "selected": true,
+  "selection": "3250b80e-4493-4938-b9a8-d80b6caabbda",
+  "slots": 0,
+  "store": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\mcp-world\\store",
+  "textured_slots": 0,
+  "triangles": 0
+}
