@@ -4,7 +4,7 @@
     {"do": "status", "delay": 1.0},
     {"do": "select", "placement": "{{PLACEMENT}}"},
     {"do": "inspect", "out": "before-inspect.json"},
-    {"do": "frame", "yaw": 63, "pitch": 0, "margin": 1.4, "screen_x": 0.35},
+    {"do": "frame", "yaw": 63, "pitch": 0, "margin": 1.4},
     {"do": "wait_streaming", "timeout": 40, "delay": 1.0},
     {"do": "view", "bounds": true},
     {"do": "screenshot", "path": "before-selected.png", "delay": 1.0},

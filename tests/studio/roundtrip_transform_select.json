@@ -1,0 +1,69 @@
+{
+ "comment": "V1.5 Phase B round trip, part 1 for a transform edit (template: Run-StudioRoundTrip.ps1 -Edit Transform fills {{PLACEMENT}}). Select a real placement, move it 2 m along X, turn it 30 deg and scale it x1.25 with the viewport gizmos (injected mouse input), then send the staged edit to WorldBuilder (store/studio_edits.json).",
+ "steps": [
+  {
+   "do": "status",
+   "delay": 1.0
+  },
+  {
+   "do": "select",
+   "placement": "{{PLACEMENT}}"
+  },
+  {
+   "do": "inspect",
+   "out": "before-inspect.json"
+  },
+  {
+   "do": "frame",
+   "yaw": 63,
+   "pitch": -25,
+   "margin": 2.4
+  },
+  {
+   "do": "wait_streaming",
+   "timeout": 40,
+   "delay": 1.0
+  },
+  {
+   "do": "drag_gizmo",
+   "tool": "move",
+   "handle": "x",
+   "distance": 2.0
+  },
+  {
+   "do": "drag_gizmo",
+   "tool": "rotate",
+   "handle": "y",
+   "deg": 30
+  },
+  {
+   "do": "drag_gizmo",
+   "tool": "scale",
+   "handle": "y",
+   "factor": 1.25
+  },
+  {
+   "do": "wait_streaming",
+   "timeout": 30
+  },
+  {
+   "do": "inspect",
+   "out": "staged-inspect.json"
+  },
+  {
+   "do": "screenshot",
+   "path": "staged.png",
+   "delay": 1.0
+  },
+  {
+   "do": "edits",
+   "expect": 1
+  },
+  {
+   "do": "send_edits"
+  },
+  {
+   "do": "quit"
+  }
+ ]
+}

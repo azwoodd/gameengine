@@ -12,6 +12,9 @@ The world's own .blend is opened but never saved; scene copies go to WORKDIR. Ph
   edit        the session bootstrap in a fresh Blender; raise the roof by +3 m; save edit.blend
   apply       authoring scene: import preview, explicit apply, review the Delta plan (exactly this building),
               export its GLB; nothing is published; writes applied.blend (that object only) + plan.json
+  transform   (instead of export/edit/apply) authoring scene: Apply Studio edits from the store/studio_edits.json
+              Studio wrote (move/rotate/scale staged with the gizmos), review the Delta plan (exactly this
+              placement, no asset); writes applied.blend + plan.json
   publish     light scene holding only the applied building (the authoring scene plus a running engine would
               cross the 4 GiB guard floor on a 16 GB machine): the Publish Selected operator, the same Delta
               document as the authoring-scene plan, index diff against the parent, runtime ack
@@ -144,8 +147,9 @@ def mesh_summary(obj):
             "matrix_world": [list(r) for r in obj.matrix_world]}
 
 
-def review_plan(plan, asset_before):
-    """The Delta must hold exactly the edited building: one new asset and its placement, nothing else."""
+def review_plan(plan, asset_before, transform=False):
+    """The Delta must hold exactly the edited object: one new asset and its placement (a geometry edit) or only
+    its placement (a transform edit), nothing else."""
     summary = plan.get("summary") or {}
     note(f"delta plan summary {summary}; notes {plan.get('notes')}")
     check(not plan.get("nothing") and plan["mode"] == "DELTA", "a Delta with changes is planned")
@@ -153,6 +157,12 @@ def review_plan(plan, asset_before):
     check(summary.get("deletes", 0) == 0 and summary.get("features", 0) == 0 and summary.get("collections", 0) == 0,
           "plan has no deletions, feature or collection changes")
     check(summary.get("materials", 0) == 0, "plan changes no material")
+    if transform:
+        check(summary.get("assets", 0) == 0 and summary.get("placements") == 1, "plan changes exactly one placement, no asset")
+        placement = next(op["value"] for op in ops if op["kind"] == "placement")
+        check(placement["id"] == PLACEMENT and placement["asset"] == asset_before,
+              "the placement is the Studio selection and keeps its asset")
+        return None, placement
     check(summary.get("assets") == 1 and summary.get("placements") == 1, "plan changes exactly one asset and one placement")
     asset = next(op["value"] for op in ops if op["kind"] == "asset")
     placement = next(op["value"] for op in ops if op["kind"] == "placement")
@@ -324,6 +334,38 @@ elif PHASE == "apply":
     # Only the applied object and what it uses (a full 100 MB scene copy would cross the guard's memory floor).
     bpy.data.libraries.write(str(WORK / "applied.blend"), {original}, path_remap="ABSOLUTE", fake_user=True)
 
+elif PHASE == "transform":
+    from blender_addon.services.studio_sync import read_edits, runtime_close
+    from blender_addon.services.manifest import compile_placement
+    from blender_addon.operators.studio_sync import runtime_transform
+    packet = read_edits(WORLD)  # what Studio wrote; same validation as the operator
+    check([e["placement"] for e in packet["edits"]] == [PLACEMENT], "Studio sent exactly this placement")
+    edit = packet["edits"][0]
+    open_scene(BLEND)
+    original = find_original()
+    src = mesh_summary(original)
+    check(runtime_close(runtime_transform(original), edit["before"]), "scene object sits at the transform Studio edited from")
+    others = {o.name: o.matrix_world.copy() for o in bpy.data.objects if o != original}
+    check(bpy.ops.bobbin.apply_studio_edits() == {"FINISHED"}, "Apply Studio edits")
+    check(active() == before_active, "applying edits publishes nothing")
+    after = mesh_summary(original)
+    check(runtime_close(runtime_transform(original), edit["after"]), "object now at the staged runtime transform")
+    check(after["fingerprint"] == src["fingerprint"] and after["asset"] == src["asset"] and after["materials"] == src["materials"]
+          and after["collections"] == src["collections"], "geometry, asset, materials and collections untouched")
+    moved = [n for n, m in others.items() if n in bpy.data.objects and bpy.data.objects[n].matrix_world != m]
+    check(not moved, f"no other object moved ({len(others)} checked)")
+    check([o.name for o in bpy.context.selected_objects] == [original.name], "exactly the edited object is selected")
+    plan = publish.prepare_publish(bpy.context, "SELECTED", None, "DELTA")
+    _, placement = review_plan(plan, src["asset"], transform=True)
+    compiled = compile_placement(placement, 1.0)
+    check(runtime_close({"runtime_m": compiled["runtime_m"], "rotation_xyzw": compiled["rotation_xyzw"],
+                         "scale": compiled["scale"]}, edit["after"]), "planned placement record = the Studio edit")
+    check(plan["exported"] == 0, "nothing exported (transform only)")
+    check(active() == before_active, "plan review publishes nothing")
+    record("apply", {"mode": "transform", "source": src, "after": after, "edit": edit})
+    record("plan", {"summary": plan["summary"], "notes": plan["notes"], "document": plan["document"]})
+    bpy.data.libraries.write(str(WORK / "applied.blend"), {original}, path_remap="ABSOLUTE", fake_user=True)
+
 elif PHASE == "publish":
     light_scene()
     reviewed = json.loads((WORK / "plan.json").read_text(encoding="utf-8"))
@@ -338,9 +380,10 @@ elif PHASE == "publish":
     select_only([obj])
     light = mesh_summary(obj)
     check(light["fingerprint"] == apply_doc["after"]["fingerprint"], "light scene holds the applied geometry")
-    check(light["matrix_world"] == apply_doc["after"]["matrix_world"], "light scene holds the original placement transform")
+    transform = apply_doc.get("mode") == "transform"
+    check(light["matrix_world"] == apply_doc["after"]["matrix_world"], "light scene holds the reviewed placement transform")
     plan = publish.prepare_publish(bpy.context, "SELECTED", None, "DELTA")
-    review_plan(plan, apply_doc["source"]["asset"])
+    review_plan(plan, apply_doc["source"]["asset"], transform)
     if plan["document"] != reviewed["document"]:
         record("plan_light", {"summary": plan["summary"], "document": plan["document"]})
         for mine, theirs in zip(plan["document"]["operations"], reviewed["document"]["operations"]):
@@ -361,13 +404,21 @@ elif PHASE == "publish":
     old_p, cur_p = {p["id"]: p for p in old["placements"]}, {p["id"]: p for p in cur["placements"]}
     changed = sorted(pid for pid in old_p.keys() | cur_p.keys() if old_p.get(pid) != cur_p.get(pid))
     check(changed == [PLACEMENT], f"only the Studio placement changed among {len(cur_p)} placements")
-    check(set(cur["assets"]) - set(old["assets"]) == {cur_p[PLACEMENT]["asset"]}, "exactly one asset added")
+    if transform:
+        check(set(cur["assets"]) == set(old["assets"]) and cur_p[PLACEMENT]["asset"] == old_p[PLACEMENT]["asset"],
+              "no asset added; the placement keeps its asset")
+        e = apply_doc["edit"]["after"]
+        n = cur_p[PLACEMENT]
+        check(max(abs(a - b) for a, b in zip(n["runtime_m"], e["runtime_m"])) < 1e-3 and abs(n["scale"] - e["scale"]) < 1e-5,
+              f"published runtime transform = the Studio edit ({n['runtime_m']}, scale {n['scale']})")
+    else:
+        check(set(cur["assets"]) - set(old["assets"]) == {cur_p[PLACEMENT]["asset"]}, "exactly one asset added")
     check(all(cur["assets"].get(a) == r for a, r in old["assets"].items()),
           f"all {len(old['assets'])} prior asset records unchanged (old asset kept for other users and rollback)")
     for key in ("materials", "features", "collections"):
         check(old.get(key) == cur.get(key), f"{key} unchanged")
     record("index_diff", {"changed_placements": changed, "old": old_p[PLACEMENT], "new": cur_p[PLACEMENT],
-                          "new_asset": cur["assets"][cur_p[PLACEMENT]["asset"]]})
+                          "asset": cur["assets"][cur_p[PLACEMENT]["asset"]]})
     if os.environ.get("BOBBIN_EXPECT_ACK") == "1":
         ack = wait_ack(new, float(os.environ.get("BOBBIN_ACK_TIMEOUT", "180")))
         record("ack", {"ack": ack, "seconds_after_publish": time.time() - t})

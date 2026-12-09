@@ -3,7 +3,7 @@
   "steps": [
     {"do": "status", "delay": 1.0},
     {"do": "select", "placement": "{{PLACEMENT}}"},
-    {"do": "frame", "yaw": 63, "pitch": 0, "margin": 1.8, "screen_x": 0.35},
+    {"do": "frame", "yaw": 63, "pitch": -20, "margin": 2.4},
     {"do": "wait_streaming", "timeout": 40, "delay": 1.0},
     {"do": "view", "bounds": true},
     {"do": "screenshot", "path": "A-original.png", "delay": 1.0},
