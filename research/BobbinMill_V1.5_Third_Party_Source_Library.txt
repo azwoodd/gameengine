@@ -17192,3 +17192,3655 @@ impl Drop for DummyGuard {
 ----- END SOURCE src/profiling.rs -----
 
 Expansion batch: 15 files. Missing none.
+
+===== EXPANDED AUDIT poro/nAIVE @ 8d9ae5e5391f0ba745f015563e071cf0e2fe1f64 =====
+MIT core/client/sim/runtime per upstream README; BSL server excluded. Data-defined render passes and dependency ordering, Lua lifecycle and bindings, MCP and agent benchmark. Do not expose unrestricted file/process operations to gameplay scripts.
+
+----- BEGIN SOURCE crates/naive-client/src/pipeline/def.rs -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/crates/naive-client/src/pipeline/def.rs
+BLOB 0138d3761ef3a74f77be8bc460ef9503bb8d7c1d
+use std::collections::HashMap;
+use std::path::Path;
+
+use serde::Deserialize;
+
+// ---------------------------------------------------------------------------
+// Pipeline YAML serde types
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+pub struct PipelineFile {
+    pub version: u32,
+    #[serde(default)]
+    pub settings: PipelineSettings,
+    #[serde(default)]
+    pub resources: Vec<ResourceDef>,
+    pub passes: Vec<PassDef>,
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+pub struct PipelineSettings {
+    #[serde(default = "default_resolution")]
+    pub resolution: [u32; 2],
+    #[serde(default = "default_true")]
+    pub vsync: bool,
+    #[serde(default = "default_60")]
+    pub max_fps: u32,
+    #[serde(default)]
+    pub hdr: bool,
+}
+
+impl Default for PipelineSettings {
+    fn default() -> Self {
+        Self {
+            resolution: default_resolution(),
+            vsync: true,
+            max_fps: 60,
+            hdr: false,
+        }
+    }
+}
+
+fn default_resolution() -> [u32; 2] {
+    [1280, 720]
+}
+fn default_true() -> bool {
+    true
+}
+fn default_60() -> u32 {
+    60
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+pub struct ResourceDef {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub resource_type: String,
+    pub format: String,
+    #[serde(default = "default_viewport")]
+    pub size: String,
+}
+
+fn default_viewport() -> String {
+    "viewport".to_string()
+}
+
+#[derive(Debug, Deserialize)]
+#[allow(dead_code)]
+pub struct PassDef {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub pass_type: String,
+    pub shader: String,
+    #[serde(default)]
+    pub inputs: HashMap<String, String>,
+    #[serde(default)]
+    pub outputs: HashMap<String, String>,
+    #[serde(default)]
+    pub sort: Option<String>,
+    #[serde(default)]
+    pub cull: Option<String>,
+    #[serde(default)]
+    pub dispatch: Option<String>,
+    /// How a splat pass draws: `tiles` (the default for the engine's splat
+    /// shader) blends each screen tile in compute (`splat::raster`);
+    /// `quads` draws a quad per splat, as a project's own splat shader
+    /// always does.
+    #[serde(default)]
+    pub raster: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Pipeline error type
+// ---------------------------------------------------------------------------
+
+#[derive(Debug)]
+pub enum PipelineError {
+    IoError(std::io::Error),
+    ParseError(serde_norway::Error),
+    DagCycle(String),
+    InvalidFormat(String),
+    ShaderError(String),
+}
+
+impl std::fmt::Display for PipelineError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::IoError(e) => write!(f, "Pipeline IO error: {}", e),
+            Self::ParseError(e) => write!(f, "Pipeline parse error: {}", e),
+            Self::DagCycle(msg) => write!(f, "Pipeline DAG cycle: {}", msg),
+            Self::InvalidFormat(msg) => write!(f, "Invalid format: {}", msg),
+            Self::ShaderError(msg) => write!(f, "Shader error: {}", msg),
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Pipeline YAML loading
+// ---------------------------------------------------------------------------
+
+pub fn load_pipeline(path: &Path) -> Result<PipelineFile, PipelineError> {
+    let contents = naive_core::files::read_to_string(path).map_err(PipelineError::IoError)?;
+    let pipeline: PipelineFile =
+        serde_norway::from_str(&contents).map_err(PipelineError::ParseError)?;
+    tracing::info!(
+        "Loaded pipeline v{} with {} passes and {} resources",
+        pipeline.version,
+        pipeline.passes.len(),
+        pipeline.resources.len()
+    );
+    Ok(pipeline)
+}
+
+// ---------------------------------------------------------------------------
+// DAG builder -- topological sort via Kahn's algorithm
+// ---------------------------------------------------------------------------
+
+/// Build an execution order for the passes using topological sort.
+///
+/// Dependencies are inferred from outputs -> inputs: if pass B lists an input
+/// whose value matches the name of a resource that pass A writes to, then
+/// A must execute before B. Special values "auto" and "swapchain" are not
+/// considered resources produced by other passes.
+pub fn build_dag(passes: &[PassDef]) -> Result<Vec<usize>, PipelineError> {
+    let n = passes.len();
+
+    // Map: resource_name -> index of the pass that produces it
+    let mut producer: HashMap<&str, usize> = HashMap::new();
+    for (i, pass) in passes.iter().enumerate() {
+        for resource_name in pass.outputs.values() {
+            if resource_name != "swapchain" {
+                producer.insert(resource_name.as_str(), i);
+            }
+        }
+    }
+
+    // Build adjacency list and in-degree counts
+    let mut adj: Vec<Vec<usize>> = vec![vec![]; n];
+    let mut in_degree: Vec<usize> = vec![0; n];
+
+    for (i, pass) in passes.iter().enumerate() {
+        for input_resource in pass.inputs.values() {
+            if input_resource == "auto" {
+                continue;
+            }
+            if let Some(&producer_idx) = producer.get(input_resource.as_str()) {
+                if producer_idx != i {
+                    adj[producer_idx].push(i);
+                    in_degree[i] += 1;
+                }
+            }
+        }
+    }
+
+    // Kahn's algorithm
+    let mut queue: Vec<usize> = Vec::new();
+    for (i, &deg) in in_degree.iter().enumerate() {
+        if deg == 0 {
+            queue.push(i);
+        }
+    }
+
+    let mut order: Vec<usize> = Vec::with_capacity(n);
+    while let Some(node) = queue.pop() {
+        order.push(node);
+        for &neighbor in &adj[node] {
+            in_degree[neighbor] -= 1;
+            if in_degree[neighbor] == 0 {
+                queue.push(neighbor);
+            }
+        }
+    }
+
+    if order.len() != n {
+        return Err(PipelineError::DagCycle(
+            "Cycle detected in render pass dependencies".to_string(),
+        ));
+    }
+
+    Ok(order)
+}
+
+----- END SOURCE crates/naive-client/src/pipeline/def.rs -----
+
+----- BEGIN SOURCE crates/naive-sim/src/scripting/lifecycle.rs -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/crates/naive-sim/src/scripting/lifecycle.rs
+BLOB 16fffe7592f30256e7a8e3534863fca161e416ba
+//! Lua lifecycle API registration.
+
+use super::{ScriptRuntime, SharedEntityCommandQueue, SharedEntityPoolManager, SharedSceneWorld};
+use crate::components::{Health, Transform};
+use crate::world::{PoolOp, ProjectileSpawnCommand};
+use mlua::prelude::*;
+
+impl ScriptRuntime {
+    /// Register entity lifecycle commands (spawn, destroy, visibility, pooling)
+    /// that are deferred via the EntityCommandQueue.
+    pub fn register_entity_command_api(
+        &self,
+        scene_world: SharedSceneWorld,
+        cmd_queue: SharedEntityCommandQueue,
+        pool_manager: SharedEntityPoolManager,
+    ) -> Result<(), String> {
+        let globals = self.lua.globals();
+        let entity_table: LuaTable = globals.get("entity").map_err(|e| e.to_string())?;
+
+        // entity.spawn(id, mesh, material, x, y, z, sx, sy, sz)
+        let cmd = cmd_queue.clone();
+        let spawn_fn = self
+            .lua
+            .create_function(
+                move |_,
+                      (id, mesh, mat, x, y, z, sx, sy, sz): (
+                    String,
+                    String,
+                    String,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                )| {
+                    let mut cmd = cmd.borrow_mut();
+                    cmd.spawns.push(crate::world::SpawnCommand {
+                        id,
+                        mesh,
+                        material: mat,
+                        position: [x, y, z],
+                        scale: [sx, sy, sz],
+                        collider: None,
+                        rigid_body: None,
+                        script: None,
+                    });
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("spawn", spawn_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.spawn_ex(config_table) — spawn with optional collider, rigid_body, and script
+        // config_table: { id, mesh, material, position={x,y,z}, scale={x,y,z},
+        //   collider={shape, half_extents, radius, is_trigger, restitution, friction},
+        //   rigid_body="dynamic"|"fixed"|"kinematic", script="logic/foo.lua" }
+        let cmd = cmd_queue.clone();
+        let spawn_ex_fn = self
+            .lua
+            .create_function(move |_, tbl: LuaTable| {
+                let id: String = tbl
+                    .get("id")
+                    .map_err(|e| mlua::Error::runtime(format!("spawn_ex: missing id: {}", e)))?;
+                let mesh: String = tbl
+                    .get("mesh")
+                    .unwrap_or_else(|_| "procedural:cube".to_string());
+                let material: String = tbl
+                    .get("material")
+                    .unwrap_or_else(|_| "procedural:default".to_string());
+
+                let position = if let Ok(pos) = tbl.get::<LuaTable>("position") {
+                    [
+                        pos.get::<f32>(1).unwrap_or(0.0),
+                        pos.get::<f32>(2).unwrap_or(0.0),
+                        pos.get::<f32>(3).unwrap_or(0.0),
+                    ]
+                } else {
+                    [
+                        tbl.get::<f32>("x").unwrap_or(0.0),
+                        tbl.get::<f32>("y").unwrap_or(0.0),
+                        tbl.get::<f32>("z").unwrap_or(0.0),
+                    ]
+                };
+
+                let scale = if let Ok(s) = tbl.get::<LuaTable>("scale") {
+                    [
+                        s.get::<f32>(1).unwrap_or(1.0),
+                        s.get::<f32>(2).unwrap_or(1.0),
+                        s.get::<f32>(3).unwrap_or(1.0),
+                    ]
+                } else {
+                    [
+                        tbl.get::<f32>("sx").unwrap_or(1.0),
+                        tbl.get::<f32>("sy").unwrap_or(1.0),
+                        tbl.get::<f32>("sz").unwrap_or(1.0),
+                    ]
+                };
+
+                let collider = if let Ok(col_tbl) = tbl.get::<LuaTable>("collider") {
+                    Some(crate::world::SpawnColliderSpec {
+                        shape: col_tbl
+                            .get::<String>("shape")
+                            .unwrap_or_else(|_| "sphere".to_string()),
+                        half_extents: col_tbl.get::<LuaTable>("half_extents").ok().map(|t| {
+                            [
+                                t.get::<f32>(1).unwrap_or(0.5),
+                                t.get::<f32>(2).unwrap_or(0.5),
+                                t.get::<f32>(3).unwrap_or(0.5),
+                            ]
+                        }),
+                        radius: col_tbl.get::<f32>("radius").ok(),
+                        is_trigger: col_tbl.get::<bool>("is_trigger").unwrap_or(false),
+                        restitution: col_tbl.get::<f32>("restitution").unwrap_or(0.3),
+                        friction: col_tbl.get::<f32>("friction").unwrap_or(0.5),
+                    })
+                } else {
+                    None
+                };
+
+                let rigid_body: Option<String> = tbl.get("rigid_body").ok();
+                let script: Option<String> = tbl.get("script").ok();
+
+                let mut cmd = cmd.borrow_mut();
+                cmd.spawns.push(crate::world::SpawnCommand {
+                    id,
+                    mesh,
+                    material,
+                    position,
+                    scale,
+                    collider,
+                    rigid_body,
+                    script,
+                });
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("spawn_ex", spawn_ex_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.set_texture(id, slot, path) — swap albedo or normal texture at runtime
+        // slot: "albedo" or "normal"
+        let cmd = cmd_queue.clone();
+        let set_tex_fn = self
+            .lua
+            .create_function(move |_, (id, slot, path): (String, String, String)| {
+                let mut cmd = cmd.borrow_mut();
+                cmd.texture_swaps.push(crate::world::TextureSwapCommand {
+                    entity_id: id,
+                    slot,
+                    texture_path: path,
+                });
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("set_texture", set_tex_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.destroy(id)
+        let cmd = cmd_queue.clone();
+        let destroy_fn = self
+            .lua
+            .create_function(move |_, id: String| {
+                let mut cmd = cmd.borrow_mut();
+                cmd.destroys.push(id);
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("destroy", destroy_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.set_scale(id, sx, sy, sz)
+        let sw = scene_world.clone();
+        let set_scale_fn = self
+            .lua
+            .create_function(move |_, (id, sx, sy, sz): (String, f32, f32, f32)| {
+                let sw = sw.borrow_mut();
+                if let Some(&entity) = sw.entity_registry.get(&id) {
+                    if let Ok(mut transform) = sw.world.get::<&mut Transform>(entity) {
+                        transform.scale = glam::Vec3::new(sx, sy, sz);
+                        transform.dirty = true;
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("set_scale", set_scale_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.get_scale(id) -> sx, sy, sz
+        let sw = scene_world.clone();
+        let get_scale_fn = self
+            .lua
+            .create_function(move |_, id: String| {
+                let sw = sw.borrow();
+                if let Some(&entity) = sw.entity_registry.get(&id) {
+                    if let Ok(transform) = sw.world.get::<&Transform>(entity) {
+                        return Ok((transform.scale.x, transform.scale.y, transform.scale.z));
+                    }
+                }
+                Ok((1.0f32, 1.0f32, 1.0f32))
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("get_scale", get_scale_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.set_visible(id, visible)
+        let cmd = cmd_queue.clone();
+        let set_vis_fn = self
+            .lua
+            .create_function(move |_, (id, visible): (String, bool)| {
+                let mut cmd = cmd.borrow_mut();
+                cmd.visibility_updates.push((id, visible));
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("set_visible", set_vis_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.spawn_projectile(owner_id, mesh, material, ox, oy, oz, dx, dy, dz, speed, damage, lifetime, gravity)
+        type SpawnProjectileArgs = (
+            String,
+            String,
+            String,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            bool,
+        );
+        let cmd = cmd_queue.clone();
+        let spawn_proj_fn = self
+            .lua
+            .create_function(
+                move |_,
+                      (
+                    owner_id,
+                    mesh,
+                    material,
+                    ox,
+                    oy,
+                    oz,
+                    dx,
+                    dy,
+                    dz,
+                    speed,
+                    damage,
+                    lifetime,
+                    gravity,
+                ): SpawnProjectileArgs| {
+                    let mut cmd = cmd.borrow_mut();
+                    cmd.projectile_counter += 1;
+                    let id = format!("proj_{}", cmd.projectile_counter);
+                    cmd.projectile_spawns.push(ProjectileSpawnCommand {
+                        id,
+                        mesh,
+                        material,
+                        position: [ox, oy, oz],
+                        direction: [dx, dy, dz],
+                        speed,
+                        damage,
+                        lifetime,
+                        gravity,
+                        owner_id,
+                        scale: [1.0, 1.0, 1.0],
+                    });
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("spawn_projectile", spawn_proj_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.spawn_dynamic(mesh, material, x, y, z, vx, vy, vz, radius, mass, restitution, friction, lifetime)
+        // Spawns a dynamic rigid body that bounces and persists (no destroy-on-hit).
+        type SpawnDynamicArgs = (
+            String,
+            String,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+            f32,
+        );
+        let cmd = cmd_queue.clone();
+        let spawn_dyn_fn = self
+            .lua
+            .create_function(
+                move |_,
+                      (
+                    mesh,
+                    material,
+                    x,
+                    y,
+                    z,
+                    vx,
+                    vy,
+                    vz,
+                    radius,
+                    mass,
+                    restitution,
+                    friction,
+                    lifetime,
+                ): SpawnDynamicArgs| {
+                    let mut cmd = cmd.borrow_mut();
+                    cmd.dynamic_counter += 1;
+                    let id = format!("dyn_{}", cmd.dynamic_counter);
+                    cmd.dynamic_spawns.push(crate::world::DynamicSpawnCommand {
+                        id,
+                        mesh,
+                        material,
+                        position: [x, y, z],
+                        velocity: [vx, vy, vz],
+                        scale: [1.0, 1.0, 1.0],
+                        radius,
+                        mass,
+                        restitution,
+                        friction,
+                        lifetime,
+                    });
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("spawn_dynamic", spawn_dyn_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.destroy_by_prefix(prefix) - bulk destroy all entities whose ID starts with prefix
+        let sw = scene_world.clone();
+        let cmd = cmd_queue.clone();
+        let destroy_prefix_fn = self
+            .lua
+            .create_function(move |_, prefix: String| {
+                let sw = sw.borrow();
+                let mut cmd = cmd.borrow_mut();
+                let mut ids: Vec<String> = sw
+                    .entity_registry
+                    .keys()
+                    .filter(|id| id.starts_with(&prefix))
+                    .cloned()
+                    .collect();
+                // Id order, not hash order: the destroys' hooks and trigger
+                // exits then run in the same order on every run.
+                ids.sort_unstable();
+                for id in ids {
+                    cmd.destroys.push(id);
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("destroy_by_prefix", destroy_prefix_fn)
+            .map_err(|e| e.to_string())?;
+
+        // --- Tier 2: Entity Pool API ---
+
+        // entity.pool_create(name, mesh, material, count) — create pool and pre-warm
+        let cmd = cmd_queue.clone();
+        let pool_mgr = pool_manager.clone();
+        let next_pool_id = self.next_pool_id.clone();
+        let pool_create_fn = self
+            .lua
+            .create_function(
+                move |_, (name, mesh, material, count): (String, String, String, u32)| {
+                    let mut pool_mgr = pool_mgr.borrow_mut();
+                    let mut cmd = cmd.borrow_mut();
+                    pool_mgr.create_pool(&name, &mesh, &material);
+                    // Pre-warm by spawning `count` hidden entities
+                    for _ in 0..count {
+                        let i = next_pool_id.get();
+                        next_pool_id.set(i + 1);
+                        let entity_id = format!("_pool_{}_{}", name, i);
+                        cmd.spawns.push(crate::world::SpawnCommand {
+                            id: entity_id,
+                            mesh: mesh.clone(),
+                            material: material.clone(),
+                            position: [0.0, -1000.0, 0.0], // offscreen
+                            scale: [1.0, 1.0, 1.0],
+                            collider: None,
+                            rigid_body: None,
+                            script: None,
+                        });
+                    }
+                    Ok(())
+                },
+            )
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("pool_create", pool_create_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.pool_acquire(name) -> entity_id or nil
+        let sw = scene_world.clone();
+        let cmd = cmd_queue.clone();
+        let pool_mgr = pool_manager.clone();
+        let next_pool_id = self.next_pool_id.clone();
+        let pool_acquire_fn = self
+            .lua
+            .create_function(move |_, name: String| {
+                let mut pool_mgr = pool_mgr.borrow_mut();
+                let mut sw = sw.borrow_mut();
+                if let Some(entity_id) = pool_mgr.try_acquire(&name) {
+                    // Unhide the entity, mark as active
+                    if let Some(&entity) = sw.entity_registry.get(&entity_id) {
+                        let _ = sw.world.remove_one::<crate::components::Hidden>(entity);
+                        if let Ok(mut pooled) =
+                            sw.world.get::<&mut crate::components::Pooled>(entity)
+                        {
+                            pooled.active = true;
+                        }
+                        // Reset health if present
+                        if let Ok(mut health) = sw.world.get::<&mut Health>(entity) {
+                            health.current = health.max;
+                            health.dead = false;
+                        }
+                    }
+                    Ok(Some(entity_id))
+                } else {
+                    // Pool empty — spawn a new entity
+                    let mut cmd = cmd.borrow_mut();
+                    if let Some((mesh, material)) = pool_mgr.get_pool_assets(&name) {
+                        let reserved = next_pool_id.get();
+                        next_pool_id.set(reserved + 1);
+                        let entity_id = format!("_pool_{}_{}", name, reserved);
+                        cmd.spawns.push(crate::world::SpawnCommand {
+                            id: entity_id.clone(),
+                            mesh,
+                            material,
+                            position: [0.0, 0.0, 0.0],
+                            scale: [1.0, 1.0, 1.0],
+                            collider: None,
+                            rigid_body: None,
+                            script: None,
+                        });
+                        Ok(Some(entity_id))
+                    } else {
+                        Ok(None)
+                    }
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("pool_acquire", pool_acquire_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.pool_release(id) — hide + return to pool
+        let cmd = cmd_queue.clone();
+        let pool_release_fn = self
+            .lua
+            .create_function(move |_, id: String| {
+                let mut cmd = cmd.borrow_mut();
+                cmd.pool_ops.push(PoolOp::Release(id));
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("pool_release", pool_release_fn)
+            .map_err(|e| e.to_string())?;
+
+        // entity.pool_size(name) -> total, available
+        let pool_mgr = pool_manager.clone();
+        let pool_size_fn = self
+            .lua
+            .create_function(move |_, name: String| {
+                let pool_mgr = pool_mgr.borrow();
+                let (total, available) = pool_mgr.pool_size(&name);
+                Ok((total as u32, available as u32))
+            })
+            .map_err(|e| e.to_string())?;
+        entity_table
+            .set("pool_size", pool_size_fn)
+            .map_err(|e| e.to_string())?;
+
+        // --- scene.load(path) — deferred scene loading ---
+        let scene_table: LuaTable = globals.get("scene").map_err(|e| e.to_string())?;
+        let cmd = cmd_queue.clone();
+        let scene_load_fn = self
+            .lua
+            .create_function(move |_, path: String| {
+                let mut cmd = cmd.borrow_mut();
+                cmd.pending_scene_load = Some(path);
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        scene_table
+            .set("load", scene_load_fn)
+            .map_err(|e| e.to_string())?;
+
+        Ok(())
+    }
+}
+
+----- END SOURCE crates/naive-sim/src/scripting/lifecycle.rs -----
+
+----- BEGIN SOURCE crates/naive-sim/src/scripting/base.rs -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/crates/naive-sim/src/scripting/base.rs
+BLOB 54a9f019e2897ea223adc982cee71441cd525e70
+//! Lua base API registration.
+
+use super::ScriptRuntime;
+use mlua::prelude::*;
+
+impl ScriptRuntime {
+    /// Register the engine API functions into a Lua environment.
+    pub fn register_api(&self) -> Result<(), String> {
+        let globals = self.lua.globals();
+
+        // Log function
+        let log_fn = self
+            .lua
+            .create_function(|_, msg: String| {
+                tracing::info!("[Lua] {}", msg);
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        globals.set("log", log_fn).map_err(|e| e.to_string())?;
+
+        // Print override
+        let print_fn = self
+            .lua
+            .create_function(|_, args: LuaMultiValue| {
+                let strs: Vec<String> = args.iter().map(|v| format!("{:?}", v)).collect();
+                tracing::info!("[Lua] {}", strs.join("\t"));
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        globals.set("print", print_fn).map_err(|e| e.to_string())?;
+
+        // math.lerp(a, b, t) -> number
+        let math_table: LuaTable = globals.get("math").map_err(|e| e.to_string())?;
+        let lerp_fn = self
+            .lua
+            .create_function(|_, (a, b, t): (f64, f64, f64)| Ok(a + (b - a) * t))
+            .map_err(|e| e.to_string())?;
+        math_table.set("lerp", lerp_fn).map_err(|e| e.to_string())?;
+
+        // math.clamp(value, min, max) -> number
+        let clamp_fn = self
+            .lua
+            .create_function(|_, (value, min, max): (f64, f64, f64)| Ok(value.max(min).min(max)))
+            .map_err(|e| e.to_string())?;
+        math_table
+            .set("clamp", clamp_fn)
+            .map_err(|e| e.to_string())?;
+
+        // Shared game state table (accessible from all script environments via globals metatable)
+        let game_table = self.lua.create_table().map_err(|e| e.to_string())?;
+        game_table
+            .set("player_health", 100)
+            .map_err(|e| e.to_string())?;
+        game_table
+            .set("game_over", false)
+            .map_err(|e| e.to_string())?;
+        game_table
+            .set("level_complete", false)
+            .map_err(|e| e.to_string())?;
+        globals.set("game", game_table).map_err(|e| e.to_string())?;
+
+        Ok(())
+    }
+}
+
+----- END SOURCE crates/naive-sim/src/scripting/base.rs -----
+
+----- BEGIN SOURCE crates/naive-sim/src/scripting/events.rs -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/crates/naive-sim/src/scripting/events.rs
+BLOB 765358c383f2dfaa9cbac46108c235cb60b22a38
+//! Lua events API registration.
+
+use super::{EventSubscriptions, ScriptRuntime, SharedEventBus};
+use mlua::prelude::*;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+impl ScriptRuntime {
+    /// Register event bus API (events.emit, events.on, events.off).
+    pub fn register_event_api(
+        &self,
+        event_bus: SharedEventBus,
+        lua_listeners: Rc<RefCell<HashMap<String, Vec<mlua::RegistryKey>>>>,
+        next_listener_id: Rc<RefCell<u64>>,
+        listener_id_map: Rc<RefCell<HashMap<u64, (String, usize)>>>,
+    ) -> Result<(), String> {
+        let globals = self.lua.globals();
+        let events_table = self.lua.create_table().map_err(|e| e.to_string())?;
+        *self.subscriptions.borrow_mut() = Some(EventSubscriptions {
+            listeners: lua_listeners.clone(),
+            ids: listener_id_map.clone(),
+        });
+
+        // events.emit(event_type, data_table)
+        let bus = event_bus.clone();
+        let emit_fn = self
+            .lua
+            .create_function(move |_, (event_type, data): (String, LuaTable)| {
+                let mut bus = bus.borrow_mut();
+                let mut map = HashMap::new();
+                for (key, val) in data.pairs::<String, LuaValue>().flatten() {
+                    let json_val = match val {
+                        LuaValue::Integer(i) => {
+                            serde_json::Value::Number(serde_json::Number::from(i))
+                        }
+                        LuaValue::Number(n) => serde_json::Number::from_f64(n)
+                            .map(serde_json::Value::Number)
+                            .unwrap_or(serde_json::Value::Null),
+                        LuaValue::String(s) => {
+                            serde_json::Value::String(s.to_string_lossy().to_string())
+                        }
+                        LuaValue::Boolean(b) => serde_json::Value::Bool(b),
+                        _ => serde_json::Value::Null,
+                    };
+                    map.insert(key, json_val);
+                }
+                bus.emit(&event_type, map);
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        events_table
+            .set("emit", emit_fn)
+            .map_err(|e| e.to_string())?;
+
+        // events.on(event_type, callback) -> listener_id
+        let listeners = lua_listeners.clone();
+        let next_id = next_listener_id.clone();
+        let id_map = listener_id_map.clone();
+        let owners = self.listener_owners.clone();
+        let environments = self.listener_environments.clone();
+        let active_entity = self.active_entity.clone();
+        let on_fn = self
+            .lua
+            .create_function(move |lua, (event_type, callback): (String, LuaFunction)| {
+                let mut listeners = listeners.borrow_mut();
+                let mut next_id = next_id.borrow_mut();
+                let mut id_map = id_map.borrow_mut();
+
+                let owner = active_entity.get();
+                let environment = callback.environment();
+                let active = active_entity.clone();
+                let wrapped = lua.create_function(move |_, args: LuaMultiValue| {
+                    struct Restore<'a>(
+                        &'a std::cell::Cell<Option<hecs::Entity>>,
+                        Option<hecs::Entity>,
+                    );
+                    impl Drop for Restore<'_> {
+                        fn drop(&mut self) {
+                            self.0.set(self.1);
+                        }
+                    }
+                    let _restore = Restore(&active, active.replace(owner));
+                    callback.call::<()>(args)
+                })?;
+                let owned_key = lua
+                    .create_registry_value(wrapped)
+                    .map_err(mlua::Error::external)?;
+                let list = listeners.entry(event_type.clone()).or_default();
+                let index = list.len();
+                list.push(owned_key);
+
+                let listener_id = *next_id;
+                *next_id += 1;
+                id_map.insert(listener_id, (event_type, index));
+                if let Some(owner) = owner {
+                    owners.borrow_mut().insert(listener_id, owner);
+                    if let Some(environment) = environment {
+                        environments.borrow_mut().insert(listener_id, environment);
+                    }
+                }
+
+                Ok(listener_id)
+            })
+            .map_err(|e| e.to_string())?;
+        events_table.set("on", on_fn).map_err(|e| e.to_string())?;
+
+        // events.off(listener_id) - remove a listener
+        let listeners = lua_listeners.clone();
+        let id_map = listener_id_map.clone();
+        let owners = self.listener_owners.clone();
+        let environments = self.listener_environments.clone();
+        let staged_removals = self.staged_listener_removals.clone();
+        let off_fn = self
+            .lua
+            .create_function(move |_, listener_id: u64| {
+                if let Some(removals) = staged_removals.borrow_mut().as_mut() {
+                    removals.push(listener_id);
+                    return Ok(());
+                }
+                owners.borrow_mut().remove(&listener_id);
+                environments.borrow_mut().remove(&listener_id);
+                let mut listeners = listeners.borrow_mut();
+                let mut id_map = id_map.borrow_mut();
+
+                if let Some((event_type, index)) = id_map.remove(&listener_id) {
+                    if let Some(list) = listeners.get_mut(&event_type) {
+                        if index < list.len() {
+                            list.remove(index);
+                            // Reindex the id_map entries for this event type
+                            for (et, idx) in id_map.values_mut() {
+                                if *et == event_type && *idx > index {
+                                    *idx -= 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(())
+            })
+            .map_err(|e| e.to_string())?;
+        events_table.set("off", off_fn).map_err(|e| e.to_string())?;
+
+        globals
+            .set("events", events_table)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+}
+
+----- END SOURCE crates/naive-sim/src/scripting/events.rs -----
+
+----- BEGIN SOURCE crates/naive-runtime/src/bin/naive_mcp.rs -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/crates/naive-runtime/src/bin/naive_mcp.rs
+BLOB 2bff8944d8bab936ebf2c9646a002faefa4c0868
+//! MCP (Model Context Protocol) server binary for nAIVE engine.
+//!
+//! Bridges JSON-RPC 2.0 over stdin/stdout to the engine's Unix domain socket.
+//! Usage: naive_mcp [socket_path]
+//! Default socket: /tmp/naive-runtime.sock
+
+use std::io::{self, BufRead, BufReader, Write};
+use std::os::unix::net::UnixStream;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
+use naive_core::command::{Command, CommandRequest, CommandResponse};
+use serde_json::{json, Value};
+
+const DEFAULT_SOCKET: &str = "/tmp/naive-runtime.sock";
+const PROTOCOL_VERSION: &str = "2024-11-05";
+
+struct TestRequestGuard(Arc<AtomicBool>);
+
+impl Drop for TestRequestGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+fn main() {
+    let socket_path = std::env::args()
+        .nth(1)
+        .unwrap_or_else(|| DEFAULT_SOCKET.into());
+
+    let stdin = io::stdin();
+    let mut test_job: Option<std::thread::JoinHandle<()>> = None;
+    let test_running = Arc::new(AtomicBool::new(false));
+
+    for line in stdin.lock().lines() {
+        let line = match line {
+            Ok(l) if !l.trim().is_empty() => l,
+            Ok(_) => continue,
+            Err(_) => break,
+        };
+
+        let request: Value = match serde_json::from_str(&line) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+
+        let method = request["method"].as_str().unwrap_or("");
+        let id = request.get("id").cloned();
+
+        // Notifications have no id and get no response
+        if id.is_none() {
+            continue;
+        }
+
+        if test_job.is_some() && !test_running.load(Ordering::Acquire) {
+            let _ = test_job.take().unwrap().join();
+        }
+        if method == "tools/call" && request["params"]["name"] == "naive_run_tests" {
+            if test_job.is_some() {
+                write_response(&tool_error(
+                    id,
+                    "A test suite is already running; retry after it finishes",
+                ));
+                continue;
+            }
+            let worker_id = id.clone();
+            let worker_socket = socket_path.clone();
+            let worker_running = test_running.clone();
+            test_running.store(true, Ordering::Release);
+            match std::thread::Builder::new()
+                .name("naive-mcp-tests".into())
+                .spawn(move || {
+                    let running = TestRequestGuard(worker_running);
+                    let response = std::panic::catch_unwind(|| {
+                        handle_tools_call(worker_id.clone(), &request, &worker_socket)
+                    })
+                    .unwrap_or_else(|_| tool_error(worker_id, "Test request failed"));
+                    // Admission must reopen before the client can receive this
+                    // reply and immediately submit another test request.
+                    drop(running);
+                    write_response(&response);
+                }) {
+                Ok(job) => test_job = Some(job),
+                Err(error) => {
+                    test_running.store(false, Ordering::Release);
+                    write_response(&tool_error(
+                        id,
+                        &format!("Could not start test request: {error}"),
+                    ));
+                }
+            }
+            continue;
+        }
+
+        let response = match method {
+            "initialize" => handle_initialize(id),
+            "tools/list" => handle_tools_list(id),
+            "tools/call" => handle_tools_call(id, &request, &socket_path),
+            _ => json_rpc_error(id, -32601, &format!("Method not found: {}", method)),
+        };
+
+        write_response(&response);
+    }
+    // A client may close stdin after one request and still expect its reply.
+    if let Some(job) = test_job {
+        let _ = job.join();
+    }
+}
+
+fn write_response(response: &Value) {
+    let json = serde_json::to_string(response).unwrap_or_default();
+    // Hold the process-wide stdout lock through the complete response so the
+    // test thread cannot interleave bytes with ordinary command responses.
+    let stdout = io::stdout();
+    let mut stdout = stdout.lock();
+    let _ = writeln!(stdout, "{json}");
+    let _ = stdout.flush();
+}
+
+fn tool_error(id: Option<Value>, message: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {
+            "content": [{"type": "text", "text": format!("Error: {message}")}],
+            "isError": true
+        }
+    })
+}
+
+fn handle_initialize(id: Option<Value>) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": {
+            "protocolVersion": PROTOCOL_VERSION,
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "naive-mcp", "version": "0.1.0" }
+        }
+    })
+}
+
+fn handle_tools_list(id: Option<Value>) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": { "tools": tool_definitions() }
+    })
+}
+
+fn handle_tools_call(id: Option<Value>, request: &Value, socket_path: &str) -> Value {
+    let params = &request["params"];
+    let tool_name = params["name"].as_str().unwrap_or("");
+    let args = &params["arguments"];
+
+    if tool_name == "naive_beautify_scene" {
+        return handle_beautify(id, args, socket_path);
+    }
+    let cmd_request = match CommandRequest::from_tool(tool_name, args) {
+        Ok(request) => request,
+        Err(error) => return json_rpc_error(id, -32602, &error),
+    };
+
+    match send_command(socket_path, &cmd_request) {
+        Ok(response) => {
+            let is_error = response.status != "ok";
+            let text = serde_json::to_string_pretty(&response).unwrap_or_default();
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{"type": "text", "text": text}],
+                    "isError": is_error
+                }
+            })
+        }
+        Err(e) => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "content": [{"type": "text", "text": format!("Error: {}", e)}],
+                "isError": true
+            }
+        }),
+    }
+}
+
+fn send_command(socket_path: &str, command: &CommandRequest) -> Result<CommandResponse, String> {
+    let response_timeout = command.validate()?.response_timeout();
+    let mut stream = UnixStream::connect(socket_path)
+        .map_err(|e| format!("Cannot connect to {}: {}", socket_path, e))?;
+    stream
+        .set_read_timeout(Some(response_timeout))
+        .map_err(|e| format!("set_read_timeout: {}", e))?;
+
+    stream
+        .set_write_timeout(Some(std::time::Duration::from_secs(5)))
+        .map_err(|e| format!("set_write_timeout: {}", e))?;
+
+    let cmd_json = serde_json::to_string(command).map_err(|e| format!("serialize: {}", e))?;
+
+    stream
+        .write_all(cmd_json.as_bytes())
+        .map_err(|e| format!("write: {}", e))?;
+    stream
+        .write_all(b"\n")
+        .map_err(|e| format!("write newline: {}", e))?;
+    stream.flush().map_err(|e| format!("flush: {}", e))?;
+
+    let mut reader = BufReader::new(&stream);
+    let mut line = String::new();
+    reader
+        .read_line(&mut line)
+        .map_err(|e| format!("read: {}", e))?;
+
+    serde_json::from_str(&line).map_err(|e| format!("parse response: {}", e))
+}
+
+fn json_rpc_error(id: Option<Value>, code: i32, message: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": { "code": code, "message": message }
+    })
+}
+
+fn handle_beautify(id: Option<Value>, args: &Value, socket_path: &str) -> Value {
+    // Step 1: Get scene YAML from the running engine
+    let scene_yaml = match send_command(socket_path, &Command::GetSceneYaml {}.into()) {
+        Ok(response) => {
+            if let Some(yaml) = response
+                .data
+                .as_ref()
+                .and_then(|data| data["yaml"].as_str())
+            {
+                yaml.to_string()
+            } else {
+                return json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{"type": "text", "text": "Error: Could not get scene YAML from engine"}],
+                        "isError": true
+                    }
+                });
+            }
+        }
+        Err(e) => {
+            return json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{"type": "text", "text": format!("Error connecting to engine: {}", e)}],
+                    "isError": true
+                }
+            });
+        }
+    };
+
+    // Step 2: Parse the scene
+    let scene: naive_client::scene::SceneFile = match naive_client::scene::parse_scene(&scene_yaml)
+    {
+        Ok(s) => s,
+        Err(e) => {
+            return json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{"type": "text", "text": format!("Error parsing scene: {}", e)}],
+                    "isError": true
+                }
+            });
+        }
+    };
+
+    // Step 3: Build beautify config
+    let project_root = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let mut config = naive_client::beautify::config_from_env();
+    if let Some(style) = args.get("style").and_then(|v| v.as_str()) {
+        config.style_prompt = Some(style.to_string());
+    }
+    if let Some(output) = args.get("output").and_then(|v| v.as_str()) {
+        config.output_ply = output.to_string();
+    }
+
+    let export_only = args
+        .get("export_only")
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+
+    if export_only {
+        // Just export the GLB
+        match naive_client::beautify::export_scene_to_glb(&project_root, &scene) {
+            Ok(glb_data) => {
+                let exported = (|| -> Result<std::path::PathBuf, String> {
+                    let glb_path = naive_client::project_path::resolve(
+                        &project_root,
+                        "assets/splats/beautify_export.glb",
+                    )?;
+                    if let Some(parent) = glb_path.parent() {
+                        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                    }
+                    std::fs::write(&glb_path, &glb_data).map_err(|e| e.to_string())?;
+                    Ok(glb_path)
+                })();
+                let glb_path = match exported {
+                    Ok(path) => path,
+                    Err(error) => {
+                        return json!({"jsonrpc": "2.0", "id": id, "result": {
+                            "content": [{"type":"text", "text":format!("Export failed: {error}")}],
+                            "isError":true
+                        }})
+                    }
+                };
+                return json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{
+                            "type": "text",
+                            "text": format!("Exported scene geometry to GLB ({} bytes) at {}", glb_data.len(), glb_path.display())
+                        }]
+                    }
+                });
+            }
+            Err(e) => {
+                return json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{"type": "text", "text": format!("Export failed: {}", e)}],
+                        "isError": true
+                    }
+                });
+            }
+        }
+    }
+
+    // Step 4: Run full beautification pipeline
+    match naive_client::beautify::beautify_scene(&project_root, &scene, &config) {
+        Ok(result) => {
+            let msg = format!(
+                "Beautification complete!\nPLY saved to: {}\nBackend: {}\nSplat count: {}",
+                result.ply_path.display(),
+                result.backend_name,
+                result
+                    .splat_count
+                    .map(|c| c.to_string())
+                    .unwrap_or("unknown".to_string())
+            );
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{"type": "text", "text": msg}]
+                }
+            })
+        }
+        Err(e) => {
+            json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "result": {
+                    "content": [{"type": "text", "text": format!("Beautification failed: {}", e)}],
+                    "isError": true
+                }
+            })
+        }
+    }
+}
+
+fn tool_definitions() -> Vec<Value> {
+    let mut definitions = naive_core::command::tool_definitions();
+    definitions.push(        json!({
+            "name": "naive_beautify_scene",
+            "description": "Beautify the current scene: export geometry to GLB, send to World Labs/Marble/local GPU for Gaussian Splat generation, and import the result. The original meshes remain for physics; the splat provides photorealistic visuals.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "style": {"type": "string", "description": "Style prompt (e.g., 'photorealistic', 'stylized anime', 'watercolor'). Default: 'photorealistic'"},
+                    "output": {"type": "string", "description": "Output PLY path relative to project root. Default: 'assets/splats/beautified.ply'"},
+                    "export_only": {"type": "boolean", "description": "If true, only export the GLB without sending to backend. Useful for manual upload."}
+                },
+                "required": []
+            }
+        }));
+    definitions
+}
+
+----- END SOURCE crates/naive-runtime/src/bin/naive_mcp.rs -----
+
+----- BEGIN SOURCE docs/agent-benchmark.md -----
+https://github.com/poro/nAIVE/blob/8d9ae5e5391f0ba745f015563e071cf0e2fe1f64/docs/agent-benchmark.md
+BLOB 67eb2483a6b759868636dffc3d6a4410d3b184d8
+# An agent builds a game: measured
+
+`scripts/agent-benchmark/run.py` measures how long an AI agent takes to build
+a small game in nAIVE from a one-paragraph prompt, and what it costs. It
+creates a fresh project with `naive init`, gives headless Claude Code
+(`claude -p`) the prompt in `scripts/agent-benchmark/prompt.md` with the
+`naive` CLI and nAIVE's MCP tools, and then checks the result itself by
+running `naive test` in the project.
+
+The prompt asks for "Orb Harvest": a craft steered with WASD on a walled
+arena, orbs to collect for points, drifting hazards that cost one of three
+lives, a HUD with score and lives, a game-over state, at least three Lua tests
+that pass, and a rendering check with a captured frame.
+
+## Run of 2026-11-16
+
+| | |
+|---|---|
+| Model | Claude Opus 5.5 (`claude-opus-5-5`), Claude Code 2.1.325 |
+| Wall time | **3.0 minutes** (173 s reported by the agent) |
+| Turns | 25 |
+| Tokens | 17,486 output; 1.50 M input, almost all cache reads (1.42 M) plus 78,695 cache writes |
+| Cost | **$1.26** at API prices (`total_cost_usd`; on a subscription it counts against the plan instead) |
+| Result | `scenes/main.yaml` (186 lines), `logic/game.lua` (254), `tests/test_gameplay.lua` (87). `naive test`, rerun by the script: **6 passed, 0 failed** |
+
+![The game the agent built](images/agent-benchmark-orb-harvest.png)
+
+What the agent reported it could not check: the HUD (score, lives, "GAME OVER")
+never appeared in a capture, because `capture_frame` leaves out the UI
+overlay; the tests cover the values behind it. It also noted that the
+headless test runner has no `ui` table, so the script guards its HUD code.
+
+## What this does and does not show
+
+- It is one run. Times and costs vary between runs; run the script a few times
+  before quoting a range.
+- The agent wrote its own tests, so "6 passed" shows the game meets the
+  agent's reading of the prompt, not an independent acceptance test. The
+  capture above was taken separately and shows the arena, craft, orbs and
+  hazards the prompt asks for.
+- It is not a comparison with Unity or Unreal: nothing equivalent was timed
+  there. It replaces the old "100x faster" claim with a number that can be
+  reproduced: about three minutes and about a dollar for a small tested
+  game.
+
+## Running it
+
+```sh
+cargo build -p naive-runtime --bins && cargo build -p naive-player
+python3 scripts/agent-benchmark/run.py --naive-bin target/debug --budget 10
+```
+
+It uses your Claude account, opens engine windows while it works, and keeps
+the generated project and a `report.json` in a temporary directory whose path
+it prints. `--timeout` limits the agent (default 2,400 seconds);
+`--test-timeout` limits each of initialization and `naive test` (default 300
+seconds). Cleanup targets the process groups launched by this run, including
+engine processes that remain in those groups. Detached processes that start
+their own sessions need separate cleanup.
+
+The harness exits nonzero on initialization failure, agent launch failure,
+timeout, nonzero agent exit, missing or malformed JSON result, reported agent
+error, or test failure. It also rejects an untouched starter project. It
+hashes scene YAML and logic/test Lua immediately after initialization and
+after the agent, requiring a nonempty added or changed file in each of
+`scenes/`, `logic/`, and `tests/`. Deletions, timestamp changes, empty files,
+symlinks and unrelated files do not count. These content checks establish
+that authoring occurred; they do not judge the gameplay or test quality.
+
+The report separates `agent_success`, `test_success`, and the overall smoke
+run `success`. `task_acceptance.status` remains `unverified`: even a successful
+run with passing agent-authored tests does not independently establish WASD
+movement, scoring, hazards, HUD, game over, or the requested rendering check.
+The historical run above predates these harness checks.
+
+Each stage has complete `init`, `agent`, or `tests` stdout/stderr `.log` files,
+including partial output on timeout. They stream to disk; report tails are
+limited to 4 KiB per stream, and agent JSON parsing is limited to 4 MiB.
+Invalid UTF-8 is replaced in report text while raw logs retain the original
+bytes. Reports and log artifacts are kept after launch errors and test
+errors, too. Complete logs can consume disk space; remove the retained run
+directory when it is no longer needed.
+
+The harness regressions run offline with fake CLI executables, with no engine
+build or model calls:
+
+```sh
+python3 -m unittest discover -s scripts/agent-benchmark -p 'test_*.py' -v
+```
+
+----- END SOURCE docs/agent-benchmark.md -----
+
+===== EXPANDED AUDIT addable-labs/ashlands @ 126437d6bb4ce95e28ea15f06056f71dec06808f =====
+MIT notice above. Development pipeline reports ten successive regressions from parallel agents; automated visual gates and serial capture are key. Quadtree and erosion are candidates for terrain experiments, not a replacement for measured GIS elevations.
+
+----- BEGIN SOURCE PIPELINE.md -----
+https://github.com/addable-labs/ashlands/blob/126437d6bb4ce95e28ea15f06056f71dec06808f/PIPELINE.md
+BLOB 2863ae4b1caff6062948b2f33ebadb0d6b2113b7
+# Development Pipeline
+
+How work on this project is sequenced. It exists because the previous approach — fan out ~9
+agents on disjoint directories, let a critic panel find defects, let each agent fix its own —
+**regressed for ten consecutive rounds**. Score went from 2/8 shots beating Morrowind down to
+0/8, while previously-fixed defects (fog wall, chunk seam, halftone) silently returned.
+
+That was not an agent failure. It was a process with no acceptance test.
+
+---
+
+## The three rules
+
+### 1. Nothing merges without passing the gate
+
+`node tools/gate.mjs` is the acceptance test. It runs 28 automated checks over five canonical
+vantage points and exits non-zero on any regression:
+
+| check | catches |
+|---|---|
+| fog wall | a horizontal edge uniform across frame width (draw-distance hack) |
+| chunk seam | a 1–3px line running a long span in row or column |
+| moiré / screen-door | screen-locked periodic pattern via phase-fold RMS |
+| blank frame | dynamic range below 1.2 stops |
+| palette | >85% of chroma concentrated in two hue bins |
+| AO A/B | toggling AO must change the frame by >1.2/255 |
+| shadow A/B | toggling shadows must change the frame by >2.0/255 |
+| typecheck / e2e / lattice | build, 16 gameplay checks, terrain autocorrelation |
+
+Plus a **baseline comparison**: every numeric metric is compared against
+`tools/gate-baseline.json`, and any that worsens by >15% is a regression regardless of whether
+its absolute check still passes. Re-baseline only deliberately, with `--baseline`.
+
+**The gate is the referee, not the critics.** Critics judge taste; the gate judges facts. When
+they disagree, the gate wins — it already caught critics reporting moiré that measured 2%, and
+"shadowless" frames where toggling shadows moved 10.9/255.
+
+### 2. Verification is serialised. Agents do not each drive Chrome.
+
+Every agent capturing its own screenshots concurrently is what produced load average 148 on an
+8-core machine, and it corrupts the very thing being measured: a frame rendered while five other
+Chrome instances fight for the GPU is not the frame a player sees, and fps figures taken that way
+are meaningless. Several rounds were spent acting on numbers gathered this way.
+
+- **At most ONE agent may drive a browser at a time.** Everything else works from images already
+  on disk.
+- Capture happens in a dedicated step, before critique and after fixes — never during.
+- Anything measuring performance uses `tools/bench.mjs`, which waits for an idle machine and
+  builds a static snapshot so hot-reload cannot destroy the page mid-run.
+- Run `tools/cleanup.sh` between rounds to reap orphaned browsers and servers.
+
+### 3. One global-appearance change at a time
+
+Grade, exposure, tonemapping, aerial perspective and fog are **shared output**. When several
+agents each nudge them toward their own shot's needs, the palette walks somewhere nobody chose —
+that is precisely how it reached a washed-out single hue.
+
+- Exactly one owner per round may touch global colour. Everyone else reports and changes nothing.
+- A complaint of "reads as untextured / flat / clay" must be answered with **surface detail**
+  (albedo variation, normal detail, roughness, cavity), never with a tint. Proof required: a 4×
+  crop before and after.
+- Subsystem-local work (terrain material, flora meshes, architecture geometry) may still run in
+  parallel — it does not share an output surface.
+
+---
+
+## The loop
+
+```
+  ┌─ 0. GATE ──────────── establish the current state; refuse to start if broken
+  │
+  ├─ 1. CAPTURE ───────── one browser. tools/shoot.mjs --tag iterN
+  │
+  ├─ 2. CRITIQUE ───────── N critics, parallel, READ-ONLY (images from disk, no browser)
+  │                        each returns scored findings attributed to one subsystem
+  │
+  ├─ 3. TRIAGE ──────────  ME, not an agent. Cross-check every finding against the gate.
+  │                        Discard findings the gate contradicts. Rank by severity.
+  │                        Pick ONE global-appearance item; the rest must be local.
+  │
+  ├─ 4. FIX ────────────── parallel, but capped at 4 agents, none driving a browser.
+  │                        Each has a measurable acceptance criterion set BEFORE it starts.
+  │
+  ├─ 5. GATE ───────────── the only verification that counts.
+  │                        REGRESSION -> revert that change. Do not iterate on it.
+  │
+  └─ 6. RECORD ─────────── if better, re-baseline. Log what moved and why.
+```
+
+**Step 3 is the one that was missing.** Previously every critic finding went straight to a fixer.
+Now findings are triaged against measurement first, which would have prevented two entire rounds
+spent chasing moiré that was not there and shadows that already worked.
+
+**Step 5's revert rule is the other half.** Previously a regression was discovered rounds later by
+a critic and then "fixed" by a different agent, compounding. A change that regresses a metric is
+now backed out immediately — the cheapest possible response.
+
+---
+
+## The stage order — why the loop kept undoing itself
+
+The critic loop asked "what looks worst?" every round and fixed that. But a renderer has a strict
+dependency chain, and working against it means every fix gets invalidated by the next one:
+
+- The grade applied a 0.46 warm pull to compensate for an image that was **already 99.9% warm** —
+  correcting a *lighting* problem in the *colour* stage, which then had to be undone.
+- Terrain surface detail was authored and judged under shadows too weak to read, so "flat" and
+  "badly lit" were indistinguishable and both got attributed to materials.
+- Art direction was scored on frames where the hero subject was cropped out of shot.
+
+Each is work done on top of an unfinished layer. So stages run in dependency order, and **each
+freezes when it passes**. Touching a frozen stage means re-running every gate downstream of it.
+
+| # | stage | exit criteria (measured, not judged) | parallel? |
+|---|---|---|---|
+| 1 | **Geometry correctness** | no chunk seam, no z-fight, nothing floating, no LOD pop, no culling holes | yes — subsystems are independent |
+| 2 | **Lighting truth** | shadow A/B > 8/255, AO A/B > 4/255, no acne/peter-panning, exposure stable < 2% on a frozen scene | **no — single owner** |
+| 3 | **Material truth** | per-surface pixel σ above threshold; wet/dry, metal/dielectric distinguishable in an A/B | yes — terrain, flora, arch don't share output |
+| 4 | **Atmosphere** | aerial perspective continuous (no fog wall), distance desaturates toward sky hue | **no — single owner** |
+| 5 | **Colour grade** | palette hue spread, chroma magnitude vs art-bible targets, dynamic range in stops | **no — single owner** |
+| 6 | **Art direction** | composition, silhouette hierarchy, palette commitment — critics score here | judged, not fanned out |
+| 7 | **Detail & polish** | micro-detail density, VFX, particle budget | yes |
+
+Two consequences worth stating plainly:
+
+**Critics belong at stage 6, not everywhere.** Their taste judgement is only meaningful once 1–5
+are objectively correct. Running them earlier produces findings that are true but misattributed —
+"reads as clay" when the real fault is that the key light is 3 stops down.
+
+**Stages 2, 4 and 5 are single-owner by construction.** They write to shared output (light, fog,
+grade). Fanning them out is what walked the palette to a single hue that nobody chose. Stages 1,
+3 and 7 fan out safely because their subsystems own disjoint surfaces.
+
+## Acceptance criteria are written before work starts
+
+Every task specifies how it will be judged, numerically, in advance. Not "make the terrain look
+better" but "a 110×100px cliff patch currently has a pixel standard deviation of 1.4/255; get it
+above 12 without the lattice autocorrelation exceeding 0.12 at any grid multiple."
+
+This is what turned the vague "untextured clay" complaint into work that could be finished, and
+what let the anisotropy bug be found (all three texture arrays built at 8× aniso, silently
+multiplying every fetch by eight trilinear taps).
+
+## Known-unreliable signals
+
+Learned the hard way; do not trust these without corroboration:
+
+- **fps from anything but `tools/bench.mjs`** — every ad-hoc figure this project produced was
+  taken under contention.
+- **GPU timer queries on ANGLE/Metal** — they serialise the command stream; 12 scopes summed to
+  5× the frame time. Use paired ablation instead.
+- **A critic's claim about something not visible in the frame** — eleven rounds went into arm
+  anatomy that was cropped out of shot. Always confirm the subject is *in the picture* first.
+- **`.visible = false` on LOD-managed objects** — the LOD pass re-asserts it every frame.
+- **Any A/B taken across a hot-reload** — Vite reloads destroy the page mid-measurement.
+
+----- END SOURCE PIPELINE.md -----
+
+----- BEGIN SOURCE src/world/Quadtree.ts -----
+https://github.com/addable-labs/ashlands/blob/126437d6bb4ce95e28ea15f06056f71dec06808f/src/world/Quadtree.ts
+BLOB 997d7c9345300bcda9c38ad624a09ed9f5ae3e37
+import * as THREE from 'three';
+import { EXTENT, MAX_DEPTH, type Heightfield } from './Heightfield';
+
+const _camPos = new THREE.Vector3();
+
+/**
+ * Instance budget. CDLOD emits a roughly constant number of nodes per level
+ * ring — about 50 with LOD_K 4.5 — so nine levels plus the shadow-caster
+ * over-inclusion peaks near 700. The cap exists to bound the buffer, not to
+ * shape the selection: hitting it silently drops terrain, so leave headroom.
+ */
+export const MAX_NODES = 4600;
+/** Node is refined while the camera is nearer than size * LOD_K. */
+const LOD_K = 4.5;
+/** Grid morph runs over this fraction of the node's range. */
+export const MORPH_START = 0.84;
+export const MORPH_END = 0.97;
+
+/**
+ * CDLOD selector. Every emitted node uses the same 33x33 grid, so the whole
+ * terrain is one instanced draw; only the world rectangle it covers varies.
+ *
+ * Cracks are closed by the vertex-shader morph, not by skirts. Two conditions
+ * must hold on any edge shared by a level-d and a level-(d-1) node, at XZ
+ * distance D from the eye:
+ *
+ *   (a) the fine node has fully collapsed onto the coarse lattice, D >= 0.97*r_d
+ *   (b) the coarse node has not yet started morphing, D <= 0.84*r_(d-1) = 1.68*r_d
+ *
+ * (a) holds because the coarse node was only emitted once its own rectangle was
+ * at least r_d away, and the shared edge lies inside that rectangle. (b) holds
+ * because the shared edge sits on the boundary of a level-(d-1) rectangle whose
+ * distance was under r_d, so D <= r_d + diag = r_d*(1 + 2*sqrt(2)/LOD_K) = 1.63*r_d.
+ * Both bounds are why LOD_K cannot be lowered without re-deriving the morph band.
+ *
+ * The metric is XZ-only and so is the shader's: mixing a 2D selection with a 3D
+ * morph breaks (b) the moment the eye is a kilometre below a summit, which is
+ * exactly the situation this terrain is built around.
+ *
+ * LOD_K >= 2*sqrt(2) additionally guarantees the tree is 2:1 balanced, so a
+ * level can never jump by two across an edge — the case the proof does not
+ * cover and the one that actually tears holes in the mesh.
+ */
+export class Quadtree {
+  readonly ranges = new Float32Array(MAX_DEPTH + 2);
+  /**
+   * vec4 per node: originX, originZ, size, depth.
+   *
+   * Partitioned, not merely filled: the first `count` entries are the nodes
+   * whose own bounds intersect the view frustum, the next `total - count` are
+   * the ones that only got in because they cast into it. Both blocks go to the
+   * GPU as one contiguous instance buffer, so the two audiences are selected by
+   * nothing more than the instance count the draw is issued with.
+   */
+  readonly instances = new Float32Array(MAX_NODES * 4);
+  /** Nodes actually inside the view frustum. The shaded and prepass draws want these. */
+  count = 0;
+  /** Those plus the off-screen casters. The shadow cascades want all of them. */
+  total = 0;
+
+  /** Shadow-only nodes are staged at the far end and compacted down in select(). */
+  private tail = 0;
+
+  private box = new THREE.Box3();
+  private shadowBox = new THREE.Box3();
+  private sunOffset = new THREE.Vector3();
+
+  constructor(private hf: Heightfield) {
+    for (let d = 0; d <= MAX_DEPTH + 1; d++) {
+      this.ranges[d] = ((2 * EXTENT) / (1 << d)) * LOD_K;
+    }
+  }
+
+  /** Per-level (morphStart, 1/(morphEnd-morphStart)) for the vertex shader. */
+  morphParams(): Float32Array {
+    const out = new Float32Array((MAX_DEPTH + 1) * 2);
+    for (let d = 0; d <= MAX_DEPTH; d++) {
+      const r = this.ranges[d];
+      const s = r * MORPH_START;
+      const e = r * MORPH_END;
+      out[d * 2] = s;
+      out[d * 2 + 1] = 1 / Math.max(1e-3, e - s);
+    }
+    return out;
+  }
+
+  /**
+   * `shadowShift` must point away from the sun, i.e. along the cast direction.
+   * Returns the total node count; `count` is the view-visible prefix of it.
+   */
+  select(camera: THREE.Camera, frustum: THREE.Frustum, shadowShift: THREE.Vector3): number {
+    this.count = 0;
+    this.tail = 0;
+    // Terrain behind the camera still casts into the view. Rather than build a
+    // second light frustum, accept any node whose bounds, slid along the cast
+    // direction, would enter the view — cheap and errs towards correctness.
+    this.sunOffset.copy(shadowShift).multiplyScalar(Math.min(900, this.hf.peak * 1.4 + 120));
+    const cam = camera.getWorldPosition(_camPos);
+    this.visit(0, 0, 0, cam, frustum);
+    // Slide the shadow-only block down so the buffer is one contiguous run.
+    // The destination always starts at or before the source, so the overlap is
+    // a forward move and copyWithin's memmove semantics handle it.
+    this.instances.copyWithin(this.count * 4, (MAX_NODES - this.tail) * 4, MAX_NODES * 4);
+    this.total = this.count + this.tail;
+    return this.total;
+  }
+
+  private visit(depth: number, ni: number, nj: number, cam: THREE.Vector3, frustum: THREE.Frustum): void {
+    if (this.count + this.tail >= MAX_NODES) return;
+    const n = 1 << depth;
+    const size = (2 * EXTENT) / n;
+    const ox = -EXTENT + ni * size;
+    const oz = -EXTENT + nj * size;
+    const k = nj * n + ni;
+    const lo = this.hf.nodeMin[depth][k];
+    const hi = this.hf.nodeMax[depth][k];
+
+    this.box.min.set(ox, lo, oz);
+    this.box.max.set(ox + size, hi, oz + size);
+
+    const seen = frustum.intersectsBox(this.box);
+    if (!seen) {
+      // The SWEPT volume, not the box at one displacement.
+      //
+      // Testing `box + sunOffset` accepts a node only if its shadow lands in the
+      // view after being slid the full caster distance — 900 m. A node 200 m
+      // behind the visible ground, whose shadow falls straight across the frame,
+      // is slid 900 m past it and rejected. So is everything else that casts
+      // from an intermediate distance, which at a low sun is most of the terrain
+      // outside the frustum. Those nodes are simply absent from the shadow map,
+      // and absent caster means lit receiver: the frame gets a hard-edged patch
+      // of sunlight sitting inside a shadow, bounded by the node's own
+      // rectangle. A quadtree node is an axis-aligned world-space square, which
+      // is why the review measured "a perfect right-angle notch", "hard
+      // axis-aligned rectangular step", "two straight-line facet edges meeting
+      // at a clean vertical notch" and read all of them as chunk seams. The
+      // drawn mesh was watertight throughout; the shadow map had holes in it.
+      //
+      // The union of the box and the displaced box contains every intermediate
+      // position, so one test now covers the whole sweep. It over-includes —
+      // the union of two boxes is larger than their convex hull's AABB only in
+      // the degenerate case, but the hull is still fatter than the swept
+      // silhouette — and over-inclusion is the correct direction: the cost is a
+      // node drawn into a cascade that did not need it, and the alternative is
+      // a hole in the sunlight.
+      this.shadowBox.copy(this.box);
+      this.shadowBox.min.add(this.sunOffset);
+      this.shadowBox.max.add(this.sunOffset);
+      this.shadowBox.union(this.box);
+      if (!frustum.intersectsBox(this.shadowBox)) return;
+    }
+
+    if (depth < MAX_DEPTH) {
+      const dx = Math.max(ox - cam.x, 0, cam.x - (ox + size));
+      const dz = Math.max(oz - cam.z, 0, cam.z - (oz + size));
+      if (Math.sqrt(dx * dx + dz * dz) < this.ranges[depth + 1]) {
+        const c = depth + 1;
+        this.visit(c, ni * 2, nj * 2, cam, frustum);
+        this.visit(c, ni * 2 + 1, nj * 2, cam, frustum);
+        this.visit(c, ni * 2, nj * 2 + 1, cam, frustum);
+        this.visit(c, ni * 2 + 1, nj * 2 + 1, cam, frustum);
+        return;
+      }
+    }
+
+    // A node that only survived the shadow test contributes no pixel to the
+    // shaded or prepass image — its bounds, halo included, are outside the view
+    // frustum — but its whole 33x33 grid was still being transformed there, at
+    // sixteen height texel fetches a vertex. At a low sun the caster offset is
+    // 900 m of horizontal slide, so that set is not a rounding error: it is a
+    // second ring of the terrain drawn twice a frame to be clipped.
+    const o = (seen ? this.count++ : MAX_NODES - ++this.tail) * 4;
+    this.instances[o] = ox;
+    this.instances[o + 1] = oz;
+    this.instances[o + 2] = size;
+    this.instances[o + 3] = depth;
+  }
+}
+
+----- END SOURCE src/world/Quadtree.ts -----
+
+----- BEGIN SOURCE src/world/Erosion.ts -----
+https://github.com/addable-labs/ashlands/blob/126437d6bb4ce95e28ea15f06056f71dec06808f/src/world/Erosion.ts
+BLOB 202916ce24d498d68a87a33486174f7c4ca20498
+import { hash1 } from './Noise';
+
+export interface ErosionResult {
+  /** Accumulated water throughput per cell, unnormalised. Drives the mud/gully splat. */
+  flow: Float32Array;
+  /** Net deposition (positive) / excavation (negative), unnormalised. */
+  sediment: Float32Array;
+}
+
+/** 8-neighbour stencil. Diagonals carry sqrt(2) of the cell spacing. */
+const TH_DX = Int32Array.from([1, -1, 0, 0, 1, 1, -1, -1]);
+const TH_DY = Int32Array.from([0, 0, 1, -1, 1, -1, 1, -1]);
+const TH_LEN = Float32Array.from([1, 1, 1, 1, Math.SQRT2, Math.SQRT2, Math.SQRT2, Math.SQRT2]);
+
+/**
+ * Thermal erosion — the angle-of-repose constraint.
+ *
+ * Hydraulic erosion alone cannot fix a slope that is simply too steep to exist:
+ * droplets accelerate down a wall and leave it a wall. Every gradient in a
+ * shaped heightfield is whatever the noise happened to produce, and a ridged
+ * multifractal scaled to 1700 m of relief routinely produces 70-80 degree faces
+ * over a few metres. Those read as extruded card, not rock, and they are what
+ * puts a near-vertical wall a few metres in front of a ground-level camera.
+ *
+ * The rule is local and physical: material above the repose angle slides until
+ * it is not. Iterating it produces exactly the two things the silhouette needs —
+ * planar talus slopes at a constant angle, and the sharp convex break at the top
+ * of them where bedrock stops and scree begins.
+ *
+ * The angle is altitude-blended rather than constant. Loose ash sits at ~35
+ * degrees; welded basalt on the cone stands at ~50 and cannot be flattened to
+ * ash repose without turning a volcano into a dune. `soft` applies at and below
+ * `loAlt`, `hard` at and above `hiAlt`.
+ *
+ * Eight neighbours, not four. A von Neumann stencil can only move material along
+ * x and y, so the talus it builds is faceted onto those two axes and the result
+ * is a diamond-shaped scree fan — a grid artefact of exactly the kind the rest
+ * of this file is at pains to avoid. The diagonal terms carry their true sqrt(2)
+ * spacing so the repose angle is the same in every direction.
+ *
+ * Returns the accumulated *deposition* per cell: where scree has piled up. That
+ * is the mask the splat wants for loose material, and nothing else knows it.
+ */
+export async function thermal(
+  h: Float32Array,
+  res: number,
+  iterations: number,
+  cell: number,
+  soft: number,
+  hard: number,
+  loAlt: number,
+  hiAlt: number,
+  onProgress?: (t: number) => void,
+): Promise<Float32Array> {
+  const talus = new Float32Array(res * res);
+  const delta = new Float32Array(res * res);
+  const ex = new Float32Array(8);
+  // Per-cell repose threshold in metres of drop, precomputed once: it depends on
+  // altitude, and altitude barely moves under this operator.
+  const thr = new Float32Array(res * res);
+  const invA = 1 / Math.max(1e-3, hiAlt - loAlt);
+  for (let i = 0; i < h.length; i++) {
+    let t = (h[i] - loAlt) * invA;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    t = t * t * (3 - 2 * t);
+    thr[i] = (soft + (hard - soft) * t) * cell;
+  }
+
+  for (let it = 0; it < iterations; it++) {
+    delta.fill(0);
+    for (let j = 1; j < res - 1; j++) {
+      const row = j * res;
+      for (let i = 1; i < res - 1; i++) {
+        const k = row + i;
+        const hc = h[k];
+        let sum = 0;
+        let worst = 0;
+        for (let n = 0; n < 8; n++) {
+          const d = hc - h[k + TH_DY[n] * res + TH_DX[n]] - thr[k] * TH_LEN[n];
+          const e = d > 0 ? d : 0;
+          ex[n] = e;
+          sum += e;
+          if (e > worst) worst = e;
+        }
+        if (sum <= 0) continue;
+        // Move half the worst overhang per iteration. More is unstable (the
+        // cell overshoots below its neighbours and oscillates); less just costs
+        // iterations.
+        const move = worst * 0.5;
+        const inv = move / sum;
+        delta[k] -= move;
+        for (let n = 0; n < 8; n++) {
+          if (ex[n] <= 0) continue;
+          const give = ex[n] * inv;
+          delta[k + TH_DY[n] * res + TH_DX[n]] += give;
+        }
+      }
+    }
+    for (let i = 0; i < h.length; i++) {
+      const d = delta[i];
+      h[i] += d;
+      if (d > 0) talus[i] += d;
+    }
+    if ((it & 7) === 7) {
+      onProgress?.(it / iterations);
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+  }
+  return talus;
+}
+
+interface Brush {
+  dx: Int32Array;
+  dy: Int32Array;
+  w: Float32Array;
+}
+
+function buildBrush(radius: number): Brush {
+  const dx: number[] = [];
+  const dy: number[] = [];
+  const w: number[] = [];
+  let total = 0;
+  for (let y = -radius; y <= radius; y++) {
+    for (let x = -radius; x <= radius; x++) {
+      const d = Math.sqrt(x * x + y * y);
+      if (d > radius) continue;
+      const weight = 1 - d / radius;
+      dx.push(x);
+      dy.push(y);
+      w.push(weight);
+      total += weight;
+    }
+  }
+  for (let i = 0; i < w.length; i++) w[i] /= total;
+  return { dx: Int32Array.from(dx), dy: Int32Array.from(dy), w: Float32Array.from(w) };
+}
+
+/**
+ * Droplet hydraulic erosion (Beyer's formulation). Each particle carries water,
+ * speed and dissolved sediment; carrying capacity scales with how steeply it is
+ * falling, so material is stripped from convex spurs and dumped in concavities
+ * and on the outflow plain. Run over a few hundred thousand droplets this is
+ * what produces dendritic drainage — the single strongest readability cue that
+ * separates real terrain from noise.
+ *
+ * Yields control back to the caller periodically so the loading bar can paint.
+ */
+export async function erode(
+  h: Float32Array,
+  res: number,
+  droplets: number,
+  onProgress?: (t: number) => void,
+): Promise<ErosionResult> {
+  // Radius 4 (15.6 m at the SIM spacing), not 3.
+  //
+  // The brush is the width of the valley a droplet cuts. At radius 3 the
+  // simulation carves at 11 m, which is only three cells: run enough droplets
+  // through it and every cell in the world ends up on the side of some channel,
+  // and the surface reads as crumpled foil rather than as drainage. Real
+  // drainage is hierarchical — a few wide trunks, tributaries an order of
+  // magnitude narrower — and the way to get that out of a droplet model is to
+  // make the unit of excavation wide enough that channels have to compete for
+  // territory instead of tiling it.
+  const brush = buildBrush(4);
+  const bn = brush.w.length;
+  const flow = new Float32Array(res * res);
+  const sediment = new Float32Array(res * res);
+
+  const inertia = 0.055;
+  const capacityFactor = 3.6;
+  const minCapacity = 0.008;
+  const erodeSpeed = 0.34;
+  const depositSpeed = 0.28;
+  const evaporate = 0.017;
+  const gravity = 8.0;
+  const maxLifetime = 72;
+  const initialWater = 1.0;
+  const initialSpeed = 1.0;
+
+  // Coarse batching on purpose: setTimeout is clamped to 1 Hz in a background
+  // tab, so a yield per few thousand droplets would stretch load to minutes.
+  const batch = 32768;
+  for (let d = 0; d < droplets; d++) {
+    // Deterministic start positions.
+    //
+    // Uniform seeding spends the droplet budget in proportion to *area*, and on
+    // this map the mountain is under a tenth of the area — so the one landform
+    // that is in every single shot, and the only one whose drainage the camera
+    // can actually resolve, was getting a tenth of the traffic. The ash flats
+    // meanwhile received the bulk of it and have almost no relief for a droplet
+    // to work with, so most of that budget did nothing.
+    //
+    // Drawing two candidates and keeping the higher one biases the density
+    // towards the highlands as the square of the height rank: uplands get
+    // roughly three times the traffic, flats keep enough to hold their channel
+    // network, and the cost is two extra hashes and one array read per droplet.
+    // Deterministic, so the CPU splat classifier still agrees with the bake.
+    let px = 2 + hash1(d * 4 + 1) * (res - 5);
+    let py = 2 + hash1(d * 4 + 2) * (res - 5);
+    const qx = 2 + hash1(d * 4 + 3) * (res - 5);
+    const qy = 2 + hash1(d * 4 + 4) * (res - 5);
+    if (h[(qy | 0) * res + (qx | 0)] > h[(py | 0) * res + (px | 0)]) {
+      px = qx;
+      py = qy;
+    }
+
+    let dirX = 0;
+    let dirY = 0;
+    let speed = initialSpeed;
+    let water = initialWater;
+    let carried = 0;
+
+    for (let life = 0; life < maxLifetime; life++) {
+      const ix = px | 0;
+      const iy = py | 0;
+      if (ix < 1 || iy < 1 || ix >= res - 2 || iy >= res - 2) break;
+      const fx = px - ix;
+      const fy = py - iy;
+      const i = iy * res + ix;
+
+      const h00 = h[i];
+      const h10 = h[i + 1];
+      const h01 = h[i + res];
+      const h11 = h[i + res + 1];
+
+      const gx = (h10 - h00) * (1 - fy) + (h11 - h01) * fy;
+      const gy = (h01 - h00) * (1 - fx) + (h11 - h10) * fx;
+      const oldH = (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
+
+      // Sea floor: below the waterline there is no rainfall drainage to model.
+      if (oldH < -6) break;
+
+      dirX = dirX * inertia - gx * (1 - inertia);
+      dirY = dirY * inertia - gy * (1 - inertia);
+      const len = Math.sqrt(dirX * dirX + dirY * dirY);
+      if (len < 1e-5) break;
+      dirX /= len;
+      dirY /= len;
+
+      px += dirX;
+      py += dirY;
+
+      const nx = px | 0;
+      const ny = py | 0;
+      if (nx < 1 || ny < 1 || nx >= res - 2 || ny >= res - 2) break;
+      const nfx = px - nx;
+      const nfy = py - ny;
+      const j = ny * res + nx;
+      const n00 = h[j];
+      const n10 = h[j + 1];
+      const n01 = h[j + res];
+      const n11 = h[j + res + 1];
+      const newH = (n00 * (1 - nfx) + n10 * nfx) * (1 - nfy) + (n01 * (1 - nfx) + n11 * nfx) * nfy;
+      const dh = newH - oldH;
+
+      flow[i] += water;
+
+      const capacity = Math.max(-dh * speed * water * capacityFactor, minCapacity);
+
+      if (carried > capacity || dh > 0) {
+        // Uphill: drop just enough to fill the pit, never more than we carry.
+        const amount = dh > 0 ? Math.min(dh, carried) : (carried - capacity) * depositSpeed;
+        carried -= amount;
+        // Bilinear deposit keeps deposition smooth; erosion uses the wide brush.
+        h[i] += amount * (1 - fx) * (1 - fy);
+        h[i + 1] += amount * fx * (1 - fy);
+        h[i + res] += amount * (1 - fx) * fy;
+        h[i + res + 1] += amount * fx * fy;
+        sediment[i] += amount;
+      } else {
+        const amount = Math.min((capacity - carried) * erodeSpeed, -dh);
+        for (let b = 0; b < bn; b++) {
+          const bx = ix + brush.dx[b];
+          const by = iy + brush.dy[b];
+          if (bx < 0 || by < 0 || bx >= res || by >= res) continue;
+          const k = by * res + bx;
+          const take = amount * brush.w[b];
+          h[k] -= take;
+          sediment[k] -= take;
+        }
+        carried += amount;
+      }
+
+      speed = Math.sqrt(Math.max(0, speed * speed - dh * gravity));
+      water *= 1 - evaporate;
+      if (water < 0.012) break;
+    }
+
+    if ((d & (batch - 1)) === batch - 1) {
+      onProgress?.(d / droplets);
+      await new Promise<void>((r) => setTimeout(r, 0));
+    }
+  }
+
+  return { flow, sediment };
+}
+
+----- END SOURCE src/world/Erosion.ts -----
+
+----- BEGIN SOURCE src/world/Noise.ts -----
+https://github.com/addable-labs/ashlands/blob/126437d6bb4ce95e28ea15f06056f71dec06808f/src/world/Noise.ts
+BLOB 98b4d6ce50a67b5514140abe0d0011b7105c4021
+/**
+ * Deterministic gradient noise. Everything the terrain is made of derives from
+ * this, so it must be seeded and reproducible: the CPU heightfield and the CPU
+ * splat classifier have to agree bit-for-bit with what was baked into the GPU
+ * textures, and a Math.random() anywhere in the chain would break that.
+ */
+
+const PERM = new Uint8Array(512);
+
+/** Gradient set: 8 directions, cheap to index with a 3-bit hash. */
+const GRAD = new Float32Array([1, 1, -1, 1, 1, -1, -1, -1, 1, 0, -1, 0, 0, 1, 0, -1]);
+
+export function seedNoise(seed: number): void {
+  let s = seed >>> 0;
+  const rnd = (): number => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const p = new Uint8Array(256);
+  for (let i = 0; i < 256; i++) p[i] = i;
+  for (let i = 255; i > 0; i--) {
+    const j = (rnd() * (i + 1)) | 0;
+    const t = p[i];
+    p[i] = p[j];
+    p[j] = t;
+  }
+  for (let i = 0; i < 512; i++) PERM[i] = p[i & 255];
+}
+
+seedNoise(0x5ed1f1);
+
+/** Cheap seeded scalar hash, for feature placement (vents, foyada angles). */
+export function hash1(n: number): number {
+  let t = (n * 0x9e3779b1) >>> 0;
+  t = Math.imul(t ^ (t >>> 16), 0x85ebca6b);
+  t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35);
+  return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
+}
+
+/** Classic Perlin, ~[-1,1] after the 1.4 normalisation. */
+export function perlin2(x: number, y: number): number {
+  const fx = Math.floor(x);
+  const fy = Math.floor(y);
+  const xf = x - fx;
+  const yf = y - fy;
+  const xi = fx & 255;
+  const yi = fy & 255;
+  const u = xf * xf * xf * (xf * (xf * 6 - 15) + 10);
+  const v = yf * yf * yf * (yf * (yf * 6 - 15) + 10);
+
+  const a = PERM[xi] + yi;
+  const b = PERM[xi + 1] + yi;
+  const g00 = (PERM[a] & 7) << 1;
+  const g01 = (PERM[a + 1] & 7) << 1;
+  const g10 = (PERM[b] & 7) << 1;
+  const g11 = (PERM[b + 1] & 7) << 1;
+
+  const n00 = GRAD[g00] * xf + GRAD[g00 + 1] * yf;
+  const n10 = GRAD[g10] * (xf - 1) + GRAD[g10 + 1] * yf;
+  const n01 = GRAD[g01] * xf + GRAD[g01 + 1] * (yf - 1);
+  const n11 = GRAD[g11] * (xf - 1) + GRAD[g11 + 1] * (yf - 1);
+
+  const x1 = n00 + u * (n10 - n00);
+  const x2 = n01 + u * (n11 - n01);
+  return (x1 + v * (x2 - x1)) * 1.4;
+}
+
+/**
+ * Per-octave band-limit gate.
+ *
+ * `fMax` is the noise-space frequency at which an octave is fully gone; the
+ * fade occupies the octave below it. Callers derive fMax from the shortest
+ * wavelength the *sample grid* they are baking into can carry, so no octave
+ * ever lands near Nyquist. This is the single most important knob in the whole
+ * terrain: gradient noise is identically zero on its own integer lattice, so an
+ * octave whose period approaches the sample spacing does not merely alias, it
+ * prints a regular lattice of bumps into the geometry.
+ *
+ * The fade is a full octave wide rather than a hard cut so that the amplitude
+ * spectrum rolls off smoothly; a brick-wall cut rings.
+ */
+function bandGate(f: number, fMax: number): number {
+  if (f * 2 <= fMax) return 1;
+  if (f >= fMax) return 0;
+  const t = (fMax - f) / (0.5 * fMax);
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * Per-octave lattice decorrelation.
+ *
+ * Gradient noise is not isotropic: `perlin2` is built on the integer lattice and
+ * its extrema, its zero contours and its interpolation creases all line up with
+ * the x and y axes. Summing octaves that share that orientation does not average
+ * the anisotropy away — every octave reinforces the same two axes, and the sum
+ * carries a residual orthogonal grid whose period is the *coarsest* octave. That
+ * is the corrugated-cardboard / woven-basketry read: an FFT of the result shows
+ * dominant peaks on the axes at multiples of the base cell rather than a flat
+ * spectral floor.
+ *
+ * Rotating each octave by a fixed angle whose ratio to pi/2 is irrational means
+ * no two octaves ever share an axis and the ensemble is isotropic to within the
+ * octave count. 0.5171 rad is ~29.6 degrees, so nine octaves sweep 266 degrees
+ * without any pair landing within 10 degrees of each other or of the axes.
+ *
+ * The offset matters as much as the angle: rotation alone leaves every octave
+ * with a lattice *node* at the origin, and the terrain has features near the
+ * origin. Translating by an irrational vector per octave breaks that too.
+ */
+const ROT_C = Math.cos(0.5171);
+const ROT_S = Math.sin(0.5171);
+const OFF_X = 7.318;
+const OFF_Y = 3.947;
+
+export function fbm2(x: number, y: number, octaves: number, lac = 2.02, gain = 0.5, fMax = Infinity): number {
+  let a = 1;
+  let f = 1;
+  let sum = 0;
+  let norm = 0;
+  let px = x;
+  let py = y;
+  for (let i = 0; i < octaves; i++) {
+    const w = bandGate(f, fMax);
+    // norm counts the octave whether or not it survives: dropping high octaves
+    // must lower the amplitude, not renormalise the surviving ones back up.
+    norm += a;
+    if (w <= 0) {
+      // f only rises, so the gate can never reopen. Finish the normaliser as a
+      // geometric series and stop paying for octaves that contribute nothing —
+      // this is what makes a high octave count affordable.
+      for (let k = i + 1; k < octaves; k++) {
+        a *= gain;
+        norm += a;
+      }
+      break;
+    }
+    sum += a * w * perlin2(px * f, py * f);
+    a *= gain;
+    f *= lac;
+    const nx = px * ROT_C - py * ROT_S + OFF_X;
+    py = px * ROT_S + py * ROT_C + OFF_Y;
+    px = nx;
+  }
+  return sum / norm;
+}
+
+/**
+ * Rounded absolute value. `1 - |n|` creates a derivative discontinuity along
+ * every zero contour of n, which is broadband by construction and therefore
+ * prints a one-sample crease into any grid it is baked onto. Rounding the fold
+ * over a width k keeps the crest shape and bounds the curvature.
+ */
+export function softAbs(v: number, k: number): number {
+  return Math.sqrt(v * v + k * k) - k;
+}
+
+/**
+ * Ridged multifractal. The per-octave weight term is what makes ridges sharpen
+ * where the previous octave was already high — that self-similar crest network
+ * is what gives Ember Mount its radial spines rather than lumpy blobs.
+ */
+export function ridged2(
+  x: number,
+  y: number,
+  octaves: number,
+  lac = 2.07,
+  gain = 0.5,
+  sharp = 1.0,
+  fMax = Infinity,
+): number {
+  let a = 1;
+  let f = 1;
+  let sum = 0;
+  let norm = 0;
+  let weight = 1;
+  let px = x;
+  let py = y;
+  for (let i = 0; i < octaves; i++) {
+    // The 1-|n| fold doubles the feature rate, so an octave of ridged noise
+    // occupies twice the band a plain fBm octave does. Gate on 2f or every
+    // ridged call limits itself to half the resolution it actually needs.
+    const w = bandGate(f * 2, fMax);
+    if (w <= 0) {
+      for (let k = i; k < octaves; k++) {
+        norm += a;
+        a *= gain;
+      }
+      break;
+    }
+    // The fold is what makes a ridge, and it is also a derivative
+    // discontinuity: `1 - |p|` is infinitely sharp, so every ridged octave
+    // radiates energy across the *whole* spectrum, not just its own band. Those
+    // creases are what the band gate cannot catch — it scales an octave, it
+    // cannot smooth one — and on the grid they land as one-sample ridges.
+    //
+    // Rounding the fold in proportion to how close the octave sits to the band
+    // edge keeps the big crests as knife-edged as they ever were while the
+    // small ones, the ones the grid cannot hold, arrive already blunt.
+    const k = fMax === Infinity ? 0 : 0.42 * Math.min(1, (2 * f) / fMax);
+    const raw = perlin2(px * f, py * f);
+    let n = 1 - (k > 0 ? softAbs(raw, k) : Math.abs(raw));
+    n *= n;
+    n *= weight;
+    // The weight chain is deliberately left ungated: it is the multifractal
+    // coupling that sharpens crests, and breaking it changes the *shape* of the
+    // surviving octaves rather than just their amplitude.
+    weight = Math.min(1, n * 2.4 * sharp);
+    norm += a;
+    if (w > 0) sum += a * w * n;
+    a *= gain;
+    f *= lac;
+    // Same decorrelation as fbm2, and it matters more here: the `1 - |n|` fold
+    // turns every zero contour of the octave into a crest, and the zero contours
+    // of axis-aligned gradient noise are themselves biased onto the axes. Stacked
+    // unrotated, ridged octaves build an orthogonal mesh of creases — the exact
+    // basketry read the review measured. See the constants above.
+    const nx = px * ROT_C - py * ROT_S + OFF_X;
+    py = px * ROT_S + py * ROT_C + OFF_Y;
+    px = nx;
+  }
+  return sum / norm;
+}
+
+/** Domain-warp scratch: avoids allocating a vector per sample in hot loops. */
+export let warpX = 0;
+export let warpY = 0;
+
+export function domainWarp(x: number, y: number, freq: number, amp: number, octaves = 3): void {
+  const qx = fbm2(x * freq, y * freq, octaves);
+  const qy = fbm2(x * freq + 5.2, y * freq + 1.3, octaves);
+  const rx = fbm2(x * freq + 4.0 * qx + 1.7, y * freq + 4.0 * qy + 9.2, octaves);
+  const ry = fbm2(x * freq + 4.0 * qx + 8.3, y * freq + 4.0 * qy + 2.8, octaves);
+  warpX = x + amp * rx;
+  warpY = y + amp * ry;
+}
+
+export function smoothstep(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-6)));
+  return t * t * (3 - 2 * t);
+}
+
+export function clamp01(x: number): number {
+  return x < 0 ? 0 : x > 1 ? 1 : x;
+}
+
+----- END SOURCE src/world/Noise.ts -----
+
+===== EXPANDED AUDIT greggman/sedon @ 427e06543f5b0b76769a3aa8bfd41dbb1c5feda1 =====
+MIT notice above. Procedural city building subgraphs, graph validation and cache coordination; useful for facade asset kit, reusable parametric building graphs, dependency invalidation.
+
+----- BEGIN SOURCE src/editor/demos/city-buildings.ts -----
+https://github.com/greggman/sedon/blob/427e06543f5b0b76769a3aa8bfd41dbb1c5feda1/src/editor/demos/city-buildings.ts
+BLOB 6c31224f967545eabe8587c86cfe73d029963626
+import { addEdge, addNode, createGraph } from '../../core/graph.js';
+import type { SubgraphDef } from '../../core/subgraph.js';
+
+// Modern glass-and-concrete building subgraphs for the city demo.
+// Each is a vertical stack of three boxes:
+//
+//   ┌────────┐  ← roof cap (concrete band, 1m)
+//   │        │
+//   │   ▓▓   │  ← upper floors (window grid texture)
+//   │   ▓▓   │
+//   │        │
+//   ├────────┤
+//   │ ░░░░░░ │  ← ground floor (taller, distinct material)
+//   └────────┘  base on y=0
+//
+// Why three boxes? The "ground floor differs from upper floors"
+// requirement is otherwise expensive to fake — without a vertical-
+// region split texture we'd be hand-authoring per-face UV transforms
+// for every building. Three stacked boxes is one extra entity per
+// instance and the GPU batches them anyway via the scene-entity
+// kind, so the cost is negligible. The roof cap pulls extra duty
+// as a parapet wall — without it the building reads as a hollow
+// shoebox from above.
+//
+// Conventions (same as city-furniture.ts):
+//   • Units are metres.
+//   • Geometry centred X/Z, base at y=0 (boxes are centre-at-origin
+//     so each is translated up by its own height/2).
+//   • Materials baked in. Variety in the final city scene comes
+//     from MIXING building types + per-instance scale randomisation,
+//     not from per-wrapper-input colour tuning.
+//   • One Scene output per wrapper, three entities merged inside.
+
+const COL = 240;
+const ROW = 160;
+
+// ─── Shared helpers ───────────────────────────────────────────────
+
+// Stack a box at (x=0, z=0) with its base at y=baseY. Adds the box,
+// a transform-geometry that lifts it (centred-on-origin convention),
+// a material with the given inputs, and a scene-entity wrapping the
+// two. Returns the entity node so the caller can wire it into a
+// scene-merge.
+//
+// `textureNode` is optional — when provided, its `texture` socket
+// is wired into the material's `basecolor`. Otherwise the material's
+// `basecolor` falls back to whatever's in `materialInputs.basecolor`
+// (which can be a colour literal — material's basecolor is a
+// Texture2D socket that auto-promotes colours to 1×1 textures).
+function addFloorBox(
+  g: ReturnType<typeof createGraph>,
+  opts: {
+    width: number;
+    depth: number;
+    height: number;
+    baseY: number;
+    materialInputs: Record<string, unknown>;
+    textureNode?: ReturnType<typeof addNode>;
+    /** Optional emissive texture (lit-window glow, neon, etc.). The
+     *  texture's `texture` output wires into the material's emissive
+     *  input. Use `emissiveIntensity` to push the sample into HDR for
+     *  bloom. */
+    emissiveTextureNode?: ReturnType<typeof addNode>;
+    yOffset: number; // RF graph y position
+  },
+): ReturnType<typeof addNode> {
+  const { width, depth, height, baseY, materialInputs, textureNode, emissiveTextureNode, yOffset } = opts;
+  const geo = addNode(g, 'geom/box', {
+    position: { x: COL, y: yOffset },
+    inputValues: { width, height, depth },
+  });
+  const lift = addNode(g, 'geom/transform', {
+    position: { x: COL * 2, y: yOffset },
+    inputValues: {
+      translate: [0, baseY + height / 2, 0],
+      rotate: [0, 0, 0],
+      scale: [1, 1, 1],
+    },
+  });
+  const mat = addNode(g, 'material/pbr', {
+    position: { x: COL * 2, y: yOffset + ROW * 0.5 },
+    inputValues: materialInputs,
+  });
+  const ent = addNode(g, 'scene/entity', {
+    position: { x: COL * 3, y: yOffset },
+  });
+  addEdge(g, { node: geo.id, socket: 'geometry' }, { node: lift.id, socket: 'geometry' });
+  addEdge(g, { node: lift.id, socket: 'geometry' }, { node: ent.id, socket: 'geometry' });
+  addEdge(g, { node: mat.id, socket: 'material' }, { node: ent.id, socket: 'material' });
+  if (textureNode) {
+    addEdge(g, { node: textureNode.id, socket: 'texture' }, { node: mat.id, socket: 'basecolor' });
+  }
+  if (emissiveTextureNode) {
+    addEdge(g, { node: emissiveTextureNode.id, socket: 'texture' }, { node: mat.id, socket: 'emissive' });
+  }
+  return ent;
+}
+
+// === Office: ~30m, 8 floors, horizontal-band glass + concrete =====
+//
+// Vertical proportions read as a mid-rise office block. The ground
+// floor is 5m (storefront height); upper floors are a 7×7 window
+// grid that reads as horizontal banding at city-overview distance.
+// Roof cap is a 0.5m concrete band sitting above the body.
+export function buildOfficeBuildingSubgraph(): SubgraphDef {
+  const id = 'city-bldg-office';
+  const g = createGraph();
+
+  const inputNode = addNode(g, `subgraph-input/${id}`, {
+    position: { x: 0, y: ROW * 5 },
+  });
+  const outputNode = addNode(g, `subgraph-output/${id}`, {
+    position: { x: COL * 5, y: ROW * 5 },
+  });
+
+  // Window-grid texture: dark glass bg + light concrete mullions.
+  // 7 cols × 7 rows reads as ~7 horizontal storeys on the upper-floor
+  // box's vertical extent (24.5m / 7 ≈ 3.5m per floor).
+  const windowTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: 0 },
+    inputValues: {
+      fg: [0.78, 0.78, 0.80, 1],  // concrete mullions
+      bg: [0.12, 0.16, 0.22, 1],  // dark blue glass
+      divisions: [7, 7],
+      line_width: 0.10,
+      resolution: 256,
+    },
+  });
+
+  // Emissive window-light texture. SAME grid topology as windowTex
+  // but with the window/mullion roles inverted: mullions are black
+  // (no glow) and windows emit a warm yellow. Paired with the
+  // `emissive_intensity` value below this pushes lit-window pixels
+  // into HDR so the bloom pass picks them up — the city skyline
+  // reads as having warm office lights at dusk.
+  const officeLightTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: ROW },
+    inputValues: {
+      fg: [0, 0, 0, 1],          // mullions stay dark
+      bg: [1.0, 0.78, 0.45, 1],  // warm tungsten office light
+      divisions: [7, 7],
+      line_width: 0.10,
+      resolution: 256,
+    },
+  });
+
+  // Ground floor: 5m tall, slightly wider than the upper floors so
+  // the upper body reads as a setback. Vertical-mullion glass.
+  const groundTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: ROW * 2 },
+    inputValues: {
+      fg: [0.78, 0.78, 0.80, 1],
+      bg: [0.10, 0.14, 0.20, 1],
+      divisions: [10, 1],
+      line_width: 0.08,
+      resolution: 256,
+    },
+  });
+
+  const groundEnt = addFloorBox(g, {
+    width: 21, depth: 26, height: 5, baseY: 0,
+    materialInputs: { roughness: 0.45, metallic: 0.15 },
+    textureNode: groundTex,
+    yOffset: ROW * 2,
+  });
+  const bodyEnt = addFloorBox(g, {
+    width: 20, depth: 25, height: 24.5, baseY: 5,
+    // emissive_intensity = 2 nudges the glow above 1.0 in linear HDR
+    // so bloom picks up the window pixels. Lower values stay subtle.
+    materialInputs: { roughness: 0.4, metallic: 0.2, emissive_intensity: 2 },
+    textureNode: windowTex,
+    emissiveTextureNode: officeLightTex,
+    yOffset: 0,
+  });
+  const roofEnt = addFloorBox(g, {
+    width: 21, depth: 26, height: 0.6, baseY: 29.5,
+    // Solid light concrete — no texture node.
+    materialInputs: {
+      basecolor: [0.78, 0.78, 0.80, 1],
+      roughness: 0.7,
+      metallic: 0.05,
+    },
+    yOffset: ROW * 5,
+  });
+
+  const merge = addNode(g, 'scene/merge', {
+    position: { x: COL * 4, y: ROW * 2 },
+  });
+  addEdge(g, { node: groundEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: bodyEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: roofEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: merge.id, socket: 'scene' }, { node: outputNode.id, socket: 'scene' });
+
+  return {
+    id,
+    label: 'Office Building',
+    category: 'Subgraphs',
+    inputs: [],
+    outputs: [{ name: 'scene', type: 'Scene' }],
+    graph: g,
+    inputNodeId: inputNode.id,
+    outputNodeId: outputNode.id,
+  };
+}
+
+
+// === Apartment: ~20m, 6 floors, warm beige concrete ===============
+//
+// Lower / wider than the office. Smaller, more frequent windows on a
+// warm beige concrete reads as residential. No setback — the ground
+// floor is the same width as the upper floors, distinguished only by
+// being taller and having a single horizontal band of windows
+// instead of the upper floors' grid.
+export function buildApartmentBuildingSubgraph(): SubgraphDef {
+  const id = 'city-bldg-apartment';
+  const g = createGraph();
+
+  const inputNode = addNode(g, `subgraph-input/${id}`, {
+    position: { x: 0, y: ROW * 5 },
+  });
+  const outputNode = addNode(g, `subgraph-output/${id}`, {
+    position: { x: COL * 5, y: ROW * 5 },
+  });
+
+  const windowTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: 0 },
+    inputValues: {
+      fg: [0.86, 0.78, 0.66, 1],  // beige concrete frames
+      bg: [0.20, 0.22, 0.24, 1],  // slightly lighter glass
+      divisions: [8, 5],
+      line_width: 0.20,
+      resolution: 256,
+    },
+  });
+  const groundTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: ROW * 2 },
+    inputValues: {
+      fg: [0.86, 0.78, 0.66, 1],
+      bg: [0.30, 0.30, 0.32, 1],
+      divisions: [8, 1],
+      line_width: 0.15,
+      resolution: 256,
+    },
+  });
+
+  const groundEnt = addFloorBox(g, {
+    width: 18, depth: 22, height: 3.5, baseY: 0,
+    materialInputs: { roughness: 0.55, metallic: 0.05 },
+    textureNode: groundTex,
+    yOffset: ROW * 2,
+  });
+  const bodyEnt = addFloorBox(g, {
+    width: 18, depth: 22, height: 16, baseY: 3.5,
+    materialInputs: { roughness: 0.55, metallic: 0.05 },
+    textureNode: windowTex,
+    yOffset: 0,
+  });
+  const roofEnt = addFloorBox(g, {
+    width: 18, depth: 22, height: 0.4, baseY: 19.5,
+    materialInputs: {
+      basecolor: [0.86, 0.78, 0.66, 1],
+      roughness: 0.7,
+      metallic: 0.05,
+    },
+    yOffset: ROW * 5,
+  });
+
+  const merge = addNode(g, 'scene/merge', {
+    position: { x: COL * 4, y: ROW * 2 },
+  });
+  addEdge(g, { node: groundEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: bodyEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: roofEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: merge.id, socket: 'scene' }, { node: outputNode.id, socket: 'scene' });
+
+  return {
+    id,
+    label: 'Apartment Building',
+    category: 'Subgraphs',
+    inputs: [],
+    outputs: [{ name: 'scene', type: 'Scene' }],
+    graph: g,
+    inputNodeId: inputNode.id,
+    outputNodeId: outputNode.id,
+  };
+}
+
+// === Shop: ~8m, 2 floors, big storefront ==========================
+//
+// Two floors. Ground is a big single-pane glass storefront; upper
+// floor is a tighter window grid suggesting offices over retail.
+// Reads as the standard "small-business mixed-use" that fills out
+// a city block alongside the bigger office / apartment buildings.
+export function buildShopBuildingSubgraph(): SubgraphDef {
+  const id = 'city-bldg-shop';
+  const g = createGraph();
+
+  const inputNode = addNode(g, `subgraph-input/${id}`, {
+    position: { x: 0, y: ROW * 5 },
+  });
+  const outputNode = addNode(g, `subgraph-output/${id}`, {
+    position: { x: COL * 5, y: ROW * 5 },
+  });
+
+  const storefrontTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: ROW * 2 },
+    inputValues: {
+      fg: [0.85, 0.83, 0.78, 1],  // bright concrete frame
+      bg: [0.18, 0.22, 0.26, 1],  // glass
+      divisions: [3, 1],          // 3 large glass panels
+      line_width: 0.06,
+      resolution: 256,
+    },
+  });
+  const upperTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: 0 },
+    inputValues: {
+      fg: [0.85, 0.83, 0.78, 1],
+      bg: [0.22, 0.24, 0.26, 1],
+      divisions: [6, 2],
+      line_width: 0.16,
+      resolution: 256,
+    },
+  });
+
+  const groundEnt = addFloorBox(g, {
+    width: 14, depth: 15, height: 4, baseY: 0,
+    materialInputs: { roughness: 0.4, metallic: 0.15 },
+    textureNode: storefrontTex,
+    yOffset: ROW * 2,
+  });
+  const bodyEnt = addFloorBox(g, {
+    width: 14, depth: 15, height: 3.6, baseY: 4,
+    materialInputs: { roughness: 0.5, metallic: 0.1 },
+    textureNode: upperTex,
+    yOffset: 0,
+  });
+  // Roof cap — wider than the body to read as a cornice / awning.
+  const roofEnt = addFloorBox(g, {
+    width: 15, depth: 16, height: 0.4, baseY: 7.6,
+    materialInputs: {
+      basecolor: [0.85, 0.83, 0.78, 1],
+      roughness: 0.75,
+      metallic: 0.05,
+    },
+    yOffset: ROW * 5,
+  });
+
+  const merge = addNode(g, 'scene/merge', {
+    position: { x: COL * 4, y: ROW * 2 },
+  });
+  addEdge(g, { node: groundEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: bodyEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: roofEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: merge.id, socket: 'scene' }, { node: outputNode.id, socket: 'scene' });
+
+  return {
+    id,
+    label: 'Shop Building',
+    category: 'Subgraphs',
+    inputs: [],
+    outputs: [{ name: 'scene', type: 'Scene' }],
+    graph: g,
+    inputNodeId: inputNode.id,
+    outputNodeId: outputNode.id,
+  };
+}
+
+// === Tower: ~55m, glass curtain wall, setback top =================
+//
+// Four boxes instead of three: the setback top section pulls in to
+// 60% of the main footprint, giving the silhouette some skyline
+// variety. Total height 55m so it dominates the 5×5 city grid as
+// the "downtown" piece.
+export function buildTowerBuildingSubgraph(): SubgraphDef {
+  const id = 'city-bldg-tower';
+  const g = createGraph();
+
+  const inputNode = addNode(g, `subgraph-input/${id}`, {
+    position: { x: 0, y: ROW * 6 },
+  });
+  const outputNode = addNode(g, `subgraph-output/${id}`, {
+    position: { x: COL * 5, y: ROW * 6 },
+  });
+
+  // Curtain-wall glass: many narrow vertical columns + horizontal
+  // floor bands. Reads as continuous glass at distance with subtle
+  // grid structure on closer approach.
+  const curtainTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: 0 },
+    inputValues: {
+      fg: [0.55, 0.60, 0.65, 1],  // light metal mullions
+      bg: [0.08, 0.12, 0.18, 1],  // dark blue glass
+      divisions: [10, 12],
+      line_width: 0.06,
+      resolution: 256,
+    },
+  });
+  const setbackTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: ROW },
+    inputValues: {
+      fg: [0.55, 0.60, 0.65, 1],
+      bg: [0.05, 0.09, 0.14, 1],  // darker glass on the setback
+      divisions: [8, 6],
+      line_width: 0.06,
+      resolution: 256,
+    },
+  });
+  const lobbyTex = addNode(g, 'tex/grid', {
+    position: { x: 0, y: ROW * 2 },
+    inputValues: {
+      fg: [0.55, 0.60, 0.65, 1],
+      bg: [0.08, 0.14, 0.20, 1],
+      divisions: [6, 1],          // single floor of large glass
+      line_width: 0.04,
+      resolution: 256,
+    },
+  });
+
+  // Lobby (6m), curtain-wall body (30m), setback top (18m), roof (1m).
+  const lobbyEnt = addFloorBox(g, {
+    width: 26, depth: 26, height: 6, baseY: 0,
+    materialInputs: { roughness: 0.35, metallic: 0.2 },
+    textureNode: lobbyTex,
+    yOffset: ROW * 2,
+  });
+  const curtainEnt = addFloorBox(g, {
+    width: 25, depth: 25, height: 30, baseY: 6,
+    materialInputs: { roughness: 0.3, metallic: 0.25 },
+    textureNode: curtainTex,
+    yOffset: 0,
+  });
+  const setbackEnt = addFloorBox(g, {
+    width: 18, depth: 18, height: 18, baseY: 36,
+    materialInputs: { roughness: 0.3, metallic: 0.25 },
+    textureNode: setbackTex,
+    yOffset: ROW,
+  });
+  const roofEnt = addFloorBox(g, {
+    width: 18, depth: 18, height: 1, baseY: 54,
+    materialInputs: {
+      basecolor: [0.40, 0.42, 0.45, 1],
+      roughness: 0.75,
+      metallic: 0.1,
+    },
+    yOffset: ROW * 5,
+  });
+
+  const merge = addNode(g, 'scene/merge', {
+    position: { x: COL * 4, y: ROW * 2.5 },
+  });
+  addEdge(g, { node: lobbyEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: curtainEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: setbackEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: roofEnt.id, socket: 'scene' }, { node: merge.id, socket: 'scenes' });
+  addEdge(g, { node: merge.id, socket: 'scene' }, { node: outputNode.id, socket: 'scene' });
+
+  return {
+    id,
+    label: 'Tower Building',
+    category: 'Subgraphs',
+    inputs: [],
+    outputs: [{ name: 'scene', type: 'Scene' }],
+    graph: g,
+    inputNodeId: inputNode.id,
+    outputNodeId: outputNode.id,
+  };
+}
+
+----- END SOURCE src/editor/demos/city-buildings.ts -----
+
+----- BEGIN SOURCE src/editor/graph-validation.ts -----
+https://github.com/greggman/sedon/blob/427e06543f5b0b76769a3aa8bfd41dbb1c5feda1/src/editor/graph-validation.ts
+BLOB 6c8b08e291168440ca9167f585c6567da9b4d528
+// Centralised validation helpers for the store actions that build /
+// modify the graph. Anything that can put Sedon into an unrenderable
+// state (a connection to a non-existent socket, an addNode with a
+// duplicate id, a setInputValue on a socket the node doesn't have)
+// flows through these checks.
+//
+// The store actions throw `GraphValidationError` on bad input. UI call
+// sites are already pre-validated (React Flow's `isValidConnection`
+// runs before any onConnect; the inspector knows what sockets a node
+// has), so a throw is a real bug worth surfacing. MCP tool handlers
+// catch it and translate to a structured `{ ok: false, error }` so
+// the agent can recover.
+//
+// `code` is a stable, machine-readable string — MCP returns it
+// verbatim; UI can switch on it for friendly messages. `detail`
+// carries the relevant ids so the caller can build a fix without
+// re-parsing the message.
+
+import {
+  findOutputOnNode,
+  type Graph,
+  type GraphEdge,
+  type GraphNode,
+  type SocketRef,
+} from '../core/graph.js';
+import type { InputDef, NodeDef, NodeRegistry, OutputDef } from '../core/node-def.js';
+import type { TypeRegistry } from '../core/types.js';
+
+export type GraphValidationCode =
+  | 'node_not_found'
+  | 'duplicate_node_id'
+  | 'duplicate_edge_id'
+  | 'unknown_kind'
+  | 'socket_not_found'
+  | 'type_mismatch'
+  | 'self_loop';
+
+export class GraphValidationError extends Error {
+  readonly code: GraphValidationCode;
+  readonly detail: Record<string, unknown>;
+  constructor(code: GraphValidationCode, message: string, detail: Record<string, unknown> = {}) {
+    super(message);
+    this.name = 'GraphValidationError';
+    this.code = code;
+    this.detail = detail;
+  }
+}
+
+export function assertNodeExists(graph: Graph, nodeId: string): GraphNode {
+  const node = graph.nodes.find((n) => n.id === nodeId);
+  if (!node) {
+    throw new GraphValidationError(
+      'node_not_found',
+      `no node with id "${nodeId}" in the active graph`,
+      { nodeId },
+    );
+  }
+  return node;
+}
+
+export function assertNotDuplicateNodeId(graph: Graph, nodeId: string): void {
+  if (graph.nodes.some((n) => n.id === nodeId)) {
+    throw new GraphValidationError(
+      'duplicate_node_id',
+      `a node with id "${nodeId}" already exists`,
+      { nodeId },
+    );
+  }
+}
+
+export function assertNotDuplicateEdgeId(graph: Graph, edgeId: string): void {
+  if (graph.edges.some((e) => e.id === edgeId)) {
+    throw new GraphValidationError(
+      'duplicate_edge_id',
+      `an edge with id "${edgeId}" already exists`,
+      { edgeId },
+    );
+  }
+}
+
+export function assertKnownKind(registry: NodeRegistry, kind: string): NodeDef {
+  const def = registry.get(kind);
+  if (!def) {
+    throw new GraphValidationError(
+      'unknown_kind',
+      `unknown node kind: "${kind}"`,
+      { kind },
+    );
+  }
+  return def;
+}
+
+/**
+ * Look up an input socket by name on a node, consulting per-instance
+ * `extraInputs` (variadic node bonus inputs) as well as `def.inputs`.
+ * Throws when neither has a socket of the given name.
+ */
+export function assertInputSocketExists(
+  node: GraphNode,
+  def: NodeDef,
+  name: string,
+): InputDef {
+  const fromExtras = node.extraInputs?.find((i) => i.name === name);
+  if (fromExtras) return fromExtras;
+  const fromDef = def.inputs.find((i) => i.name === name);
+  if (fromDef) return fromDef;
+  throw new GraphValidationError(
+    'socket_not_found',
+    `node "${node.id}" (kind "${node.kind}") has no input socket "${name}"`,
+    { nodeId: node.id, kind: node.kind, side: 'input', socket: name },
+  );
+}
+
+/**
+ * Look up an output socket by name. Uses `findOutputOnNode` so
+ * per-instance `extraOutputs` (e.g. for-each-point's lifted body
+ * outputs) are visible too.
+ */
+export function assertOutputSocketExists(
+  node: GraphNode,
+  def: NodeDef,
+  name: string,
+): OutputDef {
+  const found = findOutputOnNode(node, def, name);
+  if (!found) {
+    throw new GraphValidationError(
+      'socket_not_found',
+      `node "${node.id}" (kind "${node.kind}") has no output socket "${name}"`,
+      { nodeId: node.id, kind: node.kind, side: 'output', socket: name },
+    );
+  }
+  return found;
+}
+
+export function assertTypeCompatible(
+  types: TypeRegistry,
+  fromType: string,
+  toType: string,
+  context: Record<string, unknown> = {},
+): void {
+  if (!types.isCompatible(fromType, toType)) {
+    throw new GraphValidationError(
+      'type_mismatch',
+      `cannot connect output of type "${fromType}" to input of type "${toType}"`,
+      { fromType, toType, ...context },
+    );
+  }
+}
+
+/**
+ * Full check for a new edge: both endpoints exist in the active graph,
+ * both sockets exist on their respective nodes (with extras), source is
+ * an output and target is an input (implicit — `from` looks up output,
+ * `to` looks up input), types are compatible, and from ≠ to (no
+ * self-loop). Throws on the first failure.
+ *
+ * Replacing an existing edge into the target input is allowed — that's
+ * the canvas's "single-edge-per-input" convention, handled at the
+ * store level via the `replaced` field on the connect command.
+ */
+export function assertConnectIsValid(
+  graph: Graph,
+  registry: NodeRegistry,
+  types: TypeRegistry,
+  from: SocketRef,
+  to: SocketRef,
+): { fromOut: OutputDef; toIn: InputDef } {
+  if (from.node === to.node) {
+    throw new GraphValidationError(
+      'self_loop',
+      `cannot connect node "${from.node}" to itself`,
+      { nodeId: from.node },
+    );
+  }
+  const fromNode = assertNodeExists(graph, from.node);
+  const toNode = assertNodeExists(graph, to.node);
+  const fromDef = assertKnownKind(registry, fromNode.kind);
+  const toDef = assertKnownKind(registry, toNode.kind);
+  const fromOut = assertOutputSocketExists(fromNode, fromDef, from.socket);
+  const toIn = assertInputSocketExists(toNode, toDef, to.socket);
+  assertTypeCompatible(types, fromOut.type, toIn.type, {
+    from: { node: from.node, socket: from.socket },
+    to: { node: to.node, socket: to.socket },
+  });
+  return { fromOut, toIn };
+}
+
+/**
+ * Check that the value being written to an input socket plausibly
+ * matches the socket's declared type. This is intentionally lightweight
+ * — we verify shape and primitive type, not numeric ranges or
+ * domain-specific constraints. The goal is to catch obvious mistakes
+ * (passing `"hello"` to a Float, passing `[1,2]` to a Vec4) without
+ * gatekeeping every authoring nuance.
+ *
+ * GPU-bearing types (Texture2D, Material, Geometry, Scene, …) are NOT
+ * validated here — their values are GPU handles that can only come
+ * from connected outputs, never from a literal author-time value.
+ * Writing one through this path is itself a misuse; the upstream
+ * `assertSerializableDefault` guard already blocks it at boundary
+ * creation, so we just let setInputValue proceed and surface any
+ * runtime issue later.
+ */
+export function assertValueShapeForType(socketType: string, value: unknown): void {
+  if (value === undefined || value === null) return; // "clear override" — allowed
+  const fail = (expected: string) => {
+    throw new GraphValidationError(
+      'type_mismatch',
+      `value for ${socketType} input must be ${expected}; got ${describeValue(value)}`,
+      { socketType, valueKind: describeValue(value) },
+    );
+  };
+  switch (socketType) {
+    case 'Float':
+    case 'Int':
+      if (typeof value !== 'number' || !Number.isFinite(value)) fail('a finite number');
+      return;
+    case 'Bool':
+      if (typeof value !== 'boolean') fail('a boolean');
+      return;
+    case 'String':
+      if (typeof value !== 'string') fail('a string');
+      return;
+    case 'Vec2':
+    case 'Vec2i':
+      if (!isNumberArrayOfLength(value, 2)) fail('a length-2 array of numbers');
+      return;
+    case 'Vec3':
+      if (!isNumberArrayOfLength(value, 3)) fail('a length-3 array of numbers');
+      return;
+    case 'Vec4':
+    case 'Quaternion':
+    case 'Color':
+      if (!isNumberArrayOfLength(value, 4)) fail('a length-4 array of numbers');
+      return;
+    default:
+      // Unknown / GPU-bearing type — don't second-guess. setInputValue
+      // is rarely the right path for these; if a caller does write
+      // something weird, the evaluator will surface a real error.
+      return;
+  }
+}
+
+function isNumberArrayOfLength(v: unknown, n: number): v is number[] {
+  if (!Array.isArray(v) || v.length !== n) return false;
+  for (const x of v) if (typeof x !== 'number' || !Number.isFinite(x)) return false;
+  return true;
+}
+
+function describeValue(v: unknown): string {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return `array(length=${v.length})`;
+  return typeof v;
+}
+
+// Re-export shapes the store needs from one place so callers don't
+// have to hop between modules.
+export type { GraphEdge, GraphNode, SocketRef };
+
+----- END SOURCE src/editor/graph-validation.ts -----
+
+----- BEGIN SOURCE src/editor/cache-coordinator.ts -----
+https://github.com/greggman/sedon/blob/427e06543f5b0b76769a3aa8bfd41dbb1c5feda1/src/editor/cache-coordinator.ts
+BLOB 4b3687252c784a414671d4d5cc850de8b44a88b9
+import { useCallback, useEffect, useRef } from 'react';
+import { sweepCache } from '../core/eval-cache.js';
+import { useEditorStore } from './store.js';
+
+// Cross-consumer sweep coordinator for the shared evalCache.
+//
+// Background: every Preview pane and every AssetThumbnail in the icon
+// view runs its own `evaluateGraph` against the shared cache. Each eval
+// produces a `touched` set of fingerprints used in THAT round. Calling
+// sweepCache directly from any one of them destroys cache entries the
+// OTHER consumers are still rendering — which manifests as "Buffer
+// used in submit while destroyed" the moment you split a preview pane.
+//
+// Fix: instead of sweeping per-consumer, each consumer registers its
+// CURRENT working set here. The coordinator unions every consumer's
+// working set and sweeps with that union as the live set. An entry is
+// only destroyed when zero consumers reference it any more.
+//
+// Lifecycle:
+//   • Consumers call `reportConsumerWorkingSet(id, touched)` after each
+//     successful eval. Replaces their previous set; sweep runs.
+//   • Consumers call `unregisterConsumer(id)` on unmount. Sweep runs
+//     again to release anything that consumer was solely protecting.
+//   • The `useCacheConsumer` hook handles id generation + unmount
+//     cleanup so call sites are just `reportWorking(touched)`.
+
+// Each consumer slot carries two sets:
+//   • primary  — the most-recently reported working set. Protects
+//                entries the consumer's NEW eval needs.
+//   • carryOver — older working set(s) the consumer reported within
+//                the same frame. Protects entries the consumer's
+//                PREVIOUS eval still references because React hasn't
+//                committed the new outputs yet. Accumulates across
+//                reports in the same frame and is cleared after the
+//                next sweep rAF (by which time React has rendered).
+//
+// Why one frame of carryOver isn't enough on its own: a slider drag
+// can fire several setInputValue → eval cycles per frame. The Nth
+// report replaces primary with TN; without carryOver the (N-1)th
+// set's entries would be unprotected even though React was still
+// rendering against them. Accumulating carryOver until the next
+// rAF sweep covers any number of in-frame reports.
+interface ConsumerSlot {
+  primary: Set<string>;
+  carryOver: Set<string>;
+}
+const consumers = new Map<string, ConsumerSlot>();
+let nextId = 0;
+
+// Number of consumers currently inside `runEval`. Sweeps are deferred
+// while this is > 0 so an early-finishing consumer can't destroy cache
+// entries that a sibling consumer's still-in-flight eval just
+// populated (it can't have called reportWorking yet, so its
+// fingerprints aren't in the union).
+let activeEvals = 0;
+let pendingSweep = false;
+// rAF handle for the currently-scheduled sweep, if any. We defer
+// sweeps by one animation frame so that React has time to commit
+// any setState calls that came alongside an eval's result. Without
+// this, sweepCache could destroy GPU resources still referenced by
+// React's previous render — components hadn't yet swapped to the new
+// eval outputs, so any render-bus tick or popout-bus tick between
+// reportWorking and React's commit would submit with destroyed
+// textures. ("Destroyed texture used in a submit" after editing a
+// node was a direct symptom of this.)
+let pendingSweepFrame: number | null = null;
+
+export function beginCacheEval(): void {
+  activeEvals++;
+}
+
+export function endCacheEval(): void {
+  if (activeEvals > 0) activeEvals--;
+  if (activeEvals === 0 && pendingSweep) {
+    pendingSweep = false;
+    scheduleSweep();
+  }
+}
+
+export function reportConsumerWorkingSet(id: string, touched: Set<string>): void {
+  const slot = consumers.get(id);
+  if (slot) {
+    // Promote the existing primary into carryOver. The consumer's
+    // previous outputs may still be rendered until React commits the
+    // new state — keep those entries protected through the next sweep.
+    for (const fp of slot.primary) slot.carryOver.add(fp);
+    // Copy: shielded from caller mutation.
+    slot.primary = new Set(touched);
+  } else {
+    consumers.set(id, { primary: new Set(touched), carryOver: new Set() });
+  }
+  doSweep();
+}
+
+export function unregisterConsumer(id: string): void {
+  if (consumers.delete(id)) doSweep();
+}
+
+function doSweep(): void {
+  if (activeEvals > 0) {
+    // An eval is in flight somewhere. Its result will populate cache
+    // entries that aren't yet in any consumer's working set — running
+    // sweepCache now would destroy them. Mark and let endCacheEval
+    // flush once everyone's done.
+    pendingSweep = true;
+    return;
+  }
+  scheduleSweep();
+}
+
+function scheduleSweep(): void {
+  // Coalesce: multiple report/unregister calls within the same frame
+  // schedule exactly one sweep.
+  if (pendingSweepFrame !== null) return;
+  pendingSweepFrame = requestAnimationFrame(() => {
+    pendingSweepFrame = null;
+    doSweepNow();
+  });
+}
+
+function doSweepNow(): void {
+  // Re-check activeEvals at firing time, not just at scheduling time.
+  // The original guard in `doSweep` only checks BEFORE scheduling the
+  // rAF — but a new eval can call `beginCacheEval` between the
+  // scheduleSweep call and the rAF firing. Concretely the demo-switch
+  // path:
+  //   1. User clicks Forest. React unmounts tree-bush asset thumbs.
+  //   2. unregisterConsumer → doSweep. activeEvals=0 → scheduleSweep.
+  //   3. New canvas / preview / thumbnail effects fire post-commit.
+  //      Each beginCacheEval → activeEvals > 0. Forest's evals start.
+  //   4. Forest's eval allocates a fresh texture, stores it in
+  //      cache.entries, then awaits an async node (heightfield-to-mesh's
+  //      mapAsync — a real task-boundary await).
+  //   5. RAF from step 2 fires. doSweepNow runs. The new forest
+  //      entries aren't in any consumer's primary yet (reportWorking
+  //      only happens at the END of the eval), so live-set excludes
+  //      them → the just-allocated texture gets DESTROYED.
+  //   6. Forest's eval resumes, downstream nodes read the destroyed
+  //      texture from `outputs`, build bind groups against it → next
+  //      submit fails with "Destroyed texture used in submit".
+  // The re-check turns the rAF into a "try again later if anyone
+  // started evaluating in the meantime" — endCacheEval flushes the
+  // pendingSweep when activeEvals drops back to zero, so we don't
+  // strand cleanup forever.
+  if (activeEvals > 0) {
+    pendingSweep = true;
+    return;
+  }
+  const cache = useEditorStore.getState().evalCache;
+  const live = new Set<string>();
+  for (const s of consumers.values()) {
+    for (const fp of s.primary) live.add(fp);
+    for (const fp of s.carryOver) live.add(fp);
+  }
+  sweepCache(cache, live);
+  // CarryOver fulfilled its purpose: we're past React's commit cycle
+  // (rAF runs after commit), so each consumer's previous outputs have
+  // been replaced in the rendered tree. Drop them so the next sweep
+  // tightens the live set.
+  for (const s of consumers.values()) {
+    s.carryOver.clear();
+  }
+}
+
+/**
+ * Hook for a component that runs `evaluateGraph` against the shared
+ * cache. Returns a `reportWorking(touched)` function. The hook
+ * generates a stable per-mount consumer id and unregisters it on
+ * unmount, releasing anything only that consumer was holding.
+ */
+export function useCacheConsumer(): (touched: Set<string>) => void {
+  const idRef = useRef<string | null>(null);
+  if (idRef.current === null) {
+    nextId++;
+    idRef.current = `consumer-${nextId}`;
+  }
+  useEffect(() => {
+    const id = idRef.current!;
+    return () => unregisterConsumer(id);
+  }, []);
+  return useCallback((touched: Set<string>) => {
+    reportConsumerWorkingSet(idRef.current!, touched);
+  }, []);
+}
+
+----- END SOURCE src/editor/cache-coordinator.ts -----
+
+===== EXPANDED AUDIT wwwbkgme-oss/voxelforge @ 6e72bb3ab4b5b4a8d5e7204292008a0e924830da =====
+MIT notice above. Python procedural building generation and design record. Voxel geometry is reference only, not suitable as final Castlefield meshes.
+
+----- BEGIN SOURCE forge/generators/buildings.py -----
+https://github.com/wwwbkgme-oss/voxelforge/blob/6e72bb3ab4b5b4a8d5e7204292008a0e924830da/forge/generators/buildings.py
+BLOB 805865bfba6afb18b68411c689dc288d730fa717
+"""
+forge.generators.buildings
+===========================
+Procedural building generator for VoxelForge.
+
+Generates multi-floor buildings with configurable style, window placement,
+roof type, and facade material — all as VoxelModel objects.
+
+Example
+-------
+>>> from forge.generators import BuildingGenerator
+>>> gen = BuildingGenerator(Palette.natural(), seed=7)
+>>> tower = gen.generate(width=10, depth=10, floors=5, style="medieval")
+>>> tower.save("engine/Assets/Game/Models/tower.vox")
+"""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+
+from ..voxel import VoxelModel, Palette
+
+
+# ---------------------------------------------------------------------------
+# Style presets
+# ---------------------------------------------------------------------------
+
+@dataclass
+class BuildingStyle:
+    wall_colors:   list   # palette index ranges [(lo,hi),…]
+    window_color:  int    # palette index
+    door_color:    int
+    roof_colors:   list
+    roof_type:     str    # flat | peaked | pyramid
+    floor_height:  int    # voxels per floor
+    window_every:  int    # gap between windows
+    window_w:      int
+    window_h:      int
+
+
+_STYLES: dict[str, BuildingStyle] = {
+    "modern": BuildingStyle(
+        wall_colors=  [(41, 55)],
+        window_color= 62,
+        door_color=   42,
+        roof_colors=  [(50, 59)],
+        roof_type=    "flat",
+        floor_height= 4,
+        window_every= 3,
+        window_w=     2,
+        window_h=     2,
+    ),
+    "medieval": BuildingStyle(
+        wall_colors=  [(81, 95)],
+        window_color= 63,
+        door_color=   83,
+        roof_colors=  [(81, 90)],
+        roof_type=    "peaked",
+        floor_height= 5,
+        window_every= 4,
+        window_w=     1,
+        window_h=     2,
+    ),
+    "sci-fi": BuildingStyle(
+        wall_colors=  [(41, 50)],
+        window_color= 65,
+        door_color=   65,
+        roof_colors=  [(41, 48)],
+        roof_type=    "flat",
+        floor_height= 4,
+        window_every= 2,
+        window_w=     1,
+        window_h=     3,
+    ),
+    "rustic": BuildingStyle(
+        wall_colors=  [(21, 35)],
+        window_color= 62,
+        door_color=   24,
+        roof_colors=  [(82, 92)],
+        roof_type=    "pyramid",
+        floor_height= 4,
+        window_every= 4,
+        window_w=     1,
+        window_h=     2,
+    ),
+    "fantasy": BuildingStyle(
+        wall_colors=  [(61, 79)],
+        window_color= 121,
+        door_color=   66,
+        roof_colors=  [(81, 100)],
+        roof_type=    "peaked",
+        floor_height= 5,
+        window_every= 3,
+        window_w=     2,
+        window_h=     2,
+    ),
+}
+
+
+# ---------------------------------------------------------------------------
+# BuildingGenerator
+# ---------------------------------------------------------------------------
+
+class BuildingGenerator:
+    """Generates voxel building models procedurally."""
+
+    def __init__(self, palette: Palette, seed: int = 0):
+        self.palette = palette
+        self._rng = random.Random(seed)
+
+    # ------------------------------------------------------------------
+    def generate(
+        self,
+        width:  int = 8,
+        depth:  int = 8,
+        floors: int = 3,
+        style:  str = "modern",
+        name:   str = "",
+    ) -> VoxelModel:
+        """
+        Generate a building.
+
+        Parameters
+        ----------
+        width, depth : int
+            Footprint dimensions (X and Y axes).
+        floors : int
+            Number of floors.
+        style : str
+            One of: modern, medieval, sci-fi, rustic, fantasy.
+
+        Returns
+        -------
+        VoxelModel
+        """
+        s = _STYLES.get(style, _STYLES["modern"])
+        roof_extra = 5 if s.roof_type == "peaked" else (4 if s.roof_type == "pyramid" else 1)
+        total_h = floors * s.floor_height + roof_extra
+        model = VoxelModel.empty(width, depth, total_h, self.palette,
+                                  name=name or f"building_{style}")
+
+        # --- Walls ---
+        for floor in range(floors):
+            z_base = floor * s.floor_height
+            for z in range(s.floor_height):
+                zz = z_base + z
+                wall_c = self._rng.randint(*self._rng.choice(s.wall_colors))
+                for x in range(width):
+                    for y in range(depth):
+                        is_border = (x == 0 or x == width-1 or y == 0 or y == depth-1)
+                        if is_border:
+                            model.set(x, y, zz, wall_c)
+
+            # --- Windows on this floor ---
+            if z + 1 < s.floor_height - 1:
+                pass  # window fits
+            self._place_windows(model, floor, z_base, s, width, depth)
+
+        # --- Door (ground floor, front face) ---
+        door_x = width // 2 - 1
+        for z in range(min(3, s.floor_height - 1)):
+            model.set(door_x,     0, z, s.door_color)
+            model.set(door_x + 1, 0, z, s.door_color)
+
+        # --- Roof ---
+        z_roof = floors * s.floor_height
+        self._build_roof(model, width, depth, z_roof, s)
+
+        return model
+
+    # ------------------------------------------------------------------
+    def _place_windows(
+        self, model: VoxelModel, floor: int, z_base: int,
+        s: BuildingStyle, width: int, depth: int
+    ) -> None:
+        win_z_lo = z_base + 1
+        win_z_hi = z_base + 1 + s.window_h - 1
+
+        # Front and back faces (y=0 and y=depth-1)
+        for face_y in (0, depth - 1):
+            x = 2
+            while x + s.window_w <= width - 2:
+                for wz in range(win_z_lo, min(win_z_hi + 1, model.depth)):
+                    for wx in range(s.window_w):
+                        model.set(x + wx, face_y, wz, s.window_color)
+                x += s.window_w + s.window_every
+
+        # Left and right faces (x=0 and x=width-1)
+        for face_x in (0, width - 1):
+            y = 2
+            while y + s.window_w <= depth - 2:
+                for wz in range(win_z_lo, min(win_z_hi + 1, model.depth)):
+                    for wy in range(s.window_w):
+                        model.set(face_x, y + wy, wz, s.window_color)
+                y += s.window_w + s.window_every
+
+    # ------------------------------------------------------------------
+    def _build_roof(
+        self, model: VoxelModel, width: int, depth: int,
+        z_roof: int, s: BuildingStyle
+    ) -> None:
+        roof_c = self._rng.randint(*self._rng.choice(s.roof_colors))
+
+        if s.roof_type == "flat":
+            for x in range(width):
+                for y in range(depth):
+                    model.set(x, y, z_roof, roof_c)
+
+        elif s.roof_type == "peaked":
+            layers = min(width, depth) // 2
+            for layer in range(layers):
+                z = z_roof + layer
+                if z >= model.depth:
+                    break
+                for x in range(layer, width - layer):
+                    model.set(x, layer,         z, roof_c)
+                    model.set(x, depth-1-layer, z, roof_c)
+                for y in range(layer, depth - layer):
+                    model.set(layer,         y, z, roof_c)
+                    model.set(width-1-layer, y, z, roof_c)
+
+        elif s.roof_type == "pyramid":
+            cx, cy = width // 2, depth // 2
+            layers = min(cx, cy)
+            for layer in range(layers):
+                z = z_roof + layer
+                if z >= model.depth:
+                    break
+                for x in range(layer, width - layer):
+                    for y in range(layer, depth - layer):
+                        if (x == layer or x == width-1-layer or
+                                y == layer or y == depth-1-layer):
+                            model.set(x, y, z, roof_c)
+            # cap
+            if z_roof + layers < model.depth:
+                model.set(cx, cy, z_roof + layers, roof_c)
+
+----- END SOURCE forge/generators/buildings.py -----
+
+----- BEGIN SOURCE design/adrs/ADR-002-pure-python-generators.md -----
+https://github.com/wwwbkgme-oss/voxelforge/blob/6e72bb3ab4b5b4a8d5e7204292008a0e924830da/design/adrs/ADR-002-pure-python-generators.md
+BLOB c7adb43f0c3dd65cf38bb1c4cbe6b4afd786b694
+# ADR-002: Python Generators Are Pure-Python (No C Compilation)
+
+**Date**: 2025-05-31
+**Status**: Accepted
+
+## Context
+
+VoxelForge needs to generate voxel assets programmatically. The question was
+whether to call into the C engine (via subprocess or ctypes) or implement
+all generation logic in pure Python.
+
+## Decision
+
+All generators are pure Python using NumPy arrays. The C engine is only used
+for rendering and gameplay, never for asset generation.
+
+## Alternatives Considered
+
+| Option | Pros | Cons | Why Rejected |
+|--------|------|------|-------------|
+| Call C engine headlessly | Single codebase | SDL/OpenGL needed even for generation, no CI | Rejected |
+| ctypes bindings | Shared logic | Complex build, brittle ABI | Rejected |
+| **Pure Python + NumPy** | Portable, no build, works in CI | Separate logic from C engine | Selected |
+
+## Consequences
+
+**Positive**:
+- Generators run without SDL2/OpenGL installed
+- Works in Docker, CI, headless servers
+- Fast iteration — no recompile after changes
+
+**Negative / Trade-offs**:
+- Generation logic duplicated from C engine (voxel indexing, .vox format)
+- Must keep Python .vox writer in sync with engine's reader
+
+## Related ADRs
+- ADR-003: API-first design with local fallback
+
+----- END SOURCE design/adrs/ADR-002-pure-python-generators.md -----
+
+Expansion batch: 15 files. Missing none.
+
+SUPERSEDING INDEX (previous index records earlier snapshot): 80 collected source/document sections.
+1. shaders/clouds.comp
+2. shaders/atmosphere.glsl
+3. shaders/atmosphere.comp
+4. shaders/depth_conv.glsl
+5. shaders/interior_window.glsl
+6. src/engine/vk_engine/state/clouds.h
+7. Assets/Shaders/InteriorMapping.shader
+8. Editor/Core/Services/SelectionService.cs
+9. Editor/Core/UndoRedo/IUndoableCommand.cs
+10. crates/axiom-core/src/scene_edit.rs
+11. crates/axiom-fps/tests/transactions.rs
+12. crates/axiom-core/tests/scene_authoring.rs
+13. src/buffer_allocator.rs
+14. src/bin/check_world_gaps.rs
+15. packages/core/src/chunk.js
+16. packages/core/src/stream.js
+17. src/render/terrain-multi-layer.wgsl
+18. src/nodes/path-spline.ts
+19. test/unit/path-spline.test.ts
+20. shaders/weather_surface.glsl
+21. shaders/road_at.glsl
+22. src/anim/motion_matcher.h
+23. src/anim/motion_matcher.cpp
+24. src/engine/vk_engine/render/atmosphere.cpp
+25. Editor/Core/UndoRedo/UndoScope.cs
+26. Editor/Core/UndoRedo/UndoRedoManager.cs
+27. Editor/Core/Terrain/TerrainGenerator.cs
+28. src/sky/Weather.ts
+29. crates/naive-core/src/command.rs
+30. crates/naive-client/src/editor_camera.rs
+31. src/atmosphere/sky.rs
+32. src/physics/vehicle.rs
+33. prism-ecs/src/commonMain/kotlin/com/hyeonslab/prism/ecs/World.kt
+34. prism-scene/src/commonMain/kotlin/com/hyeonslab/prism/scene/Node.kt
+35. engine/Systems/Editor/EditorGizmos.c
+36. engine/Systems/LuaSystem.c
+37. packages/core/src/atmosphere.js
+38. packages/core/src/weather.js
+39. Editor/Core/Editors/FileExplorerService.cs
+40. Editor/Core/Services/AssetVfs.cs
+41. Editor/Core/Services/Build/VortexPak.cs
+42. Editor/DllWrapper/Gizmos/ColliderGizmo.cs
+43. Editor/DllWrapper/Gizmos/SelectionOutline.cs
+44. Managed/Vortex.Editor/Claude/Tools/SceneTools.cs
+45. Managed/Vortex.Editor/Claude/Tools/PlayTestTools.cs
+46. Managed/Vortex.Editor/Claude/McpHost.cs
+47. crates/axiom-core/src/store.rs
+48. crates/axiom-core/src/ops_world.rs
+49. benchmarks/ai-tasks.json
+50. AGENTS.md
+51. src/engine/bridge_deck.h
+52. tests/test_road_decks.cpp
+53. src/engine/road_profile.h
+54. shaders/mesh_part_cull.comp
+55. shaders/hiz_test.glsl
+56. shaders/hiz_build.comp
+57. src/engine/terrain_clod.h
+58. src/engine/terrain_clod.cpp
+59. src/engine/range_alloc.h
+60. tests/test_range_alloc.cpp
+61. src/engine/tex_stream.h
+62. src/engine/tex_stream.cpp
+63. tests/test_tex_stream.cpp
+64. shaders/gpu_cull.wgsl
+65. src/profiling.rs
+66. crates/naive-client/src/pipeline/def.rs
+67. crates/naive-sim/src/scripting/lifecycle.rs
+68. crates/naive-sim/src/scripting/base.rs
+69. crates/naive-sim/src/scripting/events.rs
+70. crates/naive-runtime/src/bin/naive_mcp.rs
+71. docs/agent-benchmark.md
+72. PIPELINE.md
+73. src/world/Quadtree.ts
+74. src/world/Erosion.ts
+75. src/world/Noise.ts
+76. src/editor/demos/city-buildings.ts
+77. src/editor/graph-validation.ts
+78. src/editor/cache-coordinator.ts
+79. forge/generators/buildings.py
+80. design/adrs/ADR-002-pure-python-generators.md
