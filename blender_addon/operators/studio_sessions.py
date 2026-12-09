@@ -6,8 +6,9 @@ import bpy
 from bpy.props import StringProperty
 from mathutils import Matrix
 from ..properties import world_dir
-from ..services.identity import ASSET, PLACEMENT, local_editable
-from ..services.scene import fingerprint, scale_problem
+from ..services.identity import ASSET, PLACEMENT, local_editable, valid_id
+from ..services.common import new_uuid
+from ..services.scene import fingerprint, scale_problem, SOURCE_GLB, IMPORT_FP
 from ..services.studio_sync import read_selection
 from ..services import studio_sessions as S
 
@@ -129,6 +130,8 @@ class BOBBIN_OT_import_studio_preview(bpy.types.Operator):
             imported = incoming.objects[0]
             if imported is None or imported.type != "MESH" or not imported.data.vertices or imported.parent or imported.constraints or imported.modifiers or imported.data.shape_keys:
                 raise ValueError("Apply modifiers and keep one static editable mesh before saving")
+            if any(abs(imported.matrix_basis[i][j] - Matrix.Identity(4)[i][j]) > 1e-5 for i in range(4) for j in range(4)):
+                raise ValueError("Apply object transforms in the isolated file (Ctrl+A) before importing")
             # Imported preview deliberately does not claim the original placement or asset identity.
             if PLACEMENT in imported:
                 del imported[PLACEMENT]
@@ -146,7 +149,7 @@ class BOBBIN_OT_import_studio_preview(bpy.types.Operator):
                 o.select_set(False)
             imported.select_set(True)
             context.view_layer.objects.active = imported
-            self.report({"INFO"}, "Preview imported (not publishable). Review, then use existing replacement workflow.")
+            self.report({"INFO"}, "Preview imported (not publishable). Review and explicitly apply if correct.")
             return {"FINISHED"}
         except (OSError, ValueError, TypeError, RuntimeError) as exc:
             if imported is not None:
@@ -154,4 +157,69 @@ class BOBBIN_OT_import_studio_preview(bpy.types.Operator):
             self.report({"WARNING"}, str(exc))
             return {"CANCELLED"}
 
-classes = (BOBBIN_OT_open_studio_session, BOBBIN_OT_import_studio_preview)
+class BOBBIN_OT_apply_studio_preview(bpy.types.Operator):
+    bl_idname = "bobbin.apply_studio_preview"
+    bl_label = "Apply selected Studio preview to original"
+    bl_description = "Replace only the original placement mesh, make its asset unique, and keep the old mesh; does not publish"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_confirm(self, event)
+
+    def execute(self, context):
+        preview = context.active_object
+        root = world_dir(context)
+        if context.mode != "OBJECT" or not root or preview is None or preview.type != "MESH" or preview.bobbin.role != "REFERENCE":
+            self.report({"WARNING"}, "Select the imported Studio preview in Object Mode")
+            return {"CANCELLED"}
+        new_mesh = None
+        original = None
+        old_mesh = None
+        try:
+            sid = preview.get("studio_session")
+            if not valid_id(sid):
+                raise ValueError("No valid Studio edit session on this object")
+            doc = S.load_descriptor(root, S.session_parent(root) / sid / "edit.blend")
+            if preview.get("studio_original") != doc["selection"]["placement"]:
+                raise ValueError("Preview does not match this edit session")
+            original = source_object(context, doc["selection"])
+            old = Matrix(doc["source_matrix"])
+            if any(abs(old[i][j] - obj.matrix_world[i][j]) > 1e-5
+                   for obj in (original, preview) for i in range(4) for j in range(4)):
+                raise ValueError("Original or preview transform changed; reopen the edit session")
+            if fingerprint(original.data, original) != doc["source_fingerprint"]:
+                raise ValueError("Original geometry changed during editing")
+            if original.children or original.bobbin.is_door or any(o.bobbin.interior_shell == original for o in context.scene.objects):
+                raise ValueError("Door, parented or interior-shell assets require the existing authoring workflow")
+            if preview.parent or preview.constraints or preview.modifiers or preview.data.shape_keys or not preview.data.vertices:
+                raise ValueError("Apply modifiers and keep one nonempty static mesh")
+            if any(slot.link == "OBJECT" for slot in preview.material_slots):
+                raise ValueError("Object-linked material overrides are unsupported")
+            old_mesh = original.data
+            new_mesh = preview.data.copy()
+            # A new asset ID is mandatory even for a single current user: unloaded instances
+            # may still refer to the old asset in the published revision.
+            new_mesh[ASSET] = new_uuid()
+            for key in (SOURCE_GLB, IMPORT_FP, "bobbin_derived_id", "bobbin_id_anchor:asset"):
+                if key in new_mesh:
+                    del new_mesh[key]
+            for field in ("collision", "lod_enabled", "lod_ratios", "lod_max_error", "cast_shadow", "streaming"):
+                setattr(new_mesh.bobbin, field, getattr(old_mesh.bobbin, field))
+            # Retain old mesh for manual recovery and preserve original placement object/ID/collections.
+            old_mesh.use_fake_user = True
+            original.data = new_mesh
+            for other in context.selected_objects:
+                other.select_set(False)
+            original.select_set(True)
+            context.view_layer.objects.active = original
+            self.report({"INFO"}, "Unique asset applied; original placement ID preserved. Review and use WorldBuilder Delta publish.")
+            return {"FINISHED"}
+        except (OSError, ValueError, TypeError, RuntimeError) as exc:
+            if original is not None and old_mesh is not None and original.data == new_mesh:
+                original.data = old_mesh
+            if new_mesh is not None and new_mesh.users == 0:
+                bpy.data.meshes.remove(new_mesh)
+            self.report({"WARNING"}, str(exc))
+            return {"CANCELLED"}
+
+classes = (BOBBIN_OT_open_studio_session, BOBBIN_OT_import_studio_preview, BOBBIN_OT_apply_studio_preview)
