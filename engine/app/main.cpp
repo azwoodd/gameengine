@@ -954,7 +954,7 @@ int main(int argc, char** argv) {
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
             draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
-            if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured());
+            if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured(), store.root());
             ImGui::Render();
             if (!screenshot_done && sim_t >= opt.screenshot_at) renderer->request_capture();
             renderer->end_frame();
