@@ -26,6 +26,7 @@ struct Panel {
     }
     void pick(const Revision& r,std::uint32_t i) {
         selected=i<r.placement_ids.size()?r.placement_ids[i]:"";
+        selected_asset.clear(); selected_material.clear();
         if(i<r.placements.size() && r.placements[i].asset<r.assets.size())
             selected_asset=r.assets[r.placements[i].asset].id;
     }
@@ -62,13 +63,11 @@ struct Panel {
                         const auto& name=kind==0?r->placement_ids[i]:kind==1?r->assets[i].id:r->materials[i].name;
                         bool active=kind==0?selected==name:kind==1?selected_asset==name:selected_material==r->materials[i].id;
                         ImGui::PushID(static_cast<int>(i));
-                        // Stable internal label: untrusted names are displayed separately.
-                        if(ImGui::Selectable("##entry",active,0,ImVec2(0,ImGui::GetTextLineHeight()))) {
+                        if(ImGui::Selectable(name.c_str(),active)) {
                             if(kind==0) pick(*r,i);
                             else if(kind==1) {selected_asset=name;selected.clear();selected_material.clear();}
                             else {selected_material=r->materials[i].id;selected.clear();selected_asset.clear();}
                         }
-                        ImGui::SameLine();ImGui::TextUnformatted(name.c_str());
                         ImGui::PopID();
                     }
                     ImGui::EndChild();
