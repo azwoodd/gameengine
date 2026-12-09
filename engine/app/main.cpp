@@ -4,6 +4,7 @@
 //              [--screenshot OUT.png --screenshot-at S] [--report STEM] [--log FILE] [--validation]
 #include "app/Benchmark.hpp"
 #include "app/Diagnostics.hpp"
+#include "studio/Panel.hpp"
 #include "gameplay/Game.hpp"
 #include "core/Settings.hpp"
 #include "world/CandidatePrep.hpp"
@@ -43,6 +44,7 @@ struct Options {
     int width = 1600, height = 900;
     bool headless = false, vsync = true, validation = false, fullscreen = false;
     bool vsync_from_cli = false;
+    bool studio = false; // opt-in: normal runtime path remains unchanged
     int msaa = 4;  // V1.3: --no-vsync wins over the saved setting for this run (not persisted)
     float wetness = 0.0f;       // V1.4: --wetness 0..1 (rain-soaked surfaces and puddles)
     bool shadow_blend = true;   // V1.4: --shadow-blend 0|1 (cascade transition blending; comparison runs)
@@ -115,7 +117,8 @@ bool parse_args(int argc, char** argv, Options& o) {
             if (i + 1 >= argc) throw std::runtime_error("missing value for " + a);
             return argv[++i];
         };
-        if (a == "--world") o.world_dir = next();
+        if (a == "--studio") o.studio = true;
+        else if (a == "--world") o.world_dir = next();
         else if (a == "--data") o.data_dir = next();
         else if (a == "--settings") o.settings_path = next();
         else if (a == "--reset-settings") o.reset_settings = true;
@@ -163,6 +166,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         }
         else if (a == "--help" || a == "-h") {
             std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
+                        "           [--studio] (native development workspace)\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
                         "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE] [--msaa 1|2|4|8]\n"
                         "           [--camera-trace OUT.csv]  (per-frame camera position/direction/boom for smoothness analysis)\n"
@@ -173,6 +177,8 @@ bool parse_args(int argc, char** argv, Options& o) {
             throw std::runtime_error("unknown argument " + a);
         }
     }
+    if (o.studio && (o.headless || !o.script.empty() || o.fixed_camera || !o.camera_route.empty()))
+        throw std::runtime_error("--studio requires an interactive world, not headless/script/fixed camera");
     return true;
 }
 
@@ -520,7 +526,7 @@ int main(int argc, char** argv) {
     if (!opt.headless) {
         SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
         if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
-        window = SDL_CreateWindow("Bobbin Mill", opt.width, opt.height, flags);
+        window = SDL_CreateWindow(opt.studio ? "BobbinMill Studio (development preview)" : "Bobbin Mill", opt.width, opt.height, flags);
         if (!window) {
             BM_ERROR("window creation failed: %s", SDL_GetError());
             return 4;
@@ -574,6 +580,7 @@ int main(int argc, char** argv) {
     WorldInfo info = load_world_info(opt.world_dir / "world.json");
     DiagnosticsState ui;
     ui.visible = false;
+    studio::Panel studio_panel;
 
     // Revision activation (audit B03): a candidate is validated (index, every payload's digest and
     // semantic type, collision around the player) before it may replace the active world, and it is
@@ -634,6 +641,7 @@ int main(int argc, char** argv) {
     }
     InputSystem input;
     input.set_window(window);
+    if (opt.studio) input.set_mouse_captured(false);
     game.settings = &g_settings;
     auto persist_settings = [&]() {
         std::string err;
@@ -713,6 +721,10 @@ int main(int argc, char** argv) {
         }
         if (in.quit) running = false;
         if (in.toggle_debug) ui.visible = !ui.visible;
+        const bool inspecting = opt.studio && !studio_panel.play;
+        if (opt.studio && game.free_camera() != inspecting) game.toggle_free_camera();
+        if (opt.studio) in.toggle_free_camera = false;
+        if (inspecting) { in.quick_save = false; in.quick_load = false; }
         if (in.toggle_cursor && window) input.set_mouse_captured(!input.mouse_captured());
         if (in.quick_save) {
             std::string err;
@@ -722,16 +734,19 @@ int main(int argc, char** argv) {
             std::string err;
             game.load(opt.save_path, err);
         }
-        pending_edges.jump |= in.jump;
-        pending_edges.interact_pressed |= in.interact_pressed;
-        pending_edges.reset_vehicle |= in.reset_vehicle;  // edges survive frames without a fixed tick
+        if (inspecting) pending_edges = InputState{};
+        else {
+            pending_edges.jump |= in.jump;
+            pending_edges.interact_pressed |= in.interact_pressed;
+            pending_edges.reset_vehicle |= in.reset_vehicle;
+        }  // edges survive frames without a fixed tick
 
         // Fixed-tick simulation with bounded catch-up.
         Stopwatch sim_clock;
         acc += frame_dt;
         int steps = 0;
         while (acc >= tick && steps < 5) {
-            InputState tick_in = in;
+            InputState tick_in = inspecting ? InputState{} : in;
             tick_in.jump = pending_edges.jump;
             tick_in.interact_pressed = pending_edges.interact_pressed;
             tick_in.reset_vehicle = pending_edges.reset_vehicle;
@@ -881,6 +896,7 @@ int main(int argc, char** argv) {
             opt.cam_yaw = yaw; opt.cam_pitch = pitch;
         }
         DVec3 stream_focus = opt.fixed_camera ? DVec3{opt.cam_x, opt.cam_y, opt.cam_z} : game.focus();
+        if (inspecting && frame>0) { stream_focus = cam.position; stream_velocity = {}; }
         world.update(stream_focus, stream_velocity, frame);
         assets.update(frame, true);
         if (opt.virtual_fps > 0) {
@@ -914,6 +930,12 @@ int main(int argc, char** argv) {
             L.fog_density = ui_light.fog_density;
             L.exposure *= ui_light.exposure;
             L.wetness = ui_light.wetness;
+            if (opt.studio) {
+                if (const auto* r = world.revision()) {
+                    studio_panel.refresh(*r);
+                    world.highlight = inspecting ? studio::resolve_placement(*r, studio_panel.selected) : studio::none;
+                }
+            }
             renderer->begin_frame(cam, L, sim_t);
             world.render(*renderer, cam);
             game.render(*renderer, cam, alpha);
@@ -925,6 +947,7 @@ int main(int argc, char** argv) {
             ImGui_ImplSDL3_NewFrame();
             ImGui::NewFrame();
             draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
+            if (opt.studio) studio_panel.draw(world, assets, game, ui, ui_light, cam, times);
             ImGui::Render();
             if (!screenshot_done && sim_t >= opt.screenshot_at) renderer->request_capture();
             renderer->end_frame();
