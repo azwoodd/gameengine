@@ -1,0 +1,40 @@
+﻿tests/blender_studio_sessions.py, Blender 5.3, 2026-12-09T12:45:03
+{"event": "start", "pid": 3124, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: test directory must be new
+PASS: export operator succeeds
+PASS: one separate Blender launch requested
+PASS: launch disables project scripts
+PASS: temporary source objects cleaned up
+PASS: export preserves source geometry
+PASS: export preserves shared mesh
+PASS: Studio Blender phase export
+{"event": "finished", "exit_code": 0, "peak_job_commit": 215818240, "group_cpu_seconds": 1.96875, "elapsed": 2.0125354000010702}
+phase export exit 0
+{"event": "start", "pid": 19160, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: isolated editable has local origin
+PASS: guide is locked and hidden from rendering
+PASS: Studio Blender phase edit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 218038272, "group_cpu_seconds": 2.28125, "elapsed": 2.1509970000006433}
+phase edit exit 0
+{"event": "start", "pid": 29176, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: import real edited blend as preview
+PASS: preview is non-publishing reference
+PASS: preview does not duplicate authoritative IDs
+PASS: preview leaves original intact
+PASS: preview uses the original material (V1.5)
+PASS: no session material copies left (V1.5)
+PASS: moved preview refused
+PASS: apply real edited mesh
+PASS: placement ID and transform preserved
+PASS: collection membership preserved
+PASS: edited instance gets unique asset identity
+PASS: edited asset uses the original material datablocks, not session copies
+PASS: shared neighbour retains original asset
+PASS: neighbour material identity preserved
+PASS: collision, LOD and shadow settings preserved
+PASS: old geometry retained for recovery
+PASS: geometry edit survives round trip
+PASS: no implicit publication
+PASS: Studio Blender phase import
+{"event": "finished", "exit_code": 0, "peak_job_commit": 216145920, "group_cpu_seconds": 1.96875, "elapsed": 2.003673200000776}
+phase import exit 0

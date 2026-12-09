@@ -1,0 +1,10 @@
+{"event": "start", "pid": 28240, "memory_mib": 6144, "cpu_percent": 60.0}
+Info: Saved as "edit.blend"
+PASS: isolated editable has local origin
+PASS: guide is locked and hidden from rendering
+Info: Saved as "edit.blend"
+PASS: Studio Blender phase edit
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 216985600, "group_cpu_seconds": 2.71875, "elapsed": 2.6934686999993573}

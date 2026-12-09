@@ -1,0 +1,105 @@
+{
+  "asset": {
+    "always_resident": false,
+    "cast_shadow": true,
+    "collision": "9f59f31803fb703a77bc6da34aa76e66ebe44efbcb9ad36ed9f58b3860c8f64d",
+    "collision_payload": {
+      "bounds_max": [
+        0.45469236373901367,
+        7.572018146514893,
+        1.2277522087097168
+      ],
+      "bounds_min": [
+        -0.45469236373901367,
+        0.0,
+        -1.2277522087097168
+      ],
+      "kind": "mesh",
+      "surface": "default",
+      "triangles": 1244,
+      "verified": true,
+      "vertices": 655
+    },
+    "id": "676510aa-ddd8-4aea-b701-a61661f9296c",
+    "instances": 94,
+    "local_bounds": {
+      "max": [
+        0.45469236373901367,
+        7.572018146514893,
+        1.2277522087097168
+      ],
+      "min": [
+        -0.45469236373901367,
+        0.0,
+        -1.2277522087097168
+      ]
+    },
+    "materials": [
+      {
+        "alpha": 0,
+        "base_color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "id": "9623633b-d526-46ae-8ee4-6fef76a1c475",
+        "metallic": 1.0,
+        "name": "street_light_trim.002",
+        "roughness": 1.0,
+        "surface": "default",
+        "terrain": false,
+        "tex_base": "46989ebaad776ba3f98d83a4534e5a64646c016b4a6789dab7daff05fd8d88a2",
+        "tex_normal": "1d8ebae320fd0587b547482ea477154f069ff90b0006d0906a5d96b839ac492c",
+        "tex_orm": "639c3eee27ce90396f18a84ae9636ccf2e725c27380a6eca39fb6d33dea6003d"
+      }
+    ],
+    "mesh": "c73b97917dfcee30973447fb2d7ab1cf063d557fd9c97ca19dc6c298496950f0",
+    "mesh_payload": {
+      "bounds_max": [
+        0.45469236373901367,
+        7.572018146514893,
+        1.2277522087097168
+      ],
+      "bounds_min": [
+        -0.45469236373901367,
+        0.0,
+        -1.2277522087097168
+      ],
+      "indices": 3732,
+      "lods": [
+        {
+          "error_m": 0.0,
+          "submeshes": 1,
+          "triangles": 1244
+        }
+      ],
+      "material_slots": 1,
+      "radius": 4.0059943199157715,
+      "verified": true,
+      "vertices": 1467
+    }
+  },
+  "placement": {
+    "cell": [
+      3,
+      3
+    ],
+    "collections": [],
+    "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+    "position": [
+      447.524414,
+      10.614944,
+      -493.946228
+    ],
+    "rotation_xyzw": [
+      0.0,
+      0.5915639400482178,
+      -0.0,
+      0.8062580823898315
+    ],
+    "scale": 1.0
+  },
+  "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+  "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+}

@@ -1,0 +1,15 @@
+{"event": "start", "pid": 2008, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: test directory must be new
+Info: Isolated session launched: C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\studio-roundtrip-01\studio_sessions\4bcf0373-610f-4fa3-9c21-4c6ff9888a2e
+PASS: export operator succeeds
+PASS: one separate Blender launch requested
+PASS: launch disables project scripts
+PASS: temporary source objects cleaned up
+PASS: export preserves source geometry
+PASS: export preserves shared mesh
+Info: Saved as "original.blend"
+PASS: Studio Blender phase export
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 216928256, "group_cpu_seconds": 3.140625, "elapsed": 6.0983847999996215}

@@ -1,0 +1,60 @@
+{
+  "summary": {
+    "materials": 1,
+    "assets": 1,
+    "placements": 0,
+    "collections": 0,
+    "features": 0,
+    "deletes": 0
+  },
+  "operations": [
+    {
+      "kind": "material",
+      "value": {
+        "id": "33d925da-3092-4eb9-ad8e-733564ce42f1",
+        "name": "Wharf___engineering_brick",
+        "base_color": [
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "metallic": 1.0,
+        "roughness": 1.0,
+        "alpha": "opaque",
+        "alpha_cutoff": 0.5,
+        "surface": "brick",
+        "max_size": 1024,
+        "textures": {
+          "base": "worldbuilder/tex/67605570b1cd7cbb2671c992.jpg",
+          "normal": "worldbuilder/tex/186647594418f425a3bb757f.png",
+          "orm": null,
+          "ao": null,
+          "roughness": "worldbuilder/tex/0d6c6a14399c34350e415268.jpg",
+          "metallic": "worldbuilder/tex/0d6c6a14399c34350e415268.jpg"
+        },
+        "channels": {
+          "roughness": 1,
+          "metallic": 2
+        },
+        "normal_strength": 0.65
+      }
+    },
+    {
+      "kind": "asset",
+      "value": {
+        "id": "469ffba7-bf08-4610-b19f-4476eb9d844a",
+        "glb": "worldbuilder/meshes/469ffba7-bf08-4610-b19f-4476eb9d844a/9d6f534a74620772ae7db226.glb",
+        "materials": [
+          "33d925da-3092-4eb9-ad8e-733564ce42f1"
+        ],
+        "collision": "mesh",
+        "lod": null,
+        "cast_shadow": true
+      }
+    }
+  ],
+  "notes": [
+    "material Wharf | engineering brick: normal strength 0.65 is baked into the compiled normal map"
+  ]
+}

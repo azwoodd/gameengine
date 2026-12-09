@@ -1,0 +1,11 @@
+engine V1.5: C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\engine\BobbinMill.exe
+engine V1.4: C:\Users\Work\Documents\Codex\2026-12-01\can\BobbinMill-V1.4\build\windows-runtime\engine\BobbinMill.exe
+SAME  castlefield_canal_exit       V1.5 FAIL 635cf6160e440dfd (5/11)   V1.4 FAIL 635cf6160e440dfd
+SAME  castlefield_drive            V1.5 PASS be1a6cde4ad1fed7 (6/6)   V1.4 PASS be1a6cde4ad1fed7
+SAME  castlefield_exit_blocked     V1.5 FAIL 73f4b743d13acadc (3/4)   V1.4 FAIL 73f4b743d13acadc
+SAME  castlefield_interior         V1.5 FAIL a9475a8f11bbef28 (4/9)   V1.4 FAIL a9475a8f11bbef28
+SAME  castlefield_save_load        V1.5 PASS aaac77d9ceebe9ed (3/3)   V1.4 PASS aaac77d9ceebe9ed
+SAME  castlefield_swim             V1.5 FAIL 606b044f10bf542c (2/6)   V1.4 FAIL 606b044f10bf542c
+SAME  castlefield_swim_camera      V1.5 FAIL 804870c2bd5fad48 (3/5)   V1.4 FAIL 804870c2bd5fad48
+SAME  castlefield_walk_run_jump    V1.5 PASS 1ec17b0ff3d63555 (10/10)   V1.4 PASS 1ec17b0ff3d63555
+identical to the V1.4 binary on every route

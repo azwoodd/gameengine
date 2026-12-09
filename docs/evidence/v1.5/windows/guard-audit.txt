@@ -1,0 +1,10 @@
+test_cpu (__main__.Assurance.test_cpu) ... ok
+test_fail_closed (__main__.Assurance.test_fail_closed) ... ok
+test_live_cancellation (__main__.Assurance.test_live_cancellation) ... ok
+test_mutex_descendant_exit (__main__.Assurance.test_mutex_descendant_exit) ... ok
+
+----------------------------------------------------------------------
+Ran 4 tests in 4.598s
+
+OK
+Measured group fraction at 1% cap: 0.0102

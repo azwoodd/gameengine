@@ -1,0 +1,54 @@
+{
+  "summary": {
+    "materials": 0,
+    "assets": 1,
+    "placements": 1,
+    "collections": 0,
+    "features": 0,
+    "deletes": 0
+  },
+  "notes": [
+    "material street_light_trim.002 Metallic: colour output used as a value; the red channel of street_light_trim_metal.png.002 is used (correct for greyscale maps)",
+    "material street_light_trim.002 Roughness: colour output used as a value; the red channel of street_light_trim_rough.png.002 is used (correct for greyscale maps)",
+    "material street_light_trim.002: emission texture differs from the base colour; emission not reproduced"
+  ],
+  "document": {
+    "version": 2,
+    "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37",
+    "kind": "transaction",
+    "operations": [
+      {
+        "kind": "asset",
+        "value": {
+          "id": "5f5858aa-d68a-47da-8ca2-be48253f0f16",
+          "glb": "worldbuilder/meshes/5f5858aa-d68a-47da-8ca2-be48253f0f16/67862098fced764f2cc45e73.glb",
+          "materials": [
+            "9623633b-d526-46ae-8ee4-6fef76a1c475"
+          ],
+          "collision": "mesh",
+          "lod": null,
+          "cast_shadow": true
+        }
+      },
+      {
+        "kind": "placement",
+        "value": {
+          "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+          "asset": "5f5858aa-d68a-47da-8ca2-be48253f0f16",
+          "position_m": [
+            447.524414,
+            493.946228,
+            10.614944
+          ],
+          "rotation_xyzw": [
+            0.0,
+            0.0,
+            0.591563914,
+            0.806258107
+          ],
+          "scale": 1.0
+        }
+      }
+    ]
+  }
+}

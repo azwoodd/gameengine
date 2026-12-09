@@ -1,0 +1,60 @@
+{
+  "before": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+  "after": "300a61bcec87953c5ca002968c4ae2172efe8145d08eff1762d73d0c664e66ca",
+  "seconds": 55.67494177818298,
+  "last": {
+    "status": "published",
+    "message": "Published: the new revision is selected in the store. 300a61bcec87 (delta)",
+    "revision": "300a61bcec87953c5ca002968c4ae2172efe8145d08eff1762d73d0c664e66ca",
+    "time": 1796820906.5929153,
+    "summary": {
+      "materials": 0,
+      "assets": 1,
+      "placements": 1,
+      "collections": 0,
+      "features": 0,
+      "deletes": 0
+    },
+    "entry": {
+      "mode": "DELTA",
+      "scope": "SELECTED",
+      "expected_parent": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+      "summary": {
+        "materials": 0,
+        "assets": 1,
+        "placements": 1,
+        "collections": 0,
+        "features": 0,
+        "deletes": 0
+      },
+      "exported_meshes": 0,
+      "stages": {
+        "total": 55.339,
+        "meshes": 0.0
+      },
+      "stats": {
+        "mesh_cache_hits": 0,
+        "mesh_compiles": 1,
+        "texture_cache_hits": 0,
+        "texture_compiles": 0
+      },
+      "notes": [],
+      "stderr_tail": [
+        "{\"cache\": \"miss\", \"event\": \"asset\", \"id\": \"2fa59fed-a661-4a10-988a-60090db6980c\", \"lods\": 1, \"stopped\": null}"
+      ],
+      "output_file": "C:\\Users\\Work\\Documents\\Codex\\2026-12-09\\referenced-chatgpt-conversation-this-is-an\\work\\Castlefield-V15-Test\\source\\worldbuilder\\logs\\publish-20261209-125506.log",
+      "status": "published",
+      "exit": 0,
+      "revision": "300a61bcec87953c5ca002968c4ae2172efe8145d08eff1762d73d0c664e66ca",
+      "message": "Published: the new revision is selected in the store. 300a61bcec87 (delta)",
+      "time": 1796820906.5945878,
+      "objects": [],
+      "materials": [],
+      "blender": "5.3.0",
+      "worldbuilder": "1.4.0",
+      "world": "C:\\Users\\Work\\Documents\\Codex\\2026-12-09\\referenced-chatgpt-conversation-this-is-an\\work\\Castlefield-V15-Test"
+    },
+    "objects": [],
+    "materials": []
+  }
+}

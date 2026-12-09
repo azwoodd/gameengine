@@ -1,0 +1,16 @@
+{
+  "details": [
+    "COL1 | 304 bytes (verified payload)",
+    "Collision kind 1 | surface brick",
+    "10 vertices | 30 indices"
+  ],
+  "digest": "117c2fd9288fd77e2f802a0cad43aaaeb06e33af99c3cafa3981225635fbbff2",
+  "edges": 30,
+  "error": "",
+  "inspected": true,
+  "object": "collision",
+  "screenshot": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\explorer\\collision-d3d11.png",
+  "selected": true,
+  "selection": "469ffba7-bf08-4610-b19f-4476eb9d844a",
+  "store": "C:\\Users\\Work\\Documents\\Codex\\2026-12-09\\referenced-chatgpt-conversation-this-is-an\\work\\Castlefield-V15-Test\\store"
+}

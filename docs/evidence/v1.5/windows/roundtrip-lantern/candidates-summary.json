@@ -1,0 +1,168 @@
+{
+  "meshes_differing_from_published_export": 306,
+  "published_unchanged_pool": 132,
+  "verified_in_sync": [
+    {
+      "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+      "object": "Atherton Street | LAG lantern",
+      "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+      "cache_hit": true,
+      "published": true,
+      "mesh_users": 94,
+      "vertices": 655,
+      "height": 7.572018146514893,
+      "location": [
+        447.5244140625,
+        493.94622802734375,
+        10.614944458007812
+      ],
+      "materials": [
+        "street_light_trim.002"
+      ],
+      "in_sync": true,
+      "why": {
+        "materials": 0,
+        "assets": 0,
+        "placements": 0,
+        "collections": 0,
+        "features": 0,
+        "deletes": 0
+      }
+    },
+    {
+      "placement": "b97800a3-e695-4ff3-98eb-8bf2778d2a91",
+      "object": "Beaufort Street | LAG lantern",
+      "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+      "cache_hit": true,
+      "published": true,
+      "mesh_users": 94,
+      "vertices": 655,
+      "height": 7.572018146514893,
+      "location": [
+        445.3978576660156,
+        178.97860717773438,
+        14.094970703125
+      ],
+      "materials": [
+        "street_light_trim.002"
+      ],
+      "in_sync": true,
+      "why": {
+        "materials": 0,
+        "assets": 0,
+        "placements": 0,
+        "collections": 0,
+        "features": 0,
+        "deletes": 0
+      }
+    },
+    {
+      "placement": "86989fc7-a6d3-4d68-9f19-b5f469ab057e",
+      "object": "Beaufort Street | LAG lantern.001",
+      "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+      "cache_hit": true,
+      "published": true,
+      "mesh_users": 94,
+      "vertices": 655,
+      "height": 7.572018146514893,
+      "location": [
+        464.6229553222656,
+        164.51226806640625,
+        14.251785278320312
+      ],
+      "materials": [
+        "street_light_trim.002"
+      ],
+      "in_sync": true,
+      "why": {
+        "materials": 0,
+        "assets": 0,
+        "placements": 0,
+        "collections": 0,
+        "features": 0,
+        "deletes": 0
+      }
+    },
+    {
+      "placement": "466c63e1-2775-4e6d-8254-743a8b60a66d",
+      "object": "Beaufort Street | LAG lantern.002",
+      "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+      "cache_hit": true,
+      "published": true,
+      "mesh_users": 94,
+      "vertices": 655,
+      "height": 7.572018146514893,
+      "location": [
+        483.9408874511719,
+        150.93373107910156,
+        14.416015625
+      ],
+      "materials": [
+        "street_light_trim.002"
+      ],
+      "in_sync": true,
+      "why": {
+        "materials": 0,
+        "assets": 0,
+        "placements": 0,
+        "collections": 0,
+        "features": 0,
+        "deletes": 0
+      }
+    },
+    {
+      "placement": "0131cd46-c903-4487-9ee1-cabff0def5e4",
+      "object": "Bridgewater Street | LAG lantern",
+      "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+      "cache_hit": true,
+      "published": true,
+      "mesh_users": 94,
+      "vertices": 655,
+      "height": 7.572018146514893,
+      "location": [
+        468.3684387207031,
+        219.370849609375,
+        13.999465942382812
+      ],
+      "materials": [
+        "street_light_trim.002"
+      ],
+      "in_sync": true,
+      "why": {
+        "materials": 0,
+        "assets": 0,
+        "placements": 0,
+        "collections": 0,
+        "features": 0,
+        "deletes": 0
+      }
+    },
+    {
+      "placement": "2fda4ff6-8293-47b5-a53c-98096d85e680",
+      "object": "Castle Street | LAG lantern",
+      "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+      "cache_hit": true,
+      "published": true,
+      "mesh_users": 94,
+      "vertices": 655,
+      "height": 7.572018146514893,
+      "location": [
+        419.6246643066406,
+        13.708459854125977,
+        11.0343017578125
+      ],
+      "materials": [
+        "street_light_trim.002"
+      ],
+      "in_sync": true,
+      "why": {
+        "materials": 0,
+        "assets": 0,
+        "placements": 0,
+        "collections": 0,
+        "features": 0,
+        "deletes": 0
+      }
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "d3d11": {
+    "cpu_frame_ms_p50": 5.5512,
+    "cpu_frame_ms_p95": 5.639,
+    "gpu_frame_ms_p50": 5.239725112915039,
+    "gpu_frame_ms_p95": 5.55729866027832,
+    "gpu_local_bytes": 287887360,
+    "peak_working_set_bytes": 195235840,
+    "peak_private_commit_bytes": 496091136,
+    "resident_geometry_bytes": 158294208,
+    "resident_texture_bytes": 41100112
+  },
+  "d3d12": {
+    "cpu_frame_ms_p50": 5.5508,
+    "cpu_frame_ms_p95": 5.8227,
+    "gpu_frame_ms_p50": 1.9137859344482422,
+    "gpu_frame_ms_p95": 2.0284652709960938,
+    "gpu_local_bytes": 304939008,
+    "peak_working_set_bytes": 930979840,
+    "peak_private_commit_bytes": 1217937408,
+    "resident_geometry_bytes": 158294208,
+    "resident_texture_bytes": 41078240
+  }
+}

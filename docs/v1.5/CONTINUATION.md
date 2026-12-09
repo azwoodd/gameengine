@@ -60,3 +60,41 @@ After the first checkpoint build command completes, launch:
 & .\build\windows-runtime\engine\BobbinMill.exe --studio --world $world --backend d3d11
 ```
 Repeat DX12. Verify Explorer payloads/LOD/collision on a real asset; inspect Studio map and camera; send a real static building selection to WorldBuilder; open isolated session, make a small geometry edit, save, import preview, apply, explicitly publish a scoped Delta using existing UI. Review publisher plan for unrelated changes first, ensure runtime ack and verify unchanged neighboring placement and shared asset records; use prior revision rollback test. Do not publish ALL if unrelated edits/tombstones exist. Verify normal runtime regression and memory. Only after this gate advance into full-world terrain/road engineering, window shader, GPU/Lua improvements and MCP write transactions.
+
+
+## Third checkpoint — Phase A gate passed on Windows (Claude Code, 2026-12-09)
+
+Native build, Studio D3D11/D3D12, Explorer, MCP SDK smoke, route regression and a real-asset
+Studio → WorldBuilder → Blender → Publish Selected (Delta) → runtime hot reload → rollback round trip all ran on
+the copied Castlefield world. Results, numbers, defects fixed and what is still unverified:
+`docs/v1.5/VALIDATION_2026-12-09.md` (section "Phase A integration gate"). Re-run the gate:
+```powershell
+.\scripts\windows\Run-StudioScript.ps1 -World $world -Script tests\studio\phase_a_castlefield.json -OutDir build\runtime-evidence\phaseA-d3d11
+.\scripts\windows\Run-StudioRoundTrip.ps1 -World $world -Stage Candidates          # in-sync placements
+.\scripts\windows\Run-StudioRoundTrip.ps1 -World $world -Placement <uuid>          # full round trip
+```
+`$world` must be a copy containing an empty `BOBBINMILL_TEST_COPY` file. Studio command scripts are documented in
+the validation section; WorldBuilder has a new **Publish Selected (Delta)** button for one-object edits.
+
+Open item before a *building* round trip: the review `.blend` holds unpublished LAG-review material changes on
+every published building; publish or revert them first (authoring decision), otherwise any building edit also
+publishes them.
+
+### Next: Phase B — Studio editing workspace (requested 2026-12-09)
+
+Requested by the user, CodeWalker-style (behaviour only; no CodeWalker source is used — its licence was not
+cleared):
+- an explicit **selection mode** toggle; **right-click selects** in the viewport, so left/right drag stays free
+  for camera movement; simple viewport navigation (WASD/QE, mouse look while held, wheel speed, focus selection);
+- a **toolbar**: Select / Move / Rotate / Scale, world/local space, snapping;
+- **gizmos** for move/rotate/scale on the selected placement (candidate: ImGuizmo, MIT — pin revision and record
+  licence in `third_party` per the dependency rules before use);
+- general GUI improvement: docked panels around the viewport instead of floating windows that cover it
+  (the Inspector currently overlaps the view centre), consistent toolbar/status bar.
+
+Design constraint for gizmo edits: the WorldBuilder `.blend` remains the source of truth, so a Studio transform
+edit must not publish on its own (the next WorldBuilder publish would revert it, and a second publisher is
+forbidden). Proposed flow: Studio stages transform edits (preview in the viewport, revision-bound, stable
+placement IDs) → explicit "Send edits to WorldBuilder" packet like `studio_selection.json` → WorldBuilder applies
+them to the matching objects with checks → **Publish Selected (Delta)** → runtime ack. Record this decision when
+implemented.

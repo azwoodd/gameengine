@@ -1,0 +1,26 @@
+{"event": "start", "pid": 23400, "memory_mib": 6144, "cpu_percent": 60.0}
+00:02.329  blend            | Read blend: "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\studio-roundtrip-01\original.blend"
+Info: Preview imported (not publishable). Review and explicitly apply if correct.
+PASS: import real edited blend as preview
+PASS: preview is non-publishing reference
+PASS: preview does not duplicate authoritative IDs
+PASS: preview leaves original intact
+Warning: Original or preview transform changed; reopen the edit session
+PASS: moved preview refused
+Info: Unique asset applied; original placement ID preserved. Review and use WorldBuilder Delta publish.
+PASS: apply real edited mesh
+PASS: placement ID and transform preserved
+PASS: collection membership preserved
+PASS: edited instance gets unique asset identity
+PASS: shared neighbour retains original asset
+PASS: neighbour material identity preserved
+PASS: collision, LOD and shadow settings preserved
+PASS: old geometry retained for recovery
+PASS: geometry edit survives round trip
+PASS: no implicit publication
+Info: Saved as "result.blend"
+PASS: Studio Blender phase import
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 215601152, "group_cpu_seconds": 2.59375, "elapsed": 2.6324496999986877}

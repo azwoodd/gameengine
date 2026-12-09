@@ -1,0 +1,17 @@
+{"event": "start", "pid": 29224, "memory_mib": 6144, "cpu_percent": 60.0}
+Test project C:/Users/Work/.codex/worktrees/bobbinmill-v15/gameengine/build/windows-runtime
+    Start 1: mesh_fixture
+1/5 Test #1: mesh_fixture .....................   Passed    0.04 sec
+    Start 2: coordinates
+2/5 Test #2: coordinates ......................   Passed    0.04 sec
+    Start 3: runtime_tests
+3/5 Test #3: runtime_tests ....................   Passed    0.54 sec
+    Start 4: streaming_tests
+4/5 Test #4: streaming_tests ..................   Passed    3.17 sec
+    Start 5: studio_catalogue_tests
+5/5 Test #5: studio_catalogue_tests ...........   Passed    0.03 sec
+
+100% tests passed, 0 tests failed out of 5
+
+Total Test time (real) =   4.12 sec
+{"event": "finished", "exit_code": 0, "peak_job_commit": 97787904, "group_cpu_seconds": 1.625, "elapsed": 4.166599599997426}

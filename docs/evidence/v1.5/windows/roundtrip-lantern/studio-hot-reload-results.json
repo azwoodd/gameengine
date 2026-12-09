@@ -1,0 +1,564 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "camera": [
+          379.5,
+          46.9,
+          -254.5
+        ],
+        "culled": 183,
+        "focus_cell": [
+          3,
+          2
+        ],
+        "free_camera": true,
+        "geometry_bytes": 38925336,
+        "meshes_ready": 289,
+        "pending_meshes": 944,
+        "play": false,
+        "render_cells": 34,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "static_bodies": 1038,
+        "texture_bytes": 617984,
+        "visible": 137
+      },
+      "do": "status",
+      "pass": true,
+      "t": 1.1881894
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "select",
+      "pass": true,
+      "t": 1.69896
+    },
+    {
+      "detail": {
+        "pos": [
+          460.2,
+          15.0,
+          -481.2
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 2.2100555
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 3.2211615
+    },
+    {
+      "detail": {
+        "bounds": true,
+        "do": "view"
+      },
+      "do": "view",
+      "pass": true,
+      "t": 3.7322611
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\roundtrip\\hot-reload\\A-original.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 4.7433561
+    },
+    {
+      "detail": {
+        "asset": {
+          "always_resident": false,
+          "cast_shadow": true,
+          "collision": "9f59f31803fb703a77bc6da34aa76e66ebe44efbcb9ad36ed9f58b3860c8f64d",
+          "collision_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "kind": "mesh",
+            "surface": "default",
+            "triangles": 1244,
+            "verified": true,
+            "vertices": 655
+          },
+          "id": "676510aa-ddd8-4aea-b701-a61661f9296c",
+          "instances": 94,
+          "local_bounds": {
+            "max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ]
+          },
+          "materials": [
+            {
+              "alpha": 0,
+              "base_color": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "id": "9623633b-d526-46ae-8ee4-6fef76a1c475",
+              "metallic": 1.0,
+              "name": "street_light_trim.002",
+              "roughness": 1.0,
+              "surface": "default",
+              "terrain": false,
+              "tex_base": "46989ebaad776ba3f98d83a4534e5a64646c016b4a6789dab7daff05fd8d88a2",
+              "tex_normal": "1d8ebae320fd0587b547482ea477154f069ff90b0006d0906a5d96b839ac492c",
+              "tex_orm": "639c3eee27ce90396f18a84ae9636ccf2e725c27380a6eca39fb6d33dea6003d"
+            }
+          ],
+          "mesh": "c73b97917dfcee30973447fb2d7ab1cf063d557fd9c97ca19dc6c298496950f0",
+          "mesh_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "indices": 3732,
+            "lods": [
+              {
+                "error_m": 0.0,
+                "submeshes": 1,
+                "triangles": 1244
+              }
+            ],
+            "material_slots": 1,
+            "radius": 4.0059943199157715,
+            "verified": true,
+            "vertices": 1467
+          }
+        },
+        "placement": {
+          "cell": [
+            3,
+            3
+          ],
+          "collections": [],
+          "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+          "position": [
+            447.524414,
+            10.614944,
+            -493.946228
+          ],
+          "rotation_xyzw": [
+            0.0,
+            0.5915639400482178,
+            -0.0,
+            0.8062580823898315
+          ],
+          "scale": 1.0
+        },
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "inspect",
+      "pass": true,
+      "t": 5.3378215
+    },
+    {
+      "detail": {
+        "revision": "300a61bcec87953c5ca002968c4ae2172efe8145d08eff1762d73d0c664e66ca",
+        "waited_s": 59.0434391
+      },
+      "do": "wait_revision",
+      "pass": true,
+      "t": 64.8924028
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 65.9034198
+    },
+    {
+      "detail": {
+        "camera": [
+          460.2,
+          15.0,
+          -481.2
+        ],
+        "culled": 4036,
+        "focus_cell": [
+          3,
+          3
+        ],
+        "free_camera": true,
+        "geometry_bytes": 158379408,
+        "meshes_ready": 1228,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 34,
+        "revision": "300a61bcec87953c5ca002968c4ae2172efe8145d08eff1762d73d0c664e66ca",
+        "static_bodies": 386,
+        "texture_bytes": 39632192,
+        "visible": 188
+      },
+      "do": "status",
+      "pass": true,
+      "t": 66.4145078
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "select",
+      "pass": true,
+      "t": 66.9256228
+    },
+    {
+      "detail": {
+        "asset": {
+          "always_resident": false,
+          "cast_shadow": true,
+          "collision": "46b00f1731c4060cbb0314e12f7260d43d1dce5c60cf44d3417a1bdb83078103",
+          "collision_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              10.572017669677734,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "kind": "mesh",
+            "surface": "default",
+            "triangles": 1244,
+            "verified": true,
+            "vertices": 655
+          },
+          "id": "2fa59fed-a661-4a10-988a-60090db6980c",
+          "instances": 1,
+          "local_bounds": {
+            "max": [
+              0.45469236373901367,
+              10.572017669677734,
+              1.2277522087097168
+            ],
+            "min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ]
+          },
+          "materials": [
+            {
+              "alpha": 0,
+              "base_color": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "id": "9623633b-d526-46ae-8ee4-6fef76a1c475",
+              "metallic": 1.0,
+              "name": "street_light_trim.002",
+              "roughness": 1.0,
+              "surface": "default",
+              "terrain": false,
+              "tex_base": "46989ebaad776ba3f98d83a4534e5a64646c016b4a6789dab7daff05fd8d88a2",
+              "tex_normal": "1d8ebae320fd0587b547482ea477154f069ff90b0006d0906a5d96b839ac492c",
+              "tex_orm": "639c3eee27ce90396f18a84ae9636ccf2e725c27380a6eca39fb6d33dea6003d"
+            }
+          ],
+          "mesh": "76a61969b5ec9e04ab5a021f782de0bbe5398839c6c66960fdba49b7c5f1a6f4",
+          "mesh_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              10.572017669677734,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "indices": 3732,
+            "lods": [
+              {
+                "error_m": 0.0,
+                "submeshes": 1,
+                "triangles": 1244
+              }
+            ],
+            "material_slots": 1,
+            "radius": 5.445733547210693,
+            "verified": true,
+            "vertices": 1464
+          }
+        },
+        "placement": {
+          "cell": [
+            3,
+            3
+          ],
+          "collections": [],
+          "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+          "position": [
+            447.524414,
+            10.614944,
+            -493.946228
+          ],
+          "rotation_xyzw": [
+            0.0,
+            0.5915639400482178,
+            -0.0,
+            0.8062580823898315
+          ],
+          "scale": 1.0
+        },
+        "revision": "300a61bcec87953c5ca002968c4ae2172efe8145d08eff1762d73d0c664e66ca",
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "inspect",
+      "pass": true,
+      "t": 67.4366987
+    },
+    {
+      "detail": {
+        "pos": [
+          460.2,
+          15.0,
+          -481.2
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 67.9477814
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\roundtrip\\hot-reload\\B-edited.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 69.4534212
+    },
+    {
+      "detail": {
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "waited_s": 30.58858169999999
+      },
+      "do": "wait_revision",
+      "pass": true,
+      "t": 100.6807985
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 101.6916552
+    },
+    {
+      "detail": {
+        "camera": [
+          460.2,
+          15.0,
+          -481.2
+        ],
+        "culled": 4036,
+        "focus_cell": [
+          3,
+          3
+        ],
+        "free_camera": true,
+        "geometry_bytes": 158379408,
+        "meshes_ready": 1228,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 34,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "static_bodies": 386,
+        "texture_bytes": 39632192,
+        "visible": 188
+      },
+      "do": "status",
+      "pass": true,
+      "t": 102.2027331
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "select",
+      "pass": true,
+      "t": 102.7138429
+    },
+    {
+      "detail": {
+        "asset": {
+          "always_resident": false,
+          "cast_shadow": true,
+          "collision": "9f59f31803fb703a77bc6da34aa76e66ebe44efbcb9ad36ed9f58b3860c8f64d",
+          "collision_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "kind": "mesh",
+            "surface": "default",
+            "triangles": 1244,
+            "verified": true,
+            "vertices": 655
+          },
+          "id": "676510aa-ddd8-4aea-b701-a61661f9296c",
+          "instances": 94,
+          "local_bounds": {
+            "max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ]
+          },
+          "materials": [
+            {
+              "alpha": 0,
+              "base_color": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "id": "9623633b-d526-46ae-8ee4-6fef76a1c475",
+              "metallic": 1.0,
+              "name": "street_light_trim.002",
+              "roughness": 1.0,
+              "surface": "default",
+              "terrain": false,
+              "tex_base": "46989ebaad776ba3f98d83a4534e5a64646c016b4a6789dab7daff05fd8d88a2",
+              "tex_normal": "1d8ebae320fd0587b547482ea477154f069ff90b0006d0906a5d96b839ac492c",
+              "tex_orm": "639c3eee27ce90396f18a84ae9636ccf2e725c27380a6eca39fb6d33dea6003d"
+            }
+          ],
+          "mesh": "c73b97917dfcee30973447fb2d7ab1cf063d557fd9c97ca19dc6c298496950f0",
+          "mesh_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "indices": 3732,
+            "lods": [
+              {
+                "error_m": 0.0,
+                "submeshes": 1,
+                "triangles": 1244
+              }
+            ],
+            "material_slots": 1,
+            "radius": 4.0059943199157715,
+            "verified": true,
+            "vertices": 1467
+          }
+        },
+        "placement": {
+          "cell": [
+            3,
+            3
+          ],
+          "collections": [],
+          "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+          "position": [
+            447.524414,
+            10.614944,
+            -493.946228
+          ],
+          "rotation_xyzw": [
+            0.0,
+            0.5915639400482178,
+            -0.0,
+            0.8062580823898315
+          ],
+          "scale": 1.0
+        },
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "inspect",
+      "pass": true,
+      "t": 103.2249596
+    },
+    {
+      "detail": {
+        "pos": [
+          460.2,
+          15.0,
+          -481.2
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 103.7360589
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\roundtrip\\hot-reload\\A-restored.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 105.2471473
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 105.8360205
+    }
+  ]
+}

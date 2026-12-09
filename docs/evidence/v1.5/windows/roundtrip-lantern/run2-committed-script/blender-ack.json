@@ -1,0 +1,16 @@
+{
+  "ack": {
+    "reason": "activated at frame 10840",
+    "revision": "488d283a9d4d3e3f95834b9a7ea2ea742d5a8350b6f89cc5630bf37538bd28e5",
+    "state": "active",
+    "telemetry": {
+      "collisions_ready": 338,
+      "geometry_bytes": 158379408,
+      "meshes_ready": 1228,
+      "texture_bytes": 39639152,
+      "texture_retiring_bytes": 0,
+      "textures_ready": 81
+    }
+  },
+  "seconds_after_publish": 52.72874426841736
+}

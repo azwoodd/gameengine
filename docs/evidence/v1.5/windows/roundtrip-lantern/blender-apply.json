@@ -1,0 +1,183 @@
+{
+  "source": {
+    "object": "Atherton Street | LAG lantern",
+    "mesh": "Cube.002",
+    "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+    "users": 94,
+    "vertices": 655,
+    "z_min": 0.0,
+    "z_max": 7.572018146514893,
+    "fingerprint": "c300e03db7bf6404de1757e4e3d637cf1b1fd182d8597c256386312a15f63359",
+    "collision": "mesh",
+    "materials": [
+      "street_light_trim.002"
+    ],
+    "collections": [
+      "Castlefield | Road-first | Street furniture"
+    ],
+    "matrix_world": [
+      [
+        0.3001043200492859,
+        -0.9539063572883606,
+        0.0,
+        447.5244140625
+      ],
+      [
+        0.9539063572883606,
+        0.3001043200492859,
+        0.0,
+        493.94622802734375
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        10.614944458007812
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "after": {
+    "object": "Atherton Street | LAG lantern",
+    "mesh": "Cube.004",
+    "asset": "2fa59fed-a661-4a10-988a-60090db6980c",
+    "users": 1,
+    "vertices": 655,
+    "z_min": 0.0,
+    "z_max": 10.572017669677734,
+    "fingerprint": "2831d80fe573be3d17a256369d33265e2337495d6dfa6ebfc0e125976e6fbb1a",
+    "collision": "mesh",
+    "materials": [
+      "street_light_trim.002"
+    ],
+    "collections": [
+      "Castlefield | Road-first | Street furniture"
+    ],
+    "matrix_world": [
+      [
+        0.3001043200492859,
+        -0.9539063572883606,
+        0.0,
+        447.5244140625
+      ],
+      [
+        0.9539063572883606,
+        0.3001043200492859,
+        0.0,
+        493.94622802734375
+      ],
+      [
+        0.0,
+        0.0,
+        1.0,
+        10.614944458007812
+      ],
+      [
+        0.0,
+        0.0,
+        0.0,
+        1.0
+      ]
+    ]
+  },
+  "neighbours": [
+    "Beaufort Street | LAG lantern",
+    "Beaufort Street | LAG lantern.001",
+    "Beaufort Street | LAG lantern.002",
+    "Bridgewater Street | LAG lantern",
+    "Castle Street | LAG lantern",
+    "Castle Street | LAG lantern.001",
+    "Castle Street | LAG lantern.002",
+    "Castle Street | LAG lantern.003",
+    "Castle Street | LAG lantern.004",
+    "Castle Street | LAG lantern.005",
+    "Castle Street | LAG lantern.006",
+    "Castle Street | LAG lantern.007",
+    "Castle Street | LAG lantern.008",
+    "Castle Street | LAG lantern.009",
+    "Dawson Street | LAG lantern",
+    "Dawson Street | LAG lantern.001",
+    "Duke Place | LAG lantern",
+    "Duke Place | LAG lantern.001",
+    "Duke Place | LAG lantern.002",
+    "Duke Street | LAG lantern",
+    "Duke Street | LAG lantern.001",
+    "Duke Street | LAG lantern.002",
+    "Duke Street | LAG lantern.003",
+    "Duke Street | LAG lantern.004",
+    "Duke Street | LAG lantern.005",
+    "Duke Street | LAG lantern.006",
+    "Egerton Street | LAG lantern",
+    "Egerton Street | LAG lantern.001",
+    "Egerton Street | LAG lantern.002",
+    "Egerton Street | LAG lantern.003",
+    "Egerton Street | LAG lantern.004",
+    "Egerton Street | LAG lantern.005",
+    "Egerton Street | LAG lantern.006",
+    "Great John Street | LAG lantern",
+    "Great John Street | LAG lantern.001",
+    "Liverpool Road | LAG lantern",
+    "Liverpool Road | LAG lantern.001",
+    "Liverpool Road | LAG lantern.002",
+    "Liverpool Road | LAG lantern.003",
+    "Liverpool Road | LAG lantern.004",
+    "Liverpool Road | LAG lantern.005",
+    "Liverpool Road | LAG lantern.006",
+    "Liverpool Road | LAG lantern.007",
+    "Liverpool Road | LAG lantern.008",
+    "Liverpool Road | LAG lantern.009",
+    "Liverpool Road | LAG lantern.010",
+    "Lower Byrom Street | LAG lantern",
+    "Lower Byrom Street | LAG lantern.001",
+    "Lower Byrom Street | LAG lantern.002",
+    "Lower Byrom Street | LAG lantern.003",
+    "New Elm Road | LAG lantern",
+    "New Elm Road | LAG lantern.001",
+    "New Elm Road | LAG lantern.002",
+    "New Elm Road | LAG lantern.003",
+    "New Elm Road | LAG lantern.004",
+    "New Elm Road | LAG lantern.005",
+    "New Elm Road | LAG lantern.006",
+    "New Elm Road | LAG lantern.007",
+    "Potato Wharf | LAG lantern",
+    "Potato Wharf | LAG lantern.001",
+    "Potato Wharf | LAG lantern.002",
+    "Potato Wharf | LAG lantern.003",
+    "Potato Wharf | LAG lantern.004",
+    "Potato Wharf | LAG lantern.005",
+    "Potato Wharf | LAG lantern.006",
+    "Potato Wharf | LAG lantern.007",
+    "Potato Wharf | LAG lantern.008",
+    "Rice Street | LAG lantern",
+    "Rice Street | LAG lantern.001",
+    "Rice Street | LAG lantern.002",
+    "Rice Street | LAG lantern.003",
+    "Trinity Way | LAG lantern",
+    "Trinity Way | LAG lantern.001",
+    "Trinity Way | LAG lantern.002",
+    "Trinity Way | LAG lantern.003",
+    "Trinity Way | LAG lantern.004",
+    "Trinity Way | LAG lantern.005",
+    "Trinity Way | LAG lantern.006",
+    "Trinity Way | LAG lantern.007",
+    "Water Street | LAG lantern",
+    "Water Street | LAG lantern.001",
+    "Water Street | LAG lantern.002",
+    "Water Street | LAG lantern.003",
+    "Water Street | LAG lantern.004",
+    "Water Street | LAG lantern.005",
+    "Water Street | LAG lantern.006",
+    "Water Street | LAG lantern.007",
+    "Water Street | LAG lantern.008",
+    "Woollam Place | LAG lantern",
+    "Woollam Place | LAG lantern.001",
+    "Woollam Place | LAG lantern.002",
+    "Woollam Place | LAG lantern.003",
+    "Woollam Place | LAG lantern.004"
+  ]
+}

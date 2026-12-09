@@ -1,0 +1,93 @@
+== phase export ==
+﻿{"event": "start", "pid": 25656, "memory_mib": 6144, "cpu_percent": 60.0}
+[   0.1s] phase export; active revision b0ce5ad01e82; engine dir C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine | ws 191 MiB, peak ws 191 MiB
+Info: Read library: 'D:\Downloads\Linear_Asset_Generator_Personal_v1.1\LAG_v1.1\Asset Library\LAG_Asset_Library.blend', 'D:\Downloads\Linear_Asset_Generator_Personal_v1.1\LAG_v1.1\Asset Library\LAG_Asset_Library.blend', parent '<direct>'
+[   1.7s] PASS: WorldBuilder targets the copied world only | ws 1359 MiB, peak ws 1359 MiB
+[   1.7s] PASS: Studio selection packet names this placement on the active revision | ws 1359 MiB, peak ws 1359 MiB
+Info: Studio entity selected: Atherton Street | LAG lantern
+[   1.7s] PASS: WorldBuilder Select Studio Entity | ws 1359 MiB, peak ws 1359 MiB
+[   1.7s] PASS: exactly one object carries placement b61a4d97-83d7-41ca-9a9b-8a5742a91bfd | ws 1359 MiB, peak ws 1359 MiB
+[   1.7s] PASS: the selected object is the Studio placement | ws 1359 MiB, peak ws 1359 MiB
+Info: Isolated session launched: C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\work\Castlefield-V15-Test\studio_sessions\a545b1b4-16cb-42b2-a2ae-6ea8a25f7593
+[   1.9s] PASS: isolated session exported | ws 1371 MiB, peak ws 1371 MiB
+[   1.9s] PASS: one separate Blender launch requested, project scripts disabled | ws 1371 MiB, peak ws 1371 MiB
+[   1.9s] PASS: session source library written (a545b1b4-16cb-42b2-a2ae-6ea8a25f7593) | ws 1371 MiB, peak ws 1371 MiB
+Info: Found IDs flagged as copy/paste clipboard data while writing a regular blendfile, the flag has been cleared in these IDs
+Info: Saved copy as "main.blend"
+[   2.3s] PASS: export publishes nothing | ws 1601 MiB, peak ws 1655 MiB
+[   2.3s] PASS: phase export | ws 1601 MiB, peak ws 1655 MiB
+{"event": "finished", "exit_code": 0, "peak_job_commit": 1969319936, "group_cpu_seconds": 11.71875, "elapsed": 4.274692400002095}
+== phase edit ==
+﻿{"event": "start", "pid": 30136, "memory_mib": 6144, "cpu_percent": 60.0}
+[   0.1s] phase edit; active revision b0ce5ad01e82; engine dir C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine | ws 191 MiB, peak ws 191 MiB
+Info: Saved as "edit.blend"
+[   0.2s] PASS: isolated editable has a local origin | ws 201 MiB, peak ws 201 MiB
+[   0.2s] PASS: green guide present, locked, not rendered | ws 201 MiB, peak ws 201 MiB
+[   0.2s] PASS: raised 38 roof vertices by 3.0 m (local top 7.57 -> 10.57) | ws 203 MiB, peak ws 203 MiB
+Info: Saved as "edit.blend"
+[   0.2s] PASS: phase edit | ws 206 MiB, peak ws 206 MiB
+{"event": "finished", "exit_code": 0, "peak_job_commit": 216555520, "group_cpu_seconds": 1.953125, "elapsed": 1.8773873999998614}
+== phase apply ==
+﻿{"event": "start", "pid": 16340, "memory_mib": 6144, "cpu_percent": 60.0}
+[   0.1s] phase apply; active revision b0ce5ad01e82; engine dir C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine | ws 191 MiB, peak ws 191 MiB
+Info: Read library: 'D:\Downloads\Linear_Asset_Generator_Personal_v1.1\LAG_v1.1\Asset Library\LAG_Asset_Library.blend', 'D:\Downloads\Linear_Asset_Generator_Personal_v1.1\LAG_v1.1\Asset Library\LAG_Asset_Library.blend', parent '<direct>'
+[   1.7s] PASS: WorldBuilder targets the copied world only | ws 1361 MiB, peak ws 1361 MiB
+[   1.7s] PASS: exactly one object carries placement b61a4d97-83d7-41ca-9a9b-8a5742a91bfd | ws 1361 MiB, peak ws 1361 MiB
+Info: Preview imported (not publishable). Review and explicitly apply if correct.
+[   2.0s] PASS: edited session imported as a preview | ws 1373 MiB, peak ws 1373 MiB
+[   2.0s] PASS: preview import publishes nothing | ws 1373 MiB, peak ws 1373 MiB
+Info: Unique asset applied; original placement ID preserved. Review, then Publish Selected (Delta).
+[   2.1s] PASS: preview explicitly applied | ws 1376 MiB, peak ws 1376 MiB
+[   2.1s] PASS: unique asset with edited geometry | ws 1376 MiB, peak ws 1376 MiB
+[   2.1s] PASS: roof raised by exactly 3 m in place, base unchanged | ws 1376 MiB, peak ws 1376 MiB
+[   2.1s] PASS: transform, collections, collision setting and materials preserved | ws 1376 MiB, peak ws 1376 MiB
+[   2.1s] PASS: 93 shared-mesh neighbour(s) keep the old mesh | ws 1376 MiB, peak ws 1376 MiB
+[   2.5s] PASS: no other object moved | ws 1376 MiB, peak ws 1376 MiB
+[   2.5s] PASS: apply leaves exactly the original selected | ws 1376 MiB, peak ws 1376 MiB
+Warning: Cube.004: Could not calculate tangents. Please try to triangulate the mesh first.
+[   3.6s] delta plan summary {'materials': 0, 'assets': 1, 'placements': 1, 'collections': 0, 'features': 0, 'deletes': 0}; notes ['material street_light_trim.002 Metallic: colour output used as a value; the red channel of street_light_trim_metal.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002 Roughness: colour output used as a value; the red channel of street_light_trim_rough.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002: emission texture differs from the base colour; emission not reproduced'] | ws 1404 MiB, peak ws 1404 MiB
+[   3.6s] PASS: a Delta with changes is planned | ws 1404 MiB, peak ws 1404 MiB
+[   3.6s] PASS: plan has no deletions, feature or collection changes | ws 1404 MiB, peak ws 1404 MiB
+[   3.6s] PASS: plan changes no material | ws 1404 MiB, peak ws 1404 MiB
+[   3.6s] PASS: plan changes exactly one asset and one placement | ws 1404 MiB, peak ws 1404 MiB
+[   3.6s] PASS: the placement is the Studio selection and points at its new unique asset | ws 1404 MiB, peak ws 1404 MiB
+[   3.6s] PASS: plan review publishes nothing | ws 1404 MiB, peak ws 1404 MiB
+[   3.6s] PASS: phase apply | ws 1405 MiB, peak ws 1405 MiB
+{"event": "finished", "exit_code": 0, "peak_job_commit": 1635491840, "group_cpu_seconds": 9.546875, "elapsed": 5.497378500000195}
+== phase publish ==
+﻿[   0.1s] phase publish; active revision b0ce5ad01e82; engine dir C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine | ws 191 MiB, peak ws 191 MiB
+[   0.1s] PASS: WorldBuilder targets the copied world only | ws 191 MiB, peak ws 191 MiB
+[   0.1s] PASS: applied object 'Atherton Street | LAG lantern' in applied.blend | ws 192 MiB, peak ws 192 MiB
+[   0.1s] PASS: light scene holds the applied geometry | ws 197 MiB, peak ws 197 MiB
+[   0.1s] PASS: light scene holds the original placement transform | ws 197 MiB, peak ws 197 MiB
+[   0.4s] delta plan summary {'materials': 0, 'assets': 1, 'placements': 1, 'collections': 0, 'features': 0, 'deletes': 0}; notes ['material street_light_trim.002 Metallic: colour output used as a value; the red channel of street_light_trim_metal.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002 Roughness: colour output used as a value; the red channel of street_light_trim_rough.png.002 is used (correct for greyscale maps)', 'material street_light_trim.002: emission texture differs from the base colour; emission not reproduced'] | ws 210 MiB, peak ws 210 MiB
+[   0.4s] PASS: a Delta with changes is planned | ws 210 MiB, peak ws 210 MiB
+[   0.4s] PASS: plan has no deletions, feature or collection changes | ws 210 MiB, peak ws 210 MiB
+[   0.4s] PASS: plan changes no material | ws 210 MiB, peak ws 210 MiB
+[   0.4s] PASS: plan changes exactly one asset and one placement | ws 210 MiB, peak ws 210 MiB
+[   0.4s] PASS: the placement is the Studio selection and points at its new unique asset | ws 210 MiB, peak ws 210 MiB
+[   0.4s] PASS: Delta document identical to the authoring-scene plan | ws 210 MiB, peak ws 210 MiB
+[   0.4s] PASS: GLB comes from the reviewed export (cache hit) | ws 210 MiB, peak ws 210 MiB
+Warning: material street_light_trim.002 Metallic: colour output used as a value; the red channel of street_light_trim_metal.png.002 is used (correct for greyscale maps)
+Warning: material street_light_trim.002 Roughness: colour output used as a value; the red channel of street_light_trim_rough.png.002 is used (correct for greyscale maps)
+Warning: material street_light_trim.002: emission texture differs from the base colour; emission not reproduced
+Info: Publishing (delta, 0 mesh export(s)) in the background
+[   0.6s] PASS: Publish Selected (Delta) started | ws 222 MiB, peak ws 222 MiB
+[  51.9s] PASS: Delta published: b0ce5ad01e82 -> 488d283a9d4d | ws 226 MiB, peak ws 231 MiB
+[  51.9s] PASS: only the Studio placement changed among 1427 placements | ws 230 MiB, peak ws 231 MiB
+[  51.9s] PASS: exactly one asset added | ws 230 MiB, peak ws 231 MiB
+[  51.9s] PASS: all 1330 prior asset records unchanged (old asset kept for other users and rollback) | ws 230 MiB, peak ws 231 MiB
+[  51.9s] PASS: materials unchanged | ws 230 MiB, peak ws 231 MiB
+[  51.9s] PASS: features unchanged | ws 230 MiB, peak ws 231 MiB
+[  51.9s] PASS: collections unchanged | ws 230 MiB, peak ws 231 MiB
+[  53.1s] PASS: running engine acknowledged 488d283a9d4d: {'reason': 'activated at frame 10840', 'revision': '488d283a9d4d3e3f95834b9a7ea2ea742d5a8350b6f89cc5630bf37538bd28e5', 'state': 'active', 'telemetry': {'collisions_ready': 338, 'geometry_bytes': 158379408, 'meshes_ready': 1228, 'texture_bytes': 39639152, 'texture_retiring_bytes': 0, 'textures_ready': 81}} | ws 230 MiB, peak ws 231 MiB
+[  53.1s] PASS: phase publish | ws 230 MiB, peak ws 231 MiB
+== phase rollback ==
+﻿[   0.1s] phase rollback; active revision 488d283a9d4d; engine dir C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine | ws 191 MiB, peak ws 191 MiB
+[   0.1s] PASS: WorldBuilder targets the copied world only | ws 191 MiB, peak ws 191 MiB
+[   0.1s] PASS: rolling back 488d283a9d4d -> b0ce5ad01e82 | ws 191 MiB, peak ws 191 MiB
+[   0.1s] PASS: rollback started | ws 197 MiB, peak ws 197 MiB
+[  25.6s] PASS: parent revision active again | ws 206 MiB, peak ws 208 MiB
+[  25.6s] PASS: the edited revision stays in the store (re-selectable) | ws 206 MiB, peak ws 208 MiB
+[  26.8s] PASS: running engine acknowledged the rollback: {'reason': 'activated at frame 16804', 'revision': 'b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076', 'state': 'active', 'telemetry': {'collisions_ready': 341, 'geometry_bytes': 158379408, 'meshes_ready': 1228, 'texture_bytes': 39632192, 'texture_retiring_bytes': 0, 'textures_ready': 76}} | ws 206 MiB, peak ws 208 MiB
+[  26.8s] PASS: phase rollback | ws 206 MiB, peak ws 208 MiB

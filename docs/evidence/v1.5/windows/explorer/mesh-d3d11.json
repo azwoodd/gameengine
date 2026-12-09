@@ -1,0 +1,16 @@
+{
+  "details": [
+    "MSH2 | 1164 bytes (verified payload)",
+    "20 vertices | 30 indices | 1 LODs",
+    "LOD 0 | error 0.0000 m"
+  ],
+  "digest": "d7d1a8b7181a16537c254ed4feac8bbfa10d8be7359539e716234e1cbb7d4219",
+  "edges": 30,
+  "error": "",
+  "inspected": true,
+  "object": "mesh",
+  "screenshot": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\explorer\\mesh-d3d11.png",
+  "selected": true,
+  "selection": "469ffba7-bf08-4610-b19f-4476eb9d844a",
+  "store": "C:\\Users\\Work\\Documents\\Codex\\2026-12-09\\referenced-chatgpt-conversation-this-is-an\\work\\Castlefield-V15-Test\\store"
+}

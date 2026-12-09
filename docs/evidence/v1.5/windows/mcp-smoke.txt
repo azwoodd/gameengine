@@ -1,0 +1,279 @@
+﻿{"event": "start", "pid": 29384, "memory_mib": 6144, "cpu_percent": 60.0}
+Tool 'world_search' raised an unexpected exception
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 179, in run
+    result = await self.fn_metadata.call_fn(self.fn, self.is_async, validated, pass_directly)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\utilities\func_metadata.py", line 164, in call_fn
+    return await anyio.to_thread.run_sync(functools.partial(fn, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\server.py", line 24, in world_search
+    return bridge.search(kind, query, limit)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\bridge.py", line 56, in search
+    raise ValueError("Limit must be between 1 and 100")
+ValueError: Limit must be between 1 and 100
+System.Management.Automation.RemoteException
+The above exception was the direct cause of the following exception:
+System.Management.Automation.RemoteException
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 442, in _handle_call_tool
+    return await self.call_tool(params.name, params.arguments or {}, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 548, in call_tool
+    return await self._tool_manager.call_tool(name, arguments, context, convert_result=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\tool_manager.py", line 87, in call_tool
+    return await tool.run(arguments, context, convert_result=convert_result)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 213, in run
+    raise UnexpectedToolError(f"Error executing tool {self.name}") from exc
+mcp.server.mcpserver.exceptions.UnexpectedToolError: Error executing tool world_search
+Tool 'world_search' raised an unexpected exception
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 179, in run
+    result = await self.fn_metadata.call_fn(self.fn, self.is_async, validated, pass_directly)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\utilities\func_metadata.py", line 164, in call_fn
+    return await anyio.to_thread.run_sync(functools.partial(fn, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\server.py", line 24, in world_search
+    return bridge.search(kind, query, limit)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\bridge.py", line 56, in search
+    raise ValueError("Limit must be between 1 and 100")
+ValueError: Limit must be between 1 and 100
+System.Management.Automation.RemoteException
+The above exception was the direct cause of the following exception:
+System.Management.Automation.RemoteException
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 442, in _handle_call_tool
+    return await self.call_tool(params.name, params.arguments or {}, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 548, in call_tool
+    return await self._tool_manager.call_tool(name, arguments, context, convert_result=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\tool_manager.py", line 87, in call_tool
+    return await tool.run(arguments, context, convert_result=convert_result)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 213, in run
+    raise UnexpectedToolError(f"Error executing tool {self.name}") from exc
+mcp.server.mcpserver.exceptions.UnexpectedToolError: Error executing tool world_search
+Tool 'world_search' rejected arguments: ['kind']
+Tool 'world_search' raised an unexpected exception
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 179, in run
+    result = await self.fn_metadata.call_fn(self.fn, self.is_async, validated, pass_directly)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\utilities\func_metadata.py", line 164, in call_fn
+    return await anyio.to_thread.run_sync(functools.partial(fn, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\server.py", line 24, in world_search
+    return bridge.search(kind, query, limit)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\bridge.py", line 54, in search
+    raise ValueError("Invalid query or catalogue type")
+ValueError: Invalid query or catalogue type
+System.Management.Automation.RemoteException
+The above exception was the direct cause of the following exception:
+System.Management.Automation.RemoteException
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 442, in _handle_call_tool
+    return await self.call_tool(params.name, params.arguments or {}, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 548, in call_tool
+    return await self._tool_manager.call_tool(name, arguments, context, convert_result=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\tool_manager.py", line 87, in call_tool
+    return await tool.run(arguments, context, convert_result=convert_result)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 213, in run
+    raise UnexpectedToolError(f"Error executing tool {self.name}") from exc
+mcp.server.mcpserver.exceptions.UnexpectedToolError: Error executing tool world_search
+Tool 'world_inspect_entity' raised an unexpected exception
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 179, in run
+    result = await self.fn_metadata.call_fn(self.fn, self.is_async, validated, pass_directly)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\utilities\func_metadata.py", line 164, in call_fn
+    return await anyio.to_thread.run_sync(functools.partial(fn, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\server.py", line 29, in world_inspect_entity
+    return bridge.entity(placement_id)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\bridge.py", line 85, in entity
+    raise ValueError("Placement ID must be a canonical UUID")
+ValueError: Placement ID must be a canonical UUID
+System.Management.Automation.RemoteException
+The above exception was the direct cause of the following exception:
+System.Management.Automation.RemoteException
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 442, in _handle_call_tool
+    return await self.call_tool(params.name, params.arguments or {}, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 548, in call_tool
+    return await self._tool_manager.call_tool(name, arguments, context, convert_result=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\tool_manager.py", line 87, in call_tool
+    return await tool.run(arguments, context, convert_result=convert_result)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 213, in run
+    raise UnexpectedToolError(f"Error executing tool {self.name}") from exc
+mcp.server.mcpserver.exceptions.UnexpectedToolError: Error executing tool world_inspect_entity
+Tool 'world_inspect_entity' raised an unexpected exception
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 179, in run
+    result = await self.fn_metadata.call_fn(self.fn, self.is_async, validated, pass_directly)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\utilities\func_metadata.py", line 164, in call_fn
+    return await anyio.to_thread.run_sync(functools.partial(fn, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\server.py", line 29, in world_inspect_entity
+    return bridge.entity(placement_id)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\bridge.py", line 85, in entity
+    raise ValueError("Placement ID must be a canonical UUID")
+ValueError: Placement ID must be a canonical UUID
+System.Management.Automation.RemoteException
+The above exception was the direct cause of the following exception:
+System.Management.Automation.RemoteException
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 442, in _handle_call_tool
+    return await self.call_tool(params.name, params.arguments or {}, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 548, in call_tool
+    return await self._tool_manager.call_tool(name, arguments, context, convert_result=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\tool_manager.py", line 87, in call_tool
+    return await tool.run(arguments, context, convert_result=convert_result)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 213, in run
+    raise UnexpectedToolError(f"Error executing tool {self.name}") from exc
+mcp.server.mcpserver.exceptions.UnexpectedToolError: Error executing tool world_inspect_entity
+Tool 'world_inspect_entity' raised an unexpected exception
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 179, in run
+    result = await self.fn_metadata.call_fn(self.fn, self.is_async, validated, pass_directly)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\utilities\func_metadata.py", line 164, in call_fn
+    return await anyio.to_thread.run_sync(functools.partial(fn, **kwargs))
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\to_thread.py", line 65, in run_sync
+    return await get_async_backend().run_sync_in_worker_thread(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        func, args, abandon_on_cancel=abandon_on_cancel, limiter=limiter
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    )
+    ^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 2779, in run_sync_in_worker_thread
+    return await future
+           ^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 1124, in run
+    result = context.run(func, *args)
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\server.py", line 29, in world_inspect_entity
+    return bridge.entity(placement_id)
+           ~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tools\studio_mcp\bridge.py", line 89, in entity
+    raise ValueError("Placement not found in active revision")
+ValueError: Placement not found in active revision
+System.Management.Automation.RemoteException
+The above exception was the direct cause of the following exception:
+System.Management.Automation.RemoteException
+Traceback (most recent call last):
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 442, in _handle_call_tool
+    return await self.call_tool(params.name, params.arguments or {}, context)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\server.py", line 548, in call_tool
+    return await self._tool_manager.call_tool(name, arguments, context, convert_result=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\tool_manager.py", line 87, in call_tool
+    return await tool.run(arguments, context, convert_result=convert_result)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\server\mcpserver\tools\base.py", line 213, in run
+    raise UnexpectedToolError(f"Error executing tool {self.name}") from exc
+mcp.server.mcpserver.exceptions.UnexpectedToolError: Error executing tool world_inspect_entity
+Tool 'world_publish' failed: 'Unknown tool: world_publish'
+PASS: initialise; protocol 2026-07-28, server BobbinMill Studio (read-only); capabilities tools=True resources=True prompts=True
+PASS: no resources, resource templates or prompts exposed
+PASS: server process detected (2 process(es) incl. venv launcher)
+PASS: real STDIO handshake and exact read-only tool set ['world_inspect_entity', 'world_search', 'world_status']
+PASS: world_status [text] desired=b0ce5ad01e82 stale_runtime=True revision_matches=True
+PASS: world_search assets [text] total 1330 returned 2
+PASS: world_search materials [text] total 76 returned 2
+PASS: world_search cells [text] total 17 returned 2
+PASS: world_search placements [text] total 1427 returned 2
+PASS: world_search by placement UUID finds the same entity
+PASS: world_inspect_entity [text] 0027139e-4ee6-4e66-92c1-56ce31d7abd2 -> {"asset": "676510aa-ddd8-4aea-b701-a61661f9296c", "cell": [0, 1], "id": "0027139e-4ee6-4e66-92c1-56ce31d7abd2", "position": [14.840808, 6.907242, -211.161606], 
+PASS: limit above 100 refused ('Error executing tool world_search')
+PASS: limit below 1 refused ('Error executing tool world_search')
+PASS: unknown catalogue kind refused ('Error executing tool world_search: 1 validation error for world_searchArguments\nkind\n  Inp')
+PASS: overlong query refused ('Error executing tool world_search')
+PASS: non-UUID placement path refused ('Error executing tool world_inspect_entity')
+PASS: non-canonical UUID refused ('Error executing tool world_inspect_entity')
+PASS: unknown placement refused ('Error executing tool world_inspect_entity')
+PASS: unadvertised mutation tool refused
+PASS: server remains healthy after refused requests
+PASS: server process exited cleanly with the client
+PASS: no world modification (4008 files compared, active revision unchanged)
+RESULT FORMATS: text
+{"event": "finished", "exit_code": 0, "peak_job_commit": 200888320, "group_cpu_seconds": 9.5, "elapsed": 7.517961800000194}

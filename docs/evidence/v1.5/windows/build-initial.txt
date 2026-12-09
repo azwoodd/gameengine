@@ -1,0 +1,756 @@
+{"event": "start", "pid": 29472, "memory_mib": 6144, "cpu_percent": 60.0}
+[0/2] Re-checking globbed directories...
+[1/720] Building CXX object tp\DiligentCore\Primitives\CMakeFiles\Diligent-Primitives.dir\src\DebugOutput.cpp.obj
+[2/720] Building CXX object tp\DiligentCore\Primitives\CMakeFiles\Diligent-Primitives.dir\src\test.cpp.obj
+[3/720] Linking CXX static library tp\DiligentCore\Primitives\Diligent-Primitives.lib
+[4/720] Building CXX object tp\DiligentCore\Platforms\Basic\CMakeFiles\Diligent-BasicPlatform.dir\src\BasicFileSystem.cpp.obj
+[5/720] Building CXX object tp\DiligentCore\Platforms\Basic\CMakeFiles\Diligent-BasicPlatform.dir\src\BasicPlatformDebug.cpp.obj
+[6/720] Building CXX object tp\DiligentCore\Platforms\Basic\CMakeFiles\Diligent-BasicPlatform.dir\src\BasicPlatformMisc.cpp.obj
+[7/720] Building CXX object tp\DiligentCore\Platforms\Basic\CMakeFiles\Diligent-BasicPlatform.dir\src\StandardFile.cpp.obj
+[8/720] Linking CXX static library tp\DiligentCore\Platforms\Basic\Diligent-BasicPlatform.lib
+[9/720] Building CXX object tp\DiligentCore\Platforms\Win32\CMakeFiles\Diligent-Win32Platform.dir\src\Win32Debug.cpp.obj
+[10/720] Building CXX object tp\DiligentCore\Platforms\Win32\CMakeFiles\Diligent-Win32Platform.dir\src\Win32FileSystem.cpp.obj
+[11/720] Building CXX object tp\DiligentCore\Platforms\Win32\CMakeFiles\Diligent-Win32Platform.dir\src\Win32PlatformMisc.cpp.obj
+[12/720] Linking CXX static library tp\DiligentCore\Platforms\Win32\Diligent-Win32Platform.lib
+[13/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\Array2DTools.cpp.obj
+[14/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\BasicFileStream.cpp.obj
+[15/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\DataBlobImpl.cpp.obj
+[16/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\DefaultRawMemoryAllocator.cpp.obj
+[17/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\FixedBlockMemoryAllocator.cpp.obj
+[18/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\MemoryFileStream.cpp.obj
+[19/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\Serializer.cpp.obj
+[20/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\SpinLock.cpp.obj
+[21/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\ThreadPool.cpp.obj
+[22/720] Building CXX object tp\DiligentCore\Common\CMakeFiles\Diligent-Common.dir\src\Timer.cpp.obj
+[23/720] Linking CXX static library tp\DiligentCore\Common\Diligent-Common.lib
+[24/720] Building CXX object tp\DiligentCore\Graphics\GraphicsAccessories\CMakeFiles\Diligent-GraphicsAccessories.dir\src\ColorConversion.cpp.obj
+[25/720] Building CXX object tp\DiligentCore\Graphics\GraphicsAccessories\CMakeFiles\Diligent-GraphicsAccessories.dir\src\DynamicAtlasManager.cpp.obj
+[26/720] Building CXX object tp\DiligentCore\Graphics\GraphicsAccessories\CMakeFiles\Diligent-GraphicsAccessories.dir\src\SRBMemoryAllocator.cpp.obj
+[27/720] Building CXX object tp\DiligentCore\Graphics\GraphicsAccessories\CMakeFiles\Diligent-GraphicsAccessories.dir\src\GraphicsAccessories.cpp.obj
+[28/720] Linking CXX static library tp\DiligentCore\Graphics\GraphicsAccessories\Diligent-GraphicsAccessories.lib
+[29/720] Processing HLSLDefinitions.fxh
+File2String: successfully converted include/HLSLDefinitions.fxh to C:/Users/Work/.codex/worktrees/bobbinmill-v15/gameengine/build/windows-runtime/tp/DiligentCore/Graphics/ShaderTools/GeneratedShaders/HLSLDefinitions_inc.fxh
+[30/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\APIInfo.cpp.obj
+[31/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\BottomLevelASBase.cpp.obj
+[32/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\BufferBase.cpp.obj
+[33/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\DearchiverBase.cpp.obj
+[34/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\DefaultShaderSourceStreamFactory.cpp.obj
+[35/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\DeviceContextBase.cpp.obj
+[36/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\DeviceMemoryBase.cpp.obj
+[37/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\DeviceObjectArchive.cpp.obj
+[38/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\EngineMemory.cpp.obj
+[39/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\EngineFactoryBase.cpp.obj
+[40/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\FramebufferBase.cpp.obj
+[41/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\GraphicsTypesX.cpp.obj
+[42/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\PipelineResourceSignatureBase.cpp.obj
+[43/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\PipelineStateBase.cpp.obj
+[44/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\PipelineStateCacheBase.cpp.obj
+[45/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\PSOSerializer.cpp.obj
+[46/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\RenderDeviceBase.cpp.obj
+[47/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\ResourceMappingBase.cpp.obj
+[48/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\RenderPassBase.cpp.obj
+[49/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\ShaderBindingTableBase.cpp.obj
+[50/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\SamplerBase.cpp.obj
+[51/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\ShaderBase.cpp.obj
+[52/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\TextureBase.cpp.obj
+[53/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngine\CMakeFiles\Diligent-GraphicsEngine.dir\src\TopLevelASBase.cpp.obj
+[54/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\ShaderToolsCommon.cpp.obj
+[55/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\GLSLParsingTools.cpp.obj
+[56/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\HLSLParsingTools.cpp.obj
+[57/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\HLSLTokenizer.cpp.obj
+[58/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\HLSLUtils.cpp.obj
+[59/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\DXBCUtils.cpp.obj
+[60/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\DXCompiler.cpp.obj
+[61/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\DXCompilerLibrary.cpp.obj
+[62/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\src\DXCompilerLibraryWin32.cpp.obj
+[63/720] Building CXX object tp\DiligentCore\Graphics\ShaderTools\CMakeFiles\Diligent-ShaderTools.dir\__\__\ThirdParty\GPUOpenShaderUtils\DXBCChecksum.cpp.obj
+[64/720] Building CXX object tp\SDL\CMakeFiles\SDL3-static.dir\cmake_pch.cxx.obj
+[65/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\memory\allocator.cc for CXX dependencies
+[66/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\platform.cc for CXX dependencies
+[67/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\log.cc for CXX dependencies
+[68/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\containers\string_archive.cc for CXX dependencies
+[69/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\encode\group_varint.cc for CXX dependencies
+[70/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\io\archive.cc for CXX dependencies
+[71/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\io\stream.cc for CXX dependencies
+[72/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\maths\box.cc for CXX dependencies
+[73/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\maths\simd_math.cc for CXX dependencies
+[74/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\maths\math_archive.cc for CXX dependencies
+[75/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\maths\soa_math_archive.cc for CXX dependencies
+[76/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\base\maths\simd_math_archive.cc for CXX dependencies
+[77/720] Linking CXX static library tp\DiligentCore\Graphics\GraphicsEngine\Diligent-GraphicsEngine.lib
+[78/720] Linking CXX static library tp\DiligentCore\Graphics\ShaderTools\Diligent-ShaderTools.lib
+[79/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineNextGenBase\CMakeFiles\Diligent-GraphicsEngineNextGenBase.dir\src\dummy.cpp.obj
+[80/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3DBase\CMakeFiles\Diligent-GraphicsEngineD3DBase.dir\src\D3DCommonTypeConversions.cpp.obj
+[81/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3DBase\CMakeFiles\Diligent-GraphicsEngineD3DBase.dir\src\D3DShaderResourceValidation.cpp.obj
+[82/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3DBase\CMakeFiles\Diligent-GraphicsEngineD3DBase.dir\src\DXGITypeConversions.cpp.obj
+[83/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3DBase\CMakeFiles\Diligent-GraphicsEngineD3DBase.dir\src\ShaderD3DBase.cpp.obj
+[84/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3DBase\CMakeFiles\Diligent-GraphicsEngineD3DBase.dir\src\ShaderResources.cpp.obj
+[85/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\SDL\src\core\windows\SDL_gameinput.cpp for CXX dependencies
+[86/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\SDL\src\core\windows\pch_cpp.cpp for CXX dependencies
+[87/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\SDL\src\video\windows\SDL_windowsgameinput.cpp for CXX dependencies
+[88/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\SDL\src\joystick\gdk\SDL_gameinputjoystick.cpp for CXX dependencies
+[89/720] Generating CXX dyndep file tp\ozz\src\base\CMakeFiles\ozz_base.dir\CXX.dd
+[90/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\animation.cc for CXX dependencies
+[91/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\animation_utils.cc for CXX dependencies
+[92/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\blending_job.cc for CXX dependencies
+[93/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\ik_aim_job.cc for CXX dependencies
+[94/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\ik_two_bone_job.cc for CXX dependencies
+[95/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\local_to_model_job.cc for CXX dependencies
+[96/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\motion_blending_job.cc for CXX dependencies
+[97/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\sampling_job.cc for CXX dependencies
+[98/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\skeleton.cc for CXX dependencies
+[99/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\skeleton_utils.cc for CXX dependencies
+[100/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\track.cc for CXX dependencies
+[101/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\track_sampling_job.cc for CXX dependencies
+[102/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\runtime\track_triggering_job.cc for CXX dependencies
+[103/720] Linking CXX static library tp\DiligentCore\Graphics\GraphicsEngineNextGenBase\Diligent-GraphicsEngineNextGenBase.lib
+[104/720] Linking CXX static library tp\DiligentCore\Graphics\GraphicsEngineD3DBase\Diligent-GraphicsEngineD3DBase.lib
+[105/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\cmake_pch.c.obj
+[106/720] Generating CXX dyndep file tp\SDL\CMakeFiles\SDL3-static.dir\CXX.dd
+[107/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\memory\allocator.cc.obj
+[108/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\platform.cc.obj
+[109/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\log.cc.obj
+[110/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\containers\string_archive.cc.obj
+[111/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\encode\group_varint.cc.obj
+[112/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\io\archive.cc.obj
+[113/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\io\stream.cc.obj
+[114/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\maths\box.cc.obj
+[115/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\maths\simd_math.cc.obj
+Ozz libraries were built with SSE2 math implementation
+[116/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\maths\math_archive.cc.obj
+[117/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\maths\soa_math_archive.cc.obj
+[118/720] Building CXX object tp\ozz\src\base\CMakeFiles\ozz_base.dir\maths\simd_math_archive.cc.obj
+[119/720] Generating CXX dyndep file tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\CXX.dd
+[120/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\raw_animation.cc for CXX dependencies
+[121/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\raw_animation_archive.cc for CXX dependencies
+[122/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\raw_animation_utils.cc for CXX dependencies
+[123/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\animation_builder.cc for CXX dependencies
+[124/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\animation_optimizer.cc for CXX dependencies
+[125/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\additive_animation_builder.cc for CXX dependencies
+[126/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\motion_extractor.cc for CXX dependencies
+[127/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\raw_skeleton.cc for CXX dependencies
+[128/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\raw_skeleton_archive.cc for CXX dependencies
+[129/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\skeleton_builder.cc for CXX dependencies
+[130/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\raw_track.cc for CXX dependencies
+[131/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\raw_track_utils.cc for CXX dependencies
+[132/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\track_builder.cc for CXX dependencies
+[133/720] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\ozz-animation\src\animation\offline\track_optimizer.cc for CXX dependencies
+[134/720] Building C object tp\DiligentCore\ThirdParty\xxHash\cmake_unofficial\CMakeFiles\xxhash.dir\__\xxhash.c.obj
+[135/720] Compiling shaders/GenerateMips/GenerateMipsGammaCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsGammaCS.h
+[136/720] Compiling shaders/GenerateMips/GenerateMipsGammaOddCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsGammaOddCS.h
+[137/720] Compiling shaders/GenerateMips/GenerateMipsGammaOddXCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsGammaOddXCS.h
+[138/720] Compiling shaders/GenerateMips/GenerateMipsGammaOddYCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsGammaOddYCS.h
+[139/720] Compiling shaders/GenerateMips/GenerateMipsLinearCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsLinearCS.h
+[140/720] Compiling shaders/GenerateMips/GenerateMipsLinearOddCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsLinearOddCS.h
+[141/720] Compiling shaders/GenerateMips/GenerateMipsLinearOddXCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsLinearOddXCS.h
+[142/720] Compiling shaders/GenerateMips/GenerateMipsLinearOddYCS.hlsl
+Microsoft (R) Direct3D Shader Compiler 10.1
+Copyright (C) 2013 Microsoft. All rights reserved.
+
+compilation header save succeeded; see C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\windows-runtime\tp\DiligentCore\Graphics\GraphicsEngineD3D12\CompiledShaders\GenerateMips\GenerateMipsLinearOddYCS.h
+[143/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL.c.obj
+[144/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_assert.c.obj
+[145/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_error.c.obj
+[146/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_guid.c.obj
+[147/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_hashtable.c.obj
+[148/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_hints.c.obj
+[149/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_list.c.obj
+[150/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_log.c.obj
+[151/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_properties.c.obj
+[152/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\SDL_utils.c.obj
+[153/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\atomic\SDL_atomic.c.obj
+[154/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\atomic\SDL_spinlock.c.obj
+[155/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_audio.c.obj
+[156/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_audiocvt.c.obj
+[157/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_audiodev.c.obj
+[158/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_audioqueue.c.obj
+[159/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_audioresample.c.obj
+[160/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_audiotypecvt.c.obj
+[161/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_mixer.c.obj
+[162/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\SDL_wave.c.obj
+[163/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\camera\SDL_camera.c.obj
+[164/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\SDL_core_unsupported.c.obj
+[165/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\cpuinfo\SDL_cpuinfo.c.obj
+[166/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\dynapi\SDL_dynapi.c.obj
+[167/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_categories.c.obj
+[168/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_clipboardevents.c.obj
+[169/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_displayevents.c.obj
+[170/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_dropevents.c.obj
+[171/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_events.c.obj
+[172/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_eventwatch.c.obj
+[173/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_keyboard.c.obj
+[174/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_keymap.c.obj
+[175/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_keysym_to_keycode.c.obj
+[176/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_keysym_to_scancode.c.obj
+[177/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_mouse.c.obj
+[178/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_pen.c.obj
+[179/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_quit.c.obj
+[180/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_scancode_tables.c.obj
+[181/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_touch.c.obj
+[182/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\SDL_windowevents.c.obj
+[183/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\events\imKStoUCS.c.obj
+[184/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\filesystem\SDL_filesystem.c.obj
+[185/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\gpu\SDL_gpu.c.obj
+[186/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\haptic\SDL_haptic.c.obj
+[187/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\hidapi\SDL_hidapi.c.obj
+[188/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\io\SDL_asyncio.c.obj
+[189/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\io\SDL_iostream.c.obj
+[190/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\io\generic\SDL_asyncio_generic.c.obj
+[191/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\SDL_gamepad.c.obj
+[192/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\SDL_joystick.c.obj
+[193/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\SDL_steam_virtual_gamepad.c.obj
+[194/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\controller_type.c.obj
+[195/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\locale\SDL_locale.c.obj
+[196/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\main\SDL_main_callbacks.c.obj
+[197/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\main\SDL_runapp.c.obj
+[198/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\misc\SDL_libusb.c.obj
+[199/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\misc\SDL_url.c.obj
+[200/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\power\SDL_power.c.obj
+[201/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\SDL_render.c.obj
+[202/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\SDL_render_unsupported.c.obj
+[203/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\SDL_yuv_sw.c.obj
+[204/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\direct3d\SDL_render_d3d.c.obj
+[205/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\direct3d\SDL_shaders_d3d.c.obj
+[206/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\direct3d11\SDL_render_d3d11.c.obj
+[207/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\direct3d11\SDL_shaders_d3d11.c.obj
+[208/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\direct3d12\SDL_render_d3d12.c.obj
+[209/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\direct3d12\SDL_shaders_d3d12.c.obj
+[210/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\gpu\SDL_pipeline_gpu.c.obj
+[211/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\gpu\SDL_render_gpu.c.obj
+[212/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\gpu\SDL_shaders_gpu.c.obj
+[213/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\ngage\SDL_render_ngage.c.obj
+[214/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\opengl\SDL_render_gl.c.obj
+[215/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\opengl\SDL_shaders_gl.c.obj
+[216/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\opengles2\SDL_render_gles2.c.obj
+[217/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\opengles2\SDL_shaders_gles2.c.obj
+[218/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\ps2\SDL_render_ps2.c.obj
+[219/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\psp\SDL_render_psp.c.obj
+[220/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\software\SDL_blendfillrect.c.obj
+[221/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\software\SDL_blendline.c.obj
+[222/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\software\SDL_blendpoint.c.obj
+[223/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\software\SDL_drawline.c.obj
+[224/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\software\SDL_drawpoint.c.obj
+[225/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\software\SDL_render_sw.c.obj
+[226/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\software\SDL_triangle.c.obj
+[227/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\vitagxm\SDL_render_vita_gxm.c.obj
+[228/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\vitagxm\SDL_render_vita_gxm_memory.c.obj
+[229/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\vitagxm\SDL_render_vita_gxm_tools.c.obj
+[230/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\vulkan\SDL_render_vulkan.c.obj
+[231/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\render\vulkan\SDL_shaders_vulkan.c.obj
+[232/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\sensor\SDL_sensor.c.obj
+[233/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_crc16.c.obj
+[234/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_crc32.c.obj
+[235/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_getenv.c.obj
+[236/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_iconv.c.obj
+[237/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_malloc.c.obj
+[238/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_memcpy.c.obj
+[239/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_memmove.c.obj
+[240/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_memset.c.obj
+[241/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_mslibc.c.obj
+[242/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_murmur3.c.obj
+[243/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_qsort.c.obj
+[244/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_random.c.obj
+[245/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_stdlib.c.obj
+[246/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_string.c.obj
+[247/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\stdlib\SDL_strtokr.c.obj
+[248/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\storage\SDL_storage.c.obj
+[249/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\SDL_thread.c.obj
+[250/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\time\SDL_time.c.obj
+[251/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\timer\SDL_timer.c.obj
+[252/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_RLEaccel.c.obj
+[253/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit.c.obj
+[254/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit_0.c.obj
+[255/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit_1.c.obj
+[256/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit_A.c.obj
+[257/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit_N.c.obj
+[258/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit_auto.c.obj
+[259/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit_copy.c.obj
+[260/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_blit_slow.c.obj
+[261/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_bmp.c.obj
+[262/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_clipboard.c.obj
+[263/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_egl.c.obj
+[264/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_fillrect.c.obj
+[265/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_pixels.c.obj
+[266/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_rect.c.obj
+[267/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_rotate.c.obj
+[268/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_stb.c.obj
+[269/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_stretch.c.obj
+[270/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_surface.c.obj
+[271/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_video.c.obj
+[272/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_video_unsupported.c.obj
+[273/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_vulkan_utils.c.obj
+[274/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\SDL_yuv.c.obj
+[275/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\yuv2rgb\yuv_rgb_lsx.c.obj
+[276/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\yuv2rgb\yuv_rgb_sse.c.obj
+[277/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\yuv2rgb\yuv_rgb_std.c.obj
+[278/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_atan2.c.obj
+[279/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_exp.c.obj
+[280/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_fmod.c.obj
+[281/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_log.c.obj
+[282/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_log10.c.obj
+[283/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_pow.c.obj
+[284/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_rem_pio2.c.obj
+[285/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\e_sqrt.c.obj
+[286/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\k_cos.c.obj
+[287/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\k_rem_pio2.c.obj
+[288/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\k_sin.c.obj
+[289/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\k_tan.c.obj
+[290/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_atan.c.obj
+[291/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_copysign.c.obj
+[292/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_cos.c.obj
+[293/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_fabs.c.obj
+[294/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_floor.c.obj
+[295/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_isinf.c.obj
+[296/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_isinff.c.obj
+[297/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_isnan.c.obj
+[298/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_isnanf.c.obj
+[299/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_modf.c.obj
+[300/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_scalbn.c.obj
+[301/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_sin.c.obj
+[302/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\libm\s_tan.c.obj
+[303/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\dummy\SDL_dummyaudio.c.obj
+[304/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\disk\SDL_diskaudio.c.obj
+[305/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\virtual\SDL_virtualjoystick.c.obj
+[306/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\dummy\SDL_nullevents.c.obj
+[307/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\dummy\SDL_nullframebuffer.c.obj
+[308/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\dummy\SDL_nullvideo.c.obj
+[309/720] Building CXX object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\windows\SDL_gameinput.cpp.obj
+[310/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\windows\SDL_hid.c.obj
+[311/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\windows\SDL_immdevice.c.obj
+[312/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\windows\SDL_windows.c.obj
+[313/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\windows\SDL_xinput.c.obj
+[314/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\windows\pch.c.obj
+[315/720] Building CXX object tp\SDL\CMakeFiles\SDL3-static.dir\src\core\windows\pch_cpp.cpp.obj
+[316/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\main\windows\SDL_sysmain_runapp.c.obj
+[317/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\io\windows\SDL_asyncio_windows_ioring.c.obj
+[318/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\misc\windows\SDL_sysurl.c.obj
+[319/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\directsound\SDL_directsound.c.obj
+[320/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\audio\wasapi\SDL_wasapi.c.obj
+[321/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsclipboard.c.obj
+[322/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsevents.c.obj
+[323/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsframebuffer.c.obj
+[324/720] Building CXX object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsgameinput.cpp.obj
+[325/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowskeyboard.c.obj
+[326/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsmessagebox.c.obj
+[327/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsmodes.c.obj
+[328/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsmouse.c.obj
+[329/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsopengl.c.obj
+[330/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsopengles.c.obj
+[331/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsrawinput.c.obj
+[332/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsshape.c.obj
+[333/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsvideo.c.obj
+[334/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowsvulkan.c.obj
+[335/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\windows\SDL_windowswindow.c.obj
+[336/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\generic\SDL_syscond.c.obj
+[337/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\generic\SDL_sysrwlock.c.obj
+[338/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\windows\SDL_syscond_cv.c.obj
+[339/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\windows\SDL_sysmutex.c.obj
+[340/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\windows\SDL_sysrwlock_srw.c.obj
+[341/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\windows\SDL_syssem.c.obj
+[342/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\windows\SDL_systhread.c.obj
+[343/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\thread\windows\SDL_systls.c.obj
+[344/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\sensor\windows\SDL_windowssensor.c.obj
+[345/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\power\windows\SDL_syspower.c.obj
+[346/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\locale\windows\SDL_syslocale.c.obj
+[347/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\filesystem\windows\SDL_sysfilesystem.c.obj
+[348/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\filesystem\windows\SDL_sysfsops.c.obj
+[349/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\storage\generic\SDL_genericstorage.c.obj
+[350/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\storage\steam\SDL_steamstorage.c.obj
+[351/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\time\windows\SDL_systime.c.obj
+[352/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\timer\windows\SDL_systimer.c.obj
+[353/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\loadso\windows\SDL_sysloadso.c.obj
+[354/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_8bitdo.c.obj
+[355/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_combined.c.obj
+[356/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_flydigi.c.obj
+[357/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_gamecube.c.obj
+[358/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_gip.c.obj
+[359/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_lg4ff.c.obj
+[360/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_luna.c.obj
+[361/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_ps3.c.obj
+[362/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_ps4.c.obj
+[363/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_ps5.c.obj
+[364/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_rumble.c.obj
+[365/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_shield.c.obj
+[366/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_sinput.c.obj
+[367/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_stadia.c.obj
+[368/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_steam.c.obj
+[369/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_steam_hori.c.obj
+[370/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_steam_triton.c.obj
+[371/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_steamdeck.c.obj
+[372/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_switch.c.obj
+[373/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_switch2.c.obj
+[374/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_wii.c.obj
+[375/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_xbox360.c.obj
+[376/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_xbox360w.c.obj
+[377/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_xboxone.c.obj
+[378/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapi_zuiki.c.obj
+[379/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_hidapijoystick.c.obj
+[380/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\hidapi\SDL_report_descriptor.c.obj
+[381/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\haptic\hidapi\SDL_hidapihaptic.c.obj
+[382/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\haptic\hidapi\SDL_hidapihaptic_lg4ff.c.obj
+[383/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\windows\SDL_dinputjoystick.c.obj
+[384/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\windows\SDL_rawinputjoystick.c.obj
+[385/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\windows\SDL_windows_gaming_input.c.obj
+[386/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\windows\SDL_windowsjoystick.c.obj
+[387/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\windows\SDL_xinputjoystick.c.obj
+[388/720] Building CXX object tp\SDL\CMakeFiles\SDL3-static.dir\src\joystick\gdk\SDL_gameinputjoystick.cpp.obj
+[389/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\haptic\windows\SDL_dinputhaptic.c.obj
+[390/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\haptic\windows\SDL_windowshaptic.c.obj
+[391/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\dialog\SDL_dialog.c.obj
+[392/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\process\SDL_process.c.obj
+[393/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\process\windows\SDL_windowsprocess.c.obj
+[394/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\offscreen\SDL_offscreenevents.c.obj
+[395/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\offscreen\SDL_offscreenframebuffer.c.obj
+[396/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\offscreen\SDL_offscreenopengles.c.obj
+[397/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\offscreen\SDL_offscreenvideo.c.obj
+[398/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\offscreen\SDL_offscreenvulkan.c.obj
+[399/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\video\offscreen\SDL_offscreenwindow.c.obj
+[400/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\tray\SDL_tray_utils.c.obj
+[401/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\dialog\dummy\SDL_dummydialog.c.obj
+[402/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\tray\dummy\SDL_tray.c.obj
+[403/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\camera\dummy\SDL_camera_dummy.c.obj
+[404/720] Building C object tp\SDL\CMakeFiles\SDL3-static.dir\src\main\generic\SDL_sysmain_callbacks.c.obj
+[405/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\cmake_pch.cxx.obj
+[406/720] Linking CXX static library tp\ozz\src\base\ozz_base_r.lib
+[407/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\animation.cc.obj
+[408/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\animation_utils.cc.obj
+[409/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\blending_job.cc.obj
+[410/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\ik_aim_job.cc.obj
+[411/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\ik_two_bone_job.cc.obj
+[412/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\local_to_model_job.cc.obj
+[413/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\motion_blending_job.cc.obj
+[414/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\sampling_job.cc.obj
+[415/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\skeleton.cc.obj
+[416/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\skeleton_utils.cc.obj
+[417/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\track.cc.obj
+[418/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\track_sampling_job.cc.obj
+[419/720] Building CXX object tp\ozz\src\animation\runtime\CMakeFiles\ozz_animation.dir\track_triggering_job.cc.obj
+[420/720] Generating CXX dyndep file tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\CXX.dd
+[421/720] Building CXX object CMakeFiles\bobbin_imgui.dir\third_party\checkouts\imgui\imgui.cpp.obj
+[422/720] Building CXX object CMakeFiles\bobbin_imgui.dir\third_party\checkouts\imgui\imgui_draw.cpp.obj
+[423/720] Building CXX object CMakeFiles\bobbin_imgui.dir\third_party\checkouts\imgui\imgui_tables.cpp.obj
+[424/720] Building CXX object CMakeFiles\bobbin_imgui.dir\third_party\checkouts\imgui\imgui_widgets.cpp.obj
+[425/720] Building CXX object CMakeFiles\bobbin_imgui.dir\third_party\checkouts\imgui\backends\imgui_impl_sdl3.cpp.obj
+[426/720] Linking C static library tp\DiligentCore\ThirdParty\xxHash\cmake_unofficial\xxhash.lib
+[427/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\BufferD3D11Impl.cpp.obj
+[428/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\BufferViewD3D11Impl.cpp.obj
+[429/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\CommandListD3D11Impl.cpp.obj
+[430/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\D3D11TypeConversions.cpp.obj
+[431/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\DeviceContextD3D11Impl.cpp.obj
+[432/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\DeviceMemoryD3D11Impl.cpp.obj
+[433/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\DeviceObjectArchiveD3D11.cpp.obj
+[434/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\DearchiverD3D11Impl.cpp.obj
+[435/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\EngineFactoryD3D11.cpp.obj
+[436/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\FenceD3D11Impl.cpp.obj
+[437/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\FramebufferD3D11Impl.cpp.obj
+[438/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\GUIDDef.cpp.obj
+[439/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\PipelineResourceSignatureD3D11Impl.cpp.obj
+[440/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\PipelineStateD3D11Impl.cpp.obj
+[441/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\QueryD3D11Impl.cpp.obj
+[442/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\RenderDeviceD3D11Impl.cpp.obj
+[443/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\RenderPassD3D11Impl.cpp.obj
+[444/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\SamplerD3D11Impl.cpp.obj
+[445/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\ShaderD3D11Impl.cpp.obj
+[446/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\ShaderResourceBindingD3D11Impl.cpp.obj
+[447/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\ShaderResourceCacheD3D11.cpp.obj
+[448/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\ShaderResourcesD3D11.cpp.obj
+[449/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\ShaderVariableManagerD3D11.cpp.obj
+[450/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\SwapChainD3D11Impl.cpp.obj
+[451/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\Texture1D_D3D11.cpp.obj
+[452/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\Texture2D_D3D11.cpp.obj
+[453/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\Texture3D_D3D11.cpp.obj
+[454/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\TextureBaseD3D11.cpp.obj
+[455/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D11\CMakeFiles\Diligent-GraphicsEngineD3D11-static.dir\src\TextureViewD3D11Impl.cpp.obj
+[456/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\BottomLevelASD3D12Impl.cpp.obj
+[457/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\BufferD3D12Impl.cpp.obj
+[458/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\BufferViewD3D12Impl.cpp.obj
+[459/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\CommandContext.cpp.obj
+[460/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\CommandListManager.cpp.obj
+[461/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\CommandQueueD3D12Impl.cpp.obj
+[462/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\D3D12DynamicHeap.cpp.obj
+[463/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\D3D12TypeConversions.cpp.obj
+[464/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\D3D12Utils.cpp.obj
+[465/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\DescriptorHeap.cpp.obj
+[466/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\DeviceContextD3D12Impl.cpp.obj
+[467/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\DeviceMemoryD3D12Impl.cpp.obj
+[468/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\DeviceObjectArchiveD3D12.cpp.obj
+[469/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\EngineFactoryD3D12.cpp.obj
+[470/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\FenceD3D12Impl.cpp.obj
+[471/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\FramebufferD3D12Impl.cpp.obj
+[472/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\GenerateMips.cpp.obj
+[473/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\PipelineResourceSignatureD3D12Impl.cpp.obj
+[474/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\PipelineStateCacheD3D12Impl.cpp.obj
+[475/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\PipelineStateD3D12Impl.cpp.obj
+[476/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\QueryD3D12Impl.cpp.obj
+[477/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\QueryManagerD3D12.cpp.obj
+[478/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\RenderDeviceD3D12Impl.cpp.obj
+[479/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\RenderPassD3D12Impl.cpp.obj
+[480/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\RootParamsManager.cpp.obj
+[481/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\RootSignature.cpp.obj
+[482/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\SamplerD3D12Impl.cpp.obj
+[483/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\DearchiverD3D12Impl.cpp.obj
+[484/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\ShaderBindingTableD3D12Impl.cpp.obj
+[485/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\ShaderD3D12Impl.cpp.obj
+[486/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\ShaderResourceBindingD3D12Impl.cpp.obj
+[487/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\ShaderResourceCacheD3D12.cpp.obj
+[488/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\ShaderResourcesD3D12.cpp.obj
+[489/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\ShaderVariableManagerD3D12.cpp.obj
+[490/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\SwapChainD3D12Impl.cpp.obj
+[491/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\TextureD3D12Impl.cpp.obj
+[492/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\TextureViewD3D12Impl.cpp.obj
+[493/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\TopLevelASD3D12Impl.cpp.obj
+[494/720] Building CXX object tp\DiligentCore\Graphics\GraphicsEngineD3D12\CMakeFiles\Diligent-GraphicsEngineD3D12-static.dir\src\D3D12Loader.cpp.obj
+[495/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\BufferSuballocator.cpp.obj
+[496/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\BytecodeCache.cpp.obj
+[497/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\DurationQueryHelper.cpp.obj
+[498/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\DynamicBuffer.cpp.obj
+[499/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\DynamicTextureArray.cpp.obj
+[500/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\DynamicTextureAtlas.cpp.obj
+[501/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\GraphicsUtilities.cpp.obj
+[502/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\GraphicsUtilitiesD3D11.cpp.obj
+[503/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\GraphicsUtilitiesD3D12.cpp.obj
+[504/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\GraphicsUtilitiesGL.cpp.obj
+[505/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\GraphicsUtilitiesVk.cpp.obj
+[506/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\GraphicsUtilitiesWebGPU.cpp.obj
+[507/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\OffScreenSwapChain.cpp.obj
+[508/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\ScopedQueryHelper.cpp.obj
+[509/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\ScreenCapture.cpp.obj
+[510/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\ShaderSourceFactoryUtils.cpp.obj
+[511/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\TextureUploader.cpp.obj
+[512/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\XXH128Hasher.cpp.obj
+[513/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\VertexPool.cpp.obj
+[514/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\TextureUploaderD3D11.cpp.obj
+[515/720] Building CXX object tp\DiligentCore\Graphics\GraphicsTools\CMakeFiles\Diligent-GraphicsTools.dir\src\TextureUploaderD3D12_Vk.cpp.obj
+[516/720] Linking CXX static library tp\SDL\SDL3-static.lib
+[517/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\AABBTree\AABBTreeBuilder.cpp.obj
+[518/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Compute\ComputeSystem.cpp.obj
+[519/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\Color.cpp.obj
+[520/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\Factory.cpp.obj
+[521/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\IssueReporting.cpp.obj
+[522/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\JobSystemSingleThreaded.cpp.obj
+[523/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\JobSystemThreadPool.cpp.obj
+[524/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\JobSystemWithBarrier.cpp.obj
+[525/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\LinearCurve.cpp.obj
+[526/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\Memory.cpp.obj
+[527/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\Profiler.cpp.obj
+[528/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\RTTI.cpp.obj
+[529/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\Semaphore.cpp.obj
+[530/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\StringTools.cpp.obj
+[531/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Core\TickCounter.cpp.obj
+[532/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Geometry\ConvexHullBuilder.cpp.obj
+[533/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Geometry\ConvexHullBuilder2D.cpp.obj
+[534/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Geometry\Indexify.cpp.obj
+[535/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Geometry\OrientedBox.cpp.obj
+[536/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Math\Vec3.cpp.obj
+[537/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\SerializableObject.cpp.obj
+[538/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Body\Body.cpp.obj
+[539/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Body\BodyCreationSettings.cpp.obj
+[540/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Body\BodyInterface.cpp.obj
+[541/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Body\BodyManager.cpp.obj
+[542/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Body\MassProperties.cpp.obj
+[543/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Body\MotionProperties.cpp.obj
+[544/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Character\Character.cpp.obj
+[545/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Character\CharacterBase.cpp.obj
+[546/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Character\CharacterVirtual.cpp.obj
+[547/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\BroadPhase\BroadPhase.cpp.obj
+[548/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\BroadPhase\BroadPhaseBruteForce.cpp.obj
+[549/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\BroadPhase\BroadPhaseQuadTree.cpp.obj
+[550/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\BroadPhase\QuadTree.cpp.obj
+[551/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\CastConvexVsTriangles.cpp.obj
+[552/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\CastSphereVsTriangles.cpp.obj
+[553/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\CollideConvexVsTriangles.cpp.obj
+[554/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\CollideSphereVsTriangles.cpp.obj
+[555/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\CollisionDispatch.cpp.obj
+[556/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\CollisionGroup.cpp.obj
+[557/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\EstimateCollisionResponse.cpp.obj
+[558/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\GroupFilter.cpp.obj
+[559/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\GroupFilterTable.cpp.obj
+[560/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\ManifoldBetweenTwoFaces.cpp.obj
+[561/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\NarrowPhaseQuery.cpp.obj
+[562/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\NarrowPhaseStats.cpp.obj
+[563/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\PhysicsMaterial.cpp.obj
+[564/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\PhysicsMaterialSimple.cpp.obj
+[565/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\BoxShape.cpp.obj
+[566/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\CapsuleShape.cpp.obj
+[567/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\CompoundShape.cpp.obj
+[568/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\ConvexHullShape.cpp.obj
+[569/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\ConvexShape.cpp.obj
+[570/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\CylinderShape.cpp.obj
+[571/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\DecoratedShape.cpp.obj
+[572/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\EmptyShape.cpp.obj
+[573/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\HeightFieldShape.cpp.obj
+[574/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\MeshShape.cpp.obj
+[575/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\MutableCompoundShape.cpp.obj
+[576/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\OffsetCenterOfMassShape.cpp.obj
+[577/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\PlaneShape.cpp.obj
+[578/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\RotatedTranslatedShape.cpp.obj
+[579/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\ScaledShape.cpp.obj
+[580/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\Shape.cpp.obj
+[581/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\SphereShape.cpp.obj
+[582/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\StaticCompoundShape.cpp.obj
+[583/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\TaperedCapsuleShape.cpp.obj
+[584/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\TaperedCylinderShape.cpp.obj
+[585/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\Shape\TriangleShape.cpp.obj
+[586/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Collision\TransformedShape.cpp.obj
+[587/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\ConeConstraint.cpp.obj
+[588/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\Constraint.cpp.obj
+[589/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\ConstraintManager.cpp.obj
+[590/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\ContactConstraintManager.cpp.obj
+[591/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\DistanceConstraint.cpp.obj
+[592/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\FixedConstraint.cpp.obj
+[593/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\GearConstraint.cpp.obj
+[594/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\HingeConstraint.cpp.obj
+[595/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\MotorSettings.cpp.obj
+[596/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\PathConstraint.cpp.obj
+[597/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\PathConstraintPath.cpp.obj
+[598/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\PathConstraintPathHermite.cpp.obj
+[599/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\PointConstraint.cpp.obj
+[600/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\PulleyConstraint.cpp.obj
+[601/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\RackAndPinionConstraint.cpp.obj
+[602/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\SixDOFConstraint.cpp.obj
+[603/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\SliderConstraint.cpp.obj
+[604/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\SpringSettings.cpp.obj
+[605/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\SwingTwistConstraint.cpp.obj
+[606/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Constraints\TwoBodyConstraint.cpp.obj
+[607/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\DeterminismLog.cpp.obj
+[608/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Hair\Hair.cpp.obj
+[609/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Hair\HairSettings.cpp.obj
+[610/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Hair\HairShaders.cpp.obj
+[611/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Hair\RegisterHair.cpp.obj
+[612/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\IslandBuilder.cpp.obj
+[613/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\LargeIslandSplitter.cpp.obj
+[614/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\PhysicsScene.cpp.obj
+[615/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\PhysicsSystem.cpp.obj
+[616/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\PhysicsUpdateContext.cpp.obj
+[617/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Ragdoll\Ragdoll.cpp.obj
+[618/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\SoftBody\SoftBodyCreationSettings.cpp.obj
+[619/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\SoftBody\SoftBodyMotionProperties.cpp.obj
+[620/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\SoftBody\SoftBodyShape.cpp.obj
+[621/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\SoftBody\SoftBodySharedSettings.cpp.obj
+[622/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\StateRecorderImpl.cpp.obj
+[623/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\MotorcycleController.cpp.obj
+[624/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\TrackedVehicleController.cpp.obj
+[625/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleAntiRollBar.cpp.obj
+[626/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleCollisionTester.cpp.obj
+[627/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleConstraint.cpp.obj
+[628/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleController.cpp.obj
+[629/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleDifferential.cpp.obj
+[630/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleEngine.cpp.obj
+[631/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleTrack.cpp.obj
+[632/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\VehicleTransmission.cpp.obj
+[633/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\Wheel.cpp.obj
+[634/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Physics\Vehicle\WheeledVehicleController.cpp.obj
+[635/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\RegisterTypes.cpp.obj
+[636/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Renderer\DebugRenderer.cpp.obj
+[637/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Renderer\DebugRendererPlayback.cpp.obj
+[638/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Renderer\DebugRendererRecorder.cpp.obj
+[639/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Renderer\DebugRendererSimple.cpp.obj
+[640/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Skeleton\SkeletalAnimation.cpp.obj
+[641/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Skeleton\Skeleton.cpp.obj
+[642/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Skeleton\SkeletonMapper.cpp.obj
+[643/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\Skeleton\SkeletonPose.cpp.obj
+[644/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\TriangleSplitter\TriangleSplitter.cpp.obj
+[645/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\TriangleSplitter\TriangleSplitterBinning.cpp.obj
+[646/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\TriangleSplitter\TriangleSplitterMean.cpp.obj
+[647/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\ObjectStream.cpp.obj
+[648/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\ObjectStreamBinaryIn.cpp.obj
+[649/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\ObjectStreamBinaryOut.cpp.obj
+[650/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\ObjectStreamIn.cpp.obj
+[651/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\ObjectStreamOut.cpp.obj
+[652/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\ObjectStreamTextIn.cpp.obj
+[653/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\ObjectStreamTextOut.cpp.obj
+[654/720] Building CXX object tp\Jolt\CMakeFiles\Jolt.dir\__\Jolt\ObjectStream\TypeDeclarations.cpp.obj
+[655/720] Linking CXX static library tp\ozz\src\animation\runtime\ozz_animation_r.lib
+[656/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\raw_animation.cc.obj
+[657/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\raw_animation_archive.cc.obj
+[658/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\raw_animation_utils.cc.obj
+[659/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\animation_builder.cc.obj
+[660/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\animation_optimizer.cc.obj
+[661/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\additive_animation_builder.cc.obj
+[662/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\motion_extractor.cc.obj
+[663/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\raw_skeleton.cc.obj
+[664/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\raw_skeleton_archive.cc.obj
+[665/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\skeleton_builder.cc.obj
+[666/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\raw_track.cc.obj
+[667/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\raw_track_utils.cc.obj
+[668/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\track_builder.cc.obj
+[669/720] Building CXX object tp\ozz\src\animation\offline\CMakeFiles\ozz_animation_offline.dir\track_optimizer.cc.obj
+[670/720] Building CXX object engine\CMakeFiles\bobbin_core.dir\core\Core.cpp.obj
+[671/720] Building CXX object engine\CMakeFiles\bobbin_core.dir\core\Math.cpp.obj
+[672/720] Building CXX object engine\CMakeFiles\bobbin_core.dir\core\Settings.cpp.obj
+[673/720] Building CXX object engine\CMakeFiles\bobbin_core.dir\assets\Payloads.cpp.obj
+[674/720] Building CXX object engine\CMakeFiles\bobbin_core.dir\world\Revision.cpp.obj
+[675/720] Linking CXX static library bobbin_imgui.lib
+[676/720] Linking CXX static library tp\DiligentCore\Graphics\GraphicsEngineD3D11\Diligent-GraphicsEngineD3D11-static.lib
+[677/720] Linking CXX static library tp\DiligentCore\Graphics\GraphicsEngineD3D12\Diligent-GraphicsEngineD3D12-static.lib
+[678/720] Linking CXX static library tp\DiligentCore\Graphics\GraphicsTools\Diligent-GraphicsTools.lib
+[679/720] Linking CXX static library tp\Jolt\Jolt.lib
+[680/720] Linking CXX static library tp\ozz\src\animation\offline\ozz_animation_offline_r.lib
+[681/720] Linking CXX static library engine\bobbin_core.lib
+[682/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\physics\Physics.cpp.obj
+[683/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\world\AssetManager.cpp.obj
+[684/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\world\World.cpp.obj
+[685/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\world\CandidatePrep.cpp.obj
+[686/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\render\Renderer.cpp.obj
+[687/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\anim\CharacterAnim.cpp.obj
+[688/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\anim\SkinnedMesh.cpp.obj
+[689/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Input.cpp.obj
+[690/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Character.cpp.obj
+[691/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Vehicle.cpp.obj
+[692/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\CameraRig.cpp.obj
+[693/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Interiors.cpp.obj
+[694/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Water.cpp.obj
+[695/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Save.cpp.obj
+[696/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Game.cpp.obj
+[697/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Traffic.cpp.obj
+[698/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\gameplay\Pedestrians.cpp.obj
+[699/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\app\Diagnostics.cpp.obj
+[700/720] Building CXX object engine\CMakeFiles\bobbin_runtime.dir\app\Benchmark.cpp.obj
+[701/720] Building CXX object CMakeFiles\bobbin.dir\engine\main.cpp.obj
+[702/720] Building CXX object CMakeFiles\coordinate_test.dir\tests\coordinates.cpp.obj
+[703/720] Linking CXX static library engine\bobbin_runtime.lib
+[704/720] Building CXX object engine\CMakeFiles\BobbinMill.dir\app\main.cpp.obj
+[705/720] Building CXX object engine\CMakeFiles\bobbin_probe.dir\app\probe.cpp.obj
+[706/720] Building CXX object engine\CMakeFiles\runtime_tests.dir\__\tests\native\runtime_tests.cpp.obj
+[707/720] Building CXX object engine\CMakeFiles\streaming_tests.dir\__\tests\native\streaming_tests.cpp.obj
+[708/720] Building CXX object engine\CMakeFiles\bobbin_catalogue.dir\studio\catalogue_main.cpp.obj
+[709/720] Building CXX object engine\CMakeFiles\studio_catalogue_tests.dir\__\tests\native\studio_catalogue_tests.cpp.obj
+[710/720] Building CXX object engine\CMakeFiles\BobbinMillExplorer.dir\studio\explorer_main.cpp.obj
+[711/720] Linking CXX executable bobbin.exe
+[712/720] Linking CXX executable coordinate_test.exe
+[713/720] Linking CXX executable engine\BobbinMill.exe
+[714/720] Linking CXX executable engine\bobbin_probe.exe
+[715/720] Linking CXX executable engine\runtime_tests.exe
+[716/720] Linking CXX executable engine\streaming_tests.exe
+[717/720] Linking CXX executable engine\bobbin_catalogue.exe
+[718/720] Linking CXX executable engine\studio_catalogue_tests.exe
+[719/720] Linking CXX executable engine\BobbinMillExplorer.exe
+{"event": "finished", "exit_code": 0, "peak_job_commit": 1046786048, "group_cpu_seconds": 959.234375, "elapsed": 529.8581012999985}

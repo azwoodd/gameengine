@@ -1,0 +1,59 @@
+{"event": "start", "pid": 3284, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: real STDIO handshake and exact read-only tool set
+PASS: world_status null
+  + Exception Group Traceback (most recent call last):
+  |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tests\studio_mcp_smoke.py", line 54, in <module>
+  |     asyncio.run(main())
+  |     ~~~~~~~~~~~^^^^^^^^
+  |   File "C:\Users\Work\AppData\Local\Python\pythoncore-3.14-64\Lib\asyncio\runners.py", line 204, in run
+  |     return runner.run(main)
+  |            ~~~~~~~~~~^^^^^^
+  |   File "C:\Users\Work\AppData\Local\Python\pythoncore-3.14-64\Lib\asyncio\runners.py", line 127, in run
+  |     return self._loop.run_until_complete(task)
+  |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^
+  |   File "C:\Users\Work\AppData\Local\Python\pythoncore-3.14-64\Lib\asyncio\base_events.py", line 719, in run_until_complete
+  |     return future.result()
+  |            ~~~~~~~~~~~~~^^
+  |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tests\studio_mcp_smoke.py", line 27, in main
+  |     async with Client(server, read_timeout_seconds=40) as client:
+  |                ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\client\client.py", line 480, in __aexit__
+  |     await self._exit_stack.__aexit__(exc_type, exc_val, exc_tb)
+  |   File "C:\Users\Work\AppData\Local\Python\pythoncore-3.14-64\Lib\contextlib.py", line 768, in __aexit__
+  |     raise exc
+  |   File "C:\Users\Work\AppData\Local\Python\pythoncore-3.14-64\Lib\contextlib.py", line 751, in __aexit__
+  |     cb_suppress = await cb(*exc_details)
+  |                   ^^^^^^^^^^^^^^^^^^^^^^
+  |   File "C:\Users\Work\AppData\Local\Python\pythoncore-3.14-64\Lib\contextlib.py", line 235, in __aexit__
+  |     await self.gen.athrow(value)
+  |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\client\stdio.py", line 201, in stdio_client
+  |     async with anyio.create_task_group() as tg:
+  |                ~~~~~~~~~~~~~~~~~~~~~~~^^
+  |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 871, in __aexit__
+  |     raise BaseExceptionGroup(
+  |         "unhandled errors in a TaskGroup", self._exceptions
+  |     ) from None
+  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+  +-+---------------- 1 ----------------
+    | Exception Group Traceback (most recent call last):
+    |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\client\stdio.py", line 205, in stdio_client
+    |     yield read_stream, write_stream
+    |   File "C:\Users\Work\AppData\Local\Python\pythoncore-3.14-64\Lib\contextlib.py", line 751, in __aexit__
+    |     cb_suppress = await cb(*exc_details)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+    |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\mcp\client\session.py", line 514, in __aexit__
+    |     result = await self._task_group.__aexit__(exc_type, exc_val, exc_tb)
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\mcp-venv\Lib\site-packages\anyio\_backends\_asyncio.py", line 871, in __aexit__
+    |     raise BaseExceptionGroup(
+    |         "unhandled errors in a TaskGroup", self._exceptions
+    |     ) from None
+    | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+    +-+---------------- 1 ----------------
+      | Traceback (most recent call last):
+      |   File "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tests\studio_mcp_smoke.py", line 39, in main
+      |     assert data["ok"] and data["returned"] <= 2 and not data["payloads_verified"], data
+      |            ~~~~^^^^^^
+      | TypeError: 'NoneType' object is not subscriptable
+      +------------------------------------
+{"event": "finished", "exit_code": 1, "peak_job_commit": 128942080, "group_cpu_seconds": 2.171875, "elapsed": 2.5663892999982636}

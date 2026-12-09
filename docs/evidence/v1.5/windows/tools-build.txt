@@ -1,0 +1,70 @@
+﻿{"event": "start", "pid": 8356, "memory_mib": 6144, "cpu_percent": 60.0}
+[1/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\allocator.cpp for CXX dependencies
+[2/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\clusterizer.cpp for CXX dependencies
+[3/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\indexanalyzer.cpp for CXX dependencies
+[4/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\indexcodec.cpp for CXX dependencies
+[5/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\indexgenerator.cpp for CXX dependencies
+[6/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\meshletcodec.cpp for CXX dependencies
+[7/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\meshletutils.cpp for CXX dependencies
+[8/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\opacitymap.cpp for CXX dependencies
+[9/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\overdrawoptimizer.cpp for CXX dependencies
+[10/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\partition.cpp for CXX dependencies
+[11/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\quantization.cpp for CXX dependencies
+[12/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\rasterizer.cpp for CXX dependencies
+[13/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\remesher.cpp for CXX dependencies
+[14/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\simplifier.cpp for CXX dependencies
+[15/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\spatialorder.cpp for CXX dependencies
+[16/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\stripifier.cpp for CXX dependencies
+[17/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\tangentspace.cpp for CXX dependencies
+[18/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\vcacheoptimizer.cpp for CXX dependencies
+[19/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\vertexcodec.cpp for CXX dependencies
+[20/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\vertexfilter.cpp for CXX dependencies
+[21/68] Scanning C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\third_party\checkouts\meshoptimizer\src\vfetchoptimizer.cpp for CXX dependencies
+[22/68] Generating CXX dyndep file tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\CXX.dd
+[23/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\cmake_pch.cxx.obj
+[24/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\allocator.cpp.obj
+[25/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\clusterizer.cpp.obj
+[26/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\indexanalyzer.cpp.obj
+[27/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\indexcodec.cpp.obj
+[28/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\indexgenerator.cpp.obj
+[29/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\meshletcodec.cpp.obj
+[30/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\meshletutils.cpp.obj
+[31/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\opacitymap.cpp.obj
+[32/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\overdrawoptimizer.cpp.obj
+[33/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\partition.cpp.obj
+[34/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\quantization.cpp.obj
+[35/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\rasterizer.cpp.obj
+[36/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\remesher.cpp.obj
+[37/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\simplifier.cpp.obj
+[38/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\spatialorder.cpp.obj
+[39/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\stripifier.cpp.obj
+[40/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\tangentspace.cpp.obj
+[41/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\vcacheoptimizer.cpp.obj
+[42/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\vertexcodec.cpp.obj
+[43/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\vertexfilter.cpp.obj
+[44/68] Building CXX object tp\meshoptimizer\CMakeFiles\meshoptimizer.dir\src\vfetchoptimizer.cpp.obj
+[45/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\BC.cpp.obj
+[46/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\BC4BC5.cpp.obj
+[47/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\BC6HBC7.cpp.obj
+[48/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexCompress.cpp.obj
+[49/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexConvert.cpp.obj
+[50/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexDDS.cpp.obj
+[51/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexHDR.cpp.obj
+[52/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexImage.cpp.obj
+[53/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexMipmaps.cpp.obj
+[54/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexMisc.cpp.obj
+[55/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexNormalMaps.cpp.obj
+[56/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexPMAlpha.cpp.obj
+[57/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexResize.cpp.obj
+[58/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexTGA.cpp.obj
+[59/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexUtil.cpp.obj
+[60/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexFlipRotate.cpp.obj
+[61/68] Building CXX object tp\DirectXTex\CMakeFiles\DirectXTex.dir\DirectXTex\DirectXTexWIC.cpp.obj
+[62/68] Building CXX object CMakeFiles\bobbin_meshtool.dir\src\meshtool.cpp.obj
+[63/68] Building CXX object CMakeFiles\bobbin_texc.dir\src\texc.cpp.obj
+[64/68] Building CXX object CMakeFiles\bobbin_texc.dir\src\stb_impl.cpp.obj
+[65/68] Linking CXX static library tp\meshoptimizer\meshoptimizer.lib
+[66/68] Linking CXX static library lib\DirectXTex.lib
+[67/68] Linking CXX executable bobbin_meshtool.exe
+[68/68] Linking CXX executable bobbin_texc.exe
+{"event": "finished", "exit_code": 0, "peak_job_commit": 208953344, "group_cpu_seconds": 27.140625, "elapsed": 16.289572199999384}

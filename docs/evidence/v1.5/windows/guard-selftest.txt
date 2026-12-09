@@ -1,0 +1,3 @@
+{"event": "start", "pid": 15984, "memory_mib": 48, "cpu_percent": 60.0}
+{"event": "finished", "exit_code": 0, "peak_job_commit": 6303744, "group_cpu_seconds": 0.03125, "elapsed": 0.029533599999922444}
+PASS: capped allocation, normal exit, timeout, child cleanup
