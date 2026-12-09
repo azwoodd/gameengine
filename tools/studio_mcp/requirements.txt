@@ -1,0 +1,2 @@
+# Optional isolated MCP environment only; not an engine or Blender dependency.
+mcp>=2,<3
