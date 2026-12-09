@@ -3,13 +3,14 @@
 #include "studio/Catalogue.hpp"
 #include "app/Diagnostics.hpp"
 #include <imgui.h>
+#include <nlohmann/json.hpp>
 #include <array>
 #include <cstring>
 
 namespace bm::studio {
 struct Panel {
     Catalogue catalogue;
-    std::string selected, selected_asset, selected_material;
+    std::string selected, selected_asset, selected_material, sync_status;
     char query[256]{};
     int kind=0;
     bool play=false, bounds=false, grid=false;
@@ -31,7 +32,7 @@ struct Panel {
             selected_asset=r.assets[r.placements[i].asset].id;
     }
     void draw(World& world, Game& game, DiagnosticsState& diagnostics, Lighting& lighting,
-              const Camera& cam, const FrameTimes& times, bool mouse_captured) {
+              const Camera& cam, const FrameTimes& times, bool mouse_captured, const fs::path& store_root) {
         const auto* r=world.revision();
         ImGui::SetNextWindowPos({8,38},ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSize({350,600},ImGuiCond_FirstUseEver);
@@ -103,6 +104,21 @@ struct Panel {
                     ImGui::Text("Position %.3f %.3f %.3f m",p.position.x,p.position.y,p.position.z);
                     ImGui::Text("Owner cell [%d, %d] | scale %.3f",p.cell_x,p.cell_z,p.scale);
                     ImGui::TextUnformatted("Bounds picking is approximate.");
+                    if(!play && ImGui::Button("Send selection to Blender")) {
+                        try {
+                            RevisionStore store(store_root);
+                            if(store.active().value_or("")!=r->digest)
+                                throw std::runtime_error("Active revision changed; wait for runtime acknowledgement");
+                            const auto& a=r->assets[p.asset];
+                            nlohmann::json message={{"version",1},{"world",r->world},{"revision",r->digest},
+                                {"placement",selected},{"asset",a.id}};
+                            auto data=message.dump(2);
+                            write_file_atomic(store_root/"studio_selection.json",
+                                ByteSpan(reinterpret_cast<const std::uint8_t*>(data.data()),data.size()));
+                            sync_status="Selection sent. In Blender choose WorldBuilder > Select Studio entity.";
+                        } catch(const std::exception& e) { sync_status=e.what(); }
+                    }
+                    if(!sync_status.empty()) ImGui::TextWrapped("%s",sync_status.c_str());
                     if(!play && ImGui::Button("Frame selection")) {
                         const auto& a=r->assets[p.asset];
                         const float distance=a.has_bounds?std::clamp(length(a.bounds.extent())*p.scale*2.f,8.f,200.f):15.f;
@@ -134,7 +150,7 @@ struct Panel {
                     break;
                 }
             }
-            ImGui::TextUnformatted("Read-only milestone: source editing not connected yet.");
+            ImGui::TextUnformatted("Selection handoff only. Source editing and publish sync are not connected here yet.");
         }
         ImGui::End();
         // Use the actual scene camera and logical viewport coordinates; picking uses existing world bounds.
