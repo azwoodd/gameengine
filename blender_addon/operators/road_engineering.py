@@ -20,6 +20,33 @@ AUDIT_TAG = "bobbin_road_audit"
 GROUND = "bobbin_ground_patch"           # on a patch: JSON {class, outline, resolution, offset}
 OUTLINE_OF = "bobbin_ground_outline"     # on the outline: the patch's object name
 last = {"findings": [], "summary": {}, "notes": []}
+RESOLUTION_M = (0.1, 5.0)
+OFFSET_M = (0.002, 0.2)
+MAX_SAMPLES = 400_000
+
+
+def _clamp(value, bounds, default):
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return default
+    return min(bounds[1], max(bounds[0], v)) if math.isfinite(v) else default
+
+
+def patch_spec(obj):
+    """The validated ground-layer spec stored on a patch object, or None (custom properties in a .blend are not
+    trusted: wrong types, unknown classes and out-of-range values are rejected or clamped)."""
+    if obj is None or obj.type != "MESH" or not obj.get(GROUND):
+        return None
+    try:
+        spec = json.loads(obj[GROUND])
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(spec, dict) or not isinstance(spec.get("class"), str) or not isinstance(spec.get("outline"), str):
+        return None
+    return {"class": spec["class"], "outline": spec["outline"],
+            "resolution": _clamp(spec.get("resolution"), RESOLUTION_M, 0.5),
+            "offset": _clamp(spec.get("offset"), OFFSET_M, 0.02)}
 
 
 def config():
@@ -163,12 +190,17 @@ def gather(context):
 
 
 def markers(context, findings):
-    coll = bpy.data.collections.get(MARKERS)
+    """Replace the previous audit markers. Only objects this tool made (empties tagged AUDIT_TAG, role REFERENCE)
+    are ever removed, from the collection tagged as the audit's own - never by display name alone."""
+    coll = next((c for c in bpy.data.collections if c.get(AUDIT_TAG) is True and c.library is None), None)
     if coll is None:
         coll = bpy.data.collections.new(MARKERS)
+        coll[AUDIT_TAG] = True
+    if coll.name not in context.scene.collection.children and coll not in context.scene.collection.children_recursive:
         context.scene.collection.children.link(coll)
     for o in list(coll.objects):
-        bpy.data.objects.remove(o, do_unlink=True)
+        if o.type == "EMPTY" and AUDIT_TAG in o and o.bobbin.role == "REFERENCE":
+            bpy.data.objects.remove(o, do_unlink=True)
     size = {"error": 3.0, "warning": 2.0, "info": 1.2}
     shape = {"error": "SPHERE", "warning": "CONE", "info": "PLAIN_AXES"}
     for f in findings:
@@ -289,21 +321,31 @@ def build_patch(context, outline_obj, name, cls, resolution=0.5, offset=0.02, pa
     covered by mistake) as a dense triangulated overlay. The terrain is not modified."""
     from mathutils.geometry import delaunay_2d_cdt
     cfg = config()
+    if cls not in cfg["ground_classes"]:
+        raise ValueError(f"unknown ground class {cls!r}")
+    resolution = _clamp(resolution, RESOLUTION_M, 0.5)
+    offset = _clamp(offset, OFFSET_M, 0.02)
+    if patch is not None:
+        spec = patch_spec(patch)
+        if spec is None or spec["outline"] != outline_obj.name or _is_terrain(patch):
+            patch = None                    # never overwrite an object this outline did not make
     ring = outline_of(outline_obj)
     terrain = [o for o in context.scene.objects if _is_terrain(o)]
     tree = _bvh(terrain)
     if tree is None:
         raise ValueError("no terrain mesh in the scene to put the ground layer on")
     top = max(max((o.matrix_world @ Vector(c)).z for c in o.bound_box) for o in terrain) + 50.0
+    # Size check before allocating anything: boundary samples plus interior grid points.
+    perimeter = sum(math.dist(a, b) for a, b in zip(ring, ring[1:] + ring[:1]))
+    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
+    nx, ny = int((max(xs) - min(xs)) / resolution), int((max(ys) - min(ys)) / resolution)
+    if perimeter / resolution + len(ring) + (nx + 1) * (ny + 1) > MAX_SAMPLES:
+        raise ValueError(f"outline too large for this resolution (over {MAX_SAMPLES:,} samples): split it or coarsen")
     # Boundary resampled at the resolution, plus interior grid points; constrained Delaunay keeps the exact outline.
     bound = []
     for a, b in zip(ring, ring[1:] + ring[:1]):
         n = max(1, int(math.dist(a, b) / resolution))
         bound += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
-    xs, ys = [p[0] for p in ring], [p[1] for p in ring]
-    nx, ny = int((max(xs) - min(xs)) / resolution), int((max(ys) - min(ys)) / resolution)
-    if (nx + 1) * (ny + 1) > 400_000:
-        raise ValueError("outline too large for this resolution (over 400,000 samples): split it or coarsen")
     inner = [(min(xs) + i * resolution, min(ys) + j * resolution) for j in range(1, ny) for i in range(1, nx)]
     verts2 = [Vector(p) for p in bound + inner]
     nb = len(bound)
@@ -368,11 +410,12 @@ class BOBBIN_OT_ground_patch(bpy.types.Operator):
         if obj is None or context.mode != "OBJECT":
             self.report({"ERROR"}, "Make a closed curve or a flat mesh outline active (Object Mode)")
             return {"CANCELLED"}
-        patch = bpy.data.objects.get(obj.get(OUTLINE_OF, "")) if obj.get(OUTLINE_OF) else None
+        ref = obj.get(OUTLINE_OF)
+        patch = bpy.data.objects.get(ref) if isinstance(ref, str) else None
         try:
             patch, n = build_patch(context, obj, f"Ground {self.ground_class} - {obj.name}", self.ground_class,
                                    self.resolution, self.offset, patch)
-        except ValueError as exc:
+        except (ValueError, TypeError, KeyError, ZeroDivisionError) as exc:
             self.report({"ERROR"}, str(exc))
             return {"CANCELLED"}
         self.report({"INFO"}, f"{patch.name}: {n} triangles over the terrain (terrain unchanged)")
@@ -388,7 +431,10 @@ class BOBBIN_OT_rebuild_ground_patches(bpy.types.Operator):
     def execute(self, context):
         done, problems = 0, []
         for patch in [o for o in context.scene.objects if o.get(GROUND) and o.type == "MESH"]:
-            spec = json.loads(patch[GROUND])
+            spec = patch_spec(patch)
+            if spec is None:
+                problems.append(f"{patch.name}: invalid ground layer settings (patch kept as it is)")
+                continue
             outline = bpy.data.objects.get(spec["outline"])
             if outline is None:
                 problems.append(f"{patch.name}: outline {spec['outline']} missing (patch kept as it is)")
@@ -396,7 +442,7 @@ class BOBBIN_OT_rebuild_ground_patches(bpy.types.Operator):
             try:
                 build_patch(context, outline, patch.name, spec["class"], spec["resolution"], spec["offset"], patch)
                 done += 1
-            except ValueError as exc:
+            except (ValueError, TypeError, KeyError, ZeroDivisionError) as exc:
                 problems.append(f"{patch.name}: {exc}")
         for p in problems:
             self.report({"WARNING"}, p)

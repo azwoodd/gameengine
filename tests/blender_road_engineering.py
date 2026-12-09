@@ -103,8 +103,16 @@ check(any(f["kind"] == "approach step" and f["subject"].startswith("Flyover") fo
 check(not any(f["kind"] == "bridge collision" for f in found), "bridge spans use mesh collision (render = collision)")
 report = json.loads((WORLD / "source" / "worldbuilder" / "road_audit.json").read_text())
 check(report["findings"] == json.loads(json.dumps(found)), "report written to source/worldbuilder/road_audit.json")
-mk = bpy.data.collections[RE.MARKERS].objects
+coll = next(c for c in bpy.data.collections if c.get(RE.AUDIT_TAG) is True)
+mk = coll.objects
 check(len(mk) == len(found) and all(m.bobbin.role == "REFERENCE" for m in mk), f"{len(mk)} reference markers")
+keep = bpy.data.objects.new("User object in the audit collection", None)
+coll.objects.link(keep)
+check(bpy.ops.bobbin.audit_roads() == {"FINISHED"} and keep.name in coll.objects and len(coll.objects) == len(found) + 1,
+      "re-running the audit replaces only its own markers")
+coll.objects.unlink(keep)
+bpy.data.objects.remove(keep)
+mk = [o for o in coll.objects]
 
 # ---- ground layers ----
 terrain_fp = fingerprint(terrain[0].data, terrain[0])
@@ -138,6 +146,22 @@ check(bpy.ops.bobbin.rebuild_ground_patches() == {"FINISHED"}, "Rebuild Ground L
 T = RE._bvh(terrain)
 lift = [v.co.z - terrain_z(T, v.co.x, v.co.y) for v in p1.data.vertices]
 check(min(lift) > 0.005 and max(lift) < 0.05, "rebuilt layer follows the edited terrain")
+
+# ---- tampered settings (custom properties in a .blend are not trusted) ----
+good = p1[RE.GROUND]
+p1[RE.GROUND] = json.dumps({"class": "industrial", "outline": out1.name, "resolution": 1e-9, "offset": 50})
+check(RE.patch_spec(p1)["resolution"] == 0.1 and RE.patch_spec(p1)["offset"] == 0.2, "spec values are clamped")
+p1[RE.GROUND] = "{not json"
+check(bpy.ops.bobbin.rebuild_ground_patches() == {"FINISHED"} and RE.patch_spec(p1) is None,
+      "an unreadable spec is skipped with a warning, not a crash")
+p1[RE.GROUND] = good
+terrain_fp = fingerprint(terrain[0].data, terrain[0])
+decoy = curve("Decoy outline", [(50, -30, zg), (56, -30, zg), (56, -24, zg)])
+decoy[RE.OUTLINE_OF] = terrain[0].name                    # points at the terrain: must never be overwritten
+bpy.context.view_layer.objects.active = decoy
+check(bpy.ops.bobbin.ground_patch("EXEC_DEFAULT", ground_class="gravel") == {"FINISHED"}, "gravel layer")
+check(fingerprint(terrain[0].data, terrain[0]) == terrain_fp and decoy[RE.OUTLINE_OF] != terrain[0].name,
+      "a reference to a foreign object is not reused: a new patch is made, the terrain is untouched")
 
 # ---- publish ----
 for o in bpy.context.selected_objects:
