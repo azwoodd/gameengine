@@ -55,3 +55,10 @@ add_test(NAME runtime_tests COMMAND runtime_tests "${CMAKE_SOURCE_DIR}")
 add_executable(streaming_tests ../tests/native/streaming_tests.cpp)
 target_link_libraries(streaming_tests PRIVATE bobbin_runtime)
 add_test(NAME streaming_tests COMMAND streaming_tests "${CMAKE_SOURCE_DIR}")
+
+# V1.5 metadata-only explorer and catalogue tests. No renderer or physics linkage.
+add_executable(bobbin_catalogue studio/catalogue_main.cpp)
+target_link_libraries(bobbin_catalogue PRIVATE bobbin_core)
+add_executable(studio_catalogue_tests ../tests/native/studio_catalogue_tests.cpp)
+target_link_libraries(studio_catalogue_tests PRIVATE bobbin_core)
+add_test(NAME studio_catalogue_tests COMMAND studio_catalogue_tests)
