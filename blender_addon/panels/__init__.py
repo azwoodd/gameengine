@@ -66,6 +66,18 @@ class BOBBIN_PT_project(_Base, bpy.types.Panel):
         layout.operator("bobbin.open_studio_session", icon="BLENDER")
         layout.operator("bobbin.import_studio_preview", icon="IMPORT")
         layout.operator("bobbin.apply_studio_preview", icon="CHECKMARK")
+        layout.operator("bobbin.source_status", icon="VIEWZOOM")
+        from ..services import source_status
+        st = source_status.last
+        if st["revision"]:
+            box = layout.box()
+            box.label(text=f"{st['world']} @ {st['revision'][:12]}", icon="WORLD")
+            for key, n in st["counts"].items():
+                if n:
+                    box.label(text=f"{n} {key}", icon="ERROR" if key == "other world" else "DOT")
+            obj = context.active_object
+            if obj is not None and obj.name in st["objects"]:
+                box.label(text=f"{obj.name}: {st['objects'][obj.name]}")
         row = layout.row(align=True)
         row.operator("bobbin.check_project", icon="CHECKMARK")
         row.operator("bobbin.check_gis_python", text="GIS Python", icon="SCRIPT")

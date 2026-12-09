@@ -1,0 +1,18 @@
+﻿{"event": "start", "pid": 14744, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: world folder is new
+PASS: building published in b7b16d387d71
+PASS: published and unchanged: {'Window fixture building': 'published', 'Neighbour (shared mesh)': 'published'}
+PASS: moved after publishing
+PASS: geometry changed after publishing
+PASS: restored geometry matches the published asset
+PASS: new object reported as not published
+PASS: reference reported as never published
+PASS: object from another world's chunk reported
+Error: Cube: loaded from chunk c_0_0 of a different world (collection chunk c_0_0 (other world)); this world's publish refuses it - load the chunk from this world
+PASS: Publish refuses another world's object and publishes nothing
+PASS: session opened
+PASS: separate Blender launch
+PASS: guide and editable objects cleaned from the main scene
+PASS: building workflow phase setup
+{"event": "finished", "exit_code": 0, "peak_job_commit": 595116032, "group_cpu_seconds": 13.765625, "elapsed": 12.224802500000806, "peak_sampled_system_cpu_percent": 27.97}
+blender test exit: 0

@@ -1,0 +1,21 @@
+﻿{"event": "start", "pid": 30124, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: preview imported
+PASS: unchanged window materials map to the originals
+PASS: edited facade becomes a new material without the original's identity
+PASS: material new in the session is kept
+PASS: no stray session copies (only the 2 new materials)
+PASS: shared original facade material is unchanged
+PASS: preview is a non-publishing reference
+PASS: preview applied to the original placement
+PASS: edited building gets a unique asset
+PASS: neighbour keeps the shared mesh, asset and materials
+PASS: status: edited building is a new, unpublished asset
+PASS: Publish Selected made one delta revision
+PASS: building placement uses the new asset
+PASS: neighbour placement still uses the old asset
+PASS: edited and new materials published alongside the original (['BobbinWindow_commercial_world', 'BobbinWindow_residential_uv', 'Fixture_facade', 'Fixture_facade__edited_', 'Session_trim', 'asphalt', 'brick', 'concrete', 'glass', 'grass', 'metal', 'pavement', 'slate', 'stone', 'wood'])
+PASS: original facade material record unchanged
+PASS: status after publishing: both published
+PASS: building workflow phase import
+{"event": "finished", "exit_code": 0, "peak_job_commit": 586543104, "group_cpu_seconds": 5.640625, "elapsed": 5.423857900001167, "peak_sampled_system_cpu_percent": 20.16}
+blender test exit: 0

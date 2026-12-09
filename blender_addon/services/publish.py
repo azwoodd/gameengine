@@ -187,6 +187,10 @@ def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
     wb.mkdir(exist_ok=True)
     state = State(wb / "state.json")
     objects = scope_objects(context, scope, collection)
+    from .source_status import foreign_world      # V1.5: never publish another world's loaded chunks into this one
+    problems = foreign_world(objects, world["id"])
+    if problems:
+        raise PublishError(problems)
     snap, problems, gathered = gather(context, objects, str(info["engine"]), source, state, wb / "meshes")
     state.save()  # exported-mesh cache entries are valid whatever happens next
     if problems:

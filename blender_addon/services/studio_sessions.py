@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Isolated, non-publishing Studio edit sessions. Session files are never authoritative."""
+import hashlib
 import json
 import math
 import uuid
@@ -9,6 +10,7 @@ from .studio_sync import canonical_uuid, DIGEST, read_bounded
 SESSION_VERSION = 1
 EDITABLE_NAME = "BM_EDITABLE"
 MAX_DESCRIPTOR = 16384
+MATERIAL_MODES = ("locked", "edit")   # V1.5: "edit" is the explicit, opt-in material-editing session
 
 def session_parent(world_dir):
     return Path(world_dir).resolve() / "studio_sessions"
@@ -20,11 +22,13 @@ def create_directory(world_dir):
     path.mkdir()
     return path
 
-def write_descriptor(path, packet, matrix, source_fingerprint):
+def write_descriptor(path, packet, matrix, source_fingerprint, material_mode="locked"):
+    if material_mode not in MATERIAL_MODES:
+        raise ValueError("Unknown material mode")
     descriptor = {
         "version": SESSION_VERSION, "session": path.name,
         "selection": packet, "source_matrix": [list(row) for row in matrix],
-        "source_fingerprint": source_fingerprint,
+        "source_fingerprint": source_fingerprint, "material_mode": material_mode,
     }
     # A new directory belongs to this session only. No existing file is replaced.
     with (path / "session.json").open("x", encoding="utf-8") as f:
@@ -58,6 +62,53 @@ def load_descriptor(world_dir, edited_file):
     h = doc.get("source_fingerprint")
     if not isinstance(h, str) or not DIGEST.fullmatch(h):
         raise ValueError("Invalid source fingerprint")
+    if doc.setdefault("material_mode", "locked") not in MATERIAL_MODES:
+        raise ValueError("Invalid edit session material mode")
     if not edited.is_file():
         raise ValueError("Save the isolated Blender file before importing")
     return doc
+
+
+def _value(v):
+    if isinstance(v, float):
+        return round(v, 5)
+    if isinstance(v, (str, int, bool)) or v is None:
+        return v
+    if hasattr(v, "name") and hasattr(v, "users"):        # an ID datablock: its name and, for images, its file
+        return (type(v).__name__, v.name, getattr(v, "filepath", ""))
+    try:
+        return tuple(_value(x) for x in v)
+    except TypeError:
+        return repr(v)
+
+
+def _props(owner, skip=("rna_type", "name", "location", "width", "height", "dimensions", "select", "location_absolute")):
+    out = []
+    for prop in owner.bl_rna.properties:
+        key = prop.identifier
+        if key in skip or prop.type == "COLLECTION" or (prop.type == "POINTER" and key not in ("image", "node_tree")):
+            continue
+        try:
+            out.append((key, _value(getattr(owner, key))))
+        except AttributeError:
+            continue
+    return out
+
+
+def material_signature(mat):
+    """Content hash of a material: viewport colour, blend settings, its WorldBuilder settings and its node graph
+    (node types and settings, unlinked socket values, images, links). Two copies of the same material match;
+    any edit in an isolated session changes it. Names of nodes are part of the graph (copies keep them)."""
+    if mat is None:
+        return None
+    parts = [("diffuse", _value(mat.diffuse_color)), ("blend", getattr(mat, "blend_method", "")),
+             ("bobbin", _props(mat.bobbin)), ("use_nodes", mat.use_nodes)]
+    tree = mat.node_tree if mat.use_nodes else None
+    if tree is not None:
+        for n in sorted(tree.nodes, key=lambda n: n.name):
+            sockets = [(s.identifier, _value(s.default_value)) for s in n.inputs
+                       if not s.is_linked and hasattr(s, "default_value")]
+            parts.append((n.bl_idname, n.name, _props(n), sockets))
+        parts.append(sorted((l.from_node.name, l.from_socket.identifier, l.to_node.name, l.to_socket.identifier)
+                            for l in tree.links))
+    return hashlib.sha256(repr(parts).encode()).hexdigest()

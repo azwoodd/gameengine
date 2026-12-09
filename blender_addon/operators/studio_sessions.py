@@ -3,7 +3,7 @@
 import subprocess
 from pathlib import Path
 import bpy
-from bpy.props import StringProperty
+from bpy.props import BoolProperty, StringProperty
 from mathutils import Matrix
 from ..properties import world_dir
 from ..services.identity import ASSET, PLACEMENT, local_editable, valid_id
@@ -11,6 +11,7 @@ from ..services.common import new_uuid
 from ..services.scene import fingerprint, scale_problem, SOURCE_GLB, IMPORT_FP, MATERIAL_ID
 from ..services.studio_sync import read_selection
 from ..services import studio_sessions as S
+from ..services import studio_guides as G
 
 def source_object(context, packet):
     matches = [o for o in context.view_layer.objects if o.get(PLACEMENT) == packet["placement"]]
@@ -51,28 +52,87 @@ def match_materials(new_mesh, old_mesh):
                              f"({n.name if n else 'empty'} instead of {o.name if o else 'empty'}); "
                              "sessions edit geometry only - change materials on the original")
 
-def make_guide(collection, corners):
-    lo = [min(p[k] for p in corners) for k in range(3)]
-    hi = [max(p[k] for p in corners) for k in range(3)]
-    verts = [(hi[0] if i&1 else lo[0], hi[1] if i&2 else lo[1], hi[2] if i&4 else lo[2]) for i in range(8)]
-    edges = [(i, i^bit) for i in range(8) for bit in (1,2,4) if not i&bit]
-    mesh = bpy.data.meshes.new("BM_STUDIO_ENVELOPE")
-    mesh.from_pydata(verts, edges, [])
-    guide = bpy.data.objects.new("BM_GREEN_ENVELOPE_REFERENCE", mesh)
-    collection.objects.link(guide)
-    guide.display_type = "WIRE"
-    guide.show_in_front = True
-    guide.color = (0.05, 1.0, 0.15, 1.0)
-    guide.hide_render = True
-    guide.hide_select = True
-    guide["studio_reference"] = True
-    guide.bobbin.role = "REFERENCE"
-    return guide, mesh
+def _identity(m):
+    return m.get(MATERIAL_ID) or (("library", m.bobbin.library) if m.bobbin.library else None)
+
+
+def counterpart(incoming, existing):
+    """The pre-existing material a session copy came from: same material ID / library material, else same name
+    stem when neither carries an identity."""
+    ident = _identity(incoming)
+    for m in existing:
+        if ident is not None and _identity(m) == ident:
+            return m
+    if ident is None:
+        stem = _stem(incoming.name)
+        for m in existing:
+            if _identity(m) is None and _stem(m.name) == stem:
+                return m
+    return None
+
+
+def resolve_edited_materials(mesh, existing):
+    """V1.5 explicit material-editing session. For each slot of the returned mesh:
+    unchanged copy of an existing material -> the existing datablock (no duplicate);
+    edited copy -> kept as a NEW material "<name> (edited)" with its identity removed, so the shared original
+    and every other asset using it are untouched (publish gives it a new ID);
+    a material new in the session -> kept; an identity that clashes with an existing material is removed.
+    Returns (report lines, unused copies)."""
+    existing = list(existing)
+    report, copies, seen = [], set(), {}
+    for i, m in enumerate(list(mesh.materials)):
+        if m is None or m in existing:
+            continue
+        if m in seen:
+            mesh.materials[i] = seen[m]
+            continue
+        orig = counterpart(m, existing)
+        if orig is not None and S.material_signature(m) == S.material_signature(orig):
+            seen[m] = orig
+            copies.add(m)
+            mesh.materials[i] = orig
+            continue
+        if orig is not None:
+            m.name = _stem(orig.name) + " (edited)"
+            m["bobbin_edited_from"] = orig.name
+            report.append(f"{orig.name} edited -> new material {m.name} (shared original unchanged)")
+        else:
+            report.append(f"new material {m.name}")
+        if MATERIAL_ID in m:
+            del m[MATERIAL_ID]
+        if m.bobbin.library:
+            m.bobbin.library = ""        # an edited library material publishes as a custom material
+        for key in ("bobbin_derived_id",):
+            if key in m:
+                del m[key]
+        seen[m] = m
+    return report, copies
+
+
+def identity_clashes(mesh):
+    """Materials of mesh whose ID is also carried by a different material in the file (would publish twice)."""
+    out = []
+    for m in {m for m in mesh.materials if m is not None}:
+        ident = m.get(MATERIAL_ID)
+        if ident and any(o is not m and o.get(MATERIAL_ID) == ident for o in bpy.data.materials):
+            out.append(m.name)
+    return sorted(out)
+
 
 class BOBBIN_OT_open_studio_session(bpy.types.Operator):
     bl_idname = "bobbin.open_studio_session"
     bl_label = "Open isolated Studio edit session"
     bl_description = "Open one selected static source mesh in a separate Blender; does not change or publish the world"
+    allow_materials: BoolProperty(
+        name="Allow material editing", default=False,
+        description="Explicit opt-in: materials changed in the session come back as new materials for this asset "
+                    "only (shared originals are never modified); otherwise the session edits geometry only")
+    include_surroundings: BoolProperty(
+        name="Surrounding references", default=True,
+        description="Also copy nearby published meshes into the session as protected wire references")
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
         if context.mode != "OBJECT":
@@ -88,7 +148,8 @@ class BOBBIN_OT_open_studio_session(bpy.types.Operator):
             packet = read_selection(root)
             obj = source_object(context, packet)
             path = S.create_directory(root)
-            S.write_descriptor(path, packet, obj.matrix_world, fingerprint(obj.data, obj))
+            S.write_descriptor(path, packet, obj.matrix_world, fingerprint(obj.data, obj),
+                               "edit" if self.allow_materials else "locked")
             collection = bpy.data.collections.new("BM_STUDIO_EDIT")
             if collection.name != "BM_STUDIO_EDIT" or bpy.data.objects.get(S.EDITABLE_NAME):
                 raise ValueError("Reserved edit session names already exist in this scene")
@@ -100,13 +161,14 @@ class BOBBIN_OT_open_studio_session(bpy.types.Operator):
             editable = bpy.data.objects.new(S.EDITABLE_NAME, mesh)
             collection.objects.link(editable)
             editable.matrix_basis = Matrix.Identity(4)
-            guide, guide_mesh = make_guide(collection, obj.bound_box)
-            meshes.append(guide_mesh)
+            _guides, guide_meshes = G.make_guides(collection, context, obj, self.include_surroundings)
+            meshes.extend(guide_meshes)
             bpy.data.libraries.write(str(path / "source.blend"), {collection}, path_remap="ABSOLUTE", fake_user=True)
             bootstrap = Path(__file__).resolve().parents[1] / "services" / "studio_session_bootstrap.py"
             subprocess.Popen([bpy.app.binary_path, "--factory-startup", "--disable-autoexec",
                               "--python", str(bootstrap), "--", str(path)], shell=False)
-            self.report({"INFO"}, "Isolated session launched: " + str(path))
+            self.report({"INFO"}, ("Isolated session (materials editable) launched: " if self.allow_materials
+                                   else "Isolated session launched: ") + str(path))
             return {"FINISHED"}
         except (OSError, ValueError, TypeError, RuntimeError) as exc:
             self.report({"WARNING"}, str(exc))
@@ -149,6 +211,7 @@ class BOBBIN_OT_import_studio_preview(bpy.types.Operator):
                 raise ValueError("Original placement transform changed during editing")
             if fingerprint(original.data, original) != doc["source_fingerprint"]:
                 raise ValueError("Original geometry changed during editing")
+            existing = set(bpy.data.materials)
             with bpy.data.libraries.load(self.filepath, link=False) as (available, incoming):
                 if S.EDITABLE_NAME not in available.objects:
                     raise ValueError("Keep the editable object named BM_EDITABLE")
@@ -161,13 +224,18 @@ class BOBBIN_OT_import_studio_preview(bpy.types.Operator):
             # V1.5: appending brings session copies of the materials ("brick.001") that still carry the original
             # identity; WorldBuilder's auto-identity would give them new IDs on the next update and a publish would
             # then add duplicate materials. Use the original datablocks now and drop the unused copies.
-            match_materials(imported.data, original.data)
-            copies = {m for m in imported.data.materials if m is not None} - set(original.data.materials)
-            for i, material in enumerate(original.data.materials):
-                imported.data.materials[i] = material
+            notes = []
+            if doc["material_mode"] == "edit":
+                notes, copies = resolve_edited_materials(imported.data, existing)
+            else:
+                match_materials(imported.data, original.data)
+                copies = {m for m in imported.data.materials if m is not None} - set(original.data.materials)
+                for i, material in enumerate(original.data.materials):
+                    imported.data.materials[i] = material
             for material in copies:
                 if material.users == 0:
                     bpy.data.materials.remove(material)
+            imported["studio_material_mode"] = doc["material_mode"]
             # Imported preview deliberately does not claim the original placement or asset identity.
             if PLACEMENT in imported:
                 del imported[PLACEMENT]
@@ -185,7 +253,8 @@ class BOBBIN_OT_import_studio_preview(bpy.types.Operator):
                 o.select_set(False)
             imported.select_set(True)
             context.view_layer.objects.active = imported
-            self.report({"INFO"}, "Preview imported (not publishable). Review and explicitly apply if correct.")
+            self.report({"INFO"}, "Preview imported (not publishable). Review and explicitly apply if correct."
+                        + (" Materials: " + "; ".join(notes) if notes else ""))
             return {"FINISHED"}
         except (OSError, ValueError, TypeError, RuntimeError) as exc:
             if imported is not None:
@@ -233,10 +302,17 @@ class BOBBIN_OT_apply_studio_preview(bpy.types.Operator):
                 raise ValueError("Object-linked material overrides are unsupported")
             old_mesh = original.data
             new_mesh = preview.data.copy()
-            # V1.5: the preview already uses the original materials (see import); refuse a later reassignment.
-            match_materials(new_mesh, old_mesh)
-            for i, material in enumerate(old_mesh.materials):
-                new_mesh.materials[i] = material
+            if doc["material_mode"] == "edit":
+                # Explicit material session: the preview's materials were resolved on import (unchanged copies ->
+                # originals, edits -> new materials). Refuse anything that would publish one identity twice.
+                clash = identity_clashes(new_mesh)
+                if clash:
+                    raise ValueError("Material identity shared with another material: " + ", ".join(clash))
+            else:
+                # V1.5: the preview already uses the original materials (see import); refuse a later reassignment.
+                match_materials(new_mesh, old_mesh)
+                for i, material in enumerate(old_mesh.materials):
+                    new_mesh.materials[i] = material
             # A new asset ID is mandatory even for a single current user: unloaded instances
             # may still refer to the old asset in the published revision.
             new_mesh[ASSET] = new_uuid()
@@ -262,4 +338,26 @@ class BOBBIN_OT_apply_studio_preview(bpy.types.Operator):
             self.report({"WARNING"}, str(exc))
             return {"CANCELLED"}
 
-classes = (BOBBIN_OT_open_studio_session, BOBBIN_OT_import_studio_preview, BOBBIN_OT_apply_studio_preview)
+class BOBBIN_OT_source_status(bpy.types.Operator):
+    bl_idname = "bobbin.source_status"
+    bl_label = "Source vs published"
+    bl_description = ("Compare the selected meshes (or the whole scene) with the world's active revision: published "
+                      "and unchanged, changed or moved since publishing, not published, reference (never published) "
+                      "or loaded from another world")
+
+    def execute(self, context):
+        from ..services import source_status
+        objects = list(context.selected_objects) or list(context.scene.objects)
+        try:
+            head, counts, _ = source_status.status(context, objects)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.report({"WARNING"}, str(exc))
+            return {"CANCELLED"}
+        summary = ", ".join(f"{n} {k}" for k, n in counts.items() if n)
+        self.report({"WARNING"} if counts.get("other world") else {"INFO"},
+                    f"Revision {head[:12]}: {summary or 'no meshes'}")
+        return {"FINISHED"}
+
+
+classes = (BOBBIN_OT_open_studio_session, BOBBIN_OT_import_studio_preview, BOBBIN_OT_apply_studio_preview,
+           BOBBIN_OT_source_status)

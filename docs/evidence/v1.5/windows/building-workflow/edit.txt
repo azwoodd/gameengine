@@ -1,0 +1,14 @@
+﻿{"event": "start", "pid": 17732, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: session descriptor records the explicit material mode
+PASS: BM_GREEN_ENVELOPE_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_GREEN_FOOTPRINT_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_GROUND_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_ROAD_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_NORTH_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_SURROUNDINGS_REFERENCE present, unselectable, locked, never rendered
+PASS: ground guide sampled from the scene's terrain (2288 quads)
+PASS: ground guide lies at the building's foundation level
+PASS: road guide has kerb and pavement edges (12 segments)
+PASS: building workflow phase edit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 221491200, "group_cpu_seconds": 2.078125, "elapsed": 1.8782886000044527, "peak_sampled_system_cpu_percent": 11.94}
+blender test exit: 0
