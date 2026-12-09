@@ -463,6 +463,8 @@ struct Automation {
                 else done = false;
             } else if (what == "geographic_preview") {
                 if(s.contains("enabled"))panel.geography.enabled=s.at("enabled").get<bool>();
+                if(s.contains("show_blocks"))panel.geography.show_blocks=s.at("show_blocks").get<bool>();
+                if(s.contains("show_lines"))panel.geography.show_lines=s.at("show_lines").get<bool>();
                 const auto state=panel.geography.status();
                 bool ok=state["error"].get<std::string>().empty();
                 if(s.contains("min_resident"))ok=ok&&state["resident"].get<int>()>=s.at("min_resident").get<int>();

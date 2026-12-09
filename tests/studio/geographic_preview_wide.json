@@ -1,0 +1,29 @@
+{
+  "comment": "Wide-area geographic preview (v2 tiles): overview, city-centre blockouts, Castlefield edge, blocks toggle, eviction while moving, disable/enable.",
+  "steps": [
+    {"do": "camera", "pos": [300, 2600, 5200], "yaw": 0, "pitch": -24},
+    {"do": "geographic_preview", "delay": 4, "min_resident": 16, "max_resident": 32},
+    {"do": "screenshot", "path": "W0-overview.png", "delay": 1.0},
+    {"do": "camera", "pos": [900, 260, 300], "yaw": -40, "pitch": -14},
+    {"do": "geographic_preview", "delay": 4, "min_resident": 16, "max_resident": 32},
+    {"do": "status"},
+    {"do": "screenshot", "path": "W1-city-blocks.png", "delay": 1.0},
+    {"do": "camera", "pos": [1150, 260, 420], "yaw": 59, "pitch": -22},
+    {"do": "wait_streaming", "timeout": 40, "delay": 2.0},
+    {"do": "geographic_preview", "delay": 2, "min_resident": 16},
+    {"do": "screenshot", "path": "W2-castlefield-edge.png", "delay": 1.0},
+    {"do": "geographic_preview", "show_blocks": false},
+    {"do": "geographic_preview", "delay": 2, "min_resident": 16},
+    {"do": "screenshot", "path": "W3-no-blocks.png", "delay": 1.0},
+    {"do": "geographic_preview", "show_blocks": true},
+    {"do": "camera", "pos": [-6500, 600, -6500], "yaw": 135, "pitch": -20},
+    {"do": "geographic_preview", "delay": 5, "min_resident": 8},
+    {"do": "screenshot", "path": "W4-far-corner.png", "delay": 1.0},
+    {"do": "geographic_preview", "enabled": false},
+    {"do": "geographic_preview", "delay": 1, "max_resident": 0},
+    {"do": "geographic_preview", "enabled": true},
+    {"do": "geographic_preview", "delay": 4, "min_resident": 8},
+    {"do": "status"},
+    {"do": "quit"}
+  ]
+}

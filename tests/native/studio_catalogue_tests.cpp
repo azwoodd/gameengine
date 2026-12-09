@@ -42,5 +42,32 @@ int main(){
     bad=tile;bad["x0"]=1000;check(reject(bad),"preview rejects wrong tile location");
     bad=tile;bad["heights"][36]=1e30;check(reject(bad),"preview rejects out-of-range height");
     bad=tile;bad["lines"].push_back({"road",-1,0,10,10,0,10});check(reject(bad),"preview rejects external line");
+    // Tile v2: per-source terrain submeshes, explicit missing data, building blockouts.
+    auto v2=tile;v2["version"]=2;
+    std::vector<int> qm(32*32,1);for(int i=0;i<32;++i)qm[i]=2;qm[40]=0;qm[41]=3;v2["quads"]=qm;
+    v2["heights"][2*35+9]=nullptr;  // post (row 1, col 8): allowed because every quad touching it is missing
+    for(int i:{7,8,39})v2["quads"][i]=0;
+    v2["blocks"]=nlohmann::json::array({nlohmann::json::array({10.0,22.0,0,{100,100,120,100,120,110,100,110},{0,1,2,0,2,3}}),
+                                        nlohmann::json::array({10.0,18.0,1,{300,300,310,300,305,310},{0,1,2}})});
+    auto t2=studio::decode_preview_tile(v2,0,0);
+    check(t2.mesh.material_slots==std::vector<std::uint32_t>({0,1,2,3}),"v2 slots: EA, Terrain 50, measured, estimated");
+    check(t2.mesh.lods[0].submeshes[1].count==30*6,"v2 Terrain 50 quads in their own submesh");
+    check(t2.missing_quads==4&&t2.blocks==2&&t2.estimated_blocks==1,"v2 missing quads and blocks counted");
+    bool roof_up=true,walls_out=true;
+    for(std::size_t k=t2.mesh.lods[0].submeshes[2].first;k<t2.mesh.lods[0].submeshes[2].first+t2.mesh.lods[0].submeshes[2].count;k+=3){
+        const auto& A=t2.mesh.vertices[t2.mesh.indices[k]];const auto& B=t2.mesh.vertices[t2.mesh.indices[k+1]];
+        const auto& C=t2.mesh.vertices[t2.mesh.indices[k+2]];
+        Vec3 e1{B.px-A.px,B.py-A.py,B.pz-A.pz},e2{C.px-A.px,C.py-A.py,C.pz-A.pz};
+        Vec3 f{e1.y*e2.z-e1.z*e2.y,e1.z*e2.x-e1.x*e2.z,e1.x*e2.y-e1.y*e2.x};
+        if(A.ny>0.5f&&f.y<=0)roof_up=false;
+        // centre of block 1 in tile-local engine space: (110-500, *, 500-105)
+        if(A.ny<0.5f&&((A.px-(-390.f))*A.nx+(A.pz-395.f)*A.nz)<0)walls_out=false;
+        if(A.ny<0.5f&&(f.x*A.nx+f.z*A.nz)<=0)walls_out=false;
+    }
+    check(roof_up&&walls_out,"v2 blocks: roofs face up, walls face outward with matching winding");
+    auto badb=v2;badb["blocks"][0][4]={0,1,9,0,2,3};check(reject(badb),"v2 rejects roof index outside ring");
+    badb=v2;badb["blocks"][0][1]=5.0;check(reject(badb),"v2 rejects inverted block");
+    badb=v2;badb["quads"][0]=4;check(reject(badb),"v2 rejects unknown quad kind");
+    auto noblocks=studio::decode_preview_tile(v2,0,0,false);check(noblocks.blocks==0,"far tiles decode without blocks");
     return failures?1:0;
 }

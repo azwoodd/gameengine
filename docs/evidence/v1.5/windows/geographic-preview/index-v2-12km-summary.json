@@ -1,0 +1,254 @@
+{
+ "version": 2,
+ "world": {
+  "version": 1,
+  "id": "16552f67-05e4-41fe-a6e7-5a15656d9a37",
+  "crs": "EPSG:27700",
+  "origin_e": 382750,
+  "origin_n": 397500,
+  "h0": 19.5,
+  "chunk_m": 250,
+  "cell_m": 125,
+  "buffer_m": 25
+ },
+ "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+ "size_km": 12,
+ "tile_m": 1000,
+ "sources": {
+  "terrain": [
+   {
+    "archive": "data/cache/ea/lidar_composite_dtm-2022-1m-SJ89nw.zip",
+    "archive_bytes": 62109753,
+    "archive_sha256": "7f29d54e8c8424cd7319cb977e1fcfee7bc87b2a162a22628b4736080b5a890e",
+    "bounds_bng": [
+     380000.0,
+     395000.0,
+     385000.0,
+     400000.0
+    ],
+    "geotiff": "data/cache/ea/dtm/SJ89nw_DTM_1m.tif",
+    "members": {
+     "SJ89nw_DTM_1m.tfw": "6ed161d165edece652190430aebe0f7618796971856fccd34d6139a44ddca495",
+     "SJ89nw_DTM_1m.tif": "cb8bfc8852f07d9d2a61231234329a37295c71fec15c1e774d9b58ace19dc24c",
+     "SJ89nw_DTM_1m.tif.aux.xml": "4a74294c4880f8c976a1b06ae8350d5e108b20da24ca8fe5a9a025a316021f78",
+     "SJ89nw_DTM_1m.tif.xml": "d05921c48702d2675ae50d7174d1d744161c70b08d91d55c3c9b33702f353b5f",
+     "SJ89nw_DTM_1m_Metadata.gpkg": "5d811dfe4c70b7616426d901d8e3b9dda18b70d9b0e732ea73446efac94485af"
+    },
+    "tile_id": "SJ8095",
+    "tile_label": "SJ89nw",
+    "uri": "https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_dtm/2022/1/SJ8095"
+   }
+  ],
+  "terrain_wide_area": {
+   "source": "OS Terrain 50",
+   "url": "https://omseprd1stdstordownload.blob.core.windows.net/downloads/Terrain50/2026-07/allGB/ASCII%20Grid%20and%20GML/terr50_gagg_gb.zip",
+   "release": "2026-07",
+   "archive_bytes": 161706566,
+   "licence": "Contains OS data (c) Crown copyright and database right. Open Government Licence v3.0. OS Terrain 50, 50 m grid, heights in metres above Ordnance Datum Newlyn.",
+   "bounds_bng": [
+    374250,
+    389000,
+    391250,
+    406000
+   ],
+   "tiles": [
+    {
+     "ref": "SJ78",
+     "member": "data/sj/sj78_OST50GRID_20260529.zip",
+     "asc": "SJ78.asc",
+     "sha256": "e6f20bbce9edc8726dc3c43a36d3bf906d6e454f4fe1a3d65022e5928f012719",
+     "zip_crc32": 2528269520,
+     "llx": 370000,
+     "lly": 380000
+    },
+    {
+     "ref": "SJ79",
+     "member": "data/sj/sj79_OST50GRID_20260529.zip",
+     "asc": "SJ79.asc",
+     "sha256": "3f3e0eea9482f79da9f1fe9806132b958fa45f667a537891b533868167843120",
+     "zip_crc32": 843687890,
+     "llx": 370000,
+     "lly": 390000
+    },
+    {
+     "ref": "SD70",
+     "member": "data/sd/sd70_OST50GRID_20260529.zip",
+     "asc": "SD70.asc",
+     "sha256": "cd8c75f07b39cc3c843c2dc41318232b3a4e93e5a04287aeb280588f281ac9c8",
+     "zip_crc32": 1660754232,
+     "llx": 370000,
+     "lly": 400000
+    },
+    {
+     "ref": "SJ88",
+     "member": "data/sj/sj88_OST50GRID_20260529.zip",
+     "asc": "SJ88.asc",
+     "sha256": "e9dae6de30497436051ec3a9d51cd25fb07588b3e3cf382773510b815a12ade1",
+     "zip_crc32": 2017811864,
+     "llx": 380000,
+     "lly": 380000
+    },
+    {
+     "ref": "SJ89",
+     "member": "data/sj/sj89_OST50GRID_20260529.zip",
+     "asc": "SJ89.asc",
+     "sha256": "654ccda9732757bd143a4c9a744f1ca0c8406155515ed470cb20279f1295e3c5",
+     "zip_crc32": 571101735,
+     "llx": 380000,
+     "lly": 390000
+    },
+    {
+     "ref": "SD80",
+     "member": "data/sd/sd80_OST50GRID_20260529.zip",
+     "asc": "SD80.asc",
+     "sha256": "6cbdc3c8828b838f88d552eb7f349757b07b8b8455dac51d80a97db36f4403ea",
+     "zip_crc32": 1840529113,
+     "llx": 380000,
+     "lly": 400000
+    },
+    {
+     "ref": "SJ98",
+     "member": "data/sj/sj98_OST50GRID_20260529.zip",
+     "asc": "SJ98.asc",
+     "sha256": "ad42cad62ed8dc3bd51aea5c64d6138dfddb4117fb7888390509613037f15c97",
+     "zip_crc32": 3889390127,
+     "llx": 390000,
+     "lly": 380000
+    },
+    {
+     "ref": "SJ99",
+     "member": "data/sj/sj99_OST50GRID_20260529.zip",
+     "asc": "SJ99.asc",
+     "sha256": "56a6e17eabafb5cc1b61825f850cd6a7fb8f65369d2ed9a968c0a9a04cdedc1b",
+     "zip_crc32": 4067706244,
+     "llx": 390000,
+     "lly": 390000
+    },
+    {
+     "ref": "SD90",
+     "member": "data/sd/sd90_OST50GRID_20260529.zip",
+     "asc": "SD90.asc",
+     "sha256": "33afb45a3db390e864d678223f57cce4fe8ca2e3cf71c1de59ed5782ea8dde9d",
+     "zip_crc32": 317026915,
+     "llx": 390000,
+     "lly": 400000
+    }
+   ],
+   "bytes_transferred": 952537,
+   "acquired": "2026-12-09"
+  },
+  "vectors": {
+   "overture_wide_area": [
+    {
+     "release": "2026-11-18.0",
+     "theme": "transportation",
+     "type": "segment",
+     "bucket": "https://overturemaps-us-west-2.s3.amazonaws.com",
+     "bbox_wgs84": [
+      -2.390113471905283,
+      53.39719486369465,
+      -2.1330556936093816,
+      53.55055712268968
+     ],
+     "bbox_bng": [
+      374250,
+      389000,
+      391250,
+      406000
+     ],
+     "features": 122662,
+     "features_sha256": "3d326fb6f657186be3c7e744b151c4546d3ba690bae82742521fb50f3f8257e4",
+     "crs": "EPSG:27700 (converted from OGC:CRS84 at read time)",
+     "licence": "Overture Maps Foundation; per-theme licences (ODbL for OSM-derived data, CDLA Permissive 2.0 and others). See https://docs.overturemaps.org/attribution/",
+     "acquired": "2026-12-09"
+    },
+    {
+     "release": "2026-11-18.0",
+     "theme": "base",
+     "type": "water",
+     "bucket": "https://overturemaps-us-west-2.s3.amazonaws.com",
+     "bbox_wgs84": [
+      -2.390113471905283,
+      53.39719486369465,
+      -2.1330556936093816,
+      53.55055712268968
+     ],
+     "bbox_bng": [
+      374250,
+      389000,
+      391250,
+      406000
+     ],
+     "features": 2072,
+     "features_sha256": "0437618fbe1df960b8fffc7f2cf0f91a46fa2b6b09aaf67aca93d1d0ce58f09b",
+     "crs": "EPSG:27700 (converted from OGC:CRS84 at read time)",
+     "licence": "Overture Maps Foundation; per-theme licences (ODbL for OSM-derived data, CDLA Permissive 2.0 and others). See https://docs.overturemaps.org/attribution/",
+     "acquired": "2026-12-09"
+    },
+    {
+     "release": "2026-11-18.0",
+     "theme": "buildings",
+     "type": "building",
+     "bucket": "https://overturemaps-us-west-2.s3.amazonaws.com",
+     "bbox_wgs84": [
+      -2.390113471905283,
+      53.39719486369465,
+      -2.1330556936093816,
+      53.55055712268968
+     ],
+     "bbox_bng": [
+      374250,
+      389000,
+      391250,
+      406000
+     ],
+     "features": 258518,
+     "features_sha256": "948116b476eabf283177ed4e3358b5e2deec8fa5510f8f6957f507c8d858eff9",
+     "crs": "EPSG:27700 (converted from OGC:CRS84 at read time)",
+     "licence": "Overture Maps Foundation; per-theme licences (ODbL for OSM-derived data, CDLA Permissive 2.0 and others). See https://docs.overturemaps.org/attribution/",
+     "acquired": "2026-12-09"
+    },
+    {
+     "release": "2026-11-18.0",
+     "theme": "divisions",
+     "type": "division_boundary",
+     "bucket": "https://overturemaps-us-west-2.s3.amazonaws.com",
+     "bbox_wgs84": [
+      -2.390113471905283,
+      53.39719486369465,
+      -2.1330556936093816,
+      53.55055712268968
+     ],
+     "bbox_bng": [
+      374250,
+      389000,
+      391250,
+      406000
+     ],
+     "features": 0,
+     "features_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "crs": "EPSG:27700 (converted from OGC:CRS84 at read time)",
+     "licence": "Overture Maps Foundation; per-theme licences (ODbL for OSM-derived data, CDLA Permissive 2.0 and others). See https://docs.overturemaps.org/attribution/",
+     "acquired": "2026-12-09"
+    }
+   ]
+  }
+ },
+ "limitations": [
+  "Uncovered terrain is omitted, never zero-filled",
+  "No physics or publishing",
+  "Vector lines follow measured ground, not engineered bridge/road elevations",
+  "Buildings are flat-roofed blockouts of Overture footprints; heights from Overture height/num_floors, otherwise an estimated 8 m (drawn in a different colour)",
+  "Outside the project's EA 1 m LiDAR, terrain is OS Terrain 50 (50 m grid, +-25 m registration, smoothed); it is a coarse DTM, not survey-grade",
+  "Existing published owner cells excluded from coarse terrain",
+  "Source geographic alignment and vertical datum retained"
+ ],
+ "coverage_fraction": 1.0,
+ "coverage": {
+  "ea_quads": 0.1674533420138889,
+  "t50_quads": 0.8307020399305556,
+  "published_quads": 0.0018446180555555555,
+  "missing_quads": 0.0
+ },
+ "buildings": 134708
+}

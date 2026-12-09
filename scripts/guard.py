@@ -124,7 +124,19 @@ def cleanup(job, pi, assigned, mutex, owned):
         attempt("close mutex", lambda: checked(close(mutex)))
     return problems
 
+def resolve_alias(command):
+    """A WindowsApps app-execution alias (e.g. .../WindowsApps/python.exe) starts the real program outside this
+    job, so its memory and CPU would not be capped. Replace a Python alias with this interpreter; refuse others."""
+    exe = Path(command[0])
+    if "windowsapps" not in str(exe).lower():
+        return command
+    if exe.name.lower().startswith("python") and Path(sys.executable).is_file() and             "windowsapps" not in sys.executable.lower():
+        return [sys.executable, *command[1:]]
+    raise ValueError(f"{exe} is an app-execution alias that would escape the job; give the real executable path")
+
+
 def run(args):
+    args.command = resolve_alias(args.command)
     executable = Path(args.command[0])
     if not executable.is_absolute() or not executable.is_file():
         raise ValueError("Supply the absolute path to an existing executable")

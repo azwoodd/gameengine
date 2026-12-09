@@ -32,7 +32,8 @@ class PreviewTests(unittest.TestCase):
         a = preview.make_tile(lambda x, y: x * 0 + 20, -1000, -1000, {(-1, -1)}, 125)
         self.assertEqual(a["known_quads"], 1024)
         self.assertEqual(a["drawn_quads"], 1024 - 16)
-        self.assertTrue(all(v == 0 for v in np.array(a["quads"]).reshape(32, 32)[-4:, -4:].ravel()))
+        self.assertTrue(all(v == preview.PUBLISHED for v in np.array(a["quads"]).reshape(32, 32)[-4:, -4:].ravel()))
+        self.assertEqual(a["published_quads"], 16)
 
     def test_non_aligned_cell_protects_intersecting_quads(self):
         a = preview.make_tile(lambda x, y: x * 0, 0, 0, {(0, 0)}, 100)
@@ -61,6 +62,35 @@ class PreviewTests(unittest.TestCase):
                           preview.protected_area({(0, 0)}, 125))
         xs = [v for seg in tile["lines"] for v in (seg[1], seg[4])]
         self.assertTrue(xs and min(xs) >= 125 - 1e-6)
+
+    def test_layered_terrain_marks_sources_and_never_invents(self):
+        from sources import Raster
+        fine = lambda x, y: np.where(np.asarray(x) < 500, 20.0, np.nan)
+        coarse = Raster(np.full((40, 40), 30.0), -500, 1500, 50.0)   # covers x -500..1500, y -500..1500
+        a = preview.make_tile(preview.LayeredTerrain(fine, coarse), 0, 0, set(), 125)
+        q = np.array(a["quads"]).reshape(32, 32)
+        self.assertTrue((q[:, :15] == preview.EA1M).all())
+        self.assertTrue((q[:, 17:] == preview.T50).all())
+        self.assertEqual(a["missing_quads"], 0)
+        far = preview.make_tile(preview.LayeredTerrain(fine, coarse), 2000, 2000, set(), 125)
+        self.assertEqual(far["missing_quads"], 1024)
+        self.assertTrue(all(v is None for v in far["heights"]))
+
+    def test_blocks_heights_and_ownership(self):
+        import shapely
+        tile = preview.make_tile(lambda x, y: x * 0 + 5, 0, 0, set(), 125)
+        polys = [(shapely.box(100, 100, 120, 110), {"height": 21.0}),
+                 (shapely.box(300, 300, 310, 330), {"num_floors": 4}),
+                 (shapely.box(600, 600, 612, 612), {}),
+                 (shapely.box(990, 500, 1020, 520), {"height": 9.0}),   # centroid in the next tile
+                 (shapely.box(130, 130, 140, 140), {"height": 9.0})]    # inside a published cell
+        preview.add_blocks(tile, polys, shapely.STRtree([p for p, _ in polys]), lambda x, y: x * 0 + 5,
+                           preview.protected_area({(1, 1)}, 125))
+        self.assertEqual([(b[0], b[1], b[2]) for b in tile["blocks"]], [(5, 26, 0), (5, 17.8, 0), (5, 13.0, 1)])
+        for b in tile["blocks"]:
+            n = len(b[3]) // 2
+            self.assertEqual(len(b[4]), 3 * (n - 2))
+            self.assertTrue(all(0 <= k < n for k in b[4]))
 
 
 if __name__ == "__main__":

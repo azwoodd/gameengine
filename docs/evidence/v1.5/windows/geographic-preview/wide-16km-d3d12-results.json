@@ -1,0 +1,472 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "pos": [
+          300,
+          2600,
+          5200
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 1.2531406999999999
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 26,
+        "gpu_bytes": 12903168,
+        "loads": 58,
+        "peak_gpu_bytes": 12903168,
+        "resident": 32,
+        "resident_blocks": 7720,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 5.298104099999999
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-wide-d3d12\\W0-overview.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 6.3091878999999995
+    },
+    {
+      "detail": {
+        "pos": [
+          900,
+          260,
+          300
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 6.881422399999999
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 55,
+        "gpu_bytes": 16756584,
+        "loads": 87,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 10143,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 10.8895315
+    },
+    {
+      "detail": {
+        "camera": [
+          900.0,
+          260.0,
+          300.0
+        ],
+        "culled": 1247,
+        "focus_cell": [
+          7,
+          -3
+        ],
+        "free_camera": true,
+        "geometry_bytes": 91471008,
+        "meshes_ready": 504,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 9,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "static_bodies": 0,
+        "texture_bytes": 533280,
+        "visible": 0
+      },
+      "do": "status",
+      "pass": true,
+      "t": 11.4006714
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-wide-d3d12\\W1-city-blocks.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 12.411747400000001
+    },
+    {
+      "detail": {
+        "pos": [
+          1150,
+          260,
+          420
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 12.9950507
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 15.006142500000001
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 59,
+        "gpu_bytes": 16459932,
+        "loads": 91,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 9773,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 17.0171967
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-wide-d3d12\\W2-castlefield-edge.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 18.028288800000002
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 59,
+        "gpu_bytes": 16459932,
+        "loads": 91,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 9773,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": false,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 18.7060445
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 68,
+        "gpu_bytes": 2452608,
+        "loads": 100,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 0,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": false,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 20.7171481
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-wide-d3d12\\W3-no-blocks.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 21.7282357
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 68,
+        "gpu_bytes": 2452608,
+        "loads": 100,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 0,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 22.3004028
+    },
+    {
+      "detail": {
+        "pos": [
+          -6500,
+          600,
+          -6500
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 22.817163100000002
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 109,
+        "gpu_bytes": 9658524,
+        "loads": 141,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 5661,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 27.8281177
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\geo-wide-d3d12\\W4-far-corner.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 28.8392226
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": false,
+        "error": "",
+        "evictions": 109,
+        "gpu_bytes": 9658524,
+        "loads": 141,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 5661,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 29.411398300000002
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": false,
+        "error": "",
+        "evictions": 109,
+        "gpu_bytes": 0,
+        "loads": 141,
+        "peak_gpu_bytes": 16756584,
+        "resident": 0,
+        "resident_blocks": 0,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 30.422574700000002
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 109,
+        "gpu_bytes": 0,
+        "loads": 141,
+        "peak_gpu_bytes": 16756584,
+        "resident": 0,
+        "resident_blocks": 0,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 30.9335886
+    },
+    {
+      "detail": {
+        "buildings": 226947,
+        "coverage": 1.0,
+        "coverage_by_source": {
+          "ea_quads": 0.0941925048828125,
+          "missing_quads": 0.0,
+          "published_quads": 0.00103759765625,
+          "t50_quads": 0.9047698974609375
+        },
+        "enabled": true,
+        "error": "",
+        "evictions": 109,
+        "gpu_bytes": 9658524,
+        "loads": 173,
+        "peak_gpu_bytes": 16756584,
+        "resident": 32,
+        "resident_blocks": 5661,
+        "resident_limit": 32,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "show_blocks": true,
+        "size_km": 16,
+        "version": 2
+      },
+      "do": "geographic_preview",
+      "pass": true,
+      "t": 34.94465770000001
+    },
+    {
+      "detail": {
+        "camera": [
+          -6500.0,
+          600.0,
+          -6500.0
+        ],
+        "culled": 0,
+        "focus_cell": [
+          -52,
+          52
+        ],
+        "free_camera": true,
+        "geometry_bytes": 0,
+        "meshes_ready": 0,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 0,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "static_bodies": 0,
+        "texture_bytes": 0,
+        "visible": 0
+      },
+      "do": "status",
+      "pass": true,
+      "t": 35.4557507
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 35.9613591
+    }
+  ]
+}
