@@ -1,0 +1,1761 @@
+BOBBINMILL V1.5 THIRD-PARTY SOURCE LIBRARY — 2026-12-09
+A searchable anthology of actual upstream source, not one compilable translation unit. No existing engine or Blender code changed. Sources are pinned to commits and original licence texts included. Do not integrate before reviewing file-level notices, dependencies, correctness and performance. AI-generated does not imply public domain.
+Base BobbinMill: ed568123651e3d83bfdb658226f935ca486c5feb. Preserve C++/Diligent/Jolt, existing WorldBuilder, LAG, and Castlefield. Windows D3D11/D3D12 and target hardware validation required.
+
+WINDOW ART: Supplied sheets are visual references for living room, bedroom, kitchen/dining and cafe (cafe repeated; no office supplied). Extract clean orthographic wall/floor/ceiling textures and alpha-matted furniture/blinds, with separate emissive masks and mip gutters. Avoid baking labels, dark backgrounds or window frames into room textures. Shared room IDs across panes; local metre-space tangent basis; opaque window depth, Fresnel and distance-based quality. Existing Castlefield_Cleanup.blend remains unchanged.
+
+INTEGRATION PRIORITY: prototype window material first; then cloud density and lighting at reduced resolution with fallback; then editor picking/undo and asset round trip. No wholesale engine rewrites. Benchmark Rust only on independent workloads.
+
+REPOSITORY TRIAGE: Vibe, Axiom, Ashlands, Voxelot, Mirage, Metatopia, Sedon, VoxelForge: GitHub reports MIT; Vortex actual LICENSE is MIT for own code; nAIVE core/client MIT, server BSL excluded; Prism Apache-2.0; Forge, Eden, VibeCraft, Voidcore no repository licence established, do not copy pending verification; CrabbyEngine lookup inconclusive; Tachyon Fire GPL-3.0, reference only pending compatibility review; Awesome AI lists discovery only. Metadata not proof of file-level licensing.
+
+================================================================================
+REPO holoduke/vibe
+COMMIT fe8c16c8caa0139f73d048a478cc85ea1fa74b91
+Clouds: GLSL compute density, noise, scattering, shadows. Port to HLSL/Diligent, retain depth conventions and bind resources explicitly. Window shader: procedural box intersection, stable rooms, Fresnel. Do not import Vulkan ray-tracing renderer or assets.
+LICENSE https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/LICENSE
+BLOB a17602e062d1edd9c991ef606d1a80ea38f18a49
+MIT License
+
+Copyright (c) 2026 holoduke
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+----- BEGIN SOURCE shaders/clouds.comp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/clouds.comp
+BLOB ae98421c4e6f873ad6e22500e4bb8404f83662bb
+#version 460
+#include "depth_conv.glsl"
+// Volumetric clouds.
+//
+// The cloud model is a port of leoawen's "Universal Planetary Volumetric
+// Clouds & Scattering Atmosphere" (MIT License, Copyright (c) 2025 leoawen,
+// https://github.com/leoawen/volumetric_cloud_atmosphere_scattering),
+// rescaled from a planet seen from orbit to a landscape seen from the
+// ground:
+//   * base shape: a baked 3D texture mixing Perlin FBM (where a cloud is)
+//     with Worley FBM (its billows), with the original's mix / erosion /
+//     contrast controls;
+//   * detail: baked three-octave Worley, used in "popcorn" mode to round
+//     off and erode the edges;
+//   * a 2D weather field gives coverage, and coverage sets how tall the
+//     clouds grow there;
+//   * the original's vertical shaping (round base, fading top, coverage
+//     fade with height), soft-edge threshold, coverage "smart remap";
+//   * marching with a step that grows with distance and skips empty space,
+//     a cap on in-cloud samples, on spherical shells around the planet so
+//     the layer curves down to the horizon instead of being cut off;
+//   * lighting: Beer's law + powder term, dual-lobe Henyey-Greenstein with
+//     the original's phase gain, sky light dimmed by the cloud above.
+// What stays this engine's own: the sun colour through the physical
+// atmosphere (transmittance LUT), the ambient from the sky-view LUT, a
+// 4-tap march toward the sun instead of one shadow sample, the fade of
+// distant clouds into the atmosphere, and the temporal filtering (the
+// upscaler's, not a separate history buffer).
+//
+// pc.mode: 0 = generate shape noise (128^3), 1 = detail noise (64^3),
+//          2 = render the cloud layer for sky pixels.
+#include "atmosphere.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D u_trans;
+layout(set = 0, binding = 1) uniform sampler2D u_skyview;
+layout(set = 0, binding = 2) uniform sampler2D u_depth;
+layout(set = 0, binding = 3) uniform sampler3D u_shape;
+layout(set = 0, binding = 4) uniform sampler3D u_detail;
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image2D o_clouds;
+layout(set = 0, binding = 6, r16f) uniform writeonly image3D o_shape;
+layout(set = 0, binding = 7, r16f) uniform writeonly image3D o_detail;
+// Mode 3: how much direct sunlight the cloud layer lets through to the
+// ground, as a map of the land (scene_ubo.glsl cloud_shadow reads it).
+layout(set = 0, binding = 8, r16f) uniform writeonly image2D o_shadow;
+
+layout(push_constant) uniform PC {
+    mat4 inv_vp;
+    vec4 eye;       // xyz world camera (m), w = time (s)
+    vec4 sun;       // xyz toward sun, w = mode
+    vec4 params;    // x coverage, y density, z wind speed (m/s), w sun intensity (engine units * pi)
+    vec4 params2;   // x frame index, y camera planet radius (km), z direct-light factor, w cloud size (1 = default)
+    vec4 params3;   // x cloud base altitude (m), y tallest cloud (m), z edge softness, w erosion strength
+    vec4 light_col; // rgb colour of the direct light (white sun, bluish moon)
+    // The cloud field is a function of the place on the planet (home coordinates: metres east
+    // and south of home, plus the wind's travel), not of the engine's coordinates - those are
+    // re-centred as the player travels (engine/globe.h). The CPU works the camera's place out in
+    // double precision and hands it over in pieces that stay exact in a float; the shader adds
+    // the small offset from the camera (atmosphere.cpp cloud_field).
+    vec4 wx_a;      // the weather lattice at the camera: xy = cell, zw = place in the cell
+    vec4 wx_b;      // the same for the second octave (x 2.17 + 13)
+    vec4 shape0;    // xyz = the shape texture's coordinate at the camera's ground point (0..1), w = shadow map extent (m)
+    vec4 jmat;      // d(home) / d(engine xz) at the camera: rows (xy), (zw)
+    vec4 cirrus;    // the high ice-cloud sheet: x amount, yz its field's place at the camera (shape tiles, 0..1), w its slow change
+    vec4 sun_true;  // xyz toward the real sun (at dusk the light is the glow under the horizon), w its light on the cirrus (engine x pi)
+} pc;
+
+// ---------------- tileable noise (generation) ----------------
+vec3 hash33(vec3 p) {
+    uvec3 q = uvec3(ivec3(p)) * uvec3(1597334673u, 3812015801u, 2798796415u);
+    q = (q.x ^ q.y ^ q.z) * uvec3(1597334673u, 3812015801u, 2798796415u);
+    return vec3(q) * (1.0 / 4294967295.0);
+}
+// Tileable Worley (period = cells), returns 1 - F1 distance.
+float worley(vec3 p, float cells) {
+    vec3 pc0 = p * cells;
+    vec3 id = floor(pc0), f = fract(pc0);
+    float md = 1.0;
+    for (int z = -1; z <= 1; ++z)
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x) {
+                vec3 o = vec3(x, y, z);
+                vec3 c = mod(id + o, cells);
+                vec3 r = o + hash33(c) - f;
+                md = min(md, dot(r, r));
+            }
+    return 1.0 - sqrt(md);
+}
+// Tileable gradient (Perlin) noise with period `per`, about -0.7 .. 0.7.
+float gnoise(vec3 p, float per) {
+    vec3 i = floor(p), f = fract(p);
+    vec3 u = f * f * (3.0 - 2.0 * f);
+    float v[8];
+    for (int k = 0; k < 8; ++k) {
+        vec3 o = vec3(k & 1, (k >> 1) & 1, (k >> 2) & 1);
+        vec3 g = hash33(mod(i + o, per)) * 2.0 - 1.0;
+        v[k] = dot(g, f - o);
+    }
+    return mix(mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y),
+               mix(mix(v[4], v[5], u.x), mix(v[6], v[7], u.x), u.y), u.z);
+}
+float remap(float v, float a, float b, float c, float d) {
+    return c + (v - a) / max(b - a, 1e-5) * (d - c);
+}
+
+// Base shape (CloudGeneratorShader): layer 1 = Perlin FBM, 2 repeats, four
+// octaves; layer 2 = Worley FBM, 8 repeats, three octaves; mix 0.3,
+// erosion 0.3, contrast 1.8.
+void gen_shape(ivec3 c) {
+    vec3 p = (vec3(c) + 0.5) / 128.0;
+    float perlin = 0.0, amp = 0.5, per = 2.0;
+    for (int i = 0; i < 4; ++i) { perlin += amp * gnoise(p * per, per); per *= 2.0; amp *= 0.5; }
+    perlin += 0.5;
+    float wor = 0.0;
+    amp = 0.5; per = 8.0;
+    for (int i = 0; i < 3; ++i) { wor += amp * worley(p, per); per *= 2.0; amp *= 0.5; }
+    wor *= 0.8;
+    float n = mix(perlin, wor, 0.3);
+    float f = mix(n, n * n, 0.3);
+    imageStore(o_shape, c, vec4(clamp(1.8 * (f - 0.5) + 0.5, 0.0, 1.0)));
+}
+// Detail (DetailGeneratorShader): Worley at 2 / 4 / 8 cells, stored already
+// combined the way the cloud shader weights the three channels.
+void gen_detail(ivec3 c) {
+    vec3 p = (vec3(c) + 0.5) / vec3(imageSize(o_detail));
+    float w = worley(p, 2.0) * 0.625 + worley(p, 4.0) * 0.25 + worley(p, 8.0) * 0.125;
+    imageStore(o_detail, c, vec4(w));
+}
+
+// ---------------- cloud rendering ----------------
+const float kPlanetR = 6360000.0;      // m
+const float kShapePeriod = 11000.0;    // m: one tile of the shape texture (x cloud size)
+const float kDetailScale = 10.0;       // detail tiles per shape tile
+const float kWeatherCell = 6500.0;     // m: size of a weather blob (x cloud size)
+const float kSigma = 0.008;            // extinction per metre at density 1 (x density)
+
+// The weather's value noise on a lattice of whole cells: `cell0` + `p` (p: the camera's place
+// in its cell plus the offset from the camera, in cells - small numbers, whatever the cell's
+// number is). The same hash as compose.frag wm_hash: the painted weather is this field.
+float wx_hash(ivec2 c) {
+    uvec3 q = uvec3(ivec3(c, 7)) * uvec3(1597334673u, 3812015801u, 2798796415u);
+    q = (q.x ^ q.y ^ q.z) * uvec3(1597334673u, 3812015801u, 2798796415u);
+    return float(q.x) * (1.0 / 4294967295.0);
+}
+float hvalue(ivec2 cell0, vec2 p) {
+    vec2 fl = floor(p), f = p - fl;
+    ivec2 i = cell0 + ivec2(fl);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = wx_hash(i), b = wx_hash(i + ivec2(1, 0));
+    float c = wx_hash(i + ivec2(0, 1)), d = wx_hash(i + ivec2(1, 1));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+// Home metres from the camera's ground point to p's (the engine's axes turned into home's).
+vec2 home_off(vec3 p) {
+    vec2 l = p.xz - pc.eye.xz;
+    return vec2(dot(pc.jmat.xy, l), dot(pc.jmat.zw, l));
+}
+// Altitude above the ground sphere: y plus the planet's drop-off with distance FROM THE CAMERA
+// (the engine's ground is the planet unrolled - y is the height over the sea everywhere - and a
+// straight line of sight leaves it by d^2 / 2R). It used to be taken from the engine's origin,
+// which is kilometres from the player in every chart but home's.
+float altitude(vec3 p) { vec2 l = p.xz - pc.eye.xz; return p.y + dot(l, l) / (2.0 * kPlanetR); }
+
+// Density 0..1 at world point p (sampleCloud). `detail`: erode the edges.
+float sample_cloud(vec3 p, bool detail) {
+    float base_alt = pc.params3.x, tallest = pc.params3.y;
+    float alt = altitude(p);
+    if (alt < base_alt || alt > base_alt + tallest) return 0.0;
+    float size = max(pc.params2.w, 0.2);
+    vec2 ho = home_off(p);
+
+    // 1. Weather: coverage. The coverage setting (and the weather system
+    // behind it) slides the whole field from clear to overcast.
+    // (The cloud field drifts as one body: the weather pattern used to move at
+    // 0.6 of the wind while the shapes moved at full speed, so every cloud
+    // kept re-forming at the same rate whatever its distance - far clouds
+    // seemed to move as fast as near ones. Now distance alone sets how fast
+    // a cloud crosses the sky.)
+    vec2 wl = ho / (kWeatherCell * size);
+    float wn = hvalue(ivec2(pc.wx_a.xy), pc.wx_a.zw + wl) * 0.7 + hvalue(ivec2(pc.wx_b.xy), pc.wx_b.zw + wl * 2.17) * 0.3;
+    float cov = clamp(pc.params.x, 0.0, 1.0);
+    float map_cov = smoothstep(0.2, 0.8, clamp(smoothstep(0.2, 0.8, wn) + (cov - 0.5) * 1.5, 0.0, 1.0));
+    if (map_cov <= 0.01) return -1.0;        // (no weather here at any height: the march strides on)
+
+    // Coverage sets the height the clouds reach there: towers where the
+    // weather is thick, low puffs at its edges.
+    float local_h = tallest * mix(0.25, 1.0, pow(map_cov, 0.7));
+    float hp = (alt - base_alt) / local_h;
+    if (hp > 1.0) return 0.0;
+
+    // 2. Base shape (wind also carries it slowly downward: the layer boils).
+    vec3 nc = pc.shape0.xyz + vec3(ho.x, p.y, ho.y) / (kShapePeriod * size);
+    float base = textureLod(u_shape, nc, 0.0).r;
+
+    // 3. Vertical shaping and coverage (original defaults: shapeBase 0.2,
+    // shapeBaseCurve 0.1, fadeCoverage 0.06 .. 1).
+    float shape_bottom = pow(smoothstep(0.0, 0.2, hp), 0.1);
+    float fade_out = 1.0 - smoothstep(0.06, 1.0, hp);
+    float dyn_cov = map_cov * mix(0.80, 1.0, cov) * fade_out * shape_bottom;
+    // "Smart remap": the coverage edge becomes density 0 (no hard cut).
+    float d = remap(base, 1.0 - dyn_cov, 1.0, 0.0, 1.0);
+    // Bad weather closes the sky: a stratus sheet fills the lower part of
+    // the layer once the coverage is high (the shape noise alone always
+    // leaves holes), the towers rising out of it.
+    float deck = smoothstep(0.68, 0.92, cov) * (1.0 - smoothstep(0.05, 0.40, hp)) * (0.45 + 0.35 * base);
+    d = max(d, deck);
+    if (d <= 0.0) return 0.0;
+
+    // 4. Detail erosion, popcorn mode (round bulges instead of dug holes).
+    if (detail) {
+        float hf = textureLod(u_detail, nc * kDetailScale, 0.0).r;
+        d = remap(d, (1.0 - hf) * pc.params3.w, 1.0, 0.0, 1.0);
+        if (d <= 0.0) return 0.0;
+    }
+    // Final vertical fades (opacityBase 0.12, opacityTop 0.9).
+    d *= smoothstep(0.0, 0.12, hp) * (1.0 - smoothstep(0.9, 1.0, hp));
+    return clamp(d, 0.0, 1.0);
+}
+// Soft edge: density below the threshold band counts as haze, not cloud.
+float soft_edge(float raw) { return smoothstep(0.0, max(pc.params3.z, 0.01), raw); }
+
+float hg(float c, float g) { float g2 = g * g; return (1.0 - g2) / (4.0 * kAtmoPI * pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5)); }
+
+// Distance along the ray to the shell at altitude `a` (far side), < 0 = none.
+vec2 hit_shell(vec3 ro, vec3 rd, float a) {
+    vec3 oc = vec3(0.0, ro.y + kPlanetR, 0.0);          // (the sphere's centre is under the camera - see altitude())
+    float r = kPlanetR + a;
+    float b = dot(oc, rd);
+    float c = dot(oc, oc) - r * r;
+    float h = b * b - c;
+    if (h < 0.0) return vec2(-1.0);
+    h = sqrt(h);
+    return vec2(-b - h, -b + h);
+}
+
+vec4 cumulus(ivec2 px) {
+    ivec2 sz = imageSize(o_clouds);
+    vec2 uv = (vec2(px) + 0.5) / vec2(sz);
+    // Only sky pixels: the layer sits above all terrain. Seen from above the layer it is
+    // the other way round - the ground is behind the clouds - so then also over the
+    // landscape (everything but what is close to the eye: the weapon in the hand).
+    vec3 ro = pc.eye.xyz;
+    // (the same from inside the layer: the land lies below the layer's base, so the march to
+    // that base is always in front of it)
+    bool from_above = altitude(ro) > pc.params3.x;
+    vec4 dg = dz_std(textureGather(u_depth, uv, 0));
+    float dmax = max(max(dg.x, dg.y), max(dg.z, dg.w));
+    if (dmax < 0.9995) { return vec4(0.0); }
+    vec4 wf = pc.inv_vp * vec4(uv * 2.0 - 1.0, dz_buf(1.0), 1.0);
+    vec3 rd = normalize(wf.xyz / wf.w - ro);
+    // From below the layer, land is in front of the clouds - unless it stands up into them: a
+    // mountain whose flank is above the cloud base has cloud between the eye and itself. The
+    // march then ends at the land (t_land). It used to be "sky pixels only": a cloud drifting
+    // in front of a far peak was cut out along the peak's outline.
+    float t_land = 1e9;
+    if (!from_above && dmax < 0.9999999) {
+        vec4 wl4 = pc.inv_vp * vec4(uv * 2.0 - 1.0, dz_buf(dmax), 1.0);
+        vec3 wl = wl4.xyz / wl4.w;
+        if (altitude(wl) < pc.params3.x + 20.0) { return vec4(0.0); }
+        t_land = distance(wl, ro);
+    }
+
+    // The layer between two spherical shells: it curves down to the horizon.
+    float base_alt = pc.params3.x, top_alt = pc.params3.x + pc.params3.y;
+    float cam_alt = altitude(ro);
+    vec2 h_top = hit_shell(ro, rd, top_alt);
+    vec2 h_base = hit_shell(ro, rd, base_alt);
+    float t_near = 0.0, t_far = 0.0;
+    if (cam_alt < base_alt) {                       // below the layer (the usual case)
+        if (rd.y < -0.02 || h_base.y <= 0.0) { return vec4(0.0); }
+        t_near = h_base.y; t_far = h_top.y;
+    } else if (cam_alt < top_alt) {                 // inside it
+        t_near = 0.0; t_far = (h_base.x > 0.0) ? h_base.x : h_top.y;
+    } else {                                        // above
+        if (h_top.x <= 0.0) { return vec4(0.0); }
+        t_near = h_top.x; t_far = (h_base.x > 0.0) ? h_base.x : h_top.y;
+    }
+    const float kMaxDistance = 90000.0;
+    t_far = min(min(t_far, t_near + kMaxDistance), t_land);
+    if (t_far <= t_near) { return vec4(0.0); }
+
+    // Per-pixel jitter (interleaved gradient noise, frame-varying).
+    float jit = fract(52.9829189 * fract(dot(vec2(px) + pc.params2.x * 5.588, vec2(0.06711056, 0.00583715))));
+    vec3 sun = normalize(pc.sun.xyz);
+    float cth = dot(rd, sun);
+    // Dual phase (forward lobe g = 0.6 + a weak back lobe), original gain 3.
+    float phase = mix(hg(cth, 0.6), hg(cth, -0.2), 0.5) * 3.0;
+    vec3 sun_t = textureLod(u_trans, trans_uv(pc.params2.y + 2.5, max(sun.y, 0.0)), 0.0).rgb;
+    vec3 sun_l = sun_t * pc.light_col.rgb * pc.params.w * pc.params2.z;   // z: direct-light factor (dusk, overcast)
+    // Ambient: sky radiance toward the zenith (unit-sun LUT * intensity).
+    vec3 amb = textureLod(u_skyview, skyview_uv(1.2, 0.0), 0.0).rgb * pc.params.w * 1.6;
+    // An overcast or rain deck is lit from above through cloud: grey, not the blue of open sky.
+    amb = mix(amb, vec3(dot(amb, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.02, 1.0, 0.98), 0.9 * clamp(pc.light_col.a, 0.0, 1.0));
+    // What far clouds fade into: the sky in this direction.
+    float elev = asin(clamp(rd.y, -1.0, 1.0));
+    float az = 0.0;
+    if (dot(rd.xz, rd.xz) > 1e-8 && dot(sun.xz, sun.xz) > 1e-8)
+        az = acos(clamp(dot(normalize(rd.xz), normalize(sun.xz)), -1.0, 1.0));
+    vec3 sky_dir = textureLod(u_skyview, skyview_uv(elev, az), 0.0).rgb * pc.params.w;
+
+    float dens_k = max(pc.params.y, 0.0);
+    vec3 L = vec3(0.0);
+    float T = 1.0;
+    float t = t_near;
+    float step_len = 70.0;             // first step (m); grows with distance
+    int hits = 0;
+    float first_hit = -1.0;
+    // Where the weather map has no cloud at any height (sample_cloud < 0) the march strides
+    // on by half a kilometre and more; the step after such a stride that finds weather goes
+    // back to where the stride began and walks it at the normal step, so a cloud's near edge
+    // is not jumped over. A clear sky is then a few dozen samples a pixel, not 176.
+    float stride_back = 0.0, walk_until = -1.0;
+    for (int i = 0; i < 176; ++i) {
+        if (t >= t_far || T < 0.01) break;
+        float ts = t + step_len * jit;
+        if (ts >= t_far) break;
+        vec3 p = ro + rd * ts;
+        float raw = sample_cloud(p, true);
+        if (raw >= 0.0 && stride_back > 0.0) { walk_until = t; t -= stride_back; stride_back = 0.0; continue; }
+        if (raw < 0.0) {
+            if (t < walk_until) {                     // (walking a stride again: normal steps up to where the weather was found)
+                t += step_len * 1.9;
+            } else {
+                float big = max(step_len * 1.9, 500.0 + 0.02 * (t - t_near));
+                stride_back = big - step_len;
+                t += big;
+            }
+            step_len = min(step_len * 1.012, 900.0);
+            continue;
+        }
+        stride_back = 0.0;
+        float dens = soft_edge(raw);
+        if (dens > 0.001) {
+            if (first_hit < 0.0) first_hit = ts;
+            // Shadow: how much cloud lies toward the sun (4 taps, growing
+            // steps; the last two skip the detail texture).
+            float sd = 0.0, ls = max(step_len, 80.0);
+            vec3 lp = p;
+// (each tap at its own place within its stretch, another every pixel and frame: at
+            //  fixed distances the shadow inside a cloud came out in contour bands)
+            for (int k = 0; k < 4; ++k) {
+                float jl = fract(jit + 0.618034 * float(k + 1));
+                sd += max(sample_cloud(lp + sun * (ls * jl), k < 2), 0.0) * (ls / 110.0);
+                lp += sun * ls;
+                ls *= 1.7;
+            }
+            // Beer's law and the powder term (dark edges facing the sun).
+            float beer = exp(-sd * 2.6);
+            float powder = 1.0 - exp(-sd * 2.0 * 2.6);
+            float illum = beer * (powder * 2.0 + 1.0);
+            vec3 direct = sun_l * illum * phase;
+            // Sky light, dimmed a little by the cloud above, brighter where
+            // the cloud is dense (internal scattering).
+            float alt_f = clamp((altitude(p) - base_alt) / max(pc.params3.y, 1.0), 0.0, 1.0);
+            vec3 ambient = amb * mix(0.35, 1.0, alt_f) * exp(-sd * 0.35) * (1.0 + dens * 0.5) * 0.8;
+            float od = dens * dens_k * kSigma * step_len;
+            float a_step = 1.0 - exp(-od);
+            L += T * (direct + ambient) * a_step;
+            T *= 1.0 - a_step;
+            t += step_len;
+            if (++hits >= 72) break;
+        } else {
+            t += step_len * 1.9;                      // empty space: bigger stride
+        }
+        step_len = min(step_len * 1.012, 900.0);     // resolution falls off with distance
+    }
+    float alpha = 1.0 - T;
+    // Distant clouds sink into the atmosphere (they take on the sky colour
+    // in front of them), instead of a hard fade above the horizon.
+    if (alpha > 0.0 && first_hit > 0.0) {
+        float haze = 1.0 - exp(-first_hit / 42000.0);
+        L = mix(L, sky_dir * alpha, haze);
+        alpha *= 1.0 - haze * haze * 0.85;
+        L *= 1.0 - haze * haze * 0.85;
+    }
+    return vec4(L, alpha);
+}
+
+// Cirrus: a thin sheet of ice cloud on a shell well above the cumulus, drawn behind them.
+// Its pattern is the shape noise read as a 2D field on a lattice turned by a 3-4-5 triangle
+// and stretched across (whole factors only: the field stays a function of the place on the
+// planet whatever the chart - see shape0), so it lies in streaks; the detail noise frays
+// them. pc.cirrus: x amount (the weather), yz the field's place at the camera (it drifts with
+// the high wind, faster than the cumulus), w the slow change of its shape.
+vec4 cirrus(ivec2 px) {
+    if (pc.cirrus.x <= 0.001) return vec4(0.0);
+    ivec2 sz = imageSize(o_clouds);
+    vec2 uv = (vec2(px) + 0.5) / vec2(sz);
+    vec4 dg = dz_std(textureGather(u_depth, uv, 0));
+    if (min(min(dg.x, dg.y), min(dg.z, dg.w)) < 0.9999999) return vec4(0.0);     // (sky only)
+    vec3 ro = pc.eye.xyz;
+    vec4 wf = pc.inv_vp * vec4(uv * 2.0 - 1.0, dz_buf(1.0), 1.0);
+    vec3 rd = normalize(wf.xyz / wf.w - ro);
+    float hc = max(8500.0, pc.params3.x + pc.params3.y + 1500.0);
+    float cam_alt = altitude(ro);
+    if (cam_alt > hc - 200.0 || rd.y < 0.0) return vec4(0.0);
+    vec2 hs = hit_shell(ro, rd, hc);
+    float t = hs.y;
+    if (t <= 0.0) return vec4(0.0);
+    vec3 p = ro + rd * t;
+    float per = kShapePeriod * max(pc.params2.w, 0.2);
+    vec2 f = pc.cirrus.yz + home_off(p) / (16.0 * per);        // one cirrus tile = 16 shape tiles
+    vec2 s = vec2(3.0 * f.x + 4.0 * f.y, -4.0 * f.x + 3.0 * f.y);
+    // (five taps along the streak: broad soft sheets drawn out down the wind, not puffs)
+    float base = 0.0;
+    for (int k = -2; k <= 2; ++k) base += textureLod(u_shape, vec3(s.x + 0.02 * float(k), pc.cirrus.w, s.y), 0.0).r;
+    base *= 0.2;
+    float fib  = textureLod(u_detail, vec3(s.x * 2.0, pc.cirrus.w * 3.0 + 0.5, s.y * 8.0), 0.0).r;
+    float n = base * 0.92 + fib * 0.08;
+    float amt = clamp(pc.cirrus.x, 0.0, 1.0);
+    float d = smoothstep(0.58 - 0.30 * amt, 0.98 - 0.30 * amt, n);      // (a wide band: soft edges, low contrast)
+    d *= 0.12 + 0.28 * amt;
+    d *= smoothstep(0.03, 0.16, rd.y);                         // (thins into the haze at the horizon)
+    if (d <= 0.001) return vec4(0.0);
+    // Light: the REAL sun (pc.sun_true - at dusk the scene's light is the glow under the
+    // horizon), which still reaches the sheet a little after sunset at the ground; ice
+    // crystals throw it forward. Its colour is mostly the one it has through the air down here
+    // (warm and dim at sunset) - through the thin air at the sheet's height it stays white.
+    vec3 sun = normalize(pc.sun_true.xyz);
+    float cth = dot(rd, sun);
+    float phase = mix(hg(cth, 0.7), hg(cth, -0.15), 0.6) * 1.4;
+    float mu = max(sun.y, 0.0);
+    vec3 t_hi = textureLod(u_trans, trans_uv(pc.params2.y + (hc - cam_alt) * 0.001, mu), 0.0).rgb;
+    vec3 t_lo = textureLod(u_trans, trans_uv(pc.params2.y, mu), 0.0).rgb;
+    float lit = smoothstep(-0.060, -0.015, sun.y);               // (the sun under the sheet's horizon: none)
+    vec3 sun_l = mix(t_hi, t_lo, 0.45) * (pc.sun_true.w * lit * (0.75 + 0.25 * smoothstep(0.05, 0.35, sun.y)));
+    vec3 amb = textureLod(u_skyview, skyview_uv(1.2, 0.0), 0.0).rgb * pc.params.w * 1.0;
+    vec3 L = d * (sun_l * phase + amb);
+    // Far off it takes on the sky's colour (as the cumulus do).
+    float elev = asin(clamp(rd.y, -1.0, 1.0));
+    float az = 0.0;
+    if (dot(rd.xz, rd.xz) > 1e-8 && dot(sun.xz, sun.xz) > 1e-8)
+        az = acos(clamp(dot(normalize(rd.xz), normalize(sun.xz)), -1.0, 1.0));
+    vec3 sky_dir = textureLod(u_skyview, skyview_uv(elev, az), 0.0).rgb * pc.params.w;
+    float haze = 1.0 - exp(-t / 90000.0);
+    L = mix(L, sky_dir * d, haze);
+    return vec4(L, d);
+}
+
+void render(ivec2 px) {
+    ivec2 sz = imageSize(o_clouds);
+    if (any(greaterThanEqual(px, sz))) return;
+    vec4 c = cumulus(px);
+    if (c.a < 0.995) c += (1.0 - c.a) * cirrus(px);           // (behind the cumulus, premultiplied)
+    imageStore(o_clouds, px, c);
+}
+
+// Texel -> the point on the y = 0 plane it stands for; marched from there
+// toward the sun through the whole layer with the same density function
+// the sky is rendered with, so every shadow lies under its own cloud.
+// The map WRAPS: texel (i, j) holds the point congruent to it (modulo the extent, pc.shape0.w)
+// that is nearest the camera - so it covers the extent round the camera wherever the camera
+// is, and a point keeps its texel while the camera moves (scene_ubo.glsl cloud_shadow reads it
+// with a repeating sampler and the same extent - kCloudShadowExtent there).
+void shadow_map(ivec2 px) {
+    float ext = pc.shape0.w;
+    vec2 xz = (vec2(px) + 0.5) / vec2(imageSize(o_shadow)) * ext;
+    xz += ext * round((pc.eye.xz - xz) / ext);
+    vec3 L = normalize(pc.sun.xyz);
+    float ly = max(L.y, 0.10);
+    float base_alt = pc.params3.x, tallest = pc.params3.y;
+    const int N = 32;
+    float od = 0.0;
+    for (int i = 0; i < N; ++i) {
+        float h = base_alt + tallest * (float(i) + 0.5) / float(N);
+        vec3 p = vec3(xz.x + L.x / ly * h, h, xz.y + L.z / ly * h);
+        { vec2 pl = p.xz - pc.eye.xz; p.y -= dot(pl, pl) / (2.0 * kPlanetR); }          // sample_cloud works in altitude
+        // (with the detail, as the sky is drawn: without the erosion of the edges every wisp of the
+        //  base shape counted as cloud, and a shadow was the size of its whole weather cell)
+        od += soft_edge(sample_cloud(p, true));
+    }
+    od *= max(pc.params.y, 0.0) * kSigma * (tallest / float(N)) / ly;
+    imageStore(o_shadow, px, vec4(exp(-od)));
+}
+
+void main() {
+    int mode = int(pc.sun.w + 0.5);
+    if (mode == 3) { shadow_map(ivec2(gl_GlobalInvocationID.xy)); return; }
+    if (mode == 0) { gen_shape(ivec3(gl_GlobalInvocationID)); return; }
+    if (mode == 1) { gen_detail(ivec3(gl_GlobalInvocationID)); return; }
+    render(ivec2(gl_GlobalInvocationID.xy));
+}
+
+----- END SOURCE shaders/clouds.comp -----
+
+----- BEGIN SOURCE shaders/atmosphere.glsl -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/atmosphere.glsl
+BLOB b5cccd41f3d3023ce6a7355b9b8ea8f279468979
+// Physically based sky / atmosphere — Hillaire 2020, "A Scalable and
+// Production Ready Sky and Atmosphere Rendering Technique" (EGSR).
+// Shared by atmo_*.comp (LUT generation) and compose.frag (sky + aerial
+// perspective). Units: kilometres, planet centre at the origin; the
+// camera sits at (0, R_ground + height, 0) in this space.
+
+#ifndef ATMOSPHERE_GLSL
+#define ATMOSPHERE_GLSL
+
+const float kAtmoPI       = 3.14159265358979;
+const float kBottomRadius = 6360.0;
+const float kTopRadius    = 6460.0;
+
+const vec3  kRayleighScattering = vec3(5.802, 13.558, 33.1) * 1e-3;   // /km
+const float kRayleighScaleH     = 8.0;
+const vec3  kMieScattering      = vec3(3.996e-3);
+const vec3  kMieExtinction      = vec3(4.440e-3);
+const float kMieScaleH          = 1.2;
+const float kMieG               = 0.8;
+const vec3  kOzoneAbsorption    = vec3(0.650, 1.881, 0.085) * 1e-3;
+const vec3  kGroundAlbedo       = vec3(0.3);
+
+// LUT sizes (must match atmosphere.cpp).
+const ivec2 kTransLut   = ivec2(256, 64);
+const ivec2 kMsLut      = ivec2(32, 32);
+const ivec2 kSkyViewLut = ivec2(192, 108);
+
+struct Medium {
+    vec3 scat_r;   // Rayleigh scattering
+    vec3 scat_m;   // Mie scattering
+    vec3 ext;      // total extinction
+};
+
+Medium sample_medium(float h) {   // h = height above ground (km)
+    h = max(h, 0.0);
+    float dr = exp(-h / kRayleighScaleH);
+    float dm = exp(-h / kMieScaleH);
+    float doz = max(0.0, 1.0 - abs(h - 25.0) / 15.0);
+    Medium m;
+    m.scat_r = kRayleighScattering * dr;
+    m.scat_m = kMieScattering * dm;
+    m.ext = m.scat_r + kMieExtinction * dm + kOzoneAbsorption * doz;
+    return m;
+}
+
+float phase_rayleigh(float c) { return 3.0 / (16.0 * kAtmoPI) * (1.0 + c * c); }
+float phase_mie(float c) {        // Cornette-Shanks
+    float g = kMieG, g2 = g * g;
+    float k = 3.0 / (8.0 * kAtmoPI) * (1.0 - g2) / (2.0 + g2);
+    return k * (1.0 + c * c) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5);
+}
+
+// Nearest positive hit distance of a ray with a sphere at the origin;
+// -1 when missed.
+float ray_sphere(vec3 ro, vec3 rd, float r) {
+    float b = dot(ro, rd);
+    float c = dot(ro, ro) - r * r;
+    float d = b * b - c;
+    if (d < 0.0) return -1.0;
+    float s = sqrt(d);
+    float t0 = -b - s, t1 = -b + s;
+    if (t0 > 0.0) return t0;
+    if (t1 > 0.0) return t1;
+    return -1.0;
+}
+
+// Transmittance LUT parameterisation: x = cos(view zenith) remapped,
+// y = height. Simple (non-Bruneton) mapping with extra precision near the
+// horizon through a sqrt warp on mu.
+vec2 trans_uv(float r, float mu) {
+    float x = 0.5 + 0.5 * sign(mu) * sqrt(abs(mu));
+    float y = clamp((r - kBottomRadius) / (kTopRadius - kBottomRadius), 0.0, 1.0);
+    return vec2(x, sqrt(y));
+}
+void trans_params(vec2 uv, out float r, out float mu) {
+    float m = uv.x * 2.0 - 1.0;
+    mu = sign(m) * m * m;
+    r = kBottomRadius + uv.y * uv.y * (kTopRadius - kBottomRadius);
+}
+
+// Multi-scattering LUT: x = cos(sun zenith), y = height.
+vec2 ms_uv(float r, float mu_s) {
+    return vec2(clamp(0.5 + 0.5 * mu_s, 0.0, 1.0),
+                clamp((r - kBottomRadius) / (kTopRadius - kBottomRadius), 0.0, 1.0));
+}
+
+// Sky-view LUT: x = azimuth relative to the sun, y = view elevation with
+// a quadratic warp so the horizon gets most of the texels.
+vec2 skyview_uv(float elev, float az) {      // elev in [-pi/2, pi/2], az in [0, pi]
+    float v = elev / (0.5 * kAtmoPI);          // [-1, 1]
+    float y = 0.5 + 0.5 * sign(v) * sqrt(abs(v));
+    return vec2(az / kAtmoPI, y);
+}
+void skyview_params(vec2 uv, out float elev, out float az) {
+    float v = uv.y * 2.0 - 1.0;
+    elev = sign(v) * v * v * 0.5 * kAtmoPI;
+    az = uv.x * kAtmoPI;
+}
+
+#endif
+
+----- END SOURCE shaders/atmosphere.glsl -----
+
+----- BEGIN SOURCE shaders/atmosphere.comp -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/atmosphere.comp
+BLOB 4e4f759ab2657581cb826566460f8a33303fa1db
+#version 460
+#include "depth_conv.glsl"
+// Atmosphere LUT generation (Hillaire 2020). One shader, four passes
+// selected by pc.sun.w:
+//   0 transmittance LUT   (init)
+//   1 multi-scattering LUT (init, needs 0)
+//   2 sky-view LUT        (per frame, needs 0 + 1)
+//   3 aerial-perspective froxel volume (per frame, needs 0 + 1)
+#include "atmosphere.glsl"
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 0, binding = 0) uniform sampler2D u_trans;
+layout(set = 0, binding = 1) uniform sampler2D u_ms;
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D o_trans;
+layout(set = 0, binding = 3, rgba16f) uniform writeonly image2D o_ms;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D o_sky;
+layout(set = 0, binding = 5, rgba16f) uniform writeonly image3D o_ap;
+
+layout(push_constant) uniform PC {
+    vec4 sun;      // xyz = direction toward the sun (world == planet frame), w = pass
+    vec4 cam;      // xyz = camera position in planet space (km), w = aerial distance scale
+    vec4 eye;      // xyz = camera world position (m), w = AP max distance (km, unscaled)
+    mat4 inv_vp;   // world inverse view-projection (froxel directions)
+} pc;
+
+vec3 trans_lookup(float r, float mu) { return textureLod(u_trans, trans_uv(r, mu), 0.0).rgb; }
+vec3 ms_lookup(float r, float mu_s)  { return textureLod(u_ms, ms_uv(r, mu_s), 0.0).rgb; }
+
+// Single + multiple scattering source at point p (planet space, km).
+vec3 scatter_source(vec3 p, vec3 rd, vec3 sun, Medium m) {
+    float r = length(p);
+    vec3  up = p / r;
+    float mu_s = dot(up, sun);
+    vec3  ts = trans_lookup(r, mu_s);
+    float shadow = (ray_sphere(p, sun, kBottomRadius) > 0.0) ? 0.0 : 1.0;   // planet shadow
+    float c = dot(rd, sun);
+    vec3 single = (m.scat_r * phase_rayleigh(c) + m.scat_m * phase_mie(c)) * ts * shadow;
+    vec3 multi  = (m.scat_r + m.scat_m) * ms_lookup(r, mu_s);
+    return single + multi;
+}
+
+// Integrate in-scattered radiance (unit sun illuminance) + transmittance
+// along [0, t_max] with Hillaire's energy-conserving step integration.
+void integrate(vec3 ro, vec3 rd, vec3 sun, float t_max, int steps,
+               inout vec3 L, inout vec3 T) {
+    float dt = t_max / float(steps);
+    for (int i = 0; i < steps; ++i) {
+        vec3 p = ro + rd * ((float(i) + 0.3) * dt);
+        Medium m = sample_medium(length(p) - kBottomRadius);
+        vec3 S  = scatter_source(p, rd, sun, m);
+        vec3 st = exp(-m.ext * dt);
+        vec3 Sint = (S - S * st) / max(m.ext, vec3(1e-7));
+        L += T * Sint;
+        T *= st;
+    }
+}
+
+float ray_length(vec3 ro, vec3 rd) {
+    float tg = ray_sphere(ro, rd, kBottomRadius);
+    float tt = ray_sphere(ro, rd, kTopRadius);
+    if (tg > 0.0) return tg;
+    return max(tt, 0.0);
+}
+
+void pass_transmittance(ivec2 px) {
+    if (any(greaterThanEqual(px, kTransLut))) return;
+    vec2 uv = (vec2(px) + 0.5) / vec2(kTransLut);
+    float r, mu;
+    trans_params(uv, r, mu);
+    vec3 ro = vec3(0.0, r, 0.0);
+    vec3 rd = vec3(sqrt(max(0.0, 1.0 - mu * mu)), mu, 0.0);
+    float tmax = ray_sphere(ro, rd, kTopRadius);
+    vec3 od = vec3(0.0);
+    const int N = 40;
+    float dt = max(tmax, 0.0) / float(N);
+    for (int i = 0; i < N; ++i) {
+        vec3 p = ro + rd * ((float(i) + 0.5) * dt);
+        od += sample_medium(length(p) - kBottomRadius).ext * dt;
+    }
+    imageStore(o_trans, px, vec4(exp(-od), 1.0));
+}
+
+// Hillaire 2020 sec. 5.5: second-order isotropic luminance + transfer
+// factor f_ms, infinite-order closed form Psi = L2 / (1 - f_ms).
+void pass_multiscatter(ivec2 px) {
+    if (any(greaterThanEqual(px, kMsLut))) return;
+    vec2 uv = (vec2(px) + 0.5) / vec2(kMsLut);
+    float mu_s = uv.x * 2.0 - 1.0;
+    float r = kBottomRadius + uv.y * (kTopRadius - kBottomRadius);
+    vec3 ro = vec3(0.0, r, 0.0);
+    vec3 sun = vec3(sqrt(max(0.0, 1.0 - mu_s * mu_s)), mu_s, 0.0);
+    vec3 L2 = vec3(0.0), fms = vec3(0.0);
+    const int SQ = 8;
+    for (int a = 0; a < SQ; ++a) {
+        for (int b = 0; b < SQ; ++b) {
+            float th = kAtmoPI * (float(a) + 0.5) / float(SQ);
+            float ph = acos(1.0 - 2.0 * (float(b) + 0.5) / float(SQ));
+            vec3 rd = vec3(cos(th) * sin(ph), cos(ph), sin(th) * sin(ph));
+            float tmax = ray_length(ro, rd);
+            const int N = 20;
+            float dt = tmax / float(N);
+            vec3 T = vec3(1.0), L = vec3(0.0), F = vec3(0.0);
+            for (int i = 0; i < N; ++i) {
+                vec3 p = ro + rd * ((float(i) + 0.3) * dt);
+                float pr = length(p);
+                Medium m = sample_medium(pr - kBottomRadius);
+                vec3 ts = trans_lookup(pr, dot(p / pr, sun));
+                float sh = (ray_sphere(p, sun, kBottomRadius) > 0.0) ? 0.0 : 1.0;
+                vec3 scat = m.scat_r + m.scat_m;
+                vec3 S = scat * (1.0 / (4.0 * kAtmoPI)) * ts * sh;   // isotropic phase
+                vec3 st = exp(-m.ext * dt);
+                vec3 ie = (1.0 - st) / max(m.ext, vec3(1e-7));
+                L += T * S * ie;
+                F += T * scat * ie;
+                T *= st;
+            }
+            // Ground bounce (Lambert) when the ray hits the planet.
+            float tg = ray_sphere(ro, rd, kBottomRadius);
+            if (tg > 0.0) {
+                vec3 gp = ro + rd * tg;
+                float nl = max(dot(normalize(gp), sun), 0.0);
+                L += T * trans_lookup(kBottomRadius, nl) * nl * kGroundAlbedo / kAtmoPI;
+            }
+            L2 += L;
+            fms += F;
+        }
+    }
+    float inv = 1.0 / float(SQ * SQ);
+    L2 *= inv;
+    // Uniform sphere sampling: 4pi * mean * isotropic phase 1/4pi = mean.
+    fms *= inv;
+    vec3 psi = L2 / max(1.0 - fms, vec3(1e-3));
+    imageStore(o_ms, px, vec4(psi, 1.0));
+}
+
+void pass_skyview(ivec2 px) {
+    if (any(greaterThanEqual(px, kSkyViewLut))) return;
+    vec2 uv = (vec2(px) + 0.5) / vec2(kSkyViewLut);
+    float elev, az;
+    skyview_params(uv, elev, az);
+    vec3 ro = pc.cam.xyz;
+    float r = length(ro);
+    vec3 up = ro / r;
+    // Local frame: up, sun azimuth axis.
+    vec3 sun = normalize(pc.sun.xyz);
+    vec3 sh = sun - up * dot(sun, up);
+    vec3 fwd = (dot(sh, sh) > 1e-6) ? normalize(sh) : vec3(1.0, 0.0, 0.0);
+    vec3 side = cross(up, fwd);
+    vec3 rd = up * sin(elev) + (fwd * cos(az) + side * sin(az)) * cos(elev);
+    float tmax = ray_length(ro, rd);
+    vec3 L = vec3(0.0), T = vec3(1.0);
+    integrate(ro, rd, sun, tmax, 30, L, T);
+    imageStore(o_sky, px, vec4(L, 1.0));
+}
+
+// Aerial perspective: one thread per froxel column, 32 depth slices with a
+// quadratic distribution up to eye.w km; each slice stores the in-scatter
+// (unit sun) and the mean transmittance from the camera to that depth.
+void pass_aerial(ivec2 px) {
+    if (any(greaterThanEqual(px, ivec2(32)))) return;
+    vec2 uv = (vec2(px) + 0.5) / 32.0;
+    vec4 wf = pc.inv_vp * vec4(uv * 2.0 - 1.0, dz_buf(1.0), 1.0);
+    vec3 rd = normalize(wf.xyz / wf.w - pc.eye.xyz);
+    vec3 ro = pc.cam.xyz;
+    vec3 sun = normalize(pc.sun.xyz);
+    vec3 L = vec3(0.0), T = vec3(1.0);
+    float prev = 0.0;
+    for (int k = 0; k < 32; ++k) {
+        float s = (float(k) + 1.0) / 32.0;
+        float d = pc.eye.w * s * s * pc.cam.w;          // km, scaled
+        integrate(ro + rd * prev, rd, sun, d - prev, 2, L, T);
+        prev = d;
+        imageStore(o_ap, ivec3(px, k), vec4(L, dot(T, vec3(1.0 / 3.0))));
+    }
+}
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    int pass = int(pc.sun.w + 0.5);
+    if (pass == 0) pass_transmittance(px);
+    else if (pass == 1) pass_multiscatter(px);
+    else if (pass == 2) pass_skyview(px);
+    else pass_aerial(px);
+}
+
+----- END SOURCE shaders/atmosphere.comp -----
+
+----- BEGIN SOURCE shaders/depth_conv.glsl -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/depth_conv.glsl
+BLOB 63dfaf6ecc85fc9cd0e8f7cc0b23f824b4aba883
+// depth_conv.glsl - WHICH WAY THE SCENE'S DEPTH RUNS (2026-11-30). Included wherever a shader reads the
+// scene's depth picture, writes gl_FragDepth, or compares a projected depth.
+//
+// The scene's depth buffer is 32-bit float. A float is finest near 0, and a perspective depth crowds
+// everything beyond a few metres against one end of its range. With near = 0 and far = 1 ("standard")
+// that end is 1.0, where a float steps by 6e-8: with the near plane at 5 cm the buffer told surfaces
+// apart by 1 cm at 100 m, 5 cm at 200 m, 30 cm at 500 m and 120 m at 10 km - wheels flickered into the
+// road from a distance and nothing far could be sorted against a hill. REVERSED (near = 1, far = 0:
+// build option VIBE_REVERSED_DEPTH, here VIBE_REVZ) puts the crowded end at 0, where a float has all
+// its precision: the depth TEST then resolves far better than a millimetre at any distance.
+//
+// The rule for shader code: all the logic written against standard depth ("0.99999 and beyond is the
+// sky", "the smaller is the nearer", distances worked out by hand from the near and far planes) stays
+// as it is and reads its depth through dz_std(). Three things must be given the buffer's own value:
+//   * the inverse projection (inv_view_proj * vec4(ndc, depth, 1)) - and it is exact that way;
+//   * gl_FragDepth - convert a standard value back with dz_buf();
+//   * a depth that came out of the projection (clip.z / clip.w) is the buffer's kind: dz_std() it
+//     before comparing it with standard values.
+// dz_std() of a far depth is no finer than the standard buffer was (1 - d rounds to the same steps):
+// code that needs a far DISTANCE exactly should use the inverse projection or the projection's own
+// terms (linear = P[3][2] / (depth + P[2][2]), which holds for both ways), not dz_std().
+#ifndef DEPTH_CONV_GLSL
+#define DEPTH_CONV_GLSL
+#ifdef VIBE_REVZ
+float dz_std(float d) { return 1.0 - d; }       // the buffer's depth -> standard (near 0 .. far 1)
+float dz_buf(float s) { return 1.0 - s; }       // standard -> the buffer's
+vec4  dz_std(vec4 d)  { return 1.0 - d; }
+#define DZ_CLEAR 0.0                            // what an empty depth buffer holds (the far end)
+#define DZ_DEPTH_FARTHER depth_less              // the layout of a gl_FragDepth that only ever moves away from the eye
+float dz_farther(float a, float b) { return min(a, b); }                 // of two of the buffer's depths, the one further off
+float dz_cap(float d, float std_limit) { return max(d, 1.0 - std_limit); } // the buffer's depth, not beyond a standard limit (the terrain stays this side of "sky")
+#else
+float dz_std(float d) { return d; }
+float dz_buf(float s) { return s; }
+vec4  dz_std(vec4 d)  { return d; }
+#define DZ_CLEAR 1.0
+#define DZ_DEPTH_FARTHER depth_greater
+float dz_farther(float a, float b) { return max(a, b); }
+float dz_cap(float d, float std_limit) { return min(d, std_limit); }
+#endif
+#endif
+
+----- END SOURCE shaders/depth_conv.glsl -----
+
+----- BEGIN SOURCE shaders/interior_window.glsl -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/shaders/interior_window.glsl
+BLOB e0204d34572ae7c0835a8fc7f074d2c4d0516d6a
+// interior_window.glsl - part of cube.frag (included there). THE ROOM BEHIND A WINDOW, WITHOUT THE ROOM
+// (2026-11-30; the trick is known as interior mapping, van Dongen 2008, and is what the big engines'
+// "fake interiors" are): a pane of the tower (material -7, tools/tower/make_tower.py) is one quad, and
+// behind every one of its 4 600 windows a room is seen - with a back wall, side walls, a floor and a
+// ceiling that shift against each other as the eye moves, as a real room's do.
+//
+// How: the pane's texture coordinates say which room this is (x: half a bay a unit, so a room is two
+// bays wide; y: the floor) and where in its window the pixel lies. The ray from the eye through that
+// point is carried into the room's own box (width 5.4 m, height 4 m, depth 6 m as 0..1 each way) and
+// met with the box's five inner faces by arithmetic - no geometry, no texture. What the face is
+// (wall, floor, ceiling with its lit panels, a desk-high band of furniture half way in) and how the
+// room is lit come from a hash of the room's number: no two rooms need look alike.
+//   by day    the rooms are dim against the daylight, and the glass mirrors the sky - more, the
+//             flatter one looks along it (Fresnel);
+//   at night  about half the rooms are lit, warm or cool, some bright, some with only a lamp on;
+//             the dark ones show a little of the sky.
+// A blind hangs in some windows, as far down as the room's hash says.
+float iw_hash(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+
+// THE FACADE FROM AFAR (2026-12-01, "from a distance the skyscraper is a bit transparent"). It was
+// a sky-coloured cut-out: every pane mirrored the SKY whichever way it faced - 0.55 .. 1.15 x the sky
+// colour even where the mirrored ray points down at the land and the sea - and every room had the
+// same light, sun side or shade side. From a kilometre the rooms are their dim average, so what
+// was left was the sky's own hue on every face, and the haze added more of it. A real curtain
+// wall mirrors its surroundings: the sky above the horizon (bright toward the sun, paler and darker
+// low down), the land and the sea below it - much darker than the sky - and the faces toward the
+// sun are lit inside, those away from it are not. So the face of a tower differs from face to
+// face and from top (sky) to foot (ground), and reads as a building, not a hole.
+//
+// What the glass mirrors in the direction r (the scene's own sky and sun numbers, as every lit
+// surface uses them; below the horizon a ground of land and sea lit by the sun and the sky, the
+// horizon's haze over the first degrees).
+vec3 iw_environment(vec3 r) {
+    vec3  L = normalize(scene.sun_direction.xyz);
+    vec3  sun = scene.sun_color.rgb * scene.sun_color.a * step(0.0, L.y);
+    vec3  horizon = scene.sky_color.rgb * 0.55 + scene.sun_color.rgb * 0.10;
+    vec3  sky = mix(horizon, scene.sky_color.rgb, sqrt(clamp(r.y, 0.0, 1.0)));
+    float h = max(dot(r, L), 0.0); h *= h; h *= h; h *= h;
+    sky += sun * 0.08 * h;                                            // (brighter toward the sun)
+    vec3  ground = vec3(0.075, 0.085, 0.085) * (sun * max(L.y, 0.0) + scene.sky_color.rgb * 0.6);
+    return mix(sky, ground, smoothstep(0.0, 0.10, -r.y));
+}
+
+// The daylight that reaches a room through a face with outward normal Ng: the sky's, and the sun's
+// where the face looks toward it (a sunlit room is bright, one on the shade side is not).
+vec3 iw_day_light(vec3 Ng) {
+    vec3  L = normalize(scene.sun_direction.xyz);
+    float sun_in = 0.15 + 0.85 * max(dot(Ng, L), 0.0);
+    return scene.sun_color.rgb * scene.sun_color.a * sun_in + 0.5 * scene.sky_color.rgb;
+}
+
+// A room's light averaged over all the rooms and over the window (what interior_window gives from
+// afar): the walls (0.58 on average, x the fall-off into the room ~0.65), the lit ceiling panels
+// where seen, half the rooms lit at night (mean level 0.675, mean tone), a blind over 12 % of the
+// glass on average. Keep in step with the numbers in interior_window.
+vec3 interior_window_room_mean(float night, vec3 Ng) {
+    vec3  day_light = iw_day_light(Ng);
+    const vec3 tone = vec3(0.92, 0.87, 0.79);
+    vec3  room_day = 0.38 * day_light * 0.16 + vec3(0.9, 0.88, 0.82) * 0.25 * 0.6 * 0.05;
+    vec3  room_night = 0.52 * tone * 0.675 * (0.38 * 0.55 + 0.05 * 1.9);
+    vec3  blind_c = vec3(0.70, 0.68, 0.62) * mix(day_light * 0.30, 0.52 * tone * 0.675 * 0.9, night);
+    return mix(mix(room_day, room_night, night), blind_c, 0.12);
+}
+
+// The glass over a room's light: tinted, and a mirror of the surroundings by the angle (Fresnel).
+// d: from the eye. glint: how much of the sun's glint is kept (none from afar: one pane in a pixel).
+// TINTED GLASS (2026-12-01, "the facade is too bright before the haze"): a curtain wall's glass is
+// tinted - it lets through some 40 - 50 % (more of the green), and mirrors 5 - 8 % head-on, rising
+// only at a grazing angle. Daylight in a room passes the glass twice (in, and back out to the eye):
+// T^2; a lamp's light at night once: T. It was a near-clear 0.72 - 0.86 once, which made the
+// facade by day brighter than the land round it, and pale in the haze.
+const vec3 kIwGlassT = vec3(0.42, 0.52, 0.50);
+vec3 iw_glass(vec3 room, vec3 d, vec3 Ng, float night, float glint) {
+    float cosv = clamp(dot(-d, Ng), 0.0, 1.0);
+    float F = 0.06 + 0.94 * pow(1.0 - cosv, 5.0);
+    vec3  r = reflect(d, Ng);
+    vec3  env = iw_environment(r);
+    env += scene.sun_color.rgb * scene.sun_color.a * pow(max(dot(r, normalize(scene.sun_direction.xyz)), 0.0), 600.0) * 6.0 * glint;
+    return room * pow(kIwGlassT, vec3(2.0 - clamp(night, 0.0, 1.0))) * (1.0 - F) + env * F * mix(1.0, 0.25, night);
+}
+
+// P: the pixel's place on the pane (world). Ng: the pane's outward normal. uv: as above.
+// night: 0 day .. 1 night. Returns the light that comes off the pane toward the eye (HDR).
+vec3 interior_window(vec3 P, vec3 Ng, vec2 uv, float night) {
+    const vec3 kRoom = vec3(5.4, 4.0, 6.0);                  // width, height, depth, metres
+    vec2  id = floor(uv);
+    vec2  f  = fract(uv);
+    // (the pane begins 0.95 m over the floor - the spandrel - which is v = 0.24: f.y runs 0.24 .. 1)
+    vec3  d  = normalize(P - scene.camera_pos.xyz);
+    vec3  up = vec3(0.0, 1.0, 0.0);
+    vec3  T  = normalize(cross(up, Ng));                      // along the facade
+    // the ray in the room's box: x across, y up, z in (all 0..1)
+    vec3  rd = vec3(dot(d, T), dot(d, up), dot(d, -Ng)) / kRoom;
+    rd.z = max(rd.z, 1e-4);
+    vec3  ro = vec3(f.x, f.y, 0.0);
+    float tx = rd.x > 0.0 ? (1.0 - ro.x) / rd.x : (rd.x < 0.0 ? -ro.x / rd.x : 1e9);
+    float ty = rd.y > 0.0 ? (1.0 - ro.y) / rd.y : (rd.y < 0.0 ? -ro.y / rd.y : 1e9);
+    float tz = 1.0 / rd.z;
+    float t  = min(tz, min(tx, ty));
+    vec3  hit = ro + rd * t;
+
+    float h0 = iw_hash(id), h1 = iw_hash(id + 17.3), h2 = iw_hash(id + 41.9), h3 = iw_hash(id * 1.7 + 5.1);
+    // the room's surfaces: a wall colour of its own, a paler ceiling with lit panels, a carpet
+    vec3 wall_c = mix(vec3(0.62, 0.60, 0.56), mix(vec3(0.50, 0.56, 0.62), vec3(0.66, 0.58, 0.46), h1), 0.6 * h0);
+    vec3 col;
+    float lamp = 0.0;                                          // a surface that is itself a light
+    if (t == tz) {                                             // the back wall: a door, a picture or shelves by the hash
+        col = wall_c;
+        vec2 q = hit.xy;
+        if (h2 < 0.45) { if (abs(q.x - (0.25 + 0.5 * h3)) < 0.085 && q.y < 0.56) col = vec3(0.20, 0.13, 0.08); }              // a door
+        else if (h2 < 0.75) { if (abs(q.x - 0.5) < 0.22 && abs(q.y - 0.55) < 0.14) col = mix(vec3(0.12, 0.20, 0.34), vec3(0.50, 0.26, 0.12), h3); }   // a picture
+        else { if (q.y > 0.2 && q.y < 0.8) col *= 0.55 + 0.45 * step(0.5, fract(q.y * 6.0)) * step(0.15, fract(q.x * 9.0 + h3)); }                    // shelves
+    } else if (t == ty) {
+        if (rd.y > 0.0) {                                      // the ceiling: a grid of tiles, some of them lit panels
+            col = vec3(0.74);
+            vec2 g = fract(hit.xz * vec2(4.0, 5.0));
+            vec2 c = floor(hit.xz * vec2(4.0, 5.0));
+            if (mod(c.x + c.y, 2.0) < 0.5 && g.x > 0.12 && g.x < 0.88 && g.y > 0.2 && g.y < 0.8) lamp = 1.0;
+        } else col = mix(vec3(0.16, 0.17, 0.20), vec3(0.24, 0.18, 0.13), h1);      // the floor
+    } else col = wall_c * 0.88;                                // a side wall
+    // (the light falls off into the room, and the corners are darker)
+    float depth_k = mix(1.0, 0.55, clamp(hit.z, 0.0, 1.0));
+    col *= depth_k * (0.75 + 0.25 * smoothstep(0.0, 0.12, min(min(hit.x, 1.0 - hit.x), min(hit.y, 1.0 - hit.y))));
+    // furniture: a desk-high band half way into the room (a plane at z = 0.45), in front of whatever lies behind it
+    float tf = 0.45 / rd.z;
+    if (tf < t) {
+        vec3 fh = ro + rd * tf;
+        float desk = step(fh.y, 0.20 + 0.06 * step(0.5, fract(fh.x * 3.0 + h3)));          // desks and chair backs
+        float seg = step(0.12, fract(fh.x * 3.0 + h0)) ;                                    // gaps between them
+        float screen = step(abs(fract(fh.x * 3.0 + h0) - 0.55), 0.10) * step(0.20, fh.y) * step(fh.y, 0.29);
+        if (fh.x > 0.02 && fh.x < 0.98 && desk * seg > 0.5) col = mix(vec3(0.10, 0.08, 0.07), vec3(0.30, 0.24, 0.18), h2) * 0.8;
+        if (fh.x > 0.02 && fh.x < 0.98 && screen > 0.5) { col = vec3(0.05); lamp = max(lamp, 0.35 * step(0.4, h1)); }
+    }
+
+    // how the room is lit
+    float lit_night = step(h0, 0.52);                                                       // about half the rooms have their light on
+    vec3  tone = mix(vec3(1.0, 0.86, 0.66), vec3(0.80, 0.90, 1.0), step(0.6, h1));          // warm or cool
+    float level = mix(0.35, 1.0, h2);                                                       // dimmed .. bright
+    vec3  day_light = iw_day_light(Ng);                                                    // (the sun's share by the face: above)
+    vec3  room_day = col * day_light * 0.16 + lamp * vec3(0.9, 0.88, 0.82) * 0.25 * step(h3, 0.6);
+    vec3  room_night = lit_night * (col * tone * level * 0.55 + lamp * tone * level * 1.9);
+    vec3  room = mix(room_day, room_night, night);
+    // a blind, in a third of the windows: a pale sheet from the top down, lit from behind at night
+    float blind = step(0.66, h3) * step(1.0 - 0.75 * (0.25 + 0.75 * h2) * 0.76, f.y);
+    vec3  blind_c = vec3(0.70, 0.68, 0.62) * (mix(day_light * 0.30, lit_night * tone * level * 0.9, night));
+    room = mix(room, blind_c, blind);
+    // FROM AFAR (2026-12-01): when a room is a pixel or less, the rooms above are point samples of a
+    // pattern finer than the pixel - dark rooms, pale blinds, lit panels in a speckle that crawls as the
+    // eye moves, and reads as a facade one sees the sky through ("the skyscraper is a bit
+    // transparent"). There the room fades to its average (interior_window_room_mean), as a texture's
+    // smaller mips would. (The far card of the tower, part_imp.frag, shows the same average.)
+    float far_k = smoothstep(0.12, 0.5, max(fwidth(uv.x) * 0.5, fwidth(uv.y)));      // (all of it once a storey is two pixels or less)
+    room = mix(room, interior_window_room_mean(night, Ng), far_k);
+
+    // the glass over it: tinted, a mirror of the surroundings by the angle, the sun's glint where it
+    // mirrors the sun (from afar a glint is one pane in a pixel: a sparkle, not a reflection - gone
+    // with the rooms)
+    // (VIBE_RM_SKIP=1207959552: r the mirror's share F, g how far the rooms are averaged, b the rooms' light)
+    if ((int(scene.globe_info.w) & 1207959552) == 1207959552)
+        return vec3(0.05 + 0.95 * pow(1.0 - clamp(dot(-d, Ng), 0.0, 1.0), 5.0), far_k, dot(room, vec3(0.3333)));
+    return iw_glass(room, d, Ng, night, 1.0 - far_k);
+}
+
+----- END SOURCE shaders/interior_window.glsl -----
+
+----- BEGIN SOURCE src/engine/vk_engine/state/clouds.h -----
+https://github.com/holoduke/vibe/blob/fe8c16c8caa0139f73d048a478cc85ea1fa74b91/src/engine/vk_engine/state/clouds.h
+BLOB ff1453dc5db197e56147f00b2b163c62aed77e06
+#pragma once
+// Volumetric clouds: the low-resolution layer (atmosphere.cpp): its state.
+//
+// Private to the files that implement it - vk_engine.h only knows the name of this struct
+// and holds a pointer to it (cloud_), so a change here rebuilds those files and not the
+// whole engine. Created and freed in vk_engine/private_state.cpp.
+
+#include "engine/vk_engine.h"
+
+namespace vibe {
+
+struct VulkanEngine::CloudState {
+    uint32_t w = 1920, h = 1080;
+    double travel = 0.0, travel_t = -1.0;   // metres the wind has carried the clouds; time of the last step
+    // Cloud layer as last sent to the shaders (for the CPU copy of the
+    // cloud-shadow function: sun glare when a cloud passes in front).
+    glm::vec4 a{0.0f}, b{0.0f};
+    float shadow_k_now = 0.0f;
+    // Sunlight let through by the cloud layer, as a map of the land
+    // (512^2 over 6144 m; written by clouds.comp mode 3 every frame).
+    AtmoImage              shadow_map;
+    VkSampler              shadow_sampler = VK_NULL_HANDLE;
+    bool                   shadow_bound = false;
+    // Volumetric clouds (clouds.comp): 960x540 cloud layer + tileable noise.
+    AtmoImage              img, shape, detail;
+    VkDescriptorSetLayout  set_layout = VK_NULL_HANDLE;
+    VkDescriptorPool       pool = VK_NULL_HANDLE;
+    VkDescriptorSet        set = VK_NULL_HANDLE;
+    VkImageView            depth_bound = VK_NULL_HANDLE;   // rewrite binding 2 only on change
+    VkPipelineLayout       pipeline_layout = VK_NULL_HANDLE;
+    VkPipeline             pipeline = VK_NULL_HANDLE;
+    bool                   noise_ready = false;
+    VkSampler              sampler = VK_NULL_HANDLE;   // linear + REPEAT (tileable noise)
+};
+
+} // namespace vibe
+
+----- END SOURCE src/engine/vk_engine/state/clouds.h -----
+
+================================================================================
+REPO leoawen/volumetric_cloud_atmosphere_scattering
+COMMIT 776e26865b4b01e789f5be28dffd4d39055e3acf
+Upstream credited in Vibe cloud shader (MIT, Copyright 2025 leoawen in shader header; current upstream license names Leonardo Soares Gonçalves 2026). Preserve both notices; exact historical upstream revision not established.
+LICENSE https://github.com/leoawen/volumetric_cloud_atmosphere_scattering/blob/776e26865b4b01e789f5be28dffd4d39055e3acf/LICENSE
+BLOB b6f66537731462fb4ccb77b3da2ae2adb51816ed
+MIT License
+
+Copyright (c) 2026 Leonardo Soares Gonçalves
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+================================================================================
+REPO Gaxil/Unity-InteriorMapping
+COMMIT 78194254efe646aee5c9784dc23338a263c14343
+Texture-based interior mapping, layered decoration and blinds; port math, not Unity macros.
+LICENSE https://github.com/Gaxil/Unity-InteriorMapping/blob/78194254efe646aee5c9784dc23338a263c14343/LICENSE
+BLOB 46755354fef0da656dccac357b5cfca18ff5c371
+MIT License
+
+Copyright (c) 2018 Gaxil
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----- BEGIN SOURCE Assets/Shaders/InteriorMapping.shader -----
+https://github.com/Gaxil/Unity-InteriorMapping/blob/78194254efe646aee5c9784dc23338a263c14343/Assets/Shaders/InteriorMapping.shader
+BLOB f7d1b2ef5e61ec1dfb75fa42feb5883ac5b80b8d
+﻿// The MIT License
+// Copyright © 2013 Gil Damoiseaux
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software 
+// and associated documentation files (the "Software"), to deal in the Software without restriction, 
+// including without limitation the rights to use, copy, modify, merge, publish, distribute, 
+// sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is 
+// furnished to do so, subject to the following conditions: The above copyright notice and this
+// permission notice shall be included in all copies or substantial portions of the Software. 
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT 
+// NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. 
+// IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, 
+// WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH 
+// THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Shader "Custom/InteriorMapping"
+{
+	Properties
+	{
+		_WindowAlbedo ("Window Albedo", 2D) = "white" { }
+		[NoScaleOffset]_WindowRMW ("Window Rough/Metal/Window", 2D) = "white" { }
+		[NoScaleOffset]_WindowNormal ("Window normal", 2D) = "white" { }
+		[NoScaleOffset]_AlbedoAtlas ("Albedo Atlas", 2D) = "white" { }
+		[NoScaleOffset]_DecorationAtlas ("Decoration Atlas", 2D) = "white" { }
+		
+		[Header(Room topology)]
+		_RoomDepth("Room depth", Range( 0.25 , 5)) = 2
+		[IntRange]_RoomWidth("Room width", Range( 1 , 50)) = 4
+		[IntRange]_RoomOffset("Room offset", Range( 0 , 50)) = 0
+		// _RoomWidth("Room width", Range( 1 , 50)) = 4
+		// _RoomOffset("Room offset", Range( 0 , 50)) = 0
+		[Toggle] _Corridor("Has corridor ?", Float) = 0
+		_CorridorDepth("Corridor depth", Range( 0.25 , 10)) = 5
+
+		[Header(Room lighting)]
+		[Toggle] _DirectLighting("Has direct lighting ?", Float) = 1
+		[Toggle] _GlobalShadows("Has global shadows ?", Float) = 1
+		_RoomMaxAmbient("Room max ambient", Range( 0.0 , 0.75)) = 0.25
+		_RoomMinAmbient("Room min ambient", Range( 0.0 , 0.75)) = 0.125
+		_CorridorMaxAmbient("Corridor max ambient", Range( 0.0 , 0.75)) = 0.5
+		_CorridorMinAmbient("Corridor min ambient", Range( 0.0 , 0.75)) = 0.25
+		_SunIntensity("Sun intensity", Range( 1.0 , 4.0)) = 2.0
+		_DepthFade("Depth fade distance", Range( 1.0 , 20)) = 2
+
+		[Header(Visuals)]
+		_RandomSeed("Random seed", Range( 0.0 , 1000.0)) = 0.0
+		_RefractionIntensity("Refraction intensity", Range( 0.0 , 1.0)) = 0.05
+		_WindowsReflectionBoost("Windows reflexion boost", Range( 0.0 , 10.0)) = 2.0
+		_WindowsTint("Windows tint", Color) = (0.9, 0.9, 0.9)
+		_Fresnel("Windows fresnel", Range(0.1, 10)) = 0.5
+		_TextureUnitSize("Size of texture in world unit", Float) = 0.2666666
+		[IntRange]_BlindsVariations("Blinds variations", Range( 1 , 4)) = 3
+		[Toggle] _Decorations("Back walls has random decorations?", Float) = 0
+		_DecorationChance("Chance of decoration", Range(0.0, 1)) = 0.25
+
+		[Header(Extra)]
+		[Toggle] _Sphere("Has a sphere per room?", Float) = 0
+		[HDR]_SphereColor("Sphere color", Color) = (1.9, 1.9, 1.9)
+		_LinearAttenuation("Linear attenuation", Range(0.0, 50)) = 1
+		_SquareAttenuation("Linear attenuation", Range(0.0, 50)) = 5
+		_AnimationSpeed("Animation speed", Range(-2.0, 2)) = 1
+
+	}
+	
+	SubShader
+	{
+		Tags{ "RenderType" = "Opaque"  "Queue" = "Geometry+0" "IsEmissive" = "true"  }
+		Cull Back
+		CGPROGRAM
+		
+		#include "Shadows.cginc"
+		#include "UnityCG.cginc"
+		#include "UnityPBSLighting.cginc"
+		#include "Lighting.cginc"
+
+
+
+		#pragma surface surf Standard keepalpha fullforwardshadows 
+		#pragma shader_feature _CORRIDOR_ON
+		#pragma shader_feature _DIRECTLIGHTING_ON
+		#pragma shader_feature _GLOBALSHADOWS_ON
+		#pragma shader_feature _SPHERE_ON
+		#pragma shader_feature _DECORATIONS_ON
+
+		#pragma target 5.0
+		
+		sampler2D _WindowAlbedo;
+		sampler2D _AlbedoAtlas;
+		sampler2D _DecorationAtlas;
+		sampler2D _LightAtlas;
+		sampler2D _WindowRMW;
+		sampler2D _WindowNormal;
+		
+		float _RoomWidth;
+		float _RoomDepth;
+		float _RoomOffset;
+		float _DepthFade;
+		float _Corridor;
+		float _CorridorDepth;
+		float _RefractionIntensity;
+		float _BlindsVariations;
+		float _RandomSeed;
+		float _RoomMaxAmbient;
+		float _RoomMinAmbient;
+		float _CorridorMaxAmbient;
+		float _CorridorMinAmbient;
+		float _SunIntensity;
+		float _WindowsReflectionBoost;
+		float3 _WindowsTint;
+		float _Fresnel;
+		float _TextureUnitSize;
+		float3 _SphereColor;
+		float _LinearAttenuation;
+		float _SquareAttenuation;
+		float _AnimationSpeed;
+		float _DecorationChance;
+
+		struct Input
+		{
+			float3 worldNormal;
+			float2 uv_WindowAlbedo;
+			float3 viewDir;
+			float3 worldPos;
+			float4 screenPos;
+			
+			half3 internalSurfaceTtoW0; 
+			half3 internalSurfaceTtoW1; 
+			half3 internalSurfaceTtoW2;
+		};
+
+		// Random/hash function by Inigo Quilez
+		// see https://www.shadertoy.com/view/4sfGzS for more details
+		float random(float2 p)
+		{
+			p += _RandomSeed.xx;
+			p  = frac( p*0.3183099+.1 );
+			p *= 17.0;
+			return frac( p.x*p.y*(p.x+p.y) );
+		}
+		
+		void surf(Input IN, inout SurfaceOutputStandard o)
+		{
+			o.Normal = float3(0,0,1);
+			float3 normal = UnpackNormal( tex2D( _WindowNormal, IN.uv_WindowAlbedo) );
+			float3 viewDir = normalize(IN.viewDir.xyz + _RefractionIntensity * float3(normal.x, normal.y, 0.0f));
+			float3 color = 0.0.xxx;
+			
+			float3 positionCell = float3(frac(IN.uv_WindowAlbedo), 0.0f);
+			float2 indexCell = floor(IN.uv_WindowAlbedo)+float2(floor(_RoomOffset), 0.0f);
+		
+			float cellCount = floor(_RoomWidth);		
+			float leftShift = fmod(indexCell.x, cellCount);
+			float rightShift = cellCount - leftShift-1;
+			#ifdef _CORRIDOR_ON
+				float cellCountPerRoom = cellCount-1;
+				float firstCell = step(leftShift, 0.5f);
+				rightShift *= (1-firstCell);
+				leftShift = max(0, leftShift-1);
+			#else
+				float cellCountPerRoom = cellCount;
+				float firstCell = 0.0f;
+			#endif
+
+			float randomFromCell = random(float2(floor(indexCell.x/cellCount),indexCell.y));		
+			float blindsModel = fmod(floor(randomFromCell*37), _BlindsVariations);
+			#ifdef _CORRIDOR_ON
+			blindsModel = lerp(blindsModel, 0, firstCell);
+			#endif
+
+			float3 normalWS = WorldNormalVector( IN, float3( 0, 0, 1 ) );
+			float3 tangentWS = WorldNormalVector( IN, float3( 1, 0, 0 ) );
+			float3 bitangentWS = WorldNormalVector( IN, float3( 0, 1, 0 ) );
+			float3x3 worldToTangent = float3x3( tangentWS, bitangentWS, normalWS );
+
+			float3 positionWS = IN.worldPos;
+			float3 lightDirWS = UnityWorldSpaceLightDir( positionWS );
+			// Light dir in tangent/cell space
+			float3 lightDirCell = normalize(mul( worldToTangent, normalize(lightDirWS) ));
+
+			////////////////////////////////////////////
+			// Interior mapping intersections
+			////////////////////////////////////////////
+			float4 uvMaxDist = float4(1.0f, 1.0f, 1.0f, 100.0f);
+
+			// Ground
+			float isGroundVisible = step( 0.0f, viewDir.y );
+			float distToGround = (positionCell.y / viewDir.y);
+			float3 intersectPos = positionCell - distToGround * viewDir;
+			uvMaxDist = lerp(uvMaxDist, float4(frac(intersectPos.x), frac(-intersectPos.z), 0.0f, distToGround), step(distToGround, uvMaxDist.w) * isGroundVisible);	
+
+			// Roof
+			float isRoofVisible = 1.0f - isGroundVisible;
+			float distToRoof = (-(1.0f-positionCell.y) / viewDir.y);
+			intersectPos = positionCell - distToRoof * viewDir;
+			uvMaxDist = lerp(uvMaxDist, float4(1.0f+frac(intersectPos.x), frac(-intersectPos.z), 0.0f, distToRoof), step(distToRoof, uvMaxDist.w) * isRoofVisible);	
+
+			// Left wall
+			float isLeftVisible = step( 0.0f, viewDir.x );
+			float distToLeft = ((positionCell.x+leftShift) / viewDir.x);
+			intersectPos = positionCell - distToLeft * viewDir;
+			uvMaxDist = lerp(uvMaxDist, float4(2.0f+frac(intersectPos.z*0.5f), intersectPos.y, 0.0f, distToLeft), step(distToLeft, uvMaxDist.w) * isLeftVisible);
+
+			// Right wall
+			float isRightVisible = 1.0f - isLeftVisible;
+			float distToRight = (-(1.0f-positionCell.x+rightShift) / viewDir.x);
+			intersectPos = positionCell - distToRight * viewDir;
+			uvMaxDist = lerp(uvMaxDist, float4(2.0f+frac(intersectPos.z*0.5f), intersectPos.y, 0.0f, distToRight), step(distToRight, uvMaxDist.w) * isRightVisible);
+
+			// Back wall
+			#ifdef _CORRIDOR_ON
+				float cellDepth = lerp(_RoomDepth, _CorridorDepth, firstCell);
+			#else
+				float cellDepth = _RoomDepth;
+			#endif
+			float distToBack = cellDepth / viewDir.z;
+			intersectPos = positionCell - distToBack * viewDir;
+
+			#ifdef _DECORATIONS_ON
+			float4 decorations = 0.0.xxxx;
+			float2 uniqueCellWallID = indexCell + float2(floor(intersectPos.x), 0.0f);
+			float decorationRandom = random(uniqueCellWallID);
+			float decorationModel;
+			float decorationChance = modf(decorationRandom*4.0f, decorationModel);
+			decorations = tex2D(_DecorationAtlas, float2(frac(intersectPos.x)*0.25f + decorationModel*0.25f, intersectPos.y)) * step(distToBack, uvMaxDist.w) * (1.0f-firstCell) * step(decorationChance, _DecorationChance);
+			#endif
+
+			uvMaxDist = lerp(uvMaxDist, float4(3.0f+frac(intersectPos.x*0.5f), intersectPos.y, 0.0f, distToBack), step(distToBack, uvMaxDist.w));
+
+			
+			#ifdef _SPHERE_ON
+			float sphereTime = (_Time.y*_AnimationSpeed + randomFromCell*10.0f)*5.0f;
+			float sphereRadius = 0.125f;		
+			float pingPong = 2.0f*abs(0.5f - frac(0.05f*sphereTime+0.25f));
+			float3 sphereCenter = float3(-leftShift + lerp(sphereRadius, cellCountPerRoom-sphereRadius, pingPong), 
+										sphereRadius+abs(sin(sphereTime))*0.5f, -1.5f);
+			{
+				float3 oc = positionCell - sphereCenter;
+				float b = dot(oc, -viewDir);
+				float c = dot(oc, oc) - sphereRadius*sphereRadius;
+				float h = b*b - c;
+				float distToSphere = 0.0f;
+				if ((h>=0) && (firstCell==0.0f))
+				{
+					h = sqrt(h);
+					distToSphere = min(-b-h, -b+h);
+
+					#ifdef _DECORATIONS_ON
+					decorations *= step(uvMaxDist.w, distToSphere);
+					#endif
+
+					uvMaxDist = lerp(uvMaxDist, float4(0.0f, 0.0f, 1.0f, distToSphere), step(distToSphere, uvMaxDist.w));
+				}
+			}
+			#endif
+
+			float roomModel = lerp(-floor(random(float2(1000.0f,indexCell.y))*3.0f), 1.0f, firstCell);
+
+			////////////////////////////////////////////
+			// Windows/ Direct light
+			////////////////////////////////////////////
+			float directLight = 0.0f;
+
+			#ifdef _DIRECTLIGHTING_ON
+			intersectPos = positionCell - uvMaxDist.w * viewDir;	// Final intersect position in TS
+
+			float lightBackDistance = intersectPos.z/lightDirCell.z;	// Distance from interior to window in the light direction
+			float2 shadowsUV = float2(									// Intersection position between window
+				intersectPos.x - lightBackDistance*lightDirCell.x,		// plane and ray from interior position and 
+				intersectPos.y - lightBackDistance*lightDirCell.y);		// light direction
+			shadowsUV.y = saturate(shadowsUV.y);						// Avoid light leaking from other floors
+			directLight = 1.0f-tex2Dlod(_WindowAlbedo, float4(float2(0.0f, 0.75f-0.25f*blindsModel) + frac(shadowsUV.xy)*float2(1.0f, 0.25f), 0.0f, clamp(abs(lightBackDistance)*2, 0, 4))).a;
+			// Avoid light leaking from adjacent rooms on the right
+			#ifdef _CORRIDOR_ON
+				directLight*=step(shadowsUV.x+leftShift, lerp(cellCount-1, 1, firstCell));
+			#else
+				directLight*=step(shadowsUV.x+leftShift, cellCount);							
+			#endif
+			// Avoid light leaking from adjacent rooms on the left
+			directLight*=step(0, shadowsUV.x+leftShift);
+			// Avoid light coming from behind
+			directLight*=step(0.0f, lightDirCell.z);				
+			#endif
+
+			////////////////////////////////////////////
+			// Ambient and final light computation
+			////////////////////////////////////////////
+			float externalLightIntensity = dot(lightDirCell, float3(0.0f, 0.0f, 1.0f));
+			float ambientLevel = smoothstep(0.0f, 0.85f, externalLightIntensity);
+			float fresnel = pow (saturate(dot(viewDir, float3(0.0f, 0.0f, 1.0f))),_Fresnel);
+
+			uvMaxDist.y += roomModel;
+			color = tex2Dgrad(_AlbedoAtlas, float2(0.0f, 0.25f) + uvMaxDist.xy*0.25f, ddx(IN.uv_WindowAlbedo), ddy(IN.uv_WindowAlbedo));
+			color *= saturate(1.0f - uvMaxDist.w/_DepthFade);	
+
+			#ifdef _DECORATIONS_ON
+			color = lerp(color, decorations.rgb, decorations.a);
+			#endif
+
+		
+			#if (_DIRECTLIGHTING_ON && _GLOBALSHADOWS_ON)
+
+			float3 shadowPosition = positionWS - normalize(UnityWorldSpaceViewDir( positionWS )) * uvMaxDist.w * _TextureUnitSize
+											- normalize(lightDirWS) * lightBackDistance * _TextureUnitSize;
+			float shadowAttenuation = GetSunShadowsAttenuation_PCF5x5(shadowPosition, IN.screenPos.z, 0).x;		// Access shadow map
+
+			directLight*=shadowAttenuation;
+			#endif
+
+			float ambient = lerp(_RoomMinAmbient, _RoomMaxAmbient, ambientLevel);
+			#ifdef _CORRIDOR_ON
+			ambient = lerp(ambient, lerp(_CorridorMinAmbient, _CorridorMaxAmbient, ambientLevel), firstCell);
+			#endif
+
+			#ifdef _SPHERE_ON
+			float distanceToSphere = length(sphereCenter-intersectPos);
+			float attenuation = 1.0f/(1.0f + _LinearAttenuation*distanceToSphere + _SquareAttenuation*distanceToSphere*distanceToSphere);
+			color = color * lerp(_SunIntensity, ambient, 1.0f-directLight) + 
+					color * attenuation * _SphereColor * (1.0f-firstCell);
+			#else
+			color *= lerp(_SunIntensity, ambient, 1.0f-directLight);
+			#endif
+
+			////////////////////////////////////////////
+			// Main textures 
+			////////////////////////////////////////////
+			float3 windowsRMW = tex2D(_WindowRMW, IN.uv_WindowAlbedo);
+			o.Smoothness = 1.0f-windowsRMW.r;
+			float4 window = tex2Dgrad(_WindowAlbedo, float2(0.0f, 0.75f-0.25f*blindsModel) + float2(positionCell.x, positionCell.y*0.25f), ddx(IN.uv_WindowAlbedo*float2(1.0f, .25f)), ddy(IN.uv_WindowAlbedo*float2(1.0f, .25f)));
+			o.Emission = fresnel*_WindowsTint * color * (1.0f-window.a);
+			o.Albedo = window.rgb * window.a * (lerp(_WindowsTint, 1.0.xxx,windowsRMW.b));
+			o.Metallic = windowsRMW.g;
+			o.Occlusion = lerp(1.0f + _WindowsReflectionBoost*(1.0f-fresnel)*smoothstep(0.0f, 0.35f, externalLightIntensity), 1.0f, windowsRMW.b) ;
+			o.Normal = lerp(float3(0.0f, 0.0f, 1.0f), normal,windowsRMW.b);
+
+		}
+
+		ENDCG
+		
+	}
+	FallBack "Diffuse"
+}
+----- END SOURCE Assets/Shaders/InteriorMapping.shader -----
+
+================================================================================
+REPO shadow-kernel/Vortex-Engine
+COMMIT 2fb0ac869577041168d4db327e4e22a4bc7758dd
+C# editor selection and undo interfaces. Reference only for existing C++/ImGui architecture. Vortex own-source MIT; third-party components not included.
+LICENSE https://github.com/shadow-kernel/Vortex-Engine/blob/2fb0ac869577041168d4db327e4e22a4bc7758dd/LICENSE
+BLOB 01ee810de0edb97f3fe933928c160e1a3de10678
+MIT License
+
+Copyright (c) 2026 shadow-kernel and the Vortex Engine contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+This license covers Vortex Engine's own source code. Vortex bundles or links
+several third-party components under their own (permissive) licenses, and can
+optionally use NVIDIA DLSS/Streamline, which is governed by NVIDIA's separate
+proprietary license. See THIRD-PARTY-NOTICES.md for the full list and terms.
+
+
+----- BEGIN SOURCE Editor/Core/Services/SelectionService.cs -----
+https://github.com/shadow-kernel/Vortex-Engine/blob/2fb0ac869577041168d4db327e4e22a4bc7758dd/Editor/Core/Services/SelectionService.cs
+BLOB 9de5e5043d6118b5e1616f48114f1bffb4ae49e6
+using System;
+using Editor.Core.Data;
+using Editor.ECS;
+
+namespace Editor.Core.Services
+{
+    /// <summary>
+    /// Centralized service for managing selection state across the editor.
+    /// Allows different views to communicate about what is selected.
+    /// </summary>
+    public class SelectionService
+    {
+        private static SelectionService _instance;
+        public static SelectionService Instance
+        {
+            get
+            {
+                if (_instance == null)
+                    _instance = new SelectionService();
+                return _instance;
+            }
+        }
+
+        private GameEntity _selectedEntity;
+        private Scene _selectedScene;
+
+        public event EventHandler<SelectionEventArgs> SelectionChanged;
+
+        private SelectionService() { }
+
+        /// <summary>
+        /// Currently selected entity.
+        /// </summary>
+        public GameEntity SelectedEntity
+        {
+            get => _selectedEntity;
+            set
+            {
+                if (_selectedEntity != value)
+                {
+                    _selectedEntity = value;
+                    OnSelectionChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Currently selected scene.
+        /// </summary>
+        public Scene SelectedScene
+        {
+            get => _selectedScene;
+            set
+            {
+                if (_selectedScene != value)
+                {
+                    _selectedScene = value;
+                    OnSelectionChanged();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Select an entity.
+        /// If entity is locked to parent, select the parent instead.
+        /// </summary>
+        public void Select(GameEntity entity)
+        {
+            // If entity is locked to parent, select the parent instead
+            var targetEntity = GetSelectableEntity(entity);
+            
+            _selectedEntity = targetEntity;
+            _selectedScene = targetEntity?.Scene;
+            OnSelectionChanged();
+        }
+
+        /// <summary>
+        /// Gets the selectable entity (walks up hierarchy if locked to parent).
+        /// </summary>
+        private GameEntity GetSelectableEntity(GameEntity entity)
+        {
+            if (entity == null)
+                return null;
+            
+            // Walk up the hierarchy until we find an entity that's not locked
+            while (entity != null && entity.IsLockedToParent && entity.Parent != null)
+            {
+                entity = entity.Parent;
+            }
+            
+            return entity;
+        }
+
+        /// <summary>
+        /// Select a scene.
+        /// </summary>
+        public void Select(Scene scene)
+        {
+            _selectedScene = scene;
+            _selectedEntity = null;
+            OnSelectionChanged();
+        }
+
+        /// <summary>
+        /// Clear selection.
+        /// </summary>
+        public void ClearSelection()
+        {
+            _selectedEntity = null;
+            _selectedScene = null;
+            OnSelectionChanged();
+        }
+
+        private void OnSelectionChanged()
+        {
+            SelectionChanged?.Invoke(this, new SelectionEventArgs
+            {
+                SelectedEntity = _selectedEntity,
+                SelectedScene = _selectedScene
+            });
+        }
+
+        /// <summary>
+        /// Fired when a view explicitly asks the editor camera to frame an entity
+        /// (e.g. right after creating it). Deliberately separate from SelectionChanged
+        /// so the camera only moves on explicit focus, not on every click.
+        /// </summary>
+        public event EventHandler<SelectionEventArgs> FocusRequested;
+
+        /// <summary>
+        /// Request that the editor viewport frame the given entity.
+        /// </summary>
+        public void RequestFocus(GameEntity entity)
+        {
+            if (entity == null) return;
+            FocusRequested?.Invoke(this, new SelectionEventArgs
+            {
+                SelectedEntity = entity,
+                SelectedScene = entity.Scene
+            });
+        }
+
+        /// <summary>
+        /// Event fired when the selected entity's transform is modified (e.g., during gizmo drag).
+        /// </summary>
+        public event EventHandler<TransformChangedEventArgs> TransformChanged;
+
+        /// <summary>
+        /// Notify that the selected entity's transform has changed.
+        /// Call this during gizmo dragging to update the inspector in real-time.
+        /// </summary>
+        public void NotifyTransformChanged()
+        {
+            if (_selectedEntity != null)
+            {
+                TransformChanged?.Invoke(this, new TransformChangedEventArgs
+                {
+                    Entity = _selectedEntity
+                });
+            }
+        }
+    }
+
+    /// <summary>
+    /// Event args for selection changes.
+    /// </summary>
+    public class SelectionEventArgs : EventArgs
+    {
+        public GameEntity SelectedEntity { get; set; }
+        public Scene SelectedScene { get; set; }
+    }
+
+    /// <summary>
+    /// Event args for transform changes.
+    /// </summary>
+    public class TransformChangedEventArgs : EventArgs
+    {
+        public GameEntity Entity { get; set; }
+    }
+}
+
+----- END SOURCE Editor/Core/Services/SelectionService.cs -----
+
+----- BEGIN SOURCE Editor/Core/UndoRedo/IUndoableCommand.cs -----
+https://github.com/shadow-kernel/Vortex-Engine/blob/2fb0ac869577041168d4db327e4e22a4bc7758dd/Editor/Core/UndoRedo/IUndoableCommand.cs
+BLOB c5c169e9cf4f9993884ffb3286772d1f30cc597d
+﻿using System;
+
+namespace Editor.Core.UndoRedo
+{
+    /// <summary>
+    /// Interface für alle rückgängig machbaren Befehle im Editor.
+    /// Implementiert das Command Pattern für Undo/Redo Funktionalität.
+    /// </summary>
+    public interface IUndoableCommand
+    {
+        /// <summary>
+        /// Eindeutiger Name des Befehls für Anzeigezwecke.
+        /// </summary>
+        string Name { get; }
+
+        /// <summary>
+        /// Führt den Befehl aus.
+        /// </summary>
+        void Execute();
+
+        /// <summary>
+        /// Macht den Befehl rückgängig.
+        /// </summary>
+        void Undo();
+
+        /// <summary>
+        /// Führt den Befehl erneut aus (nach einem Undo).
+        /// Standard-Implementation ruft Execute() auf.
+        /// </summary>
+        void Redo();
+
+        /// <summary>
+        /// Gibt an, ob dieser Befehl mit dem vorherigen zusammengeführt werden kann.
+        /// Nützlich für kontinuierliche Änderungen wie Slider-Bewegungen.
+        /// </summary>
+        bool CanMergeWith(IUndoableCommand other);
+
+        /// <summary>
+        /// Führt diesen Befehl mit einem anderen zusammen.
+        /// Gibt den zusammengeführten Befehl zurück.
+        /// </summary>
+        IUndoableCommand MergeWith(IUndoableCommand other);
+    }
+}
+
+----- END SOURCE Editor/Core/UndoRedo/IUndoableCommand.cs -----
+
+BATCH 1: 9 source files. Missing: none.
