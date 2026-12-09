@@ -75,6 +75,34 @@ def variation_of(settings):
                 seed=int(getattr(settings, "var_seed", 0)) & 0xFFFF)
 
 
+def window_of(settings):
+    """V1.5: the material's `window` record (native interior-mapped Window material), or None when off."""
+    if not getattr(settings, "window", False):
+        return None
+    clamp = lambda v, lo, hi: round(min(max(float(v), lo), hi), 6)
+    return {"type": str(getattr(settings, "window_type", "residential")),
+            "room_depth_m": clamp(getattr(settings, "window_depth", 4.5), 1.0, 20.0),
+            "room_width_m": clamp(getattr(settings, "window_width", 3.6), 1.0, 20.0),
+            "room_height_m": clamp(getattr(settings, "window_height", 2.8), 2.0, 8.0),
+            "lit_fraction": clamp(getattr(settings, "window_lit", 0.55), 0.0, 1.0),
+            "seed": int(getattr(settings, "window_seed", 0)) & 0xFFFF,
+            "mapping": str(getattr(settings, "window_mapping", "uv"))}
+
+
+def window_library_record(record, window):
+    """A library record turned into a Window material: its own deterministic id/name (the shared record is
+    unchanged), opaque (the glass is shaded, not blended)."""
+    import hashlib
+    import uuid
+    key = json.dumps(window, sort_keys=True, separators=(",", ":"))
+    out = dict(record)
+    out["id"] = str(uuid.uuid5(uuid.UUID(record["id"]), "window:" + key))
+    out["name"] = f"{record['name']}_window{hashlib.sha256(key.encode()).hexdigest()[:6]}"
+    out["window"] = dict(window)
+    out["alpha"] = "opaque"
+    return out
+
+
 def varied_library_record(record, variation):
     """A starter-library record with surface variation: a deterministic id and name of its own (uuid5 of the
     library id and the parameters), so the shared library record used elsewhere (geo-generated chunks, other

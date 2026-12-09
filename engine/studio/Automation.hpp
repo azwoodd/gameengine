@@ -252,6 +252,7 @@ struct Automation {
                 if (s.contains("collision")) diagnostics.physics_debug = s["collision"].get<bool>();
                 if (s.contains("map")) panel.show_map = s["map"].get<bool>();
                 if (s.contains("diagnostics")) diagnostics.visible = s["diagnostics"].get<bool>();
+                if (s.contains("time")) game.set_time_of_day(s["time"].get<float>());  // hours, 0..24
                 record(s, true, s, wall);
             } else if (what == "tool") {  // {"tool": "select|move|rotate|scale", "local": bool, "snap": bool}
                 const auto t = s.value("tool", std::string(tool_name(panel.gizmo.tool)));

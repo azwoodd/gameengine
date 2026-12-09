@@ -111,6 +111,9 @@ cbuffer cbMaterial
     // V1.4 Phase T.7: procedural world-space surface variation. [0] = macro, wear, damp, detail amounts (0..1;
     // all zero = off), [1] = 1 / macro feature size (1/m), seed.
     float4 g_Var[2];
+    // V1.5 native Window material (WINDOW=1 pipeline): (1, room depth m, width m, height m), (type, lit fraction,
+    // seed, mapping 0 = one room per UV square / 1 = world grid). Zero for every other material.
+    float4 g_Window[2];
 #endif
 };
 #define UVX(R, uv) float2(dot(R[0].xyz, float3(uv, 1.0)), dot(R[1].xyz, float3(uv, 1.0)))
@@ -412,9 +415,198 @@ float4 Shade(PSIn i, bool frontFace)
     return float4(Tonemap(color), base.a);
 }
 
+#if WINDOW
+// V1.5 native interior-mapped window (ported from holoduke/vibe shaders/interior_window.glsl @fe8c16c, MIT;
+// ray-box room after van Dongen 2008; layered decoration idea from Gaxil/Unity-InteriorMapping @7819425, MIT).
+// A flat window pane shows a room behind it: back wall, side walls, floor, ceiling and furniture planes are
+// met by the eye ray in the room's own box, by arithmetic - no geometry, no textures. Room identity comes from
+// the window's world position (stable for a placement), so neighbouring windows differ.
+// g_Window[0] = (1, depth m, width m, height m); g_Window[1] = (type, lit fraction, seed, mapping 0 uv / 1 world)
+// type: 0 residential mix, 1 living, 2 bedroom, 3 kitchen, 4 office, 5 shop, 6 cafe, 7 commercial mix.
+float IwHash(float2 p)
+{
+    float3 q = frac(float3(p.xyx) * float3(0.1031, 0.1030, 0.0973));
+    q += dot(q, q.yzx + 33.33);
+    return frac((q.x + q.y) * q.z);
+}
+float3 IwDayLight(float3 Ng)
+{
+    float sunIn = 0.15 + 0.85 * saturate(dot(Ng, g_SunDir.xyz));
+    return g_SunColor.rgb * g_SunDir.w * sunIn * 0.35 + 0.5 * lerp(g_SkyHorizon.rgb, g_SkyZenith.rgb, 0.5);
+}
+float IwBox(float2 q, float2 c, float2 h) { return step(abs(q.x - c.x), h.x) * step(abs(q.y - c.y), h.y); }
+// One furniture plane parallel to the glass at depth z (0..1). Returns 1 where it covers, colour in c.
+float IwPlane(float3 ro, float3 rd, float z, float t, out float3 fh) { float tf = z / rd.z; fh = ro + rd * tf; return step(tf, t); }
+
+float3 InteriorRoom(float3 ro, float3 rd, float4 h, int type, float night, float3 dayLight, float lit, out float blindOut)
+{
+    float tx = rd.x > 0.0 ? (1.0 - ro.x) / rd.x : (rd.x < 0.0 ? -ro.x / rd.x : 1e9);
+    float ty = rd.y > 0.0 ? (1.0 - ro.y) / rd.y : (rd.y < 0.0 ? -ro.y / rd.y : 1e9);
+    float tz = 1.0 / rd.z;
+    float t = min(tz, min(tx, ty));
+    float3 hit = ro + rd * t;
+    // palettes per interior type: wall, floor, accent
+    float3 wall, floorC, accent;
+    if (type == 1)      { wall = lerp(float3(0.72, 0.66, 0.56), float3(0.55, 0.62, 0.58), h.y); floorC = float3(0.30, 0.20, 0.12); accent = lerp(float3(0.45, 0.18, 0.14), float3(0.20, 0.30, 0.45), h.z); }
+    else if (type == 2) { wall = lerp(float3(0.70, 0.68, 0.74), float3(0.78, 0.70, 0.62), h.y); floorC = float3(0.42, 0.36, 0.32); accent = lerp(float3(0.85, 0.83, 0.80), float3(0.40, 0.50, 0.62), h.z); }
+    else if (type == 3) { wall = float3(0.80, 0.80, 0.76); floorC = float3(0.36, 0.36, 0.38); accent = lerp(float3(0.30, 0.42, 0.40), float3(0.62, 0.55, 0.42), h.z); }
+    else if (type == 4) { wall = lerp(float3(0.62, 0.60, 0.56), float3(0.50, 0.56, 0.62), h.y * 0.6); floorC = float3(0.18, 0.19, 0.22); accent = float3(0.20, 0.14, 0.10); }
+    else if (type == 5) { wall = float3(0.86, 0.86, 0.84); floorC = float3(0.55, 0.55, 0.55); accent = lerp(float3(0.80, 0.25, 0.20), float3(0.20, 0.45, 0.75), h.z); }
+    else                { wall = lerp(float3(0.55, 0.42, 0.30), float3(0.30, 0.34, 0.30), h.y); floorC = float3(0.34, 0.24, 0.16); accent = float3(0.12, 0.12, 0.12); }
+    float3 col; float lamp = 0.0;
+    float2 q = hit.xy;
+    if (t == tz) {                                   // back wall: per-type decoration
+        col = wall;
+        if (type == 1) { if (IwBox(q, float2(0.30 + 0.4 * h.w, 0.55), float2(0.16, 0.10)) > 0.5) col = accent; }                 // picture
+        else if (type == 2) { if (IwBox(q, float2(0.5, 0.30), float2(0.32, 0.10)) > 0.5) col = float3(0.35, 0.25, 0.18); }     // headboard
+        else if (type == 3) {                                                                                                    // units + splashback
+            if (q.y < 0.30) col = accent * (0.8 + 0.2 * step(0.08, frac(q.x * 4.0)));
+            else if (q.y < 0.33) col = float3(0.75, 0.72, 0.68);
+            else if (q.y > 0.55 && q.y < 0.82) col = accent * (0.85 + 0.15 * step(0.06, frac(q.x * 4.0)));
+            else col = wall * (0.85 + 0.15 * step(0.1, frac(q.x * 12.0)) * step(0.1, frac(q.y * 12.0)));
+        }
+        else if (type == 4) { if (h.z < 0.45 && abs(q.x - (0.25 + 0.5 * h.w)) < 0.085 && q.y < 0.56) col = float3(0.20, 0.13, 0.08); }  // door
+        else if (type == 5) {                                                                                                    // shelves of goods
+            float band = frac(q.y * 5.0);
+            if (q.y < 0.9) col = band < 0.12 ? float3(0.85, 0.85, 0.85) : lerp(accent, wall, step(0.5, frac(q.x * 7.0 + floor(q.y * 5.0) * 0.37)) * 0.6);
+        }
+        else { if (IwBox(q, float2(0.5, 0.58), float2(0.22, 0.13)) > 0.5) col = float3(0.08, 0.10, 0.09); }                      // cafe board
+    } else if (t == ty) {
+        if (rd.y > 0.0) {                                                                                                         // ceiling
+            col = float3(0.78, 0.78, 0.76);
+            float2 g = frac(hit.xz * float2(4.0, 5.0)), c = floor(hit.xz * float2(4.0, 5.0));
+            if ((type == 4 || type == 5) && fmod(c.x + c.y, 2.0) < 0.5 && g.x > 0.12 && g.x < 0.88 && g.y > 0.2 && g.y < 0.8) lamp = 1.0;
+            if ((type == 6 || type <= 3) && length((hit.xz - float2(0.5, 0.5)) * float2(1.0, 1.4)) < 0.07) lamp = 1.0;      // pendant
+        } else col = floorC * (type == 1 || type == 2 ? (0.9 + 0.1 * step(0.5, frac(hit.x * 6.0))) : 1.0);                    // floor
+    } else col = wall * 0.88;                                                                                                     // side wall
+    col *= lerp(1.0, 0.55, saturate(hit.z)) * (0.75 + 0.25 * smoothstep(0.0, 0.12, min(min(hit.x, 1.0 - hit.x), min(hit.y, 1.0 - hit.y))));
+    // furniture planes, in front of whatever lies behind them
+    float3 fh;
+    if (type == 4) {                                                                                                              // desks + screens
+        if (IwPlane(ro, rd, 0.45, t, fh) > 0.5 && fh.x > 0.02 && fh.x < 0.98) {
+            float desk = step(fh.y, 0.20 + 0.06 * step(0.5, frac(fh.x * 3.0 + h.w))) * step(0.12, frac(fh.x * 3.0 + h.x));
+            float screen = step(abs(frac(fh.x * 3.0 + h.x) - 0.55), 0.10) * step(0.20, fh.y) * step(fh.y, 0.29);
+            if (desk > 0.5) col = lerp(float3(0.10, 0.08, 0.07), float3(0.30, 0.24, 0.18), h.z) * 0.8;
+            if (screen > 0.5) { col = float3(0.05, 0.05, 0.06); lamp = max(lamp, 0.35 * step(0.4, h.y)); }
+        }
+    } else if (type == 1) {                                                                                                       // sofa + lamp
+        if (IwPlane(ro, rd, 0.62, t, fh) > 0.5 && abs(fh.x - 0.5) < 0.34) {
+            if (fh.y < 0.20) col = accent * (0.7 + 0.3 * step(0.06, frac(fh.x * 3.0)));                                  // seat
+            else if (fh.y < 0.27 && abs(fh.x - 0.5) > 0.27) col = accent * 0.6;                                          // arms
+        }
+        if (IwPlane(ro, rd, 0.80, t, fh) > 0.5 && abs(fh.x - 0.9) < 0.05 && fh.y > 0.45 && fh.y < 0.58) { col = float3(1.0, 0.85, 0.6); lamp = max(lamp, 0.6); }
+    } else if (type == 2) {                                                                                                       // bed
+        if (IwPlane(ro, rd, 0.55, t, fh) > 0.5 && abs(fh.x - 0.5) < 0.30 && fh.y < 0.14) col = accent * (fh.y > 0.11 ? 1.05 : 0.85);
+    } else if (type == 3) {                                                                                                       // table
+        if (IwPlane(ro, rd, 0.50, t, fh) > 0.5 && abs(fh.x - 0.45) < 0.18 && fh.y < 0.19 && (fh.y > 0.16 || abs(abs(fh.x - 0.45) - 0.16) < 0.015)) col = float3(0.45, 0.32, 0.20);
+    } else if (type == 5) {                                                                                                       // counter + gondolas
+        if (IwPlane(ro, rd, 0.30, t, fh) > 0.5 && fh.x > 0.62 && fh.y < 0.26) col = float3(0.30, 0.30, 0.32);
+        if (IwPlane(ro, rd, 0.60, t, fh) > 0.5 && abs(fh.x - 0.35) < 0.14 && fh.y < 0.38) col = lerp(accent, float3(0.9, 0.9, 0.85), step(0.5, frac(fh.y * 9.0)) * 0.6);
+    } else {                                                                                                                      // cafe tables + chairs
+        if (IwPlane(ro, rd, 0.35, t, fh) > 0.5) {
+            float k = frac(fh.x * 2.5 + h.x);
+            if (fh.y < 0.19 && (abs(k - 0.5) < 0.16 && fh.y > 0.17 || abs(k - 0.5) < 0.02)) col = float3(0.40, 0.28, 0.17);
+            if (fh.y < 0.23 && abs(k - 0.15) < 0.05 && (fh.y < 0.12 || abs(k - 0.11) < 0.012)) col = float3(0.15, 0.12, 0.10);
+        }
+    }
+    // lighting: residential lights warm and lit by the hash, shops and cafes lit by day as well
+    float litNight = step(h.x, lit);
+    float3 tone = (type == 4) ? float3(0.82, 0.90, 1.0) : (type == 5 ? float3(0.95, 0.97, 1.0) : float3(1.0, 0.82, 0.60));
+    float level = lerp(0.45, 1.0, h.z);
+    float dayLamp = (type == 5 || type == 6) ? 1.0 : (type == 4 ? 0.6 : 0.0);
+    float3 roomDay = col * dayLight * 0.45 + col * tone * dayLamp * 0.35 + lamp * tone * 0.3 * step(h.w, 0.6 + 0.4 * dayLamp);
+    float3 roomNight = (litNight + dayLamp * (1.0 - litNight) * 0.6) * (col * tone * level * 0.55 + lamp * tone * level * 1.9)
+                     + col * g_SkyZenith.rgb * 0.25;                    // unlit rooms: a little of the night sky
+
+    blindOut = 0;
+    return lerp(roomDay, roomNight, night);
+}
+
+float4 WindowShade(PSIn i, bool frontFace)
+{
+    float3 Ng = normalize(i.Nrm);
+    if (!frontFace) Ng = -Ng;
+    float3 d = normalize(i.WPos);
+    float3 Pw = i.WPos + g_CameraPos.xyz;
+    float3 up = float3(0, 1, 0);
+    float3 T = cross(up, Ng);
+    T = dot(T, T) > 1e-4 ? normalize(T) : float3(1, 0, 0);
+    float3 room = max(g_Window[0].yzw, float3(1.0, 1.0, 1.0)).yzx;      // (width, height, depth)
+    float2 f;      // the pixel in its pane, 0..1 (x along the facade, y up)
+    float2 id;
+    float3 ro;     // where the pane's pixel lies on the room's front wall (room box 0..1)
+    if (g_Window[1].w > 0.5) {                                          // world grid: rooms tile the facade
+        float2 rc = float2(dot(Pw, T), Pw.y) / room.xy;
+        f = frac(rc); id = floor(rc) + floor(dot(Pw, Ng) * 0.5) * 17.0;
+        ro = float3(f, 0.0);
+    } else {
+        // Each 0..1 UV square is one pane. Its real size and corner come from the screen-space derivatives of the
+        // (affine) UVs, so a pane smaller than the room is a window in the room's front wall, with a sill below.
+        float2 dUx = ddx(i.UV), dUy = ddy(i.UV);
+        float3 dPx = ddx(i.WPos), dPy = ddy(i.WPos);
+        float det = dUx.x * dUy.y - dUy.x * dUx.y;
+        det = abs(det) < 1e-12 ? 1e-12 : det;
+        float3 dPdu = (dPx * dUy.y - dPy * dUx.y) / det;                // metres per UV unit, along u
+        float3 dPdv = (dPy * dUx.x - dPx * dUy.x) / det;                // along v (glTF v runs down)
+        float2 pane = min(float2(length(dPdu), length(dPdv)), room.xy);
+        f = float2(frac(i.UV.x), 1.0 - frac(i.UV.y));
+        float3 corner = Pw - dPdu * frac(i.UV.x) - dPdv * frac(i.UV.y);  // the pane's UV origin, stable per pane
+        float3 q = floor(corner * 2.0 + 0.5);
+        id = float2(q.x + q.y * 0.37, q.z + q.y * 1.91);
+        float sill = (room.y - pane.y) * 0.7;
+        ro = float3(0.5 + (f.x - 0.5) * pane.x / room.x, (sill + f.y * pane.y) / room.y, 0.0);
+    }
+    id += g_Window[1].z * 13.1;
+    float night = saturate(g_SunColor.w);
+    float3 rd = float3(dot(d, T), dot(d, up), dot(d, -Ng)) / room;
+    rd.z = max(rd.z, 1e-4);
+    float4 h = float4(IwHash(id), IwHash(id + 17.3), IwHash(id + 41.9), IwHash(id * 1.7 + 5.1));
+    int type = int(g_Window[1].x + 0.5);
+    if (type == 0) type = 1 + int(h.y * 2.999);                         // residential mix
+    if (type == 7) type = 4 + int(h.w * 2.999);                         // commercial mix
+    float3 dayLight = IwDayLight(Ng);
+    float blind;
+    float3 col = InteriorRoom(ro, rd, h, type, night, dayLight, g_Window[1].y, blind);
+    // window dressing: curtains in homes, blinds in offices
+    float3 fabric = lerp(float3(0.70, 0.66, 0.58), lerp(float3(0.50, 0.20, 0.18), float3(0.25, 0.35, 0.50), h.z), step(0.5, h.w));
+    float litNight = step(h.x, g_Window[1].y);
+    float3 back = lerp(dayLight * 0.35, float3(1.0, 0.82, 0.60) * litNight * 0.7, night);
+    if (type <= 3) {
+        float w = 0.10 + 0.22 * h.z * step(0.35, h.w);
+        float cover = max(step(f.x, w), step(1.0 - w, f.x)) + step(0.7, h.x) * step(0.75, h.w) * 1.0;  // a few closed
+        float folds = 0.82 + 0.18 * sin(f.x * 70.0 + h.y * 6.0);
+        col = lerp(col, fabric * back * folds, saturate(cover));
+    } else if (type == 4) {
+        float drop = step(0.62, h.w) * step(1.0 - 0.75 * (0.25 + 0.75 * h.z), f.y);
+        col = lerp(col, float3(0.70, 0.68, 0.62) * back * (0.85 + 0.15 * step(0.5, frac(f.y * 40.0))), drop);
+    }
+    // from afar: rooms average out (as smaller mips would), no crawling speckle
+    float farK = smoothstep(0.12, 0.5, max(fwidth(f.x) * 0.5, fwidth(f.y)));
+    float3 meanRoom = lerp(float3(0.50, 0.48, 0.44) * dayLight * 0.22, float3(1.0, 0.85, 0.65) * g_Window[1].y * 0.28, night);
+    col = lerp(col, meanRoom, farK);
+    // glass: tint (base colour = transmission), Fresnel mirror of the sky, sun glint
+    float cosv = saturate(dot(-d, Ng));
+    float F = 0.06 + 0.94 * pow(1.0 - cosv, 5.0);
+    float3 r = reflect(d, Ng);
+    float3 env = SkyColor(float3(r.x, max(r.y, -0.2), r.z)) * (r.y < 0.0 ? 0.35 : 1.0);
+    env += g_SunColor.rgb * g_SunDir.w * pow(saturate(dot(r, g_SunDir.xyz)), 600.0) * 6.0 * (1.0 - farK);
+    float3 glassT = g_BaseColor.rgb;
+    float3 color = col * pow(max(glassT, 1e-3), 2.0 - night) * (1.0 - F) + env * F * lerp(1.0, 0.25, night);
+    color += i.Extra.rgb;
+    color = ApplyFog(color, i.WPos);
+    if (g_Params2.y == 1.0) return float4(Ng * 0.5 + 0.5, 1.0);
+    if (g_Params2.y == 2.0) return float4(col, 1.0);
+    return float4(Tonemap(color), 1.0);
+}
+#endif
+
 float4 main(in PSIn i, bool frontFace : SV_IsFrontFace) : SV_TARGET
 {
+#if WINDOW
+    return WindowShade(i, frontFace);
+#else
     return Shade(i, frontFace);
+#endif
 }
 )";
 

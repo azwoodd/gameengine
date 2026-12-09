@@ -186,6 +186,21 @@
             "maximum": 20,
             "description": "V1.2 (ADR-021): glow = base colour x emissive, scaled by the runtime's night factor; absent = 0"
           },
+          "window": {
+            "type": "object",
+            "description": "V1.5 native interior-mapped Window material: rooms behind the glass, drawn by the runtime's WINDOW shader (no textures); base_color is the glass tint; opaque only",
+            "properties": {
+              "type": {"enum": ["residential", "living", "bedroom", "kitchen", "office", "shop", "cafe", "commercial"]},
+              "room_depth_m": {"type": "number", "minimum": 1, "maximum": 20},
+              "room_width_m": {"type": "number", "minimum": 1, "maximum": 20},
+              "room_height_m": {"type": "number", "minimum": 2, "maximum": 8},
+              "lit_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+              "seed": {"type": "integer", "minimum": 0, "maximum": 65535},
+              "mapping": {"enum": ["uv", "world"]}
+            },
+            "required": ["type", "room_depth_m", "room_width_m", "room_height_m", "lit_fraction", "seed", "mapping"],
+            "additionalProperties": false
+          },
           "variation": {
             "type": "object",
             "description": "V1.4 Phase T.7: procedural surface variation in world space (deterministic, seamless across chunks): macro colour/roughness, wear, dampness and detail-normal amounts 0..1, macro feature size scale_m, seed",

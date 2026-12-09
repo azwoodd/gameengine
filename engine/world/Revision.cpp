@@ -175,6 +175,29 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
                 d.variation[1][1] = float(number(field(v, "seed"), "variation seed", 0, 65535));
                 require(d.variation[1][1] == float(int(d.variation[1][1])), "variation seed: integer");
             }
+            if (m.contains("window")) {  // V1.5 native interior-mapped Window material
+                const json& w = m["window"];
+                require(w.is_object() && w.size() == 7, "window: type, room_depth_m, room_width_m, room_height_m, lit_fraction, seed, mapping");
+                static const char* kTypes[8] = {"residential", "living", "bedroom", "kitchen", "office", "shop", "cafe", "commercial"};
+                const json& type = field(w, "type");
+                require(type.is_string(), "window type: string");
+                int ti = -1;
+                for (int k = 0; k < 8; ++k)
+                    if (type.get<std::string>() == kTypes[k]) ti = k;
+                require(ti >= 0, "window type: residential, living, bedroom, kitchen, office, shop, cafe or commercial");
+                const json& mapping = field(w, "mapping");
+                require(mapping == "uv" || mapping == "world", "window mapping: uv or world");
+                d.window[0][0] = 1;
+                d.window[0][1] = float(number(field(w, "room_depth_m"), "window room_depth_m", 1, 20));
+                d.window[0][2] = float(number(field(w, "room_width_m"), "window room_width_m", 1, 20));
+                d.window[0][3] = float(number(field(w, "room_height_m"), "window room_height_m", 2, 8));
+                d.window[1][0] = float(ti);
+                d.window[1][1] = float(number(field(w, "lit_fraction"), "window lit_fraction", 0, 1));
+                d.window[1][2] = float(number(field(w, "seed"), "window seed", 0, 65535));
+                require(d.window[1][2] == float(int(d.window[1][2])), "window seed: integer");
+                d.window[1][3] = mapping == "world" ? 1.f : 0.f;
+                require(d.alpha == AlphaMode::Opaque, "window materials are opaque (the glass is shaded, not blended)");
+            }
             if (m.contains("terrain")) {  // V1.3 ADR-024
                 const json& tr = m["terrain"];
                 require(tr.is_object() && tr.contains("layers") && tr.contains("tile_m"), "terrain");

@@ -395,6 +395,9 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
         variation = matlib.variation_of(mat.bobbin)
         if variation:                     # V1.4 Phase T.7: a derived library record (the shared one is unchanged)
             record = matlib.varied_library_record(record, variation)
+        window = matlib.window_of(mat.bobbin)
+        if window:                        # V1.5 Window material
+            record = matlib.window_library_record(record, window)
         return record["id"], record, True
     analysis, plan, problems = custom_material_plan(mat)
     if problems:
@@ -431,6 +434,12 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
     variation = matlib.variation_of(settings)
     if variation:                        # V1.4 Phase T.7: procedural world-space surface variation
         record["variation"] = variation
+    window = matlib.window_of(settings)
+    if window:                           # V1.5 native interior-mapped Window material
+        record["window"] = window
+        record["alpha"] = "opaque"
+        notes.append(f"{mat.name}: Window material ({window['type']}, rooms {window['room_width_m']} x "
+                     f"{window['room_height_m']} x {window['room_depth_m']} m, {window['mapping']} mapping)")
     notes.extend(analysis.notes)
     return mid, record, False
 

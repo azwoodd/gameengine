@@ -108,6 +108,7 @@ struct MaterialCB {
     float material[4];
     float uv[3][2][4] = {{{1, 0, 0, 0}, {0, 1, 0, 0}}, {{1, 0, 0, 0}, {0, 1, 0, 0}}, {{1, 0, 0, 0}, {0, 1, 0, 0}}};
     float variation[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};  // V1.4 Phase T.7 (all zero: no variation)
+    float window[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};     // V1.5 Window material (WINDOW pipeline only)
 };
 struct TerrainCB {  // V1.3 ADR-024: MaterialCB followed by the layer factors (shader cbMaterial with TERRAIN=1)
     float base_color[4];
@@ -178,6 +179,7 @@ struct Renderer::Impl {
     RefCntAutoPtr<IPipelineState> pso[3];        // opaque, mask, blend
     RefCntAutoPtr<IPipelineState> pso_shadow, pso_shadow_mask, pso_water, pso_sky, pso_lines, pso_ui;
     RefCntAutoPtr<IPipelineState> pso_terrain;  // V1.3 ADR-024 (opaque, layered)
+    RefCntAutoPtr<IPipelineState> pso_window;   // V1.5 native interior-mapped Window material (opaque)
     RefCntAutoPtr<IShaderResourceBinding> srb_shadow, srb_sky, srb_lines;
     RefCntAutoPtr<IBuffer> cb_frame, cb_shadow, cb_sky, cb_ui;
     RefCntAutoPtr<IBuffer> instances, line_vb, ui_vb, ui_ib;
@@ -212,7 +214,7 @@ struct Renderer::Impl {
     bool create_device(SDL_Window* win);
     bool create_pipelines();
     RefCntAutoPtr<IShader> shader(SHADER_TYPE type, const char* name, const std::string& src, bool alpha_mask = false,
-                                  bool terrain = false);
+                                  bool terrain = false, bool window = false);
     RefCntAutoPtr<ITexture> solid_texture(std::uint8_t r, std::uint8_t g, std::uint8_t b, std::uint8_t a, const char* name);
     void compute_cascades();
     void draw_mesh_pass(Pass pass, const std::vector<std::pair<std::uint32_t, std::uint32_t>>& items);
@@ -378,7 +380,7 @@ bool Renderer::Impl::create_device(SDL_Window* win) {
 }
 
 RefCntAutoPtr<IShader> Renderer::Impl::shader(SHADER_TYPE type, const char* name, const std::string& src, bool alpha_mask,
-                                              bool terrain) {
+                                              bool terrain, bool window) {
     ShaderCreateInfo ci;
     ci.SourceLanguage = SHADER_SOURCE_LANGUAGE_HLSL;
     ci.Desc.ShaderType = type;
@@ -387,8 +389,9 @@ RefCntAutoPtr<IShader> Renderer::Impl::shader(SHADER_TYPE type, const char* name
     ci.EntryPoint = "main";
     ci.Source = src.c_str();
     ci.SourceLength = src.size();
-    ShaderMacro macros[] = {{"ALPHA_MASK", alpha_mask ? "1" : "0"}, {"TERRAIN", terrain ? "1" : "0"}};
-    ci.Macros = {macros, 2};
+    ShaderMacro macros[] = {{"ALPHA_MASK", alpha_mask ? "1" : "0"}, {"TERRAIN", terrain ? "1" : "0"},
+                            {"WINDOW", window ? "1" : "0"}};
+    ci.Macros = {macros, 3};
     RefCntAutoPtr<IShader> s;
     RefCntAutoPtr<IDataBlob> errors;
     device->CreateShader(ci, &s, &errors);
@@ -465,6 +468,7 @@ bool Renderer::Impl::create_pipelines() {
     auto ps_mesh = shader(SHADER_TYPE_PIXEL, "mesh PS", common + shaders::kMeshPS, false);
     auto ps_mask = shader(SHADER_TYPE_PIXEL, "mesh mask PS", common + shaders::kMeshPS, true);
     auto ps_terrain = shader(SHADER_TYPE_PIXEL, "terrain PS", common + shaders::kMeshPS, false, true);
+    auto ps_window = shader(SHADER_TYPE_PIXEL, "window PS", common + shaders::kMeshPS, false, false, true);
     auto vs_shadow = shader(SHADER_TYPE_VERTEX, "shadow VS", shaders::kShadowVS);
     auto ps_shadow_mask = shader(SHADER_TYPE_PIXEL, "shadow mask PS", shaders::kShadowMaskPS);
     auto vs_sky = shader(SHADER_TYPE_VERTEX, "sky VS", shaders::kSkyVS);
@@ -555,6 +559,28 @@ bool Renderer::Impl::create_pipelines() {
         pso[p]->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
         pso[p]->GetStaticVariableByName(SHADER_TYPE_PIXEL, "g_Shadow")->Set(shadow_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
     }
+    // V1.5 Window material: the opaque mesh pipeline (same layout, variables and samplers) with the WINDOW shader.
+    if (ps_window) {
+        GraphicsPipelineStateCreateInfo ci;
+        base_pipeline(ci, "mesh window");
+        ci.GraphicsPipeline.InputLayout = {mesh_layout, 8};
+        ci.GraphicsPipeline.RasterizerDesc.CullMode = CULL_MODE_BACK;
+        ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = True;
+        ci.pVS = vs_mesh;
+        ci.pPS = ps_window;
+        ci.PSODesc.ResourceLayout.Variables = mesh_vars;
+        ci.PSODesc.ResourceLayout.NumVariables = 4;
+        ci.PSODesc.ResourceLayout.ImmutableSamplers = mesh_samplers;
+        ci.PSODesc.ResourceLayout.NumImmutableSamplers = 4;
+        device->CreateGraphicsPipelineState(ci, &pso_window);
+        if (pso_window) {
+            pso_window->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
+            pso_window->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
+            if (auto* v = pso_window->GetStaticVariableByName(SHADER_TYPE_PIXEL, "g_Shadow"))
+                v->Set(shadow_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+        }
+    }
+    if (!pso_window) BM_WARN("window pipeline unavailable: Window materials draw as ordinary glass");
     // V1.3 layered terrain: the opaque mesh pipeline with the TERRAIN pixel shader (splat + 4 world-tiled layers).
     if (ps_terrain) {
         std::vector<ShaderResourceVariableDesc> tvars(mesh_vars, mesh_vars + 4);
@@ -867,6 +893,10 @@ std::shared_ptr<GpuMaterial> Renderer::create_material(const MaterialDef& def, s
             for (int c = 0; c < 3; ++c) cb.uv[t][r][c] = def.uv_xform[t][r * 3 + c];
     for (int r = 0; r < 2; ++r)          // V1.4 Phase T.7: world-space surface variation
         for (int c = 0; c < 4; ++c) cb.variation[r][c] = def.variation[r][c];
+    const bool window = def.window_material() && def.alpha == AlphaMode::Opaque && d_->pso_window;
+    if (window)                          // V1.5 Window material
+        for (int r = 0; r < 2; ++r)
+            for (int c = 0; c < 4; ++c) cb.window[r][c] = def.window[r][c];
     BufferDesc bd;
     bd.Name = "cbMaterial";
     bd.Size = sizeof(MaterialCB);
@@ -874,7 +904,8 @@ std::shared_ptr<GpuMaterial> Renderer::create_material(const MaterialDef& def, s
     bd.BindFlags = BIND_UNIFORM_BUFFER;
     BufferData data{&cb, sizeof(cb)};
     d_->device->CreateBuffer(bd, &data, &out->impl->cb);
-    auto& pso = d_->pso[def.alpha == AlphaMode::Opaque ? 0 : def.alpha == AlphaMode::Mask ? 1 : 2];
+    auto& pso = window ? d_->pso_window : d_->pso[def.alpha == AlphaMode::Opaque ? 0 : def.alpha == AlphaMode::Mask ? 1 : 2];
+    if (window) out->impl->pso = d_->pso_window;
     pso->CreateShaderResourceBinding(&out->impl->srb, true);
     out->impl->srb->GetVariableByName(SHADER_TYPE_PIXEL, "cbMaterial")->Set(out->impl->cb);
     if (def.alpha == AlphaMode::Mask) {

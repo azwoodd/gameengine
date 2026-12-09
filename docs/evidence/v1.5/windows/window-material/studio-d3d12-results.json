@@ -1,0 +1,286 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 0.6789582
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          6.5,
+          -6
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 1.1900541
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 3.2011363000000004
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\D1-front.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 4.2122233
+    },
+    {
+      "detail": {
+        "pos": [
+          -13,
+          5,
+          -12
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 4.7844752999999995
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\D2-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 5.7955146
+    },
+    {
+      "detail": {
+        "pos": [
+          -3.5,
+          3,
+          -21
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 6.3678818999999995
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\D3-grazing.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 7.378826999999999
+    },
+    {
+      "detail": {
+        "pos": [
+          23,
+          6.5,
+          -17
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 7.95109
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\D4-east-world-grid.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 8.962113399999998
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          25,
+          140
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 9.534358199999998
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\D5-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 10.545771199999999
+    },
+    {
+      "detail": {
+        "do": "view",
+        "time": 22.5
+      },
+      "do": "view",
+      "pass": true,
+      "t": 11.289950499999998
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          6.5,
+          -6
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 11.795661199999998
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\N1-front.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 13.306768499999997
+    },
+    {
+      "detail": {
+        "pos": [
+          -13,
+          5,
+          -12
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 13.873390699999998
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\N2-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 14.884508599999997
+    },
+    {
+      "detail": {
+        "pos": [
+          23,
+          6.5,
+          -17
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 15.456682799999996
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\N4-east-world-grid.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 16.467830399999997
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          25,
+          140
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 17.040010399999996
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\N5-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 18.051144499999996
+    },
+    {
+      "detail": {
+        "debug_view": 2,
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 18.6233321
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          6.5,
+          -6
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 19.134434999999996
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d12\\A1-albedo-rooms.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 20.1454836
+    },
+    {
+      "detail": {
+        "debug_view": 0,
+        "do": "view"
+      },
+      "do": "view",
+      "pass": true,
+      "t": 20.717681
+    },
+    {
+      "detail": {
+        "camera": [
+          0.0,
+          6.5,
+          -6.0
+        ],
+        "culled": 0,
+        "focus_cell": [
+          0,
+          0
+        ],
+        "free_camera": true,
+        "geometry_bytes": 959616,
+        "meshes_ready": 67,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 4,
+        "revision": "5fae67833b17871898f8e025e163235758dbcbdd6b9b9b3cbfbc2bafac77e924",
+        "static_bodies": 76,
+        "texture_bytes": 0,
+        "visible": 14
+      },
+      "do": "status",
+      "pass": true,
+      "t": 21.228871499999997
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 21.739899799999996
+    }
+  ]
+}

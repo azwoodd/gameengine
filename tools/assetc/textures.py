@@ -16,6 +16,26 @@ TEXTURE_SOURCE_LIMIT = 256 << 20
 ROLE_FORMATS = {"base": SRGB_FORMATS, "normal": {83}, "orm": {98}}
 
 
+WINDOW_TYPES = ("residential", "living", "bedroom", "kitchen", "office", "shop", "cafe", "commercial")
+
+
+def window_record(w):
+    """V1.5: the validated, normalised `window` block of a material (same limits as the runtime's Revision.cpp)."""
+    require(isinstance(w, dict) and set(w) == {"type", "room_depth_m", "room_width_m", "room_height_m",
+                                                "lit_fraction", "seed", "mapping"},
+            "window: type, room_depth_m, room_width_m, room_height_m, lit_fraction, seed, mapping")
+    require(w["type"] in WINDOW_TYPES, f"window type: one of {', '.join(WINDOW_TYPES)}")
+    require(w["mapping"] in ("uv", "world"), "window mapping: uv or world")
+    def num(key, lo, hi):
+        v = float(w[key])
+        require(lo <= v <= hi, f"window {key}: {lo}..{hi}")
+        return round(v, 6)
+    seed = w["seed"]
+    require(isinstance(seed, int) and 0 <= seed <= 65535, "window seed: integer 0..65535")
+    return {"type": w["type"], "room_depth_m": num("room_depth_m", 1, 20), "room_width_m": num("room_width_m", 1, 20),
+            "room_height_m": num("room_height_m", 2, 8), "lit_fraction": num("lit_fraction", 0, 1), "seed": seed,
+            "mapping": w["mapping"]}
+
 def compile_texture(ctx, role, maps, settings):
     """maps: {map name: Path}; settings: dict of tool options. Returns (dds bytes, report)."""
     tool = ctx.tool("bobbin_texc")
@@ -127,6 +147,9 @@ def compile_material(ctx, root, material):
         record["variation"] = {k: round(min(max(float(v[k]), 0.0), 1.0), 6) for k in ("macro", "wear", "damp", "detail")}
         record["variation"]["scale_m"] = round(min(max(float(v["scale_m"]), 0.5), 500.0), 6)
         record["variation"]["seed"] = int(v["seed"]) & 0xFFFF
+    if material.get("window"):  # V1.5 native interior-mapped Window material (runtime shader, no textures)
+        record["window"] = window_record(material["window"])
+        require(record["alpha"] == "opaque", "window materials are opaque (the glass is shaded, not blended)")
     if material.get("uv_transforms"):  # V1.4: per-texture UV transforms (only when the textures' transforms differ)
         record["uv_transforms"] = {k: [[float(x) for x in row] for row in m] for k, m in material["uv_transforms"].items()}
     if material.get("emissive"):  # V1.2 ADR-021: optional, only written when non-zero (older records unchanged)

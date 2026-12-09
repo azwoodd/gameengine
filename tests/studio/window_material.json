@@ -1,0 +1,32 @@
+{
+  "comment": "V1.5 Window material on the isolated fixture building (tests/blender_window_material.py): front (UV-mapped residential panes), oblique and grazing angles, the world-grid commercial side, a far view (room averaging), by day and at night.",
+  "steps": [
+    {"do": "view", "time": 13.0},
+    {"do": "camera", "pos": [0, 6.5, -6], "yaw": 0, "pitch": 0},
+    {"do": "wait_streaming", "timeout": 40, "delay": 2.0},
+    {"do": "screenshot", "path": "D1-front.png", "delay": 1.0},
+    {"do": "camera", "pos": [-13, 5, -12], "yaw": -45, "pitch": 2},
+    {"do": "screenshot", "path": "D2-oblique.png", "delay": 1.0},
+    {"do": "camera", "pos": [-3.5, 3, -21], "yaw": -75, "pitch": 6},
+    {"do": "screenshot", "path": "D3-grazing.png", "delay": 1.0},
+    {"do": "camera", "pos": [23, 6.5, -17], "yaw": 51, "pitch": 0},
+    {"do": "screenshot", "path": "D4-east-world-grid.png", "delay": 1.0},
+    {"do": "camera", "pos": [0, 25, 140], "yaw": 0, "pitch": -7},
+    {"do": "screenshot", "path": "D5-far.png", "delay": 1.0},
+    {"do": "view", "time": 22.5},
+    {"do": "camera", "pos": [0, 6.5, -6], "yaw": 0, "pitch": 0},
+    {"do": "screenshot", "path": "N1-front.png", "delay": 1.5},
+    {"do": "camera", "pos": [-13, 5, -12], "yaw": -45, "pitch": 2},
+    {"do": "screenshot", "path": "N2-oblique.png", "delay": 1.0},
+    {"do": "camera", "pos": [23, 6.5, -17], "yaw": 51, "pitch": 0},
+    {"do": "screenshot", "path": "N4-east-world-grid.png", "delay": 1.0},
+    {"do": "camera", "pos": [0, 25, 140], "yaw": 0, "pitch": -7},
+    {"do": "screenshot", "path": "N5-far.png", "delay": 1.0},
+    {"do": "view", "time": 13.0, "debug_view": 2},
+    {"do": "camera", "pos": [0, 6.5, -6], "yaw": 0, "pitch": 0},
+    {"do": "screenshot", "path": "A1-albedo-rooms.png", "delay": 1.0},
+    {"do": "view", "debug_view": 0},
+    {"do": "status"},
+    {"do": "quit"}
+  ]
+}

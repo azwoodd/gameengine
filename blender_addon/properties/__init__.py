@@ -194,6 +194,13 @@ class BobbinAssetSettings(bpy.types.PropertyGroup):
         ("cell", "Cell", "Streams with its owner cell"), ("always", "Always", "Always resident")])
 
 
+WINDOW_TYPE_ITEMS = [  # V1.5 native Window material interiors (engine shader types)
+    ("residential", "Residential mix", "Living rooms, bedrooms and kitchens, by window"),
+    ("living", "Living room", ""), ("bedroom", "Bedroom", ""), ("kitchen", "Kitchen", ""),
+    ("office", "Office", ""), ("shop", "Shop", "Lit by day as well"), ("cafe", "Cafe", "Lit by day as well"),
+    ("commercial", "Commercial mix", "Offices, shops and cafes, by window")]
+
+
 class BobbinMaterialSettings(bpy.types.PropertyGroup):
     library: StringProperty(name="Library material",
                             description="Starter library material name; empty = custom PBR texture set")
@@ -219,6 +226,21 @@ class BobbinMaterialSettings(bpy.types.PropertyGroup):
                              description="Typical size of the macro patches in metres")
     var_seed: IntProperty(name="Seed", default=0, min=0, max=65535,
                           description="Different seeds give different (but repeatable) patterns")
+    # V1.5 native Window material: interior mapping in the engine (rooms seen behind flat window faces)
+    window: BoolProperty(name="Window (interior mapping)", default=False,
+                         description="In the engine this material shows rooms behind the glass (ray-box interior "
+                                     "mapping), with glass tint and sky reflection; Base Color is the glass tint")
+    window_type: EnumProperty(name="Interior", default="residential", items=WINDOW_TYPE_ITEMS)
+    window_depth: FloatProperty(name="Room depth (m)", default=4.5, min=1.0, max=20.0)
+    window_width: FloatProperty(name="Room width (m)", default=3.6, min=1.0, max=20.0,
+                                description="With UV mapping: the size one 0..1 UV square stands for")
+    window_height: FloatProperty(name="Room height (m)", default=2.8, min=2.0, max=8.0)
+    window_lit: FloatProperty(name="Lit at night", default=0.55, min=0.0, max=1.0,
+                              description="Fraction of rooms with their lights on at night")
+    window_seed: IntProperty(name="Room seed", default=0, min=0, max=65535)
+    window_mapping: EnumProperty(name="Rooms from", default="uv", items=[
+        ("uv", "UV squares", "Each 0..1 UV square of a window face is one room (map each pane to 0..1)"),
+        ("world", "World grid", "Rooms tile the facade every room width/height (any UVs)")])
 
 
 classes = (BobbinPreferences, BobbinTombstone, BobbinWorldSettings, BobbinObjectSettings, BobbinAssetSettings,

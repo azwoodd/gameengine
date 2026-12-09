@@ -1,0 +1,286 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 0.5172543999999999
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          6.5,
+          -6
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 1.0284143
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 3.0394555999999997
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\D1-front.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 4.050542399999999
+    },
+    {
+      "detail": {
+        "pos": [
+          -13,
+          5,
+          -12
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 4.622731099999999
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\D2-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 5.6338232
+    },
+    {
+      "detail": {
+        "pos": [
+          -3.5,
+          3,
+          -21
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 6.2060612
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\D3-grazing.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 7.2171511
+    },
+    {
+      "detail": {
+        "pos": [
+          23,
+          6.5,
+          -17
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 7.7838237999999995
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\D4-east-world-grid.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 8.7893969
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          25,
+          140
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 9.356016200000001
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\D5-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 10.3670945
+    },
+    {
+      "detail": {
+        "do": "view",
+        "time": 22.5
+      },
+      "do": "view",
+      "pass": true,
+      "t": 10.944856000000001
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          6.5,
+          -6
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 11.455954400000001
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\N1-front.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 12.961513
+    },
+    {
+      "detail": {
+        "pos": [
+          -13,
+          5,
+          -12
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 13.5337168
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\N2-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 14.544805100000001
+    },
+    {
+      "detail": {
+        "pos": [
+          23,
+          6.5,
+          -17
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 15.116984700000001
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\N4-east-world-grid.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 16.128136100000003
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          25,
+          140
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 16.7058302
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\N5-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 17.716970500000002
+    },
+    {
+      "detail": {
+        "debug_view": 2,
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 18.2891489
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          6.5,
+          -6
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 18.800252900000004
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-d3d11\\A1-albedo-rooms.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 19.8113418
+    },
+    {
+      "detail": {
+        "debug_view": 0,
+        "do": "view"
+      },
+      "do": "view",
+      "pass": true,
+      "t": 20.3835474
+    },
+    {
+      "detail": {
+        "camera": [
+          0.0,
+          6.5,
+          -6.0
+        ],
+        "culled": 0,
+        "focus_cell": [
+          0,
+          0
+        ],
+        "free_camera": true,
+        "geometry_bytes": 959616,
+        "meshes_ready": 67,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 4,
+        "revision": "5fae67833b17871898f8e025e163235758dbcbdd6b9b9b3cbfbc2bafac77e924",
+        "static_bodies": 76,
+        "texture_bytes": 0,
+        "visible": 14
+      },
+      "do": "status",
+      "pass": true,
+      "t": 20.894672500000002
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 21.405751400000003
+    }
+  ]
+}

@@ -713,7 +713,78 @@ class BOBBIN_OT_check_textures(bpy.types.Operator):
         return {"FINISHED"}
 
 
-classes = (BobbinBrowser, BOBBIN_OT_browser_rescan, BOBBIN_OT_browser_assign, BOBBIN_OT_import_pbr_folder,
+WINDOW_GLASS_TINT = (0.66, 0.72, 0.72, 1.0)   # transmission of tinted glazing (Base Color of a Window material)
+
+
+def window_material(name, interior, mapping):
+    """The Window material for an interior type: reused when it exists (never duplicated per object)."""
+    mat = bpy.data.materials.get(name)
+    if mat is None:
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        bsdf = next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is not None:
+            bsdf.inputs["Base Color"].default_value = WINDOW_GLASS_TINT
+            bsdf.inputs["Roughness"].default_value = 0.05
+        mat.diffuse_color = WINDOW_GLASS_TINT
+        mat.bobbin.window = True
+        mat.bobbin.window_type = interior
+        mat.bobbin.window_mapping = mapping
+        mat.bobbin.surface = "glass"
+    return mat
+
+
+class BOBBIN_OT_assign_window_material(bpy.types.Operator):
+    """Assign a native Window material (rooms behind the glass in the engine). Edit Mode: the selected faces of
+    the active mesh; Object Mode: every face of the selected meshes that already uses the active material slot.
+    The material is created once per interior type and reused. Publish Selected (Delta) to see it in the engine."""
+    bl_idname = "bobbin.assign_window_material"
+    bl_label = "Assign Window material"
+    bl_options = {"REGISTER", "UNDO"}
+
+    interior: EnumProperty(name="Interior", default="residential",
+                           items=properties.WINDOW_TYPE_ITEMS)
+    mapping: EnumProperty(name="Rooms from", default="world",
+                          items=[("uv", "UV squares", "Each 0..1 UV square is one room"),
+                                 ("world", "World grid", "Rooms tile the facade (any UVs)")])
+
+    @classmethod
+    def poll(cls, context):
+        return context.object is not None and context.object.type == "MESH"
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        import bmesh
+        name = f"BobbinWindow {self.interior} {self.mapping}"
+        mat = window_material(name, self.interior, self.mapping)
+        if context.mode == "EDIT_MESH":
+            obj = context.object
+            if mat.name not in obj.data.materials:
+                obj.data.materials.append(mat)
+            slot = list(obj.data.materials).index(mat)
+            bm = bmesh.from_edit_mesh(obj.data)
+            faces = [f for f in bm.faces if f.select]
+            if not faces:
+                self.report({"WARNING"}, "Select the window faces first")
+                return {"CANCELLED"}
+            for f in faces:
+                f.material_index = slot
+            bmesh.update_edit_mesh(obj.data)
+            self.report({"INFO"}, f"{len(faces)} face(s) of {obj.name} now use {mat.name}. Publish Selected (Delta)")
+            return {"FINISHED"}
+        count = 0
+        for obj in context.selected_objects:
+            if obj.type != "MESH" or not obj.material_slots:
+                continue
+            obj.material_slots[obj.active_material_index].material = mat
+            count += 1
+        self.report({"INFO"}, f"{count} object(s): active slot now uses {mat.name}. Publish Selected (Delta)")
+        return {"FINISHED"}
+
+
+classes = (BobbinBrowser, BOBBIN_OT_browser_rescan, BOBBIN_OT_assign_window_material, BOBBIN_OT_browser_assign, BOBBIN_OT_import_pbr_folder,
            BOBBIN_OT_material_variation, BOBBIN_OT_replace_material, BOBBIN_OT_merge_duplicate_materials,
            BOBBIN_OT_check_textures)
 
