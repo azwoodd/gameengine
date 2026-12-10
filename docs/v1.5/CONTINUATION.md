@@ -164,3 +164,19 @@ This short smoke is not a statistically robust GPU benchmark. D3D12 culling regr
 Lua acquisition was researched but not integrated; no new linked dependency. Further GUI polish, combined
 launcher and vault records deferred. Local kit: outputs/BobbinMill-Tonight in the chat workspace. Launchers
 use this worktree and the existing test copy, not a portable redistributed world. Original/V1.4 untouched.
+
+## Seventh checkpoint — multipart buildings, 2026-12-10 (Claude Code takeover)
+
+Took over GPT's uncommitted local work without rewriting it. Pushed to `bobbinmill/v1.5`:
+
+- `feaa500` Studio multi-selection with grouped transforms and group handoff (GPT's work, verified and committed).
+- `a782084` Multipart buildings open in one isolated, straightened Blender session and return together
+  (`BUILDING_WORKFLOW.md`, "A building made of several parts"). Single-object sessions unchanged.
+- `2f0f078` Untouched textured materials no longer return as "(edited)" duplicates (found on the real 1830
+  Warehouse geometry).
+- Window material verified end to end from a multipart session on D3D11 and D3D12 (`WINDOW_MATERIAL.md`).
+
+Open: Studio usability items, grouped import/apply over MCP, updated extension ZIP and launch kit (the kit still
+holds the 2026-12-09 build), Lua foundation, rendering and road work. Two small Studio robustness faults found in
+review: a group drag that fails part-way leaves earlier previews staged without an undo step; if a new revision
+removes the primary of a selection, the other members stay selected with no primary.

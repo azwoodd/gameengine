@@ -1,0 +1,14 @@
+Studio screenshots of the same published building, D3D11 against D3D12 on an RTX 3070 (2026-12-10),
+cropped to the 640 x 656 viewport (419840 pixels). tests/studio/group_window_material.json, 29/29 steps on each.
+
+view               mean abs diff   pixels differing by more than 8/255
+D1-front           0.001           1
+D2-close           0.000           0
+D3-oblique-left    0.000           0
+D4-oblique-right   0.000           0
+D5-grazing         0.000           0
+D6-far             0.000           2
+N1-front           0.001           0
+N3-oblique-left    0.001           0
+N6-far             0.000           3
+A1-albedo-rooms    0.000           0

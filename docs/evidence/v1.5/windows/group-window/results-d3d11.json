@@ -1,0 +1,450 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 0.5349415
+    },
+    {
+      "detail": {
+        "pos": [
+          -32.18,
+          3.5,
+          -21.58
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 1.0460479
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 3.057123
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\D1-front.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 4.0682203
+    },
+    {
+      "detail": {
+        "pos": [
+          -36.49,
+          2.0,
+          -31.72
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 4.6348821
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\D2-close.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 5.640642
+    },
+    {
+      "detail": {
+        "pos": [
+          -44.06,
+          3.5,
+          -22.41
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 6.2070785
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\D3-oblique-left.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 7.2182048
+    },
+    {
+      "detail": {
+        "pos": [
+          -24.54,
+          3.5,
+          -30.7
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 7.7848227
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\D4-oblique-right.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 8.7959062
+    },
+    {
+      "detail": {
+        "pos": [
+          -49.47,
+          3.5,
+          -27.7
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 9.3625614
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\D5-grazing.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 10.3736599
+    },
+    {
+      "detail": {
+        "pos": [
+          -3.24,
+          14.0,
+          46.53
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 10.9406233
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\D6-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 11.9513807
+    },
+    {
+      "detail": {
+        "do": "view",
+        "time": 22.5
+      },
+      "do": "view",
+      "pass": true,
+      "t": 12.5235995
+    },
+    {
+      "detail": {
+        "pos": [
+          -32.18,
+          3.5,
+          -21.58
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 13.0291998
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\N1-front.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 14.5402554
+    },
+    {
+      "detail": {
+        "pos": [
+          -44.06,
+          3.5,
+          -22.41
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 15.1124322
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\N3-oblique-left.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 16.1235258
+    },
+    {
+      "detail": {
+        "pos": [
+          -3.24,
+          14.0,
+          46.53
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 16.6901826
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\N6-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 17.7012998
+    },
+    {
+      "detail": {
+        "debug_view": 2,
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 18.267947
+    },
+    {
+      "detail": {
+        "pos": [
+          -32.18,
+          3.5,
+          -21.58
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 18.7790367
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\group-window2-d3d11\\A1-albedo-rooms.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 19.7901332
+    },
+    {
+      "detail": {
+        "debug_view": 0,
+        "do": "view"
+      },
+      "do": "view",
+      "pass": true,
+      "t": 20.3623408
+    },
+    {
+      "detail": {
+        "placement": "ec1eb2f8-cf55-449a-8202-852878ccc5c6",
+        "x": 640.0,
+        "y": 360.0
+      },
+      "do": "pick_screen",
+      "pass": true,
+      "t": 20.87345
+    },
+    {
+      "detail": {
+        "asset": {
+          "always_resident": false,
+          "cast_shadow": true,
+          "collision": "91fb8d115fd58754bb5f2e64c305107e9eacc4cadd61926024e9c3cd0b9078fb",
+          "collision_payload": {
+            "bounds_max": [
+              36.0,
+              7.0,
+              -8.0
+            ],
+            "bounds_min": [
+              24.0,
+              0.0,
+              -16.0
+            ],
+            "kind": "mesh",
+            "surface": "default",
+            "triangles": 8,
+            "verified": true,
+            "vertices": 8
+          },
+          "id": "681cd70a-5a07-4fdd-a754-dfd064bd9e34",
+          "instances": 1,
+          "local_bounds": {
+            "max": [
+              36.0,
+              7.0,
+              -8.0
+            ],
+            "min": [
+              24.0,
+              0.0,
+              -16.0
+            ]
+          },
+          "materials": [
+            {
+              "alpha": 0,
+              "base_color": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "id": "c38337f2-6b55-4825-991b-d24183335016",
+              "metallic": 0.0,
+              "name": "Group_brick",
+              "roughness": 0.5,
+              "surface": "default",
+              "terrain": false,
+              "tex_base": "705141c8605e8c12197ef27bc7ee0766d36884c1e6cd48b83b6911784c9d2cb7",
+              "tex_normal": "",
+              "tex_orm": ""
+            },
+            {
+              "alpha": 0,
+              "base_color": [
+                0.6600000262260437,
+                0.7200000286102295,
+                0.7200000286102295,
+                1.0
+              ],
+              "id": "780aa9b2-f264-4966-989b-46ff086429f5",
+              "metallic": 0.0,
+              "name": "BobbinWindow_office_world",
+              "roughness": 0.05000000074505806,
+              "surface": "glass",
+              "terrain": false,
+              "tex_base": "",
+              "tex_normal": "",
+              "tex_orm": ""
+            }
+          ],
+          "mesh": "e4a1c6f2f9519a86539c24079c666c83182e75c19d8e453bcba90b1526f77e23",
+          "mesh_payload": {
+            "bounds_max": [
+              36.0,
+              7.0,
+              -8.0
+            ],
+            "bounds_min": [
+              24.0,
+              0.0,
+              -16.0
+            ],
+            "indices": 24,
+            "lods": [
+              {
+                "error_m": 0.0,
+                "submeshes": 2,
+                "triangles": 8
+              }
+            ],
+            "material_slots": 2,
+            "radius": 8.015610694885254,
+            "verified": true,
+            "vertices": 16
+          }
+        },
+        "placement": {
+          "cell": [
+            -1,
+            0
+          ],
+          "collections": [],
+          "id": "ec1eb2f8-cf55-449a-8202-852878ccc5c6",
+          "position": [
+            -62.926376,
+            0.0,
+            -17.23201
+          ],
+          "rotation_xyzw": [
+            0.0,
+            0.1993679255247116,
+            -0.0,
+            0.9799246788024902
+          ],
+          "scale": 1.0
+        },
+        "revision": "1b959968ef8ec4d01c25e3db6e53dcc24788eb0c40e6f52b9bf7d427e673d7a0",
+        "world": "fc383db6-c4e0-400c-9aa6-eec0788ff323"
+      },
+      "do": "inspect",
+      "pass": true,
+      "t": 21.384569
+    },
+    {
+      "detail": {
+        "camera": [
+          -32.18,
+          3.5,
+          -21.58
+        ],
+        "culled": 0,
+        "focus_cell": [
+          -1,
+          0
+        ],
+        "free_camera": true,
+        "geographic_preview": {
+          "buildings": 0,
+          "coverage": 0.0,
+          "coverage_by_source": {},
+          "cull_lines": true,
+          "culled_line_tiles": 0,
+          "culled_lines": 0,
+          "enabled": true,
+          "error": "",
+          "evictions": 0,
+          "gpu_bytes": 0,
+          "loads": 0,
+          "peak_gpu_bytes": 0,
+          "resident": 0,
+          "resident_blocks": 0,
+          "resident_limit": 32,
+          "revision": "",
+          "show_blocks": true,
+          "size_km": 0,
+          "submitted_lines": 0,
+          "version": 1
+        },
+        "geometry_bytes": 958752,
+        "gpu_ms": 5.465269088745117,
+        "meshes_ready": 71,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 4,
+        "revision": "1b959968ef8ec4d01c25e3db6e53dcc24788eb0c40e6f52b9bf7d427e673d7a0",
+        "selection": [
+          "ec1eb2f8-cf55-449a-8202-852878ccc5c6"
+        ],
+        "static_bodies": 81,
+        "texture_bytes": 112,
+        "visible": 11
+      },
+      "do": "status",
+      "pass": true,
+      "t": 21.8956233
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 22.4067333
+    }
+  ]
+}

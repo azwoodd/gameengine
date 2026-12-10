@@ -10,6 +10,9 @@
           whole apply; apply; unchanged pane and neighbour keep the shared asset; Publish Selected (Delta); rollback.
 
     scripts/windows/Run-BlenderTest.ps1 -Test tests/blender_studio_group_session.py PHASE <new world folder>
+
+BOBBIN_KEEP_PUBLISH=1 skips the final rollback, so Studio can render the published building afterwards
+(tests/studio/group_window_material.json).
 """
 import json
 import math
@@ -181,6 +184,7 @@ if PHASE == "setup":
                                material("Group glazing", (0.3, 0.4, 0.5, 1)))
     # Real materials use image files and node groups, which Blender renames (".001") when a session copy returns.
     image = bpy.data.images.new("group_brick.png", 8, 8)
+    image.generated_color = (0.55, 0.27, 0.18, 1)       # visibly brick in the engine screenshots
     image.filepath_raw, image.file_format = str(WORLD / "group_brick.png"), "PNG"
     image.save()
     image = bpy.data.images.load(str(WORLD / "group_brick.png"), check_existing=False)
@@ -334,9 +338,12 @@ elif PHASE == "import":
     changed_ids = {walls[PLACEMENT], roof[PLACEMENT], win_a[PLACEMENT]}
     check(all(new_by[k] == v for k, v in old_by.items() if k not in changed_ids), "every other placement unchanged")
     check(any(m.get("window") for m in rev2["materials"].values()), "Window material published")
-    check(bpy.ops.bobbin.rollback(digest=head) == {"FINISHED"}, "rollback accepted")
-    tasks.run_until_idle(300)
-    check(revision()[0] == head, "rolled back to the revision before the group edit")
+    if os.environ.get("BOBBIN_KEEP_PUBLISH") == "1":
+        print("kept the published group edit for engine viewing", head2, flush=True)
+    else:
+        check(bpy.ops.bobbin.rollback(digest=head) == {"FINISHED"}, "rollback accepted")
+        tasks.run_until_idle(300)
+        check(revision()[0] == head, "rolled back to the revision before the group edit")
 else:
     raise ValueError(PHASE)
 blender_addon.unregister()

@@ -36,5 +36,20 @@ day and night, D3D11 27/27 and D3D12 27/27; the same rooms are lit from differen
 35/35 afterwards; the normals view is pixel-identical and lit views differ only within same-binary run-to-run
 variation. Evidence: `docs/evidence/v1.5/windows/window-material/`.
 
+## Verified from a multipart building session (2026-12-10)
+
+The whole route for a building made of separate parts, on a throwaway world: Studio selection of walls, roof and
+two window panes -> one isolated Blender session -> **Assign Window material** on the walls' front face inside that
+session -> import preview -> apply -> **Publish Selected (Delta)** (only the three changed parts) -> Studio.
+
+- `tests/blender_studio_group_session.py` with `BOBBIN_KEEP_PUBLISH=1` (setup 8, edit 23, import 31 checks).
+- `tests/studio/group_window_material.json`: front, close, both obliques, grazing, far, night and room albedo,
+  29/29 steps on D3D11 and on D3D12; the two backends' screenshots match to within a few pixels.
+- The picked wall reports `Group_brick` unchanged plus `BobbinWindow_office_world` (glass surface).
+- Evidence: `docs/evidence/v1.5/windows/group-window/`.
+
+Seen on this flat test facade: the glass reflection has a hard sky/ground line at the horizon. The building is a
+synthetic fixture, not a Castlefield asset, and nothing in Castlefield was published.
+
 Not yet: texture-atlas rooms (the user's own interior artwork was not found in the project; the procedural
 rooms stand in), parallax furniture layers beyond one or two planes, reflections of nearby buildings.

@@ -1,0 +1,33 @@
+PASS: one stale member refuses the import
+PASS: refused import adds nothing
+PASS: group preview imported
+PASS: previews only for the three changed parts
+PASS: previews are non-publishing references without identities
+PASS: Group walls: preview at the original transform ([-62.9264, 17.232, 0.0])
+PASS: Group roof: preview at the original transform ([-21.4773, 42.4306, 0.0])
+PASS: Group window A: preview at the original transform ([-41.1908, 35.1274, 1.0])
+PASS: walls return to their exact geographic coordinates
+PASS: roof lifted exactly 0.5 m in the world
+PASS: pane edit returns along the building's own axis
+PASS: walls keep brick and gain the Window material
+PASS: only the new Window material was added
+PASS: untouched textured and node-group materials return as the originals
+PASS: second import of one session refused
+PASS: one moved preview refuses the whole apply
+PASS: refused apply changes no part
+PASS: group preview applied
+PASS: Group walls: unique asset, same placement, old mesh kept
+PASS: Group roof: unique asset, same placement, old mesh kept
+PASS: Group window A: unique asset, same placement, old mesh kept
+PASS: unchanged pane and neighbour instance keep the shared asset
+PASS: only the changed parts selected for publishing
+PASS: nothing published by import or apply
+PASS: Publish Selected made one delta revision
+PASS: Group walls: new asset published
+PASS: Group roof: new asset published
+PASS: Group window A: new asset published
+PASS: every other placement unchanged
+PASS: Window material published
+kept the published group edit for engine viewing 1b959968ef8ec4d01c25e3db6e53dcc24788eb0c40e6f52b9bf7d427e673d7a0
+PASS: group session phase import
+{"event": "finished", "exit_code": 0, "peak_job_commit": 586039296, "group_cpu_seconds": 6.03125, "elapsed": 5.9608900000021094, "peak_sampled_system_cpu_percent": 35.06}

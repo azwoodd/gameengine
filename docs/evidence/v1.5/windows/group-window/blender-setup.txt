@@ -1,0 +1,9 @@
+PASS: world folder is new
+PASS: a renamed copy of a node group is not an edit
+PASS: an edit inside a node group is detected
+PASS: group session opened
+PASS: one separate Blender launch
+PASS: temporary session objects cleaned from the main scene
+PASS: source scene untouched; exactly one session
+PASS: group session phase setup
+{"event": "finished", "exit_code": 0, "peak_job_commit": 602050560, "group_cpu_seconds": 13.375, "elapsed": 12.276619500000379, "peak_sampled_system_cpu_percent": 36.56}

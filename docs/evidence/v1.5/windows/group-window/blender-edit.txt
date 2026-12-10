@@ -1,0 +1,24 @@
+PASS: every selected part is in the one session
+PASS: parts start with applied transforms
+PASS: all parts selected on open
+PASS: group centred on the modelling origin with its base on Z=0
+PASS: rotated building straightened onto the modelling axes
+PASS: layout preserved: Group roof
+PASS: layout preserved: Group window A
+PASS: layout preserved: Group window B
+PASS: one shared BM_GREEN_ENVELOPE_REFERENCE
+PASS: one shared BM_GREEN_FOOTPRINT_REFERENCE
+PASS: one shared BM_GROUND_REFERENCE
+PASS: one shared BM_NORTH_REFERENCE
+PASS: one shared BM_SURROUNDINGS_REFERENCE
+PASS: envelope bounds the whole group
+PASS: surroundings exclude the edited part: Group walls
+PASS: surroundings exclude the edited part: Group roof
+PASS: surroundings exclude the edited part: Group window A
+PASS: surroundings exclude the edited part: Group window B
+PASS: surroundings show the neighbouring building where it really is
+PASS: Window material operator available in session
+PASS: publishing is not available in the session
+PASS: Window material assigned to the selected wall face
+PASS: group session phase edit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 220545024, "group_cpu_seconds": 2.265625, "elapsed": 1.9194614000007277, "peak_sampled_system_cpu_percent": 17.2}
