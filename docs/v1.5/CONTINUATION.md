@@ -234,3 +234,8 @@ ends and home 7/7. The user is playing it now. Launchers "Start Greater Manchest
 Added playable.py --refine for later area development (unit-tested only).
 Still to run when the machine is free: tests/routes/greater_manchester_county.json on D3D11 and D3D12, Studio on the
 county, earlier routes again, view distance beyond 12 km. Evidence: docs/evidence/v1.5/greater_manchester/gate_c.json.
+
+## 2026-12-10 - Refine step hardened after automated review
+An interrupted refine could have deleted published ground on the next run, and long authored edges could be missed.
+Fixed with failing-first tests; the active revision is now verified before use. Refine run on the unchanged county
+rebuilt nothing. Still not tried on real newly authored ground.

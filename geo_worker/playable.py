@@ -200,16 +200,34 @@ class Heights:
         return self.ground.blend(x, y, h)
 
 
-def authored_signature(ground, bounds, reach=100):
-    """What authored ground shapes this region: outline vertices within the blend reach and footprints it overlaps.
-    Empty for regions no authored ground touches. A changed value means the region must be regenerated."""
-    x0, y0, x1, y1 = bounds
-    v = ground.vertices
-    use = (v[:, 0] >= x0-reach) & (v[:, 0] <= x1+reach) & (v[:, 1] >= y0-reach) & (v[:, 1] <= y1+reach)
+def authored_signature(ground, bounds, reach=101):
+    """What authored ground shapes this region: outline edges within the 100 m blend (plus the half metre used for
+    normals) and footprints that close. Empty where there are none. A changed value means regenerate."""
+    x0, y0, x1, y1 = bounds[0]-reach, bounds[1]-reach, bounds[2]+reach, bounds[3]+reach
+    low, high = ground.edges[:, :, :2].min(axis=1), ground.edges[:, :, :2].max(axis=1)  # edges are axis-aligned
+    use = (high[:, 0] >= x0) & (low[:, 0] <= x1) & (high[:, 1] >= y0) & (low[:, 1] <= y1)
+    edges = sorted(sorted(np.round(e, 4).tolist()) for e in ground.edges[use])
     boxes = sorted([round(float(c), 4) for c in b] for b in ground.boxes
                    if b[2] > x0 and b[0] < x1 and b[3] > y0 and b[1] < y1)
-    if not use.any() and not boxes: return ''
-    return hashlib.sha256(np.round(v[use], 4).tobytes() + json.dumps(boxes).encode()).hexdigest()
+    if not edges and not boxes: return ''
+    return hashlib.sha256(json.dumps([edges, boxes]).encode()).hexdigest()
+
+
+def needs_refine(old, signature, before_signature):
+    """Rebuild this region? An unfinished record always; a finished one if the ground around it changed.
+    Records made before signatures existed were built from the original ground (before_signature)."""
+    if not old: return False
+    if old.get('state') not in ('generated', 'published', 'authored'): return True
+    return old.get('authored', before_signature) != signature
+
+
+def removed(rec):
+    """True when authored ground covers the whole region, so its base terrain comes out of the world.
+    A record without a mesh for any other reason is unfinished and must never delete published ground."""
+    if rec.get('sha256'): return False
+    if rec.get('state') != 'authored':
+        raise ValueError(f"region is {rec.get('state')!r} with no mesh; generate it before publishing")
+    return True
 
 
 def region_mesh(bounds, heights, ground, upland_local=math.inf):
@@ -291,9 +309,10 @@ def publish(args, world, folder, path, manifest, keys):
         operations, done = [], []
         for i, j in keys[start:start+args.batch]:
             key = f'{i},{j}'
-            rec = manifest['regions'][key]
+            rec = manifest['regions'].get(key)
+            if rec is None: continue  # refine never creates regions that were not generated
             aid, pid = ident('asset:'+key), ident('placement:'+key)
-            if rec.get('sha256') is None:  # fully covered by authored ground: no base terrain left here
+            if removed(rec):
                 if pid in placed: operations.append({'kind': 'delete', 'type': 'placement', 'id': pid})
                 if aid in index['assets']: operations.append({'kind': 'delete', 'type': 'asset', 'id': aid})
                 if pid in placed or aid in index['assets']: done.append(key)
@@ -378,10 +397,12 @@ def run(args):
         baseline = copy_world(args.source, args.world)
     world = read(args.world / 'world.json')
     boundary = read(args.cache / 'boundary/boundary.json')
-    ground = AuthoredGround(args.world, baseline['baseline'])
-    before = ground
-    if args.refine:  # ground authored since the copy was made counts too
-        ground = AuthoredGround(args.world, (args.world / 'store/active').read_text().strip())
+    before = AuthoredGround(args.world, baseline['baseline'])
+    active = (args.world / 'store/active').read_text(encoding='utf-8-sig').strip()
+    ground = before
+    if active != baseline['baseline']:  # ground authored since the copy was made counts in every mode
+        revision.verify(args.world / 'store', active)
+        ground = AuthoredGround(args.world, active)
     folder = args.world / 'source/playable'
     folder.mkdir(exist_ok=True)
     fine_path = args.fine
@@ -423,7 +444,7 @@ def run(args):
                       min((i+1)*REGION, full[2]), min((j+1)*REGION, full[3])]
             signature = authored_signature(ground, bounds)
             if args.refine:  # only regions whose surrounding authored ground changed
-                if not old or old.get('authored', authored_signature(before, bounds)) == signature: continue
+                if not needs_refine(old, signature, authored_signature(before, bounds)): continue
             elif old.get('sha256') and target.exists() and acquire.sha256_file(target) == old['sha256']: continue
             if shutil.disk_usage(folder).free < 1 << 30: raise ValueError('need 1 GiB free generation headroom')
             manifest['regions'][key] = {'state': 'generating', 'bounds_local': bounds, 'authored': signature}
@@ -451,7 +472,7 @@ def run(args):
     if args.publish:
         publish(args, world, folder, path, manifest, keys)
     write_places(args, world, baseline['baseline'], manifest)
-    manifest['runs'].append({'extent_m': args.extent, 'regions_requested': len(keys),
+    manifest['runs'].append({'extent_m': args.extent, 'regions_requested': len(keys), 'ground_revision': active,
                              'elapsed_s': time.monotonic()-started})
     save(path, manifest)
 

@@ -62,6 +62,9 @@ The immutable starting revision is `b0ce5ad01e820d75e823f99f979cb383716b3f66280e
 python -B geo_worker/playable.py --world COUNTY --cache data/cache/playable --fine EA_TILE --publish --refine
 ```
 
+`tests/verify_playable.py` checks a freshly generated county (only terrain added to Castlefield). It will refuse a world
+with newly authored areas; a check for refined worlds is still to be written.
+
 ## Reproduction
 
 Run each command through `scripts/guard.py`, using the existing preflight and heavy-job lock. `WORLD` below is the preserved Castlefield copy; acquisition only reads its geography.

@@ -38,7 +38,12 @@ def verify(world, cache=ROOT / 'data/cache/playable', complete=False):
         assert manifest['regions'].keys() == every, f'{len(every - manifest["regions"].keys())} regions missing'
     # Nothing but terrain was added: no road, building, prop or feature appears outside the authored world.
     old_ids = {p['id'] for p in old['placements']}
-    based = {k: r for k, r in manifest['regions'].items() if r.get('sha256')}  # others are fully authored
+    based = {k: r for k, r in manifest['regions'].items() if r.get('sha256')}
+    for key, r in manifest['regions'].items():  # a region without a mesh must be proven fully authored
+        if key in based: continue
+        x0, y0, x1, y1 = r['bounds_local']
+        covered = sum(max(0, min(x1, c)-max(x0, a)) * max(0, min(y1, d)-max(y0, b)) for a, b, c, d in ground.boxes)
+        assert r['state'] == 'authored' and covered >= (x1-x0)*(y1-y0)-.01, f'region {key} has no ground'
     assert {p['id'] for p in new['placements']} - old_ids == {ident('placement:'+k) for k in based}, \
         'placements other than terrain regions were added'
     assert set(new['assets']) - set(old['assets']) == {ident('asset:'+k) for k in based}, \
