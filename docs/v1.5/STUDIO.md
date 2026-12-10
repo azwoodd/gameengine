@@ -6,7 +6,8 @@ around it. Studio never publishes: WorldBuilder (Blender) stays the source of tr
 ## Layout
 
 - **Toolbar** (top): Play world / Return to editor · Selection mode · tools Select / Move / Rotate / Scale ·
-  World / Local axes · Snap · Undo / Redo · Frame · camera speed · show/hide Outliner and Inspector.
+  World / Local axes · Snap · Undo / Redo · Frame / To ground / Deselect · camera speed · show/hide Outliner and
+  Inspector.
 - **Outliner** (left, resizable): revision, search, catalogue (placements, assets, materials, cells; staged
   placements in yellow; double-click a placement to frame it), overlays (bounds, cell grid, map, collision near
   the view, lit / normals / albedo) and the published-world map (click a cell to fly there).
@@ -19,6 +20,9 @@ around it. Studio never publishes: WorldBuilder (Blender) stays the source of tr
 | Input | Action |
 |---|---|
 | Right-click (Selection mode on) | select what is under the cursor |
+| Ctrl + left-drag | select everything wholly inside the box (add Shift to keep what is selected) |
+| Esc | clear the selection (if the mouse is captured, release it) |
+| G | rest the selection on the surface below it |
 | Left- or right-drag on empty space | look around (cursor stays free) |
 | W A S D / arrows, Q / E | move; down / up. Shift = x5 |
 | Mouse wheel | dolly forward / back |
@@ -50,6 +54,20 @@ isolated session > Import preview > Apply > Publish Selected (Delta).
 
 Not yet: deleting or adding placements from Studio, non-uniform scale, moving a placement into another owner
 cell's streaming set before publish (previews stream with their published cell).
+
+## Everyday additions (2026-12-10)
+
+- **Names.** The Outliner, group list and Inspector show Blender object names ("1830 Warehouse | roof  [0a69c8bd]")
+  and the search box matches them. Names come from `source/worldbuilder/names.json`, written on each publish.
+- **Box selection** takes whole objects only, within 400 m: a building half in the box, or the ground under it, is
+  left alone. It also takes objects hidden behind what you see.
+- **To ground** moves the selection (a group as one) so its lowest point rests on the surface under its centre,
+  as a staged edit. It needs that area's collision loaded (move the camera near).
+- **Group list.** With several selected, the Inspector lists the members (x removes one, click makes it primary) and
+  the group's size; the group has its own outline.
+- **Remembered layout.** Panel widths and visibility, tool, axes, snap, camera speed and overlays are saved per
+  world in `<world>/studio_workspace.json` (not during scripted runs).
+- A group drag that cannot complete (a member would leave the scale range) now restores everything.
 
 ## Multi-selection and grouped editing (2026-12-10)
 Shift + right-click (viewport) or Shift + click (Outliner list) adds a placement to the selection or removes it,

@@ -19,6 +19,7 @@ struct InputState {
     bool reset_vehicle = false;     // put an overturned vehicle back on its wheels (edge; R / gamepad Back)
     bool toggle_debug = false, toggle_free_camera = false, quick_save = false, quick_load = false;
     bool toggle_cursor = false, quit = false;
+    bool escape = false;  // the toggle came from Escape (Studio uses it to clear the selection)
     bool gamepad_connected = false;
     std::string device = "keyboard";
 };
@@ -42,7 +43,7 @@ private:
     bool keys_[512] = {};
     float mouse_dx_ = 0, mouse_dy_ = 0;
     bool edge_interact_ = false, edge_jump_ = false, edge_debug_ = false, edge_free_ = false, edge_save_ = false, edge_load_ = false;
-    bool edge_cursor_ = false, edge_reset_ = false, pad_back_prev_ = false, quit_ = false;
+    bool edge_cursor_ = false, edge_reset_ = false, pad_back_prev_ = false, quit_ = false, edge_escape_ = false;
     bool captured_ = false;
     void* window_ = nullptr;
     void* pad_ = nullptr;  // SDL_Gamepad*

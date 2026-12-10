@@ -60,7 +60,7 @@ void InputSystem::handle_event(const SDL_Event& e, bool ui_kb, bool ui_mouse) {
                     case SDL_SCANCODE_F5: edge_save_ = true; break;
                     case SDL_SCANCODE_F9: edge_load_ = true; break;
                     case SDL_SCANCODE_TAB: edge_cursor_ = true; break;
-                    case SDL_SCANCODE_ESCAPE: edge_cursor_ = true; break;
+                    case SDL_SCANCODE_ESCAPE: edge_cursor_ = edge_escape_ = true; break;
                     default: break;
                 }
             }
@@ -99,6 +99,7 @@ InputState InputSystem::sample(float dt) {
     s.quick_save = edge_save_;
     s.quick_load = edge_load_;
     s.toggle_cursor = edge_cursor_;
+    s.escape = edge_escape_;
     s.reset_vehicle = edge_reset_;
     s.quit = quit_;
     if (pad_) {
@@ -135,7 +136,7 @@ InputState InputSystem::sample(float dt) {
         s.gamepad_connected = true;
     }
     mouse_dx_ = mouse_dy_ = 0;
-    edge_interact_ = edge_jump_ = edge_debug_ = edge_free_ = edge_save_ = edge_load_ = edge_cursor_ = edge_reset_ = false;
+    edge_interact_ = edge_jump_ = edge_debug_ = edge_free_ = edge_save_ = edge_load_ = edge_cursor_ = edge_reset_ = edge_escape_ = false;
     return s;
 }
 

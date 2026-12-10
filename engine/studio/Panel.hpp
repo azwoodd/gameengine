@@ -38,6 +38,61 @@ struct Panel {
     int look_button=-1;              // mouse button currently dragging the view
     bool right_press_in_view=false;
     static constexpr float kToolbarH=38.f, kStatusH=26.f;
+    std::optional<ImVec2> box_start;  // Ctrl+drag selection rectangle
+    bool persist=false, workspace_read=false;
+    std::string workspace_text, names_revision;
+    fs::file_time_type names_time{};
+    double names_checked=-10.0;
+
+    // ---- Remembered layout and tool settings (<world>/studio_workspace.json) -------------------------------
+    nlohmann::json workspace_json() const {
+        return {{"version",1},{"outliner_w",outliner_w},{"inspector_w",inspector_w},{"show_outliner",show_outliner},
+                {"show_inspector",show_inspector},{"tool",tool_name(gizmo.tool)},{"local",gizmo.local},
+                {"snap",gizmo.snap},{"move_speed",move_speed},{"selection_mode",selection_mode},{"bounds",bounds},
+                {"grid",grid},{"map",show_map}};
+    }
+    void apply_workspace(const nlohmann::json& j) {  // unknown or ill-typed entries are ignored
+        auto number=[&](const char* k,float& v,float lo,float hi){if(j.contains(k)&&j[k].is_number())v=std::clamp(j[k].get<float>(),lo,hi);};
+        auto flag=[&](const char* k,bool& v){if(j.contains(k)&&j[k].is_boolean())v=j[k].get<bool>();};
+        number("outliner_w",outliner_w,220.f,1200.f);number("inspector_w",inspector_w,240.f,1200.f);
+        number("move_speed",move_speed,1.f,200.f);
+        flag("show_outliner",show_outliner);flag("show_inspector",show_inspector);flag("local",gizmo.local);
+        flag("snap",gizmo.snap);flag("selection_mode",selection_mode);flag("bounds",bounds);flag("grid",grid);flag("map",show_map);
+        if(j.contains("tool")&&j["tool"].is_string())
+            for(int t=0;t<4;++t)if(j["tool"].get<std::string>()==tool_name(Tool(t)))gizmo.tool=Tool(t);
+    }
+    void save_workspace(const fs::path& store_root) const {
+        const auto data=workspace_json().dump(2);
+        write_file_atomic(store_root.parent_path()/"studio_workspace.json",
+            ByteSpan(reinterpret_cast<const std::uint8_t*>(data.data()),data.size()));
+    }
+    bool load_workspace(const fs::path& store_root) {
+        try { apply_workspace(nlohmann::json::parse(read_text(store_root.parent_path()/"studio_workspace.json",65536))); return true; }
+        catch(const std::exception&) { return false; }  // none yet, or unreadable: keep the defaults
+    }
+    void keep_workspace(const fs::path& store_root) {
+        if(!persist)return;
+        if(!workspace_read){workspace_read=true;load_workspace(store_root);workspace_text=workspace_json().dump();return;}
+        if(ImGui::IsMouseDown(ImGuiMouseButton_Left))return;  // not while a panel edge is being dragged
+        const auto now=workspace_json().dump();
+        if(now==workspace_text)return;
+        workspace_text=now;
+        try { save_workspace(store_root); } catch(const std::exception& e) { BM_INFO("studio: layout not saved: %s",e.what()); }
+    }
+    // Readable names are written just after a publish, so re-read when the file changes.
+    void load_names(const Revision& r,const fs::path& store_root,double now) {
+        if(now-names_checked<1.0&&names_revision==r.digest)return;
+        names_checked=now;names_revision=r.digest;
+        const auto path=store_root.parent_path()/"source"/"worldbuilder"/"names.json";
+        std::error_code ec;
+        const auto time=fs::last_write_time(path,ec);
+        if(ec||time==names_time)return;
+        names_time=time;
+        try { catalogue.names=placement_names(nlohmann::json::parse(read_text(path,16u<<20))); }
+        catch(const std::exception& e) { BM_INFO("studio: names not read: %s",e.what()); return; }
+        catalogue.rebuild(r);
+        dirty=true;
+    }
 
     void update_pivot(const Revision& r) {
         gizmo.pivot_local={};
@@ -51,6 +106,57 @@ struct Panel {
     void begin_selection_drag(const Revision& r) {
         drag_initial.clear();drag_previous.clear();
         for(const auto& id:selection)if(auto x=edits.current(r,id)){drag_initial[id]=*x;drag_previous[id]=edits.staged(id);}
+    }
+    // A drag that cannot be completed leaves everything as it was before it began.
+    void cancel_selection_drag(World& world,const Revision& r) {
+        for(const auto& [id,previous]:drag_previous)edits.set_state(world,r,id,previous,true);
+        drag_initial.clear();drag_previous.clear();
+    }
+    // World-space box around the selected geometry at its current (staged) transforms: {min, max}.
+    std::optional<std::pair<DVec3,DVec3>> selection_bounds(const Revision& r) const {
+        DVec3 lo{1e18,1e18,1e18},hi{-1e18,-1e18,-1e18};
+        bool any=false;
+        for(const auto& id:selection){
+            auto i=resolve_placement(r,id);auto x=edits.current(r,id);
+            if(i==none||!x)continue;
+            const auto& a=r.assets[r.placements[i].asset];
+            for(int k=0;k<8;++k){
+                const Vec3 c=a.has_bounds?Vec3{k&1?a.bounds.max.x:a.bounds.min.x,k&2?a.bounds.max.y:a.bounds.min.y,k&4?a.bounds.max.z:a.bounds.min.z}:Vec3{};
+                const DVec3 p=x->position+DVec3(x->rotation.rotate(c*x->scale));
+                lo={std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+                hi={std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+                any=true;
+            }
+        }
+        if(!any)return std::nullopt;
+        return std::make_pair(lo,hi);
+    }
+    // Rest the selection on the surface under its centre; a group moves as one, as one undo step.
+    bool drop_to_ground(World& world,const Revision& r) {
+        const auto box=selection_bounds(r);
+        if(!box){edits.status="Nothing selected";return false;}
+        std::vector<std::uint32_t> own;
+        for(const auto& id:selection)if(auto i=resolve_placement(r,id);i!=none)own.push_back(i);
+        const DVec3 from{(box->first.x+box->second.x)*.5,box->second.y+0.5,(box->first.z+box->second.z)*.5};
+        const auto ground=world.surface_below(from,600.f,own);
+        if(!ground){edits.status="No surface found below (move the camera closer so its collision loads)";return false;}
+        const double dy=*ground-box->first.y;
+        if(std::fabs(dy)<0.001){edits.status="Already resting on the surface";return true;}
+        std::vector<EditSession::Step> steps;
+        for(const auto& id:selection)if(auto x=edits.current(r,id)){
+            const auto before=edits.staged(id);
+            Xform y=*x;y.position.y+=dy;
+            edits.set_state(world,r,id,y,true);
+            steps.push_back({id,before,edits.staged(id)});
+        }
+        edits.record_group(std::move(steps));
+        update_pivot(r);
+        char text[96];std::snprintf(text,sizeof text,"Moved %+.2f m onto the surface below (staged)",dy);
+        edits.status=text;
+        return true;
+    }
+    void ground_now(World& world,const Revision& r) {
+        try { drop_to_ground(world,r); } catch(const std::exception& e) { edits.status=e.what(); }
     }
     void apply_selection_drag(World& world,const Revision& r,const Xform& target,bool finish) {
         const auto before=drag_initial.at(selected);
@@ -71,12 +177,10 @@ struct Panel {
     bool refresh(const Revision& r,World& world) {
         if (catalogue.digest==r.digest) return false;
         catalogue.rebuild(r);
-        gizmo.end(); drag_from.reset();
+        gizmo.end(); drag_from.reset(); box_start.reset();
         edits.rebase(world,r);  // World dropped every preview with the old revision
-        auto p=resolve_placement(r,selected);
-        std::erase_if(selection,[&](const auto& id){return resolve_placement(r,id)==none;});
-        if (p==none) selected.clear();
-        else selected_asset=r.assets[r.placements[p].asset].id;
+        prune_selection(r,selection,selected);
+        if (auto p=resolve_placement(r,selected); p!=none) selected_asset=r.assets[r.placements[p].asset].id;
         if (r.asset_index.find(selected_asset)==r.asset_index.end()) selected_asset.clear();
         if(!catalogue.cells.empty()){
             min_cell_x=max_cell_x=catalogue.cells.begin()->first.first;
@@ -103,11 +207,55 @@ struct Panel {
             else {edits.status="Selection limit: 256 objects";return;}
         }
         selected=selection.empty()?"":selection.back();
+        selection_changed(r,source);
+    }
+    void selection_changed(const Revision& r,const char* source) {
         selected_asset.clear();selected_material.clear();
         const auto p=resolve_placement(r,selected);
         if(p!=none)selected_asset=r.assets[r.placements[p].asset].id;
         update_pivot(r);
         BM_INFO("studio: selection %zu objects, primary %s via %s",selection.size(),selected.c_str(),source);
+    }
+    void clear_selection(const Revision& r,const char* source) { pick(r,none,source); }
+    // Every placement whose whole outline is inside the screen rectangle, within picking range: a building only
+    // partly in the box, or the ground under it, is left alone. The nearest becomes the primary.
+    std::size_t box_select(const Revision& r,const Camera& cam,ImVec2 a,ImVec2 b,float width,float height,bool extend,
+                           const char* source) {
+        if(gizmo.active!=kNoHandle)return selection.size();
+        const View view=View::of(cam,width,height);
+        const float x0=std::min(a.x,b.x),x1=std::max(a.x,b.x),y0=std::min(a.y,b.y),y1=std::max(a.y,b.y);
+        std::vector<std::pair<double,std::uint32_t>> found;
+        for(std::uint32_t i=0;i<r.placements.size()&&i<r.placement_ids.size();++i){
+            const auto& asset=r.assets[r.placements[i].asset];
+            if(!asset.has_bounds)continue;
+            const auto x=edits.current(r,r.placement_ids[i]);
+            if(!x)continue;
+            const DVec3 centre=x->position+DVec3(x->rotation.rotate(asset.bounds.center()*x->scale));
+            const double distance=length(centre-cam.position);
+            if(distance>400.0)continue;
+            bool inside=true;
+            for(int k=0;k<8&&inside;++k){
+                const Vec3 c{k&1?asset.bounds.max.x:asset.bounds.min.x,k&2?asset.bounds.max.y:asset.bounds.min.y,k&4?asset.bounds.max.z:asset.bounds.min.z};
+                ImVec2 s;
+                inside=view.project(x->position+DVec3(x->rotation.rotate(c*x->scale)),s)&&s.x>=x0&&s.x<=x1&&s.y>=y0&&s.y<=y1;
+            }
+            if(inside)found.push_back({distance,i});
+        }
+        std::sort(found.begin(),found.end());
+        if(!extend)selection.clear();
+        const std::size_t room=256-std::min<std::size_t>(256,selection.size());
+        std::vector<std::string> add;
+        std::size_t over=0;
+        for(const auto& [distance,i]:found){
+            const auto& id=r.placement_ids[i];
+            if(std::find(selection.begin(),selection.end(),id)!=selection.end())continue;
+            if(add.size()<room)add.push_back(id);else ++over;
+        }
+        selection.insert(selection.end(),add.rbegin(),add.rend());
+        if(over)edits.status="Selection limit: 256 objects ("+std::to_string(over)+" farther ones left out)";
+        selected=selection.empty()?"":selection.back();
+        selection_changed(r,source);
+        return selection.size();
     }
     bool select_placement(const Revision& r,const std::string& id,const char* source="command",bool extend=false) {
         auto p=resolve_placement(r,id);if(p==none)return false;pick(r,p,source,extend);return true;
@@ -210,6 +358,7 @@ struct Panel {
                 {"rotation_xyzw",{p.rotation.x,p.rotation.y,p.rotation.z,p.rotation.w}},{"scale",p.scale},
                 {"cell",{p.cell_x,p.cell_z}}};
             if(auto staged=edits.staged(selected)) out["placement"]["staged"]=xform_json(*staged);
+            if(auto name=catalogue.names.find(selected);name!=catalogue.names.end()) out["placement"]["name"]=name->second;
             std::vector<std::string> in;
             for(const auto& [name,members]:r.collections)
                 if(std::find(members.begin(),members.end(),pi)!=members.end()) in.push_back(name);
@@ -229,6 +378,13 @@ struct Panel {
                     {"base_color",{m.base_color[0],m.base_color[1],m.base_color[2],m.base_color[3]}},
                     {"alpha",int(m.alpha)},{"surface",surface_name(m.surface)},{"tex_base",m.tex_base},
                     {"tex_normal",m.tex_normal},{"tex_orm",m.tex_orm},{"terrain",m.terrain()}});
+                if(m.window_material()) {
+                    json window={{"room_depth_m",m.window[0][1]},{"room_width_m",m.window[0][2]},{"room_height_m",m.window[0][3]},
+                        {"lit_fraction",m.window[1][1]},{"mapping",m.window[1][3]>0.5f?"world":"uv"}};
+                    if(m.window[2][0]>0.5f) window["picture"]={{"columns",m.window[2][0]},{"rows",m.window[2][1]},
+                        {"depth",m.window[2][2]}};
+                    mats.back()["window"]=window;
+                }
             }
             asset["materials"]=mats;
             if(store) {
@@ -254,6 +410,21 @@ struct Panel {
                 } catch(const std::exception& e) { asset["collision_payload"]={{"verified",false},{"error",e.what()}}; }
             }
             out["asset"]=asset;
+        }
+        if(selection.size()>1) {
+            json members=json::array();
+            for(const auto& id:selection){
+                const auto i=resolve_placement(r,id);
+                if(i==none)continue;
+                json member={{"id",id},{"asset",r.assets[r.placements[i].asset].id}};
+                if(auto name=catalogue.names.find(id);name!=catalogue.names.end()) member["name"]=name->second;
+                members.push_back(std::move(member));
+            }
+            out["group"]={{"count",members.size()},{"members",members}};
+            if(const auto box=selection_bounds(r)) {
+                out["group"]["min"]={box->first.x,box->first.y,box->first.z};
+                out["group"]["max"]={box->second.x,box->second.y,box->second.z};
+            }
         }
         return out;
     }
@@ -391,6 +562,13 @@ struct Panel {
             ImGui::EndDisabled(); ImGui::SameLine();
             ImGui::BeginDisabled(!r||resolve_placement(*r,selected)==none);
             if(ImGui::Button("Frame")&&r) frame_now(*r,game,cam);
+            if(ImGui::IsItemHovered()) ImGui::SetTooltip("Fly to the selection (F)");
+            ImGui::SameLine();
+            if(ImGui::Button("To ground")&&r) ground_now(world,*r);
+            if(ImGui::IsItemHovered()) ImGui::SetTooltip("Rest the selection on the surface below it (G)");
+            ImGui::SameLine();
+            if(ImGui::Button("Deselect")&&r) clear_selection(*r,"toolbar");
+            if(ImGui::IsItemHovered()) ImGui::SetTooltip("Clear the selection (Esc)");
             ImGui::EndDisabled();
             bar();
             ImGui::SetNextItemWidth(120);
@@ -416,7 +594,7 @@ struct Panel {
         if(play) {
             if(!game.last_message().empty()) ImGui::TextColored({1,0.7f,0.3f,1},"| %s",game.last_message().c_str());
             else ImGui::TextDisabled("| E interact  F5 save  F9 load  Tab cursor");
-        } else ImGui::TextDisabled("| RMB select  drag look  WASD/QE move  wheel dolly  F frame  1-4 tools  Ctrl+Z/Y");
+        } else ImGui::TextDisabled("| RMB select  Ctrl+drag box  drag look  WASD/QE  F frame  G ground  Esc none  1-4 tools");
         ImGui::End();
     }
     void draw_outliner(World& world,Game& game,DiagnosticsState& diagnostics,Lighting& lighting,const Camera& cam,
@@ -431,7 +609,7 @@ struct Panel {
                 ImGui::Text("Revision %.12s",r->digest.c_str());
                 ImGui::TextDisabled("%zu placements | %zu assets | %zu cells",r->placements.size(),r->assets.size(),catalogue.cells.size());
                 ImGui::SetNextItemWidth(-1);
-                if(ImGui::InputTextWithHint("##search","Search ids and names",query,sizeof(query))) dirty=true;
+                if(ImGui::InputTextWithHint("##search","Search names and ids",query,sizeof(query))) dirty=true;
                 const char* types[]={"Placements","Assets","Materials","Cells"};
                 ImGui::SetNextItemWidth(-1);
                 if(ImGui::Combo("##catalogue",&kind,types,4)) dirty=true;
@@ -450,11 +628,12 @@ struct Panel {
                     while(clip.Step()) for(int n=clip.DisplayStart;n<clip.DisplayEnd;++n) {
                         auto i=rows[n];
                         const auto& name=kind==0?r->placement_ids[i]:kind==1?r->assets[i].id:r->materials[i].name;
+                        const std::string shown=kind==0?catalogue.label(name):name;
                         bool active=kind==0?std::find(selection.begin(),selection.end(),name)!=selection.end():kind==1?selected_asset==name:selected_material==r->materials[i].id;
                         ImGui::PushID(static_cast<int>(i));
                         const bool staged=kind==0&&edits.edits.count(name);
                         if(staged) ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(255,214,64,255));
-                        if(ImGui::Selectable(name.c_str(),active)) {
+                        if(ImGui::Selectable(shown.c_str(),active)) {
                             if(kind==0) pick(*r,i,"catalogue list",ImGui::GetIO().KeyShift);
                             else if(kind==1) {selected_asset=name;selected.clear();selection.clear();selected_material.clear();}
                             else {selected_material=r->materials[i].id;selected.clear();selection.clear();selected_asset.clear();}
@@ -495,7 +674,7 @@ struct Panel {
         ImGui::End();
     }
     void transform_editor(World& world,const Revision& r) {
-        if(selection.size()>1){ImGui::TextWrapped("%zu selected. Drag the gizmo to transform the group; Shift-click toggles members.",selection.size());return;}
+        if(selection.size()>1)return;  // groups are listed by group_section and moved with the gizmo
         auto cur=edits.current(r,selected);
         if(!cur) return;
         Xform x=*cur;
@@ -535,6 +714,35 @@ struct Panel {
         ImGui::EndDisabled();
         if(changed) try { edits.stage(world,r,selected,x); } catch(const std::exception& ex) { edits.status=ex.what(); }
     }
+    // The members of a group: click one to make it the primary, x to leave it out.
+    void group_section(const Revision& r) {
+        ImGui::SeparatorText((std::to_string(selection.size())+" objects selected").c_str());
+        if(const auto box=selection_bounds(r)){
+            const DVec3 size=box->second-box->first;
+            ImGui::Text("Group size %.1f x %.1f x %.1f m (x, up, z)",size.x,size.y,size.z);
+        }
+        std::string remove,primary;
+        const float rows=std::min(8.f,float(selection.size()));
+        ImGui::BeginChild("members",ImVec2(0,rows*(ImGui::GetTextLineHeightWithSpacing()+3.f)+10.f),true);
+        ImGuiListClipper clip;
+        clip.Begin(static_cast<int>(selection.size()));
+        while(clip.Step()) for(int n=clip.DisplayStart;n<clip.DisplayEnd;++n){
+            const auto& id=selection[n];
+            ImGui::PushID(n);
+            if(ImGui::SmallButton("x"))remove=id;
+            if(ImGui::IsItemHovered())ImGui::SetTooltip("Remove from the selection");
+            ImGui::SameLine();
+            if(ImGui::Selectable(catalogue.label(id).c_str(),id==selected))primary=id;
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        if(!remove.empty())select_placement(r,remove,"group list",true);
+        else if(!primary.empty()&&primary!=selected){
+            std::erase(selection,primary);selection.push_back(primary);selected=primary;
+            selection_changed(r,"group list");
+        }
+        ImGui::TextDisabled("Move, rotate and scale act on the whole group.");
+    }
     void draw_inspector(World& world,Game& game,const Camera& cam,const Revision* r,const fs::path& store_root) {
         const auto& io=ImGui::GetIO();
         const float h=io.DisplaySize.y-kToolbarH-kStatusH;
@@ -546,12 +754,17 @@ struct Panel {
                 auto pi=resolve_placement(*r,selected);
                 if(pi!=none) {
                     const auto& p=r->placements[pi];
-                    ImGui::SeparatorText("Placement");
-                    ImGui::TextWrapped("%s",selected.c_str());
-                    if(edits.staged(selected)) ImGui::TextColored({1.f,0.84f,0.25f,1.f},"Staged edit - not published");
-                    else ImGui::TextDisabled("Published transform");
-                    transform_editor(world,*r);
-                    ImGui::TextDisabled("Owner cell [%d, %d]",p.cell_x,p.cell_z);
+                    if(selection.size()>1) group_section(*r);
+                    else {
+                        ImGui::SeparatorText("Placement");
+                        if(auto name=catalogue.names.find(selected);name!=catalogue.names.end()) ImGui::TextWrapped("%s",name->second.c_str());
+                        ImGui::TextDisabled("%s",selected.c_str());
+                        if(edits.staged(selected)) ImGui::TextColored({1.f,0.84f,0.25f,1.f},"Staged edit - not published");
+                        else ImGui::TextDisabled("Published transform");
+                        transform_editor(world,*r);
+                        ImGui::TextDisabled("Owner cell [%d, %d]",p.cell_x,p.cell_z);
+                    }
+                    pi=resolve_placement(*r,selected);
                     if(ImGui::Button("Frame (F)")) frame_now(*r,game,cam);
                     ImGui::SameLine();
                     if(ImGui::Button("Send selection to Blender")) {
@@ -561,18 +774,21 @@ struct Panel {
                     if(!sync_status.empty()) ImGui::TextWrapped("%s",sync_status.c_str());
                 }
                 auto ai=r->asset_index.find(selected_asset);
-                if(ai!=r->asset_index.end() && ai->second<r->assets.size()) {
+                if(selection.size()<2 && ai!=r->asset_index.end() && ai->second<r->assets.size()) {
                     const auto& a=r->assets[ai->second];
                     ImGui::SeparatorText("Asset");
-                    ImGui::TextWrapped("%s",a.id.c_str());
-                    ImGui::Text("Instances: %u",catalogue.uses[ai->second]);
-                    ImGui::TextWrapped("Mesh: %.16s",a.mesh.c_str());
-                    ImGui::TextWrapped("Collision: %.16s",a.collision.empty()?"none":a.collision.c_str());
                     if(a.has_bounds) {
                         auto size=a.bounds.max-a.bounds.min;
-                        ImGui::Text("Local size %.2f x %.2f x %.2f m",size.x,size.y,size.z);
+                        ImGui::Text("Size %.2f x %.2f x %.2f m (x, up, z)",size.x,size.y,size.z);
                     }
+                    ImGui::Text("Used %u time(s) | collision: %s",catalogue.uses[ai->second],a.collision.empty()?"none":"yes");
                     for(auto mi:a.materials) if(mi<r->materials.size()) ImGui::BulletText("%s",r->materials[mi].name.c_str());
+                    if(ImGui::TreeNode("Technical")) {
+                        ImGui::TextWrapped("Asset %s",a.id.c_str());
+                        ImGui::TextWrapped("Mesh %.16s",a.mesh.c_str());
+                        ImGui::TextWrapped("Collision %.16s",a.collision.empty()?"none":a.collision.c_str());
+                        ImGui::TreePop();
+                    }
                 }
                 if(!selected_material.empty()) for(const auto& m:r->materials) if(m.id==selected_material) {
                     ImGui::SeparatorText("Material");
@@ -634,6 +850,8 @@ struct Panel {
             if(ImGui::IsKeyPressed(ImGuiKey_4,false)) gizmo.tool=Tool::Scale;
             if(ImGui::IsKeyPressed(ImGuiKey_L,false)) gizmo.local=!gizmo.local;
             if(ImGui::IsKeyPressed(ImGuiKey_F,false)) frame_now(r,game,cam);
+            if(!mouse_captured&&ImGui::IsKeyPressed(ImGuiKey_G,false)) ground_now(world,r);
+            if(!mouse_captured&&gizmo.active==kNoHandle&&ImGui::IsKeyPressed(ImGuiKey_Escape,false)) clear_selection(r,"Escape");
             if(io.KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_Z,false)) { if(io.KeyShift) redo(world,r); else undo(world,r); }
             if(io.KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_Y,false)) redo(world,r);
             if(!io.KeyCtrl) {
@@ -667,7 +885,7 @@ struct Panel {
                         BM_INFO("studio: %s gizmo handle %d released at (%.0f, %.0f): %.4f",tool_name(gizmo.tool),gizmo.active,m.x,m.y,gizmo.readout);
                         gizmo.end(); drag_from.reset();
                     }
-                } catch(const std::exception& e) { edits.status=e.what(); gizmo.end(); drag_from.reset(); }
+                } catch(const std::exception& e) { edits.status=e.what(); cancel_selection_drag(world,r); gizmo.end(); drag_from.reset(); }
             }
             return;
         }
@@ -681,6 +899,20 @@ struct Panel {
             }
             drag_from.reset();
         }
+        // Ctrl+drag: select everything wholly inside the rectangle (with Shift, add to the selection).
+        if(box_start) {
+            if(ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+                auto* dl=ImGui::GetForegroundDrawList();
+                dl->AddRectFilled(*box_start,m,IM_COL32(90,150,255,40));
+                dl->AddRect(*box_start,m,IM_COL32(150,190,255,230));
+            } else {
+                if(std::hypot(m.x-box_start->x,m.y-box_start->y)>4.f)
+                    box_select(r,cam,*box_start,m,io.DisplaySize.x,io.DisplaySize.y,io.KeyShift,"viewport box");
+                box_start.reset();
+            }
+            return;
+        }
+        if(over&&selection_mode&&io.KeyCtrl&&look_button<0&&ImGui::IsMouseClicked(ImGuiMouseButton_Left)) { box_start=m; return; }
         // Drag with either button to look around (cursor stays free); scroll to dolly.
         if(look_button<0&&over) {
             if(ImGui::IsMouseClicked(ImGuiMouseButton_Left)) look_button=ImGuiMouseButton_Left;
@@ -706,7 +938,8 @@ struct Panel {
     void draw(World& world, Game& game, DiagnosticsState& diagnostics, Lighting& lighting,
               const Camera& cam, const FrameTimes& times, bool mouse_captured, const fs::path& store_root) {
         const auto* r=world.revision();
-        if(r) refresh(*r,world);
+        if(r) { refresh(*r,world); load_names(*r,store_root,ImGui::GetTime()); }
+        keep_workspace(store_root);
         theme();
         draw_toolbar(world,game,cam,r);
         if(!play) {
@@ -733,6 +966,13 @@ struct Panel {
                         visible[k]=view.project(pose->position+DVec3(pose->rotation.rotate(p*pose->scale)),screen[k]);}
                     for(int k=0;k<8;++k)for(int bit:{1,2,4})if(!(k&bit)&&visible[k]&&visible[k|bit])
                         dl->AddLine(screen[k],screen[k|bit],IM_COL32(255,214,64,220),1.5f);
+                }
+                if(const auto box=selection_bounds(*r)){  // the whole group
+                    ImVec2 screen[8];bool visible[8];
+                    for(int k=0;k<8;++k)
+                        visible[k]=view.project({k&1?box->second.x:box->first.x,k&2?box->second.y:box->first.y,k&4?box->second.z:box->first.z},screen[k]);
+                    for(int k=0;k<8;++k)for(int bit:{1,2,4})if(!(k&bit)&&visible[k]&&visible[k|bit])
+                        dl->AddLine(screen[k],screen[k|bit],IM_COL32(235,240,250,150),1.f);
                 }
             }
         }

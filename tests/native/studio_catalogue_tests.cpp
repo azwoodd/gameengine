@@ -28,6 +28,23 @@ int main(){
     r.digest="second";c.rebuild(r);
     check(studio::resolve_placement(r,"building-a")==2,"selection remap on revision");
     check(c.uses[0]==2&&c.digest=="second","rebuild does not accumulate counts");
+    // Readable names from WorldBuilder's names.json: shown and searchable, never an identity.
+    c.names=studio::placement_names({{"version",1},{"placements",{{"building-a",{{"name","1830 Warehouse roof"}}},
+        {"building-b",{{"name",7}}},{"canal-a",nlohmann::json::object()}}}});
+    c.rebuild(r);
+    check(c.names.size()==1,"only text names are kept");
+    check(studio::filter(c.placement_keys,"warehouse").size()==1,"search by readable name");
+    check(c.label("building-a")=="1830 Warehouse roof  [building]","label shows name and short id");
+    check(c.label("canal-a")=="canal-a","label falls back to the id");
+    check(studio::placement_names(nlohmann::json::array()).empty(),"unexpected names file is ignored");
+    // A new revision that dropped the primary of a group leaves another member as primary.
+    std::vector<std::string> group={"building-a","gone-b","canal-a","gone"};std::string primary="gone";
+    studio::prune_selection(r,group,primary);
+    check(group==std::vector<std::string>({"building-a","canal-a"})&&primary=="canal-a","primary falls back to a member");
+    primary="building-a";studio::prune_selection(r,group,primary);
+    check(primary=="building-a","surviving primary is kept");
+    group={"gone"};primary="gone";studio::prune_selection(r,group,primary);
+    check(group.empty()&&primary.empty(),"empty selection has no primary");
     // The optional coarse layer must not turn missing heights into ground or accept unbounded data.
     nlohmann::json tile={{"version",1},{"x0",0},{"y0",0},{"n",32},{"step",31.25},
         {"heights",std::vector<float>(35*35,10.f)},{"quads",std::vector<int>(32*32,1)},{"lines",nlohmann::json::array()}};

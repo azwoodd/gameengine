@@ -276,7 +276,12 @@ elif PHASE == "import":
     win_b.matrix_world = old[win_b.name][2]
     bpy.context.view_layer.update()
 
-    check(bpy.ops.bobbin.import_studio_preview(filepath=edit) == {"FINISHED"}, "group preview imported")
+    from blender_addon.services import mcp_inbox
+
+    def request(kind):
+        return mcp_inbox.handle(bpy.context, WORLD, kind, {"session": session.name})
+
+    check(request("import_session")["ok"], "group preview imported (through the engine MCP request)")
     previews = {o["studio_original"]: o for o in bpy.context.scene.objects if o.get("studio_original")}
     check(set(previews) == {walls[PLACEMENT], roof[PLACEMENT], win_a[PLACEMENT]},
           "previews only for the three changed parts")
@@ -316,7 +321,8 @@ elif PHASE == "import":
     check(all(bpy.data.objects[n].data is old[n][0] for n in PARTS), "refused apply changes no part")
     moved.matrix_world = keep
     bpy.context.view_layer.update()
-    check(bpy.ops.bobbin.apply_studio_preview() == {"FINISHED"}, "group preview applied")
+    applied = request("apply_session")
+    check(applied["ok"] and applied["placements"], "group preview applied (through the engine MCP request)")
 
     for obj in (walls, roof, win_a):
         data, asset, matrix, placement, _ = old[obj.name]

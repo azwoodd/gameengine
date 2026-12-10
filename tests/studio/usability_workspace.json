@@ -1,0 +1,14 @@
+{
+  "comment": "Remembered layout: apply, save, change, load. Writes <world>/studio_workspace.json, so run it on a disposable world only.",
+  "steps": [
+    {"do": "workspace", "set": {"outliner_w": 420, "inspector_w": 400, "tool": "rotate", "snap": true, "move_speed": 30},
+     "action": "save", "expect": {"outliner_w": 420, "tool": "rotate", "snap": true}},
+    {"do": "workspace", "set": {"outliner_w": 300, "tool": "move", "snap": false, "move_speed": 12},
+     "expect": {"outliner_w": 300, "tool": "move"}},
+    {"do": "workspace", "action": "load",
+     "expect": {"outliner_w": 420, "inspector_w": 400, "tool": "rotate", "snap": true, "move_speed": 30}},
+    {"do": "screenshot", "path": "U4-restored-layout.png", "delay": 1.5},
+    {"do": "workspace", "set": {"outliner_w": 90, "tool": "nonsense", "move_speed": 9999}, "expect": {"outliner_w": 220, "tool": "rotate", "move_speed": 200}},
+    {"do": "quit"}
+  ]
+}

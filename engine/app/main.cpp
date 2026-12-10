@@ -597,6 +597,7 @@ int main(int argc, char** argv) {
     ui.visible = false;
     studio::Panel studio_panel;
     studio_panel.geography.path = opt.geo_preview;
+    studio_panel.persist = opt.studio_script.empty();  // scripts never touch the saved layout
     studio::Automation automation;
     studio::StudioInbox inbox;
     if (opt.studio_inbox) {
@@ -765,7 +766,9 @@ int main(int argc, char** argv) {
         }
         if (opt.studio) in.toggle_free_camera = false;
         if (inspecting) { in.quick_save = false; in.quick_load = false; }
-        if (in.toggle_cursor && window) input.set_mouse_captured(!input.mouse_captured());
+        // Studio's editor: Escape clears the selection instead of grabbing the mouse (it still releases it).
+        if (in.toggle_cursor && window && !(inspecting && in.escape && !input.mouse_captured()))
+            input.set_mouse_captured(!input.mouse_captured());
         if (in.quick_save) {
             std::string err;
             game.save(opt.save_path, err);

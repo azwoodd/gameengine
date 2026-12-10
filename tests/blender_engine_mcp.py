@@ -61,8 +61,10 @@ if PHASE == "setup":
     task = tasks.current()
     tasks.run_until_idle(900)
     check(task.state == "done", "fixture published")
-    head, _ = revision()
-    (WORLD / "mcp_fixture.json").write_text(json.dumps({"revision": head, "placement": b[PLACEMENT]}))
+    head, rev = revision()
+    (WORLD / "mcp_fixture.json").write_text(json.dumps({"revision": head, "placement": b[PLACEMENT],
+                                                       "second": next(p["id"] for p in rev["placements"]
+                                                                      if p["id"] != b[PLACEMENT])}))
     bpy.ops.wm.save_as_mainfile(filepath=str(WORLD / "world.blend"))
     check(True, f"world.blend saved, revision {head[:12]}")
 

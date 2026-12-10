@@ -74,8 +74,9 @@ def tools_for(bridge, allow_write):
 
     tool("world_status", "Desired revision, last runtime status, and whether Studio / WorldBuilder are listening.",
          schema(), lambda: bridge.status())
-    tool("world_search", "Search the active revision's catalogue (assets, placements, materials, cells/chunks).",
-         schema({"kind": {"type": "string", "enum": ["assets", "placements", "materials", "cells"]},
+    tool("world_search", "Search the active revision's catalogue (assets, placements, materials, cells/chunks), or "
+                         "kind 'names' to find placement UUIDs by their Blender object name.",
+         schema({"kind": {"type": "string", "enum": ["assets", "placements", "materials", "cells", "names"]},
                  "query": S, "limit": {"type": "integer"}}, ["kind"]),
          lambda kind, query="", limit=50: bridge.search(kind, query, limit))
     tool("world_inspect_entity", "One placement (by UUID) in the active revision: asset, transform, cell.",
@@ -90,10 +91,17 @@ def tools_for(bridge, allow_write):
 
     def st(steps, timeout=60.0):
         return bridge.studio(steps, timeout)
-    tool("studio_select", "Select a placement in Studio and return its inspection (asset, mesh, collision, materials).",
-         schema({"placement_id": UUID}, ["placement_id"]),
-         lambda placement_id: st([{"do": "select", "placement": placement_id, "delay": 0.1},
-                                  {"do": "inspect", "delay": 0.1}]))
+    def selecting(placement_id=None, placement_ids=None):
+        if (placement_id is None) == (placement_ids is None):
+            raise ValueError("give either placement_id or placement_ids")
+        if placement_id is not None:
+            return {"do": "select", "placement": placement_id, "delay": 0.1}
+        return {"do": "select", "placements": placement_ids, "delay": 0.1}
+    tool("studio_select", "Select one placement (placement_id) or a group such as all parts of a building "
+                          "(placement_ids) in Studio and return the inspection (asset, mesh, collision, materials, "
+                          "group members and size).",
+         schema({"placement_id": UUID, "placement_ids": PLACEMENTS}),
+         lambda **kw: st([selecting(**kw), {"do": "inspect", "delay": 0.1}]))
     tool("studio_frame", "Frame the current selection in the viewport.", schema(),
          lambda: st([{"do": "frame", "delay": 0.1}]))
     tool("studio_camera", "Place the Studio camera (runtime metres, yaw/pitch degrees; yaw 0 looks along -Z).",
@@ -120,7 +128,8 @@ def tools_for(bridge, allow_write):
          schema({"enabled": B, "show_blocks": B, "show_lines": B}),
          lambda **kw: st([dict(kw, do="geographic_preview", delay=0.1)]))
 
-    def stage(placement_id, translate=None, rotate_axis=None, rotate_deg=None, scale=None):
+    def stage(placement_id=None, placement_ids=None, translate=None, rotate_axis=None, rotate_deg=None, scale=None):
+        select = selecting(placement_id, placement_ids)
         step = {"do": "transform", "delay": 0.1}
         if translate:
             step["translate"] = translate
@@ -128,11 +137,14 @@ def tools_for(bridge, allow_write):
             step["rotate"] = {"axis": rotate_axis or [0, 1, 0], "deg": rotate_deg}
         if scale is not None:
             step["scale"] = scale
-        return st([{"do": "select", "placement": placement_id, "delay": 0.1}, step, {"do": "edits", "delay": 0.1}])
-    tool("studio_stage_transform", "Stage (preview only) a transform edit of one placement: translate (runtime "
-                                   "metres, +Y up), rotate about an axis (degrees), uniform scale factor.",
-         schema({"placement_id": UUID, "translate": VEC3, "rotate_axis": VEC3, "rotate_deg": N, "scale": N},
-                ["placement_id"]), stage)
+        return st([select, step, {"do": "edits", "delay": 0.1}])
+    tool("studio_stage_transform", "Stage (preview only) a transform of one placement or a whole group (about its "
+                                   "centre): translate (runtime metres, +Y up), rotate about an axis (degrees), "
+                                   "uniform scale factor.",
+         schema({"placement_id": UUID, "placement_ids": PLACEMENTS, "translate": VEC3, "rotate_axis": VEC3,
+                 "rotate_deg": N, "scale": N}), stage)
+    tool("studio_drop_to_ground", "Stage the current selection resting on the surface below it (a group moves as one).",
+         schema(), lambda: st([{"do": "drop_to_ground", "delay": 0.3}, {"do": "edits", "delay": 0.1}]))
     tool("studio_staged_edits", "List the staged (unpublished) Studio edits.", schema(),
          lambda: st([{"do": "edits", "delay": 0.1}]))
     tool("studio_undo", "Undo the last staged Studio edit.", schema(), lambda: st([{"do": "undo", "delay": 0.1}]))
@@ -161,6 +173,14 @@ def tools_for(bridge, allow_write):
                                       "(guides; geometry only unless allow_materials).",
          schema({"allow_materials": B, "surroundings": B}),
          lambda **kw: bridge.worldbuilder("open_session", kw, 120))
+    tool("worldbuilder_import_session", "WorldBuilder: bring a saved isolated session back as non-publishing "
+                                        "previews (session = the id worldbuilder_open_session returned).",
+         schema({"session": UUID}, ["session"]),
+         lambda session: bridge.worldbuilder("import_session", {"session": session}, 300))
+    tool("worldbuilder_apply_session", "WorldBuilder: apply an imported session preview to the original objects "
+                                       "(does not publish; returns the placements changed).",
+         schema({"session": UUID}, ["session"]),
+         lambda session: bridge.worldbuilder("apply_session", {"session": session}, 300))
     tool("wait_for_ack", "Wait until the running engine/Studio reports a revision active (or rejected).",
          schema({"revision": DIGEST, "timeout": N}, ["revision"]),
          lambda revision, timeout=120.0: bridge.wait_for_ack(revision, timeout))

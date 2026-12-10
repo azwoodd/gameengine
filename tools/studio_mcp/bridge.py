@@ -17,6 +17,20 @@ def bounded_text(path, maximum):
         raise ValueError("File exceeds bounded inspection limit")
     return raw.decode("utf-8")
 
+def find_names(world_root, query="", limit=50):
+    """Placements whose readable name contains `query`, from WorldBuilder's names.json (for people and agents; the
+    UUID stays the identity). Empty when the world has no names yet."""
+    try:
+        doc = json.loads(bounded_text(Path(world_root) / "source" / "worldbuilder" / "names.json", 16 << 20))
+        rows = doc["placements"]
+        needle = query.lower()
+        found = [{"id": pid, "name": v["name"], "collection": v.get("collection", "")} for pid, v in rows.items()
+                 if isinstance(v, dict) and isinstance(v.get("name"), str) and needle in v["name"].lower()]
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {"matches": 0, "entries": []}
+    found.sort(key=lambda e: (e["name"], e["id"]))
+    return {"matches": len(found), "entries": found[:limit]}
+
 class WorldBridge:
     def __init__(self, world, catalogue):
         self.root = Path(world).resolve(strict=True)
@@ -50,6 +64,8 @@ class WorldBridge:
                     "runtime_status_stale": True, "revision_matches": False}
 
     def search(self, kind, query="", limit=50):
+        if kind == "names" and isinstance(query, str) and len(query) <= 256 and type(limit) is int and 1 <= limit <= 100:
+            return find_names(self.root, query, limit)
         if kind not in KINDS or not isinstance(query, str) or len(query) > 256 or "\x00" in query:
             raise ValueError("Invalid query or catalogue type")
         if type(limit) is not int or not 1 <= limit <= 100:
@@ -102,8 +118,9 @@ import uuid as _uuid
 
 STUDIO_STEPS = {"select", "select_first_instance", "pick_screen", "camera", "frame", "map_cell", "inspect",
                 "send_to_blender", "view", "tool", "transform", "undo", "redo", "revert_edits", "edits", "send_edits",
-                "screenshot", "wait_streaming", "wait_revision", "geographic_preview", "status"}
-WB_KINDS = {"apply_studio_edits", "validate", "publish_selected", "rollback", "open_session"}
+                "screenshot", "wait_streaming", "wait_revision", "geographic_preview", "status", "drop_to_ground"}
+WB_KINDS = {"apply_studio_edits", "validate", "publish_selected", "rollback", "open_session", "import_session",
+            "apply_session"}
 NAME = re.compile(r"[0-9A-Za-z][0-9A-Za-z_-]{0,63}")
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 BACKENDS = ("d3d11", "d3d12", "vulkan")
@@ -159,7 +176,11 @@ def _check_step(step):
             ext = ".png" if key == "path" else ".json"
             if not (isinstance(v, str) and v.endswith(ext) and NAME.fullmatch(v[:-len(ext)])):
                 raise ValueError(f"{key} must be a bare name{ext}")
-    if len(json.dumps(step)) > 4096:
+    ids = step.get("placements")
+    if ids is not None and not (step["do"] == "select" and isinstance(ids, list) and 1 <= len(ids) <= 256
+                                and all(isinstance(i, str) and UUID_RE.fullmatch(i) for i in ids)):
+        raise ValueError("placements must be 1..256 placement UUIDs of a select step")
+    if len(json.dumps(step)) > (16384 if ids else 4096):
         raise ValueError("step too large")
     return step
 
@@ -268,7 +289,9 @@ class WriteBridge(WorldBridge):
         for key in ("revision", "expect_revision"):
             if key in args and not (isinstance(args[key], str) and DIGEST.fullmatch(args[key])):
                 raise ValueError(f"{key} must be a 64-hex revision digest")
-        unknown = set(args) - {"placements", "revision", "expect_revision", "allow_materials", "surroundings"}
+        if "session" in args and not (isinstance(args["session"], str) and UUID_RE.fullmatch(args["session"])):
+            raise ValueError("session must be a session UUID")
+        unknown = set(args) - {"placements", "revision", "expect_revision", "allow_materials", "surroundings", "session"}
         if unknown:
             raise ValueError(f"unknown arguments {sorted(unknown)}")
         hb = _heartbeat(self.wb_box)

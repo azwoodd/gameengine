@@ -65,11 +65,22 @@ struct Automation {
         static const std::pair<const char*, ImGuiKey> keys[] = {
             {"W", ImGuiKey_W}, {"A", ImGuiKey_A}, {"S", ImGuiKey_S}, {"D", ImGuiKey_D}, {"Q", ImGuiKey_Q}, {"E", ImGuiKey_E},
             {"F", ImGuiKey_F}, {"L", ImGuiKey_L}, {"Z", ImGuiKey_Z}, {"Y", ImGuiKey_Y}, {"1", ImGuiKey_1}, {"2", ImGuiKey_2},
-            {"3", ImGuiKey_3}, {"4", ImGuiKey_4}, {"Ctrl", ImGuiMod_Ctrl}, {"Shift", ImGuiMod_Shift}};
+            {"3", ImGuiKey_3}, {"4", ImGuiKey_4}, {"Ctrl", ImGuiMod_Ctrl}, {"Shift", ImGuiMod_Shift}, {"G", ImGuiKey_G},
+            {"Escape", ImGuiKey_Escape}};
         for (const auto& [name, key] : keys) if (k == name) return key;
         throw std::runtime_error("unknown key " + k);
     }
     static ImVec2 at_normalised(const json& a, float w, float h) { return {a[0].get<float>() * w, a[1].get<float>() * h}; }
+    // Selection checks shared by steps: "expect_selection": n, "expect_includes": [ids], "expect_excludes": [ids].
+    static bool selection_matches(const json& s, const Panel& panel) {
+        const auto has = [&](const std::string& id) {
+            return std::find(panel.selection.begin(), panel.selection.end(), id) != panel.selection.end();
+        };
+        bool ok = !s.contains("expect_selection") || s["expect_selection"].get<std::size_t>() == panel.selection.size();
+        if (s.contains("expect_includes")) for (const auto& id : s["expect_includes"]) ok = ok && has(id.get<std::string>());
+        if (s.contains("expect_excludes")) for (const auto& id : s["expect_excludes"]) ok = ok && !has(id.get<std::string>());
+        return ok;
+    }
     // A screen point inside the viewport where picking finds the selection at its current (staged) transform.
     static std::optional<ImVec2> selection_point(Panel& panel, World& world, const Revision& r, const Camera& cam, float w, float h) {
         auto pi = resolve_placement(r, panel.selected);
@@ -225,7 +236,16 @@ struct Automation {
         bool done = true;
         try {
             if (!r) throw std::runtime_error("no active revision");
-            if (what == "select") {
+            if (what == "select" && s.contains("placements")) {  // a whole group at once
+                panel.clear_selection(*r, "studio script");
+                std::size_t missing = 0;
+                for (const auto& v : s.at("placements")) {
+                    const auto id = v.get<std::string>();
+                    if (std::find(panel.selection.begin(), panel.selection.end(), id) != panel.selection.end()) continue;
+                    if (!panel.select_placement(*r, id, "studio script", true)) ++missing;
+                }
+                record(s, missing == 0, {{"selected", panel.selection.size()}, {"missing", missing}}, wall);
+            } else if (what == "select") {
                 const auto id = s.at("placement").get<std::string>();
                 bool ok = panel.select_placement(*r, id, "studio script",s.value("extend",false));
                 record(s, ok, {{"placement", id}}, wall);
@@ -293,6 +313,26 @@ struct Automation {
                 panel.gizmo.snap = s.value("snap", panel.gizmo.snap);
                 if (s.contains("selection_mode")) panel.selection_mode = s["selection_mode"].get<bool>();
                 record(s, found >= 0, {{"tool", t}, {"local", panel.gizmo.local}, {"snap", panel.gizmo.snap}}, wall);
+            } else if (what == "transform" && panel.selection.size() > 1) {  // the whole group, about its centre
+                panel.update_pivot(*r);
+                auto cur = panel.edits.current(*r, panel.selected);
+                if (!cur) throw std::runtime_error("nothing selected");
+                const DVec3 pivot = panel.gizmo.at_pivot(*cur).position;
+                Quat turn;
+                if (s.contains("rotate")) {
+                    const auto& ax = s["rotate"].at("axis");
+                    turn = Quat::axis_angle({ax[0].get<float>(), ax[1].get<float>(), ax[2].get<float>()},
+                                            s["rotate"].at("deg").get<float>() * kPi / 180.f);
+                }
+                const float factor = s.value("scale", 1.f);
+                Xform x = *cur;
+                x.rotation = (turn * x.rotation).normalized();
+                x.scale *= factor;
+                x.position = pivot + DVec3(turn.rotate(Vec3(cur->position - pivot) * factor));
+                if (s.contains("translate")) { const auto& t = s["translate"]; x.position += DVec3{t[0].get<double>(), t[1].get<double>(), t[2].get<double>()}; }
+                panel.begin_selection_drag(*r);
+                panel.apply_selection_drag(world, *r, x, true);
+                record(s, true, {{"members", panel.selection.size()}, {"staged", panel.edits.sendable()}}, wall);
             } else if (what == "transform") {  // stage an exact edit, like typing in the Inspector
                 auto cur = panel.edits.current(*r, panel.selected);
                 if (!cur) throw std::runtime_error("nothing selected");
@@ -334,7 +374,8 @@ struct Automation {
                 record(s, ok, {{"tool", tool_name(g.tool)}, {"handle", hn}, {"hit", hit}, {"from_px", {m0.x, m0.y}},
                                {"to_px", {m1.x, m1.y}}, {"requested", expect}, {"result", got}, {"staged", xform_json(x)},
                                {"ring_plane", g.ring_plane}}, wall);
-            } else if (what == "click" || what == "drag_gizmo" || what == "drag_look" || what == "keys" || what == "wheel") {
+            } else if (what == "click" || what == "drag_gizmo" || what == "drag_look" || what == "keys" || what == "wheel" ||
+                       what == "drag_box") {
                 done = false;
                 if (!holding) {  // queue the events and remember the state to compare against
                     const View view = View::of(cam, display_w, display_h);
@@ -397,6 +438,35 @@ struct Automation {
                         for (auto k : keys) { e.key = k; e.down = true; input_queue.push_back(e); }
                         queue_wait(s.value("frames", 2));
                         for (auto it = keys.rbegin(); it != keys.rend(); ++it) { e.key = *it; e.down = false; input_queue.push_back(e); }
+                    } else if (what == "drag_box") {  // Ctrl+drag around the listed placements ("around": [ids])
+                        float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
+                        for (const auto& id : s.at("around")) {
+                            auto i = resolve_placement(*r, id.get<std::string>());
+                            auto cur = panel.edits.current(*r, id.get<std::string>());
+                            if (i == none || !cur) throw std::runtime_error("unknown placement in around");
+                            const auto& b = r->assets[r->placements[i].asset].bounds;
+                            for (int k = 0; k < 8; ++k) {
+                                const Vec3 c{k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z};
+                                ImVec2 p;
+                                if (!view.project(cur->position + DVec3(cur->rotation.rotate(c * cur->scale)), p))
+                                    throw std::runtime_error("placement is behind the camera");
+                                x0 = std::min(x0, p.x); y0 = std::min(y0, p.y); x1 = std::max(x1, p.x); y1 = std::max(y1, p.y);
+                            }
+                        }
+                        const ImVec2 m0{std::floor(x0 - 6.f), std::floor(y0 - 6.f)}, m1{std::ceil(x1 + 6.f), std::ceil(y1 + 6.f)};
+                        const auto vp = panel.viewport();
+                        if (m0.x < vp.x || m0.y < vp.y || m1.x >= vp.z || m1.y >= vp.w)
+                            throw std::runtime_error("the box does not fit in the viewport: frame with a larger margin");
+                        Injected e; e.kind = Injected::Key;
+                        queue_pos(m0, 3);
+                        e.key = ImGuiMod_Ctrl; e.down = true; input_queue.push_back(e);
+                        queue_wait(1);
+                        queue_button(0, true);
+                        for (int i = 1; i <= 8; ++i) queue_pos({m0.x + (m1.x - m0.x) * i / 8.f, m0.y + (m1.y - m0.y) * i / 8.f});
+                        queue_button(0, false);
+                        queue_wait(1);
+                        e.down = false; input_queue.push_back(e);
+                        step_expect = {{"from_px", {m0.x, m0.y}}, {"to_px", {m1.x, m1.y}}};
                     } else {  // wheel
                         const ImVec2 at = at_normalised(s.value("at", json::array({0.5, 0.5})), display_w, display_h);
                         queue_pos(at, 3);
@@ -412,7 +482,18 @@ struct Automation {
                     done = true;
                     json d = step_expect;
                     bool ok = true;
-                    if (what == "click") {
+                    if (what == "drag_box") {
+                        d["selection"] = panel.selection;
+                        ok = selection_matches(s, panel);
+                    } else if (what == "drag_gizmo" && s.value("expect_cancelled", false)) {
+                        // a drag that cannot be completed leaves no staged change and no undo step behind
+                        auto now = panel.edits.current(*r, panel.selected);
+                        d["staged_edits"] = panel.edits.sendable();
+                        d["undo_steps_added"] = panel.edits.undo_stack.size() - step_undo;
+                        d["status"] = panel.edits.status;
+                        ok = now && step_xform && xform_close(*now, *step_xform) && panel.edits.undo_stack.size() == step_undo &&
+                             s.at("expect_staged").get<std::size_t>() == panel.edits.sendable();
+                    } else if (what == "click") {
                         d["placement"] = panel.selected;
                         if (s.contains("expect")) ok = panel.selected == s["expect"].get<std::string>();
                         if (s.contains("expect_not")) ok = ok && panel.selected != s["expect_not"].get<std::string>();
@@ -451,6 +532,7 @@ struct Automation {
                         }
                         if (s.contains("expect_tool")) { d["tool"] = tool_name(panel.gizmo.tool); ok = ok && s["expect_tool"] == tool_name(panel.gizmo.tool); }
                         if (s.contains("expect_staged")) { d["staged"] = panel.edits.sendable(); ok = ok && s["expect_staged"].get<std::size_t>() == panel.edits.sendable(); }
+                        if (s.contains("expect_selection")) { d["selection"] = panel.selection.size(); ok = ok && selection_matches(s, panel); }
                     }
                     record(s, ok, d, wall);
                 }
@@ -468,6 +550,29 @@ struct Automation {
                 auto msg = panel.edits.send(*r, store.root());
                 panel.edits.status = msg;
                 record(s, true, {{"status", msg}, {"packet", panel.edits.packet(*r)}}, wall);
+            } else if (what == "drop_to_ground") {  // {"expect": "moved" | "rest"}
+                const auto before = panel.selection_bounds(*r);
+                const auto undo = panel.edits.undo_stack.size();
+                const bool done_ok = panel.drop_to_ground(world, *r);
+                const auto after = panel.selection_bounds(*r);
+                const double moved = before && after ? after->first.y - before->first.y : 0.0;
+                const auto want = s.value("expect", std::string("moved"));
+                const bool ok = done_ok && (want == "rest" ? std::fabs(moved) < 0.002 && panel.edits.undo_stack.size() == undo
+                                                           : std::fabs(moved) >= 0.002 && panel.edits.undo_stack.size() == undo + 1);
+                record(s, ok, {{"moved_y", moved}, {"bottom_y", after ? after->first.y : 0.0}, {"status", panel.edits.status},
+                               {"staged", panel.edits.sendable()}}, wall);
+            } else if (what == "workspace") {  // {"set": {...}} then {"action": "save" | "load"}; "expect": {...}
+                if (s.contains("set")) panel.apply_workspace(s["set"]);
+                const auto action = s.value("action", std::string());
+                bool ok = true;
+                if (action == "save") panel.save_workspace(store.root());
+                else if (action == "load") ok = panel.load_workspace(store.root());
+                const json now = panel.workspace_json();
+                if (s.contains("expect"))
+                    for (const auto& [key, value] : s["expect"].items())
+                        ok = ok && now.contains(key) &&
+                             (value.is_number() ? std::fabs(now[key].get<double>() - value.get<double>()) < 1e-3 : now[key] == value);
+                record(s, ok, now, wall);
             } else if (what == "play") {
                 panel.play = s.value("value", true);
                 record(s, true, {{"play", panel.play}}, wall);
@@ -506,7 +611,7 @@ struct Automation {
             } else if (what == "status") {
                 const auto& t = world.telemetry();
                 const auto& a = assets.stats();
-                record(s, true, {{"revision", r->digest}, {"camera", {cam.position.x, cam.position.y, cam.position.z}},
+                record(s, selection_matches(s, panel), {{"revision", r->digest}, {"camera", {cam.position.x, cam.position.y, cam.position.z}},
                                  {"gpu_ms",panel.gpu_ms},{"geographic_preview",panel.geography.status()},
                                  {"render_cells", t.render_cells}, {"visible", t.visible_instances}, {"culled", t.culled},
                                  {"pending_meshes", t.pending_meshes}, {"static_bodies", t.static_bodies},

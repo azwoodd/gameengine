@@ -477,6 +477,15 @@ void World::clear_preview(std::uint32_t p) {
 
 std::uint32_t World::placement_body(std::uint32_t p) const { return p < state_.size() ? state_[p].body : kNoBody; }
 
+std::optional<double> World::surface_below(const DVec3& from, float max_dist, const std::vector<std::uint32_t>& ignore) const {
+    std::vector<std::uint32_t> bodies;
+    for (auto p : ignore)
+        if (auto body = placement_body(p); body != kNoBody) bodies.push_back(body);
+    RayHit hit;
+    if (!physics_.raycast_static(from, Vec3{0.f, -max_dist, 0.f}, hit, bodies)) return std::nullopt;
+    return hit.point.y;
+}
+
 std::uint32_t World::pick(const DVec3& origin, const Vec3& dir, float max_dist) const {
     // V1.5 Studio: exact collision geometry first, then oriented local bounds for placements without a body.
     // (V1.4 ranked bounding spheres by their centre's projection, so large terrain tiles beat the building

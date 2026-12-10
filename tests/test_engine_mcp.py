@@ -3,6 +3,7 @@ import io
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "studio_mcp"))
@@ -86,6 +87,80 @@ class StepTests(unittest.TestCase):
         for path in ("../x.png", "C:/x.png", "a/b.png", "x.jpg", ".png"):
             with self.assertRaises(ValueError):
                 bridge._check_step({"do": "screenshot", "path": path})
+
+
+A, B_ID = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
+
+
+class Recorder(FakeBridge):
+    def __init__(self):
+        self.studio_calls, self.wb_calls = [], []
+
+    def studio(self, steps, timeout=60.0):
+        self.studio_calls.append([bridge._check_step(dict(s)) for s in steps])
+        return {"failed": False}
+
+    def worldbuilder(self, kind, args=None, timeout=600.0):
+        self.wb_calls.append((kind, args))
+        return {"ok": True}
+
+
+def call(recorder, name, arguments):
+    tools = server.tools_for(recorder, allow_write=True)
+    r = run(tools, {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}})
+    return r[0]["result"]
+
+
+class GroupToolTests(unittest.TestCase):
+    def test_select_a_group_in_one_step(self):
+        recorder = Recorder()
+        self.assertFalse(call(recorder, "studio_select", {"placement_ids": [A, B_ID]}).get("isError"))
+        self.assertEqual(recorder.studio_calls[0][0], {"do": "select", "placements": [A, B_ID], "delay": 0.1})
+        self.assertEqual(recorder.studio_calls[0][1]["do"], "inspect")
+
+    def test_a_full_group_of_256_fits(self):
+        ids = [f"00000000-0000-4000-8000-{i:012d}" for i in range(256)]
+        self.assertFalse(call(Recorder(), "studio_select", {"placement_ids": ids}).get("isError"))
+
+    def test_select_needs_exactly_one_form(self):
+        for args in ({}, {"placement_id": A, "placement_ids": [B_ID]}):
+            self.assertTrue(call(Recorder(), "studio_select", args)["isError"])
+
+    def test_group_transform_selects_the_whole_group_first(self):
+        recorder = Recorder()
+        call(recorder, "studio_stage_transform", {"placement_ids": [A, B_ID], "translate": [1, 0, 0]})
+        steps = recorder.studio_calls[0]
+        self.assertEqual([s["do"] for s in steps], ["select", "transform", "edits"])
+        self.assertEqual(steps[0]["placements"], [A, B_ID])
+
+    def test_drop_to_ground(self):
+        recorder = Recorder()
+        call(recorder, "studio_drop_to_ground", {})
+        self.assertEqual(recorder.studio_calls[0][0]["do"], "drop_to_ground")
+
+    def test_session_import_and_apply(self):
+        recorder = Recorder()
+        call(recorder, "worldbuilder_import_session", {"session": A})
+        call(recorder, "worldbuilder_apply_session", {"session": A})
+        self.assertEqual(recorder.wb_calls, [("import_session", {"session": A}), ("apply_session", {"session": A})])
+        self.assertTrue(call(Recorder(), "worldbuilder_import_session", {"session": "../x"})["isError"])
+        self.assertTrue({"import_session", "apply_session"} <= bridge.WB_KINDS)
+
+
+class NameSearchTests(unittest.TestCase):
+    def test_find_placements_by_readable_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "source" / "worldbuilder"
+            folder.mkdir(parents=True)
+            (folder / "names.json").write_text(json.dumps({"version": 1, "placements": {
+                A: {"name": "1830 Warehouse | roof", "collection": "Context"}, B_ID: {"name": "Canal wall"}}}),
+                encoding="utf-8")
+            found = bridge.find_names(Path(tmp), "warehouse", 10)
+            self.assertEqual(found, {"matches": 1, "entries": [
+                {"id": A, "name": "1830 Warehouse | roof", "collection": "Context"}]})
+            self.assertEqual(bridge.find_names(Path(tmp), "", 1)["matches"], 2)
+            self.assertEqual(len(bridge.find_names(Path(tmp), "", 1)["entries"]), 1)
+        self.assertEqual(bridge.find_names(Path("no-such-world"), "x", 10), {"matches": 0, "entries": []})
 
 
 if __name__ == "__main__":

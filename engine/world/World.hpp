@@ -3,6 +3,7 @@
 #include "world/AssetManager.hpp"
 
 #include <functional>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -79,6 +80,8 @@ public:
     // Placement under a world-space ray for the developer inspector: streamed collision geometry, then
     // oriented local bounds of render-only placements (V1.5).
     std::uint32_t pick(const DVec3& origin, const Vec3& dir, float max_dist) const;
+    // V1.5 Studio: height of the first loaded static surface under `from` that is not one of `ignore`.
+    std::optional<double> surface_below(const DVec3& from, float max_dist, const std::vector<std::uint32_t>& ignore) const;
     std::uint64_t cell_key(std::int32_t x, std::int32_t z) const { return (std::uint64_t(std::uint32_t(x)) << 32) | std::uint32_t(z); }
     std::vector<std::uint32_t> placements_in_cell(std::int32_t x, std::int32_t z) const;
     double cell_size() const { return rev_ ? rev_->cell_m : 125.0; }

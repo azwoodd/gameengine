@@ -12,6 +12,8 @@ Only these requests exist; each calls the same operator a person would press:
                       revision is still `expect_revision`)
   rollback            Roll Back To Revision `revision`
   open_session        Open isolated Studio edit session for Studio's current selection (separate Blender)
+  import_session      Import a saved session of this world as non-publishing previews
+  apply_session       Apply that preview to the original objects - never publishes
 
 No paths, code or shell commands are accepted. A heartbeat file tells the bridge the inbox is on."""
 import json
@@ -22,7 +24,8 @@ import time
 
 import bpy
 
-KINDS = ("apply_studio_edits", "validate", "publish_selected", "rollback", "open_session")
+KINDS = ("apply_studio_edits", "validate", "publish_selected", "rollback", "open_session", "import_session",
+         "apply_session")
 MAX_REQUEST = 64 * 1024
 MAX_PLACEMENTS = 256
 ID = re.compile(r"^[0-9A-Za-z][0-9A-Za-z_-]{0,63}$")
@@ -135,9 +138,34 @@ def handle(context, root, kind, args):
         ok, err = _op(lambda: bpy.ops.bobbin.select_studio_entity())
         if not ok:
             return {"ok": False, "error": err or "Studio's selection is not in the open scene"}
+        from .studio_sessions import session_parent
+        parent = session_parent(root)
+        before = {p.name for p in parent.iterdir()} if parent.is_dir() else set()
         ok, err = _op(lambda: bpy.ops.bobbin.open_studio_session(allow_materials=allow,
                                                                  include_surroundings=bool(args.get("surroundings", True))))
-        return {"ok": ok, "error": err}
+        new = sorted({p.name for p in parent.iterdir()} - before) if ok and parent.is_dir() else []
+        return {"ok": ok, "error": err, "session": new[0] if new else None}
+    if kind in ("import_session", "apply_session"):
+        from .identity import PLACEMENT
+        from .studio_sessions import session_parent
+        sid = args.get("session")
+        if not isinstance(sid, str) or not UUID.fullmatch(sid):
+            raise ValueError("session must be a session UUID")
+        if kind == "import_session":
+            path = session_parent(root) / sid / "edit.blend"
+            if not path.is_file():
+                raise ValueError("that session has no saved edit.blend yet (press Save in the session window)")
+            ok, err = _op(lambda: bpy.ops.bobbin.import_studio_preview(filepath=str(path)))
+            return {"ok": ok, "error": err,
+                    "previews": [o.name for o in context.scene.objects if o.get("studio_session") == sid]}
+        shown = [o for o in context.scene.objects
+                 if o.get("studio_session") == sid and o.type == "MESH" and o.bobbin.role == "REFERENCE"]
+        if not shown:
+            raise ValueError("import that session first: it has no preview in the open scene")
+        _select(context, shown)
+        ok, err = _op(lambda: bpy.ops.bobbin.apply_studio_preview())
+        return {"ok": ok, "error": err,
+                "placements": [o.get(PLACEMENT) for o in context.selected_objects] if ok else []}
     raise ValueError(f"unknown request kind {kind!r}")
 
 
