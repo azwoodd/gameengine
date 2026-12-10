@@ -112,7 +112,7 @@ cbuffer cbMaterial
     // all zero = off), [1] = 1 / macro feature size (1/m), seed.
     float4 g_Var[2];
     // V1.5 native Window material (WINDOW=1 pipeline): (1, room depth m, width m, height m), (type, lit fraction,
-    // seed, mapping 0 = one room per UV square / 1 = world grid), (picture columns, rows, depth, 1 = fisheye art;
+    // seed, mapping 0 = one room per UV square / 1 = world grid), (picture columns, rows, depth, unused;
     // columns 0 = rooms drawn by the shader). Zero for every other material.
     float4 g_Window[3];
 #endif
@@ -523,12 +523,11 @@ float3 InteriorRoom(float3 ro, float3 rd, float4 h, int type, float night, float
     return lerp(roomDay, roomNight, night);
 }
 
-// A picture on a half-sphere behind the glass. The dome is DOME_RADIUS window half-widths across and
-// g_Window[2].z deep. Fisheye art (g_Window[2].w = 1) is unwrapped around it like a 180 degree lens; an ordinary
-// picture is projected straight on. Keep DOME_RADIUS and LENS in step with scripts/window_fisheye.py.
+// An ordinary square picture of a room, shown on a half-sphere behind the glass so it gains depth as you move. The
+// dome is DOME_RADIUS window half-widths across and g_Window[2].z deep; the picture is projected onto it straight on.
 float3 PictureRoom(float2 f, float2 fx, float2 fy, float3 v, float2 halfSize, float2 pick)
 {
-    static const float DOME_RADIUS = 1.5, LENS = 0.5;
+    static const float DOME_RADIUS = 1.5;
     float2 cells = g_Window[2].xy;
     uint tw, th;
     g_Base.GetDimensions(tw, th);
@@ -547,15 +546,10 @@ float3 PictureRoom(float2 f, float2 fx, float2 fy, float3 v, float2 halfSize, fl
     float shape = (halfSize.x / halfSize.y) / (cellPx.x / cellPx.y);
     float2 fit = shape > 1.0 ? float2(1.0, 1.0 / shape) : float2(shape, 1.0);
     q *= fit;
-    float2 uv;
-    if (g_Window[2].w > 0.5) {
-        float len = length(q);
-        float angle = atan2(len, LENS * sqrt(max(R2 - len * len, 0.0)));
-        uv = 0.5 + q / max(len, 1e-5) * (angle / 3.14159265);
-    } else {
-        uv = q * 0.45 + 0.5;
-        uv = 1.0 - abs(1.0 - fmod(abs(uv), 2.0));                       // mirror past the edge at steep angles
-    }
+    // Straight on (|q| <= 1) you see the middle 80% undistorted. Stepping aside reveals the rest, squeezed softly into
+    // the margin: nothing is mirrored or repeated, and it never samples past the picture.
+    float2 s = abs(q);
+    float2 uv = 0.5 + sign(q) * (min(s, 1.0) * 0.40 + 0.10 * tanh(max(s - 1.0, 0.0) * 4.0));
     float2 gx = fx * fit * 0.9, gy = fy * fit * 0.9;                     // from the window, not from the parallax
     float texels = max(max(length(gx * cellPx), length(gy * cellPx)), 1.0);
     float2 inset = min(0.5 * texels / cellPx, 0.5);

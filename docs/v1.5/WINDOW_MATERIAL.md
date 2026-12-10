@@ -16,56 +16,35 @@ mullion is still one), and each gets its own upright 0..1 UV square. **This repl
 only.** Untick **Fit UVs to each window** to keep UVs you mapped yourself.
 
 Dialog options: a single room for every window, your own picture, or **Depth** (how far back the half-sphere
-goes, default 0.6 of half the window). In the material panel afterwards: depth, fisheye/ordinary, sheet columns
-and rows, fraction lit at night, seed. The Base Color image is the picture.
+goes, default 0.6 of half the window). In the material panel afterwards: depth, sheet columns and rows, fraction lit
+at night, seed. The Base Color image is the picture.
 
 Not seeing depth? The Blender viewport shows the flat picture; the depth only appears in the engine.
 
 ## Making your own pictures
 
-The template is `blender_addon/textures/window/template.png`: paint over it, or give it to an image generator.
-The engine unwraps the half-sphere like a fisheye lens, so lines that are straight in the room are curved in the
-art. The red line is the window edge seen straight on; the darker band is only seen from the side; the black
-corners are never seen.
+An ordinary **square** picture of a room, nothing to convert (chosen 2026-12-10 after comparing it in the engine with
+round and fisheye art). Set **Own picture** to the file. A prompt for an image generator:
 
-Two routes with an image generator. **Neither has been tried with GPT yet**, so treat the prompts as a start.
+> A square picture looking straight into a [shop] from just outside its window. One-point perspective: the back wall
+> is a rectangle in the middle, with the side walls, floor and ceiling running out to the edges of the picture. Even
+> indoor lighting. No window frame, no glass or reflections, no text, no lens distortion.
 
-**A. Ordinary picture, then convert** (suggested first: generators are likely to hold a normal perspective better
-than a curved one). Ask for:
+Straight on, you see the middle 80% of the picture. The outer margin appears as you walk past, so put nothing there
+that must always be visible. One image per room at 1024 x 1024 is sharper than six cut from one sheet.
 
-> A square illustration looking straight into a [shop] from just outside its window. One-point perspective: the
-> back wall is a rectangle in the middle, with the side walls, floor and ceiling running out to the edges of the
-> image. Keep furniture within the middle two thirds. Even indoor lighting. No window frame, no glass or
-> reflections, no text, no lens distortion.
-
-then convert it (needs numpy and Pillow):
-
-```powershell
-python scripts\window_fisheye.py convert my-shop.png my-shop-window.png
-```
-
-In the dialog set **Own picture** to the result and **It is** to *Fisheye art*.
-
-**B. Paint on the template.** Attach `template.png` and ask:
-
-> Repaint this guide as a [shop] interior. Keep the layout exactly: back wall, side walls, floor and ceiling stay
-> where they are, and edges stay curved as drawn. Fill the whole circle, including the darker band. Remove every
-> label, grid line and the red line.
-
-An ordinary picture can also be used without converting (**It is** = *Ordinary picture*). It then fills the window
-straight on and mirrors at its edges from steep angles.
-
-**Sheets:** one image holding a grid of pictures (up to 8 x 8). Set **Pictures across/down**; every window picks
-one. Convert pictures one at a time before assembling the sheet.
+**Sheets:** one image holding a grid of square pictures (up to 8 x 8) with no gaps or borders between them. Set
+**Pictures across/down**; every window picks one.
 
 ## How it behaves
 
 - A wide or tall window crops its picture rather than stretching it. A square picture on a very wide shopfront
   loses its top and bottom.
 - By day the interior reads darker than the street. At night a stable share of windows is lit (default 55%).
-- It is one surface: no separate furniture layers, and from steep angles the curve of the half-sphere shows in
-  straight lines.
-- The six built-in rooms are simple flat illustrations meant as stand-ins until real art exists.
+- It is one surface: no separate furniture layers. From steep angles lines near the window's edge bend with the
+  half-sphere; nothing is mirrored or repeated.
+- The six built-in rooms are the generated pictures supplied on 2026-12-10 (about 474 px of detail each, cut from one
+  sheet).
 
 ## Drawn rooms (the earlier option)
 
@@ -76,23 +55,22 @@ mapping), with interior types (residential mix, living, bedroom, kitchen, office
 ## In the engine
 
 `window` record on the material (`schemas/*`, validated by WorldBuilder, assetc and `Revision.cpp`), with an
-optional `picture` {columns, rows, depth, projection} -> the opaque `mesh window` pipeline (`WINDOW=1` variant of
-the mesh pixel shader, `Shaders.hpp` `PictureRoom`/`WindowShade`). Which picture and whether it is lit come from
-the pane's world position, so they are stable as the camera moves. `scripts/window_fisheye.py` shares the lens
-constants with the shader (`tests/test_window_fisheye.py` fails if they differ). D3D11 and D3D12; ordinary
-materials take the unchanged pipelines.
+optional `picture` {columns, rows, depth} -> the opaque `mesh window` pipeline (`WINDOW=1` variant of the mesh pixel
+shader, `Shaders.hpp` `PictureRoom`/`WindowShade`). Which picture and whether it is lit come from the pane's world
+position, so they are stable as the camera moves. D3D11 and D3D12; ordinary materials take the unchanged pipelines.
 
 ## Verified (2026-12-10, picture interiors)
 
 - `tests/blender_window_fit.py` (21 checks): one upright, unmirrored square per window for a small, a mullioned
   and a split-triangle window on a rotated object, in Edit and Object Mode; wall UVs untouched.
-- `tests/blender_window_picture.py` (10 checks): button -> publish -> validated records with textures.
-- `tests/studio/window_picture.json`: template square-on and oblique, shopfront from both sides, facade, one
-  small window, grazing, far and night; 33/33 steps on D3D11 and D3D12, no warnings, images match between them.
-- `tests/test_window_record.py`, `tests/test_window_fisheye.py`; the earlier drawn-room, building and multipart
-  checks still pass.
-- Evidence: `docs/evidence/v1.5/windows/window-picture/`. A synthetic test facade, not a Castlefield building;
-  nothing in Castlefield was published.
+- `tests/blender_window_picture.py` (12 checks): button -> publish -> validated records with textures; an own
+  picture named like a built-in room does not take over its material.
+- `tests/studio/window_picture.json`: grid square-on and oblique, shopfront from both sides, facade, one small
+  window, grazing, far and night; 33/33 steps on D3D11 and D3D12, no warnings.
+- `tests/test_window_record.py`; the multipart session check still passes (8, 23 and 33 checks).
+- Art choice: `docs/evidence/v1.5/windows/window-art-choice/` (round, fisheye and square art on the same windows;
+  those sheets were rendered before the fisheye setting was removed).
+- Synthetic test facades, not Castlefield buildings; nothing in Castlefield was published.
 
 Seen while testing: striped shadows on walls almost edge-on to the sun (existing shadow rendering, not this
 material). Not fixed.

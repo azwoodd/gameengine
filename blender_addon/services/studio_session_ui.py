@@ -66,7 +66,7 @@ class BOBBIN_PT_session(bpy.types.Panel):
         if editable and material is not None and material.bobbin.window:
             box = layout.box()
             box.label(text=material.name, icon="MATERIAL")
-            names = (("window_curve", "window_projection", "window_columns", "window_rows")
+            names = (("window_curve", "window_columns", "window_rows")
                      if material.bobbin.window_picture else
                      ("window_type", "window_width", "window_height", "window_depth"))
             for name in names + ("window_mapping", "window_lit", "window_seed"):

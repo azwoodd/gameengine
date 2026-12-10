@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "blender_addon"
 REQUIRED = ("blender_manifest.toml", "__init__.py", "README.md", "LICENSES/GPL-3.0-or-later.txt",
             "operators/__init__.py", "panels/__init__.py", "properties/__init__.py", "services/__init__.py",
-            "schemas/source.v2.schema.json", "textures/window/living.png", "textures/window/template.png")
+            "schemas/source.v2.schema.json", "textures/window/living.png", "textures/window/shop.png")
 
 
 def excluded(rel):

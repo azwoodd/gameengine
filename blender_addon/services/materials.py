@@ -89,8 +89,7 @@ def window_of(settings):
            "mapping": str(getattr(settings, "window_mapping", "uv"))}
     if getattr(settings, "window_picture", False):     # the Base Color image on a half-sphere behind the glass
         out["picture"] = {"columns": int(settings.window_columns), "rows": int(settings.window_rows),
-                          "depth": clamp(settings.window_curve, 0.1, 1.5),
-                          "projection": str(settings.window_projection)}
+                          "depth": clamp(settings.window_curve, 0.1, 1.5)}
     return out
 
 

@@ -36,7 +36,7 @@ struct MaterialDef {
     bool varied() const { return variation[0][0] + variation[0][1] + variation[0][2] + variation[0][3] > 0.0f; }
     // V1.5 native Window material (interior mapping): {1, room depth m, room width m, room height m},
     // {interior type 0..7, lit fraction at night, seed, mapping 0 uv / 1 world}. All zero = an ordinary material.
-    float window[3][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}};  // [2]: picture columns, rows, depth, dome
+    float window[3][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}};  // [2]: picture columns, rows, depth
     bool window_material() const { return window[0][0] > 0.0f; }
 };
 

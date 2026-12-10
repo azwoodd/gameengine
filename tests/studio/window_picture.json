@@ -1,12 +1,12 @@
 {
-  "comment": "Picture interiors on the half-sphere (world: tests/blender_window_picture.py). The template window square-on (straight lines must come out straight), walking past the shopfront, the whole facade, one small window obliquely, grazing, far and night.",
+  "comment": "Picture interiors on the half-sphere (world: tests/blender_window_picture.py). The grid window square-on (straight lines must come out straight), walking past the shopfront, the whole facade, one small window obliquely, grazing, far and night.",
   "steps": [
     {"do": "view", "time": 13.0, "debug_view": 2, "grid": false},
     {"do": "camera", "pos": [0.4, 1.6, -21.5], "yaw": 0, "pitch": 0},
     {"do": "wait_streaming", "timeout": 40, "delay": 3.0},
-    {"do": "screenshot", "path": "T1-template-square-on.png", "delay": 1.0},
+    {"do": "screenshot", "path": "T1-grid-square-on.png", "delay": 1.0},
     {"do": "camera", "pos": [-2.49, 1.6, -22.54], "yaw": -40, "pitch": 0},
-    {"do": "screenshot", "path": "T2-template-from-left.png", "delay": 1.0},
+    {"do": "screenshot", "path": "T2-grid-from-left.png", "delay": 1.0},
     {"do": "view", "debug_view": 0},
     {"do": "camera", "pos": [-6.6, 1.7, -22.15], "yaw": -40, "pitch": 0},
     {"do": "screenshot", "path": "S1-shop-from-left.png", "delay": 1.0},

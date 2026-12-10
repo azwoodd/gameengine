@@ -544,7 +544,6 @@ class BOBBIN_PT_material_browser(_Base, bpy.types.Panel):
                 col.prop(mat.bobbin, "window_picture")
                 col.prop(mat.bobbin, "window_mapping")
                 if mat.bobbin.window_picture:
-                    col.prop(mat.bobbin, "window_projection")
                     row = col.row(align=True)
                     row.prop(mat.bobbin, "window_columns", text="Across")
                     row.prop(mat.bobbin, "window_rows", text="Down")

@@ -244,9 +244,6 @@ class BobbinMaterialSettings(bpy.types.PropertyGroup):
     window_picture: BoolProperty(name="Picture inside", default=False,
                                  description="Show the Base Color image on a half-sphere behind the glass instead of "
                                              "rooms drawn by the engine")
-    window_projection: EnumProperty(name="Picture is", default="dome", items=[
-        ("dome", "Fisheye art", "Made from the template in the add-on's textures/window folder"),
-        ("flat", "Ordinary picture", "A normal photo or drawing")])
     window_columns: IntProperty(name="Pictures across", default=1, min=1, max=8)
     window_rows: IntProperty(name="Pictures down", default=1, min=1, max=8)
     window_curve: FloatProperty(name="Dome depth", default=0.6, min=0.1, max=1.5,

@@ -200,15 +200,12 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
                 require(d.alpha == AlphaMode::Opaque, "window materials are opaque (the glass is shaded, not blended)");
                 if (w.contains("picture")) {  // the base texture is an interior picture on a half-sphere
                     const json& p = w["picture"];
-                    require(p.is_object() && p.size() == 4, "window picture: columns, rows, depth, projection");
+                    require(p.is_object() && p.size() == 3, "window picture: columns, rows, depth");
                     d.window[2][0] = float(number(field(p, "columns"), "window picture columns", 1, 8));
                     d.window[2][1] = float(number(field(p, "rows"), "window picture rows", 1, 8));
                     d.window[2][2] = float(number(field(p, "depth"), "window picture depth", 0.1, 1.5));
                     require(d.window[2][0] == float(int(d.window[2][0])) && d.window[2][1] == float(int(d.window[2][1])),
                             "window picture columns and rows: integers");
-                    const json& projection = field(p, "projection");
-                    require(projection == "dome" || projection == "flat", "window picture projection: dome or flat");
-                    d.window[2][3] = projection == "dome" ? 1.f : 0.f;
                     require(!d.tex_base.empty(), "window picture needs a base colour texture");
                 }
             }

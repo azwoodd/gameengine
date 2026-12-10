@@ -739,7 +739,7 @@ ROOMS = ("living", "bedroom", "kitchen", "office", "shop", "cafe")
 ROOM_ART = Path(__file__).resolve().parents[1] / "textures" / "window"
 
 
-def picture_material(name, image, projection, columns, rows, depth, mapping):
+def picture_material(name, image, columns, rows, depth, mapping):
     """The Window material showing `image` behind the glass: reused by name, its window settings brought up to date."""
     mat = bpy.data.materials.get(name)
     if mat is None or not mat.bobbin.window_picture:
@@ -753,7 +753,6 @@ def picture_material(name, image, projection, columns, rows, depth, mapping):
         mat.bobbin.window = mat.bobbin.window_picture = True
         mat.bobbin.surface = "glass"
     next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE").image = image
-    mat.bobbin.window_projection = projection
     mat.bobbin.window_columns, mat.bobbin.window_rows = columns, rows
     mat.bobbin.window_curve = depth
     mat.bobbin.window_mapping = mapping
@@ -762,7 +761,7 @@ def picture_material(name, image, projection, columns, rows, depth, mapping):
 
 def room_image(kind):
     """A built-in interior, packed into the .blend so it does not depend on where the add-on is installed."""
-    name = f"BobbinWindow {kind}.png"
+    name = f"BobbinWindow room {kind}.png"
     image = bpy.data.images.get(name)
     if image is None:
         image = bpy.data.images.load(str(ROOM_ART / f"{kind}.png"))
@@ -785,10 +784,7 @@ class BOBBIN_OT_assign_window_material(bpy.types.Operator):
     room: EnumProperty(name="Room", default="mixed", items=[("mixed", "Mixed", "A different built-in room per window")]
                        + [(k, k.title(), f"The built-in {k} on every window") for k in ROOMS])
     picture: StringProperty(name="Own picture", subtype="FILE_PATH",
-                            description="Your image or sheet of images. Empty = the built-in rooms")
-    projection: EnumProperty(name="It is", default="dome", items=[
-        ("dome", "Fisheye art", "Made from the template in the add-on's textures/window folder"),
-        ("flat", "Ordinary picture", "A normal photo or drawing")])
+                            description="A square picture of a room, or a grid of them. Empty = the built-in rooms")
     columns: IntProperty(name="Pictures across", default=1, min=1, max=8)
     rows: IntProperty(name="Pictures down", default=1, min=1, max=8)
     depth: FloatProperty(name="Depth", default=0.6, min=0.1, max=1.5,
@@ -814,7 +810,6 @@ class BOBBIN_OT_assign_window_material(bpy.types.Operator):
         if self.style == "picture":
             layout.prop(self, "picture")
             if self.picture:
-                layout.prop(self, "projection")
                 row = layout.row(align=True)
                 row.prop(self, "columns")
                 row.prop(self, "rows")
@@ -837,11 +832,13 @@ class BOBBIN_OT_assign_window_material(bpy.types.Operator):
             path = Path(bpy.path.abspath(self.picture))
             if not path.is_file():
                 raise ValueError(f"No picture at {path}")
-            mat = picture_material(f"BobbinWindow {path.stem}{suffix}", bpy.data.images.load(str(path), check_existing=True),
-                                   self.projection, self.columns, self.rows, self.depth, self.mapping)
+            # "own": a file called living.png must not take over the built-in living room's material
+            mat = picture_material(f"BobbinWindow own {path.stem}{suffix}",
+                                   bpy.data.images.load(str(path), check_existing=True),
+                                   self.columns, self.rows, self.depth, self.mapping)
             return lambda found: [mat] * len(found)
         kinds = ROOMS if self.room == "mixed" else (self.room,)
-        return lambda found: [picture_material(f"BobbinWindow {kind}{suffix}", room_image(kind), "dome", 1, 1,
+        return lambda found: [picture_material(f"BobbinWindow {kind}{suffix}", room_image(kind), 1, 1,
                                                self.depth, self.mapping) for kind in window_fit.mix(found, kinds)]
 
     def _apply(self, bm, obj, faces, choose):

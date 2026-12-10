@@ -1,5 +1,6 @@
-"""Window pictures end to end in WorldBuilder: a facade with small square windows, a wide shopfront and one window
-wearing the art template, given interiors with the button, published, with the records the engine needs.
+"""Window pictures end to end in WorldBuilder: a facade with small square windows, a wide shopfront, one window with a
+grid picture (straight lines must stay straight) and one with the user's own file, published with the records the
+engine needs.
 
     scripts/windows/Run-BlenderTest.ps1 -Test tests/blender_window_picture.py <new world folder>
 
@@ -9,6 +10,7 @@ Wall: 12 m wide, 7 m high, facing -Y, its face 26 m north of the origin.
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 
 import bmesh
@@ -25,7 +27,8 @@ WORLD = Path(sys.argv[sys.argv.index("--") + 1]).resolve()
 FACE_Y = 26.0
 SMALL = [(x, 4.2, 1.4, 1.4) for x in (-4.9, -2.3, 0.9, 3.5)]      # (left, bottom, width, height)
 SHOP = (-5.2, 0.5, 3.6, 2.4)
-TEMPLATE = (-0.5, 0.7, 1.8, 1.8)
+OWN = (4.2, 1.0, 1.2, 1.2)
+GRID = (-0.5, 0.7, 1.8, 1.8)
 DOOR = (2.6, 1.0, 1.2, 1.2)
 
 
@@ -58,7 +61,7 @@ quad([(x0, y1, 0), (x0, y0, 0), (x0, y0, h), (x0, y1, h)])
 quad([(x0, y0, h), (x1, y0, h), (x1, y1, h), (x0, y1, h)])
 faces = {}
 for key, (left, bottom, w, hh) in [(f"small{i}", r) for i, r in enumerate(SMALL)] + [
-        ("shop", SHOP), ("template", TEMPLATE), ("door", DOOR)]:
+        ("shop", SHOP), ("grid", GRID), ("door", DOOR), ("own", OWN)]:
     y = FACE_Y - 0.02
     faces[key] = quad([(left, y, bottom), (left + w, y, bottom), (left + w, y, bottom + hh), (left, y, bottom + hh)])
 bm.faces.index_update()
@@ -95,10 +98,25 @@ def material_of(key):
 
 assign([f"small{i}" for i in range(4)] + ["door"])
 assign(["shop"], room="shop")
-assign(["template"], picture=str(ROOT / "blender_addon" / "textures" / "window" / "template.png"), projection="dome")
+# a grid picture to see that straight lines stay straight
+lines = bpy.data.images.new("grid", 256, 256)
+pixels = []
+for y in range(256):
+    for x in range(256):
+        pixels += (0.1, 0.1, 0.1, 1.0) if x % 32 < 3 or y % 32 < 3 else (0.85, 0.82, 0.7, 1.0)
+lines.pixels = pixels
+lines.filepath_raw, lines.file_format = str(WORLD / "grid.png"), "PNG"
+lines.save()
+bpy.data.images.remove(lines)
+assign(["grid"], picture=str(WORLD / "grid.png"))
+# the user's own picture, named like a built-in room
+mine = WORLD / "living.png"
+shutil.copyfile(ROOT / "blender_addon" / "textures" / "window" / "cafe.png", mine)
+assign(["own"], picture=str(mine))
+check(material_of("own").name == "BobbinWindow own living", "an own picture never takes over a built-in room's material")
 rooms = {material_of(f"small{i}").name for i in range(4)} | {material_of("door").name}
 check(len(rooms) == 5, f"'Mixed' gives five windows picked together five different rooms ({sorted(rooms)})")
-check(material_of("shop").name == "BobbinWindow shop" and material_of("template").name == "BobbinWindow template",
+check(material_of("shop").name == "BobbinWindow shop" and material_of("grid").name == "BobbinWindow own grid",
       "a chosen room and an own picture get their own materials")
 assert bpy.ops.bobbin.identify() == {"FINISHED"}
 assert bpy.ops.bobbin.publish(scope="ALL", mode="SCENE") == {"FINISHED"}
@@ -110,9 +128,10 @@ assert code == 0, f"publish failed: {pub.last.get('message')} | {list(task.log)[
 head = (WORLD / "store" / "active").read_text().strip()
 revision = json.loads((WORLD / "store" / "revisions" / head).read_bytes())
 windows = {m["name"].replace("_", " "): m for m in revision["materials"].values() if "window" in m}
-check(set(windows) == rooms | {"BobbinWindow shop", "BobbinWindow template"}, "every window material published")
+check(set(windows) == rooms | {"BobbinWindow shop", "BobbinWindow own grid", "BobbinWindow own living"},
+      "every window material published")
 for name, record in windows.items():
-    check(record["window"]["picture"] == {"columns": 1, "rows": 1, "depth": 0.6, "projection": "dome"}
+    check(record["window"]["picture"] == {"columns": 1, "rows": 1, "depth": 0.6}
           and record["window"]["mapping"] == "uv" and record["textures"]["base"] and record["alpha"] == "opaque",
           f"{name}: picture record with its texture")
 bpy.ops.wm.save_as_mainfile(filepath=str(WORLD / "original.blend"))

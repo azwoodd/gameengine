@@ -37,15 +37,12 @@ def window_record(w):
            "mapping": w["mapping"]}
     if "picture" in w:      # the base texture is a picture (or a grid of pictures) seen behind the glass
         p = w["picture"]
-        require(isinstance(p, dict) and set(p) == {"columns", "rows", "depth", "projection"},
-                "window picture: columns, rows, depth, projection")
+        require(isinstance(p, dict) and set(p) == {"columns", "rows", "depth"}, "window picture: columns, rows, depth")
         for key in ("columns", "rows"):
             require(isinstance(p[key], int) and 1 <= p[key] <= 8, f"window picture {key}: integer 1..8")
         depth = float(p["depth"])
         require(0.1 <= depth <= 1.5, "window picture depth: 0.1..1.5")
-        require(p["projection"] in ("dome", "flat"), "window picture projection: dome or flat")
-        out["picture"] = {"columns": p["columns"], "rows": p["rows"], "depth": round(depth, 6),
-                          "projection": p["projection"]}
+        out["picture"] = {"columns": p["columns"], "rows": p["rows"], "depth": round(depth, 6)}
     return out
 
 def compile_texture(ctx, role, maps, settings):
