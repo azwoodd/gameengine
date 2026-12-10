@@ -87,6 +87,23 @@ def _inset(ring, d):
     return out
 
 
+def modelling_frame(obj):
+    """Rigid source-local -> modelling coordinates; longest footprint edge becomes an axis."""
+    ring = _hull([v.co for v in obj.data.vertices])
+    if len(ring) < 3:
+        return Matrix.Identity(4)
+    a, b = max(zip(ring, ring[1:] + ring[:1]), key=lambda pair:
+               (pair[1][0]-pair[0][0])**2 + (pair[1][1]-pair[0][1])**2)
+    angle = math.atan2(b[1]-a[1], b[0]-a[0])
+    angle = (angle + math.pi/4) % (math.pi/2) - math.pi/4
+    rotation = Matrix.Rotation(-angle, 4, 'Z')
+    points = [rotation @ v.co for v in obj.data.vertices]
+    centre = Vector(((min(p.x for p in points)+max(p.x for p in points))/2,
+                     (min(p.y for p in points)+max(p.y for p in points))/2,
+                     min(p.z for p in points)))
+    return Matrix.Translation(-centre) @ rotation
+
+
 def envelope(collection, obj):
     corners = [Vector(c) for c in obj.bound_box]
     lo = [min(p[k] for p in corners) for k in range(3)]

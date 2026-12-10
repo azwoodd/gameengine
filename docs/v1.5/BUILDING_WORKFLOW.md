@@ -86,3 +86,14 @@ are unchanged by these display settings. Material Preview is still needed to see
 Factory Blender regression PASS: roof/balcony over terrain, hidden ground omitted, reference protection and
 wire-colour API. Evidence: selection-session-fixes/ground-regression.txt. Interactive visual confirmation,
 axis-straightening and multi-object sessions remain pending.
+
+New isolated sessions also centre the footprint at X/Y zero, put its base at Z zero, and align the longest
+convex-footprint edge to the nearest modelling axis. This is a deterministic convenience for mostly rectangular
+buildings, not a semantic detector of the front facade. A rigid source-local -> modelling matrix is stored in
+the descriptor; every copied guide receives the same transform. Import validates and reverses it before
+creating the source-position preview. Existing descriptors without it keep their prior behaviour.
+
+Three fresh Blender processes passed an offset, rotated mesh round trip: aligned coordinates, local origin,
+protected guide, original material datablocks restored, unchanged placement matrix/ID, separate new asset,
+shared neighbour and original mesh retained, and every vertex returned to its original source coordinates
+except the intentional 0.25 m height edit. No publication. Evidence: session-alignment-*.txt.

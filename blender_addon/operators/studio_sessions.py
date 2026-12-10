@@ -148,8 +148,9 @@ class BOBBIN_OT_open_studio_session(bpy.types.Operator):
             packet = read_selection(root)
             obj = source_object(context, packet)
             path = S.create_directory(root)
+            edit_frame = G.modelling_frame(obj)
             S.write_descriptor(path, packet, obj.matrix_world, fingerprint(obj.data, obj),
-                               "edit" if self.allow_materials else "locked")
+                               "edit" if self.allow_materials else "locked", edit_frame=edit_frame)
             collection = bpy.data.collections.new("BM_STUDIO_EDIT")
             if collection.name != "BM_STUDIO_EDIT" or bpy.data.objects.get(S.EDITABLE_NAME):
                 raise ValueError("Reserved edit session names already exist in this scene")
@@ -163,6 +164,9 @@ class BOBBIN_OT_open_studio_session(bpy.types.Operator):
             editable.matrix_basis = Matrix.Identity(4)
             _guides, guide_meshes = G.make_guides(collection, context, obj, self.include_surroundings)
             meshes.extend(guide_meshes)
+            for session_mesh in meshes:
+                session_mesh.transform(edit_frame)
+                session_mesh.update()
             bpy.data.libraries.write(str(path / "source.blend"), {collection}, path_remap="ABSOLUTE", fake_user=True)
             bootstrap = Path(__file__).resolve().parents[1] / "services" / "studio_session_bootstrap.py"
             subprocess.Popen([bpy.app.binary_path, "--factory-startup", "--disable-autoexec",
@@ -236,6 +240,9 @@ class BOBBIN_OT_import_studio_preview(bpy.types.Operator):
                 if material.users == 0:
                     bpy.data.materials.remove(material)
             imported["studio_material_mode"] = doc["material_mode"]
+            if "edit_frame" in doc:
+                imported.data.transform(Matrix(doc["edit_frame"]).inverted())
+                imported.data.update()
             # Imported preview deliberately does not claim the original placement or asset identity.
             if PLACEMENT in imported:
                 del imported[PLACEMENT]

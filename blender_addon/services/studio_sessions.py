@@ -22,7 +22,7 @@ def create_directory(world_dir):
     path.mkdir()
     return path
 
-def write_descriptor(path, packet, matrix, source_fingerprint, material_mode="locked"):
+def write_descriptor(path, packet, matrix, source_fingerprint, material_mode="locked", edit_frame=None):
     if material_mode not in MATERIAL_MODES:
         raise ValueError("Unknown material mode")
     descriptor = {
@@ -30,6 +30,8 @@ def write_descriptor(path, packet, matrix, source_fingerprint, material_mode="lo
         "selection": packet, "source_matrix": [list(row) for row in matrix],
         "source_fingerprint": source_fingerprint, "material_mode": material_mode,
     }
+    if edit_frame is not None:
+        descriptor["edit_frame"] = [list(row) for row in edit_frame]
     # A new directory belongs to this session only. No existing file is replaced.
     with (path / "session.json").open("x", encoding="utf-8") as f:
         json.dump(descriptor, f, indent=2, allow_nan=False)
@@ -59,6 +61,17 @@ def load_descriptor(world_dir, edited_file):
     matrix = doc.get("source_matrix")
     if not isinstance(matrix, list) or len(matrix) != 4 or any(not isinstance(row, list) or len(row) != 4 or any(type(x) not in (int, float) or not math.isfinite(x) for x in row) for row in matrix):
         raise ValueError("Invalid edit session transform")
+    frame = doc.get("edit_frame")
+    if frame is not None:
+        if (not isinstance(frame, list) or len(frame)!=4 or any(not isinstance(row,list) or len(row)!=4 or
+            any(type(x) not in (int,float) or not math.isfinite(x) or abs(x)>1e6 for x in row) for row in frame)):
+            raise ValueError("Invalid modelling frame")
+        if (any(abs(frame[3][k]-v)>1e-5 for k,v in enumerate((0,0,0,1))) or
+            any(abs(frame[i][2]-v)>1e-5 for i,v in enumerate((0,0,1))) or
+            any(abs(frame[2][i])>1e-5 for i in (0,1)) or
+            abs(frame[0][0]-frame[1][1])>1e-5 or abs(frame[0][1]+frame[1][0])>1e-5 or
+            abs(frame[0][0]**2+frame[1][0]**2-1)>1e-5):
+            raise ValueError("Modelling frame must be a rigid horizontal rotation and translation")
     h = doc.get("source_fingerprint")
     if not isinstance(h, str) or not DIGEST.fullmatch(h):
         raise ValueError("Invalid source fingerprint")

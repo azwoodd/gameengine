@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -32,6 +32,12 @@ if phase == "edit":
     studio_session_bootstrap.main()
     obj = bpy.data.objects["BM_EDITABLE"]
     check(tuple(obj.location) == (0, 0, 0), "isolated editable has local origin")
+    coords=[v.co for v in obj.data.vertices]
+    check(abs(min(v.z for v in coords))<1e-4 and
+          abs(min(v.x for v in coords)+max(v.x for v in coords))<1e-4,
+          "offset mesh centred with base on modelling ground")
+    check(all(abs(abs(v.x)-1)<1e-4 and abs(abs(v.y)-1)<1e-4 for v in coords),
+          "rotated footprint aligned to modelling axes")
     guide = bpy.data.objects["BM_GREEN_ENVELOPE_REFERENCE"]
     check(guide.hide_select and guide.hide_render, "guide is locked and hidden from rendering")
     obj.data.vertices[0].co.z += 0.25
@@ -50,6 +56,7 @@ else:
         bpy.ops.mesh.primitive_cube_add()
         original = bpy.context.object
         original.name = "Studio original"
+        original.data.transform(Matrix.Translation((100,50,10)) @ Matrix.Rotation(0.41,4,'Z'))
         original.location = (125.5, -84.25, 12.0)
         original.rotation_euler.z = 0.3
         original.scale = (1.5, 1.5, 1.5)
@@ -120,6 +127,9 @@ else:
               and not original.data.bobbin.cast_shadow, "collision, LOD and shadow settings preserved")
         check(fingerprint(old_mesh, neighbour) == old_fp and old_mesh.use_fake_user, "old geometry retained for recovery")
         check(fingerprint(original.data, original) != old_fp, "geometry edit survives round trip")
+        for i,(before_v,after_v) in enumerate(zip(old_mesh.vertices,original.data.vertices)):
+            expected=before_v.co+Vector((0,0,.25 if i==0 else 0))
+            check((after_v.co-expected).length<1e-4, "inverse modelling frame restores source coordinates")
         check((world / "store/active").read_text() == "a" * 64, "no implicit publication")
         bpy.ops.wm.save_as_mainfile(filepath=str(world / "result.blend"))
     else:
