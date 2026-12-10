@@ -1,0 +1,47 @@
+{
+ "version": 1,
+ "release": "2026-11-18.0",
+ "bounds_bng": [
+  351250,
+  380750,
+  406500,
+  421500
+ ],
+ "bbox_wgs84": [
+  -2.739658380343934,
+  53.32141722718904,
+  -1.9030480294360754,
+  53.68994916180632
+ ],
+ "crs": "EPSG:27700",
+ "geometry": "unsimplified",
+ "columns": [
+  "id",
+  "geometry",
+  "bbox",
+  "subtype",
+  "class",
+  "subclass",
+  "names",
+  "sources",
+  "connectors",
+  "road_flags",
+  "rail_flags",
+  "level_rules",
+  "width_rules",
+  "road_surface",
+  "road_access_restrictions",
+  "road_lanes",
+  "height",
+  "num_floors",
+  "source_tags"
+ ],
+ "dataset": "base/water",
+ "features": 14945,
+ "files_checked": 32,
+ "complete": true,
+ "source": "https://overturemaps-us-west-2.s3.amazonaws.com",
+ "attribution": "\u00a9 OpenStreetMap contributors, Overture Maps Foundation",
+ "licence": "ODbL 1.0 for transportation; base source licences retained in per-feature sources",
+ "licence_reference": "https://docs.overturemaps.org/attribution/"
+}

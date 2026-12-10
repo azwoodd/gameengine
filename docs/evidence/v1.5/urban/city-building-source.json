@@ -1,0 +1,16 @@
+{
+ "source": "data\\cache\\preview\\overture\\2026-11-18.0\\buildings-building\\features.jsonl",
+ "source_sha256": "948116b476eabf283177ed4e3358b5e2deec8fa5510f8f6957f507c8d858eff9",
+ "release": "2026-11-18.0",
+ "bounds_bng": [
+  382000,
+  396500,
+  386500,
+  400500
+ ],
+ "features": 15967,
+ "complete": true,
+ "geometry_note": "Reused preview footprints, simplified by 1 m upstream; blockout reference only.",
+ "height_note": "Retained Overture height/floor count where present; missing heights require labelled estimates.",
+ "licence": "Overture Maps Foundation; per-theme licences (ODbL for OSM-derived data, CDLA Permissive 2.0 and others). See https://docs.overturemaps.org/attribution/"
+}
