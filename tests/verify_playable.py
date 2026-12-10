@@ -8,7 +8,7 @@ import sys
 import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'geo_worker'))
-from playable import read, AuthoredGround, ident, REGION, MATERIALS
+from playable import read, AuthoredGround, ident, REGION, STEP, MATERIALS
 from glb import read_glb
 from playable_sources import save
 from preview_sources import load_terrain50
@@ -42,8 +42,9 @@ def verify(world, cache=ROOT / 'data/cache/playable', complete=False):
     for key, r in manifest['regions'].items():  # a region without a mesh must be proven fully authored
         if key in based: continue
         x0, y0, x1, y1 = r['bounds_local']
-        covered = sum(max(0, min(x1, c)-max(x0, a)) * max(0, min(y1, d)-max(y0, b)) for a, b, c, d in ground.boxes)
-        assert r['state'] == 'authored' and covered >= (x1-x0)*(y1-y0)-.01, f'region {key} has no ground'
+        # footprints sit on the lattice, so every cell centre inside one means covered (overlaps cannot inflate it)
+        cx, cy = np.meshgrid(np.arange(x0, x1, STEP)+STEP/2, np.arange(y0, y1, STEP)+STEP/2)
+        assert r['state'] == 'authored' and ground.inside(cx, cy).all(), f'region {key} has no ground'
     assert {p['id'] for p in new['placements']} - old_ids == {ident('placement:'+k) for k in based}, \
         'placements other than terrain regions were added'
     assert set(new['assets']) - set(old['assets']) == {ident('asset:'+k) for k in based}, \

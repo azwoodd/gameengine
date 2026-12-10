@@ -213,6 +213,14 @@ def authored_signature(ground, bounds, reach=101):
     return hashlib.sha256(json.dumps([edges, boxes]).encode()).hexdigest()
 
 
+def check_mode(refine, before, ground):
+    """Only --refine may run once ground has been authored since the copy: a plain run would keep the regions
+    built against the old ground and build any missing ones against the new."""
+    everywhere = [-1e9, -1e9, 1e9, 1e9]
+    if not refine and authored_signature(before, everywhere) != authored_signature(ground, everywhere):
+        raise ValueError('ground has been authored since this county was copied; run with --refine')
+
+
 def needs_refine(old, signature, before_signature):
     """Rebuild this region? An unfinished record always; a finished one if the ground around it changed.
     Records made before signatures existed were built from the original ground (before_signature)."""
@@ -400,9 +408,10 @@ def run(args):
     before = AuthoredGround(args.world, baseline['baseline'])
     active = (args.world / 'store/active').read_text(encoding='utf-8-sig').strip()
     ground = before
-    if active != baseline['baseline']:  # ground authored since the copy was made counts in every mode
+    if active != baseline['baseline']:  # has ground been authored since the copy was made?
         revision.verify(args.world / 'store', active)
         ground = AuthoredGround(args.world, active)
+    check_mode(args.refine, before, ground)
     folder = args.world / 'source/playable'
     folder.mkdir(exist_ok=True)
     fine_path = args.fine

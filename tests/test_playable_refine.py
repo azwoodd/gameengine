@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'geo_worker'))
-from playable import authored_signature, needs_refine, region_mesh, removed
+from playable import authored_signature, check_mode, needs_refine, region_mesh, removed
 
 
 class Ground:
@@ -62,6 +62,15 @@ class Refine(unittest.TestCase):
         for state in ('generating', 'failed'):
             with self.assertRaises(ValueError):
                 removed({'state': state})
+
+    def test_plain_generation_refused_once_ground_is_authored(self):
+        # it would keep stale regions and build missing ones against different ground
+        before = Ground([[0, 0, 500, 500]])
+        after = Ground([[0, 0, 500, 500], [3000, 3000, 3250, 3250]])
+        check_mode(False, before, Ground([[0, 0, 500, 500]]))
+        check_mode(True, before, after)
+        with self.assertRaises(ValueError):
+            check_mode(False, before, after)
 
     def test_fully_authored_region_has_no_base_terrain(self):
         ground = Ground([[0, 0, 100, 100]])
