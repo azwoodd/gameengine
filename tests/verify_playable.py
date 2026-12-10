@@ -38,9 +38,10 @@ def verify(world, cache=ROOT / 'data/cache/playable', complete=False):
         assert manifest['regions'].keys() == every, f'{len(every - manifest["regions"].keys())} regions missing'
     # Nothing but terrain was added: no road, building, prop or feature appears outside the authored world.
     old_ids = {p['id'] for p in old['placements']}
-    assert {p['id'] for p in new['placements']} - old_ids == {ident('placement:'+k) for k in manifest['regions']}, \
+    based = {k: r for k, r in manifest['regions'].items() if r.get('sha256')}  # others are fully authored
+    assert {p['id'] for p in new['placements']} - old_ids == {ident('placement:'+k) for k in based}, \
         'placements other than terrain regions were added'
-    assert set(new['assets']) - set(old['assets']) == {ident('asset:'+k) for k in manifest['regions']}, \
+    assert set(new['assets']) - set(old['assets']) == {ident('asset:'+k) for k in based}, \
         'assets other than terrain regions were added'
     assert set(new['materials']) - set(old['materials']) <= {ident(m[0]) for m in MATERIALS.values()}, \
         'unexpected material added'
@@ -51,7 +52,7 @@ def verify(world, cache=ROOT / 'data/cache/playable', complete=False):
     boundaries, area, total_bytes, seam_max, vertices = {}, 0., 0, 0., 0
     authored_xy = {tuple(p[:2]) for p in ground.vertices}
     outer_heights = {}
-    for key, r in manifest['regions'].items():
+    for key, r in based.items():
         i, j = map(int, key.split(','))
         raw = (world / f'source/playable/region_{i}_{j}.glb').read_bytes()
         assert hashlib.sha256(raw).hexdigest() == r['sha256']

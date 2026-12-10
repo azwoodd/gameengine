@@ -1,6 +1,6 @@
 # Greater Manchester playable terrain
 
-Status (2026-12-10): boundary and sources verified; the 2 km playable expansion is validated (Gate A, `docs/evidence/v1.5/greater_manchester/gate_a.json`). Regional and full-county generation are in progress; this is not yet a launch-ready world.
+Status (2026-12-10): the full county terrain is generated, published, verified for coverage and loads in the game on D3D11 (`docs/evidence/v1.5/greater_manchester/gate_c.json`). Not yet run: the ten-borough and long-drive route, D3D12 and Studio on the county.
 
 ## Geography and provenance
 
@@ -39,6 +39,29 @@ The compiler protections remain 64 MiB per object/index/source, 8 GiB aggregate 
 
 The immutable starting revision is `b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076`, containing 1,427 placements. It has 16 named published terrain assets; authored overrides will be derived from their actual published geometry, not every occupied cell. The copied Blender scene and its pending material changes are not publication inputs.
 
+## As built
+
+- World: `Greater-Manchester-V15-Playable`, a separate copy of the Castlefield test world (about 1.3 GB). The original
+  1,427 placements are unchanged.
+- 2,296 terrain regions of about 1 km, vertices every 25 m, three or more detail levels, collision from the full mesh.
+  Heights are OS Terrain 50 (interpolated), with EA 1 m LiDAR blended in on the SJ89nw square around Castlefield only.
+- No coarse ground exists under authored `terrain ...` geometry; the edge is joined to the authored vertices.
+- Assets flagged `base_terrain` are drawn to `--terrain-radius` (default 12 km). Everything else keeps its old distances.
+- Collision loads near the player and ahead of the car. Travel (F1) holds the player until the ground has streamed in.
+- `places.json` in the world folder lists the Travel destinations.
+- Two materials, split at 300 m above sea level. This is height shading, not land cover.
+
+## Developing an area (unit-tested only, not yet tried on real authored ground)
+
+1. Author ground objects named `terrain ...` in WorldBuilder against the county world; keep their outline on the 25 m
+   grid. Publish.
+2. Run the refine step. It rebuilds only the regions the new ground touches (including the 100 m blend), removes regions
+   it covers completely, and leaves all others byte-identical.
+
+```
+python -B geo_worker/playable.py --world COUNTY --cache data/cache/playable --fine EA_TILE --publish --refine
+```
+
 ## Reproduction
 
 Run each command through `scripts/guard.py`, using the existing preflight and heavy-job lock. `WORLD` below is the preserved Castlefield copy; acquisition only reads its geography.
@@ -47,8 +70,17 @@ Run each command through `scripts/guard.py`, using the existing preflight and he
 python -B geo_worker/playable_sources.py boundary --cache data/cache/playable --world WORLD
 python -B geo_worker/playable_sources.py terrain50 --cache data/cache/playable --world WORLD --reuse data/cache/preview/terrain50
 python -B tests/test_playable_sources.py
+python -B geo_worker/playable.py --source WORLD --world COUNTY --cache data/cache/playable --fine EA_TILE --publish
+python -B tests/verify_playable.py --world COUNTY --cache data/cache/playable --complete
+python -B tests/test_playable_refine.py
 ```
+
+`geo_worker/playable.py` resumes by region hash if stopped. `--extent 12000` limits it to a block around Castlefield;
+add `--regenerate` after changing the mesh recipe. `EA_TILE` is the existing `SJ89nw_DTM_1m.tif`.
 
 ## Outstanding acceptance
 
-Separate world copy; exact authored-ground seam; small/regional/full generation gates; DX11/DX12 rendered and driving evidence; bounded residency, teleport and high-speed checks; Studio overview; offline launchers. No runtime performance claims or completed-world claims are made at this checkpoint. OS 50 m interpolation will not be described as higher-resolution survey data. Surrounding water engineering, roads, buildings and scenery are outside this task.
+Ten-borough and long-drive route (`tests/routes/greater_manchester_county.json`), D3D12 and Studio on the county, a
+repeat of the earlier routes since the haze and colour change, and a decision on view distance beyond 12 km. The whole
+map has not been driven. Surrounding water, roads, buildings and scenery are outside this task. An aerial capture near
+Castlefield showed a dark square patch on the ground whose cause has not been checked.

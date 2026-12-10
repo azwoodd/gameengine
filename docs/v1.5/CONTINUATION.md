@@ -227,3 +227,10 @@ list from <world>/places.json (Game::travel holds until collision streams), park
 ground streams out. Generator: 144 regions with detail levels. ctest 5/5; regional route DX11 21/21 (3.6 km drive, no
 collision waits). Evidence: docs/evidence/v1.5/greater_manchester/gate_b.json. Next: full county (Gate C), launchers.
 Resume generation: geo_worker/playable.py --publish --regenerate without --extent (resumes by region hash).
+
+## 2026-12-10 - Greater Manchester full county published (Gate C, part verified)
+All 2,296 regions published (revision a728b3d8...). verify_playable --complete passed; D3D11 load plus travel to both far
+ends and home 7/7. The user is playing it now. Launchers "Start Greater Manchester Game/Studio.cmd" are in the kit.
+Added playable.py --refine for later area development (unit-tested only).
+Still to run when the machine is free: tests/routes/greater_manchester_county.json on D3D11 and D3D12, Studio on the
+county, earlier routes again, view distance beyond 12 km. Evidence: docs/evidence/v1.5/greater_manchester/gate_c.json.

@@ -200,6 +200,18 @@ class Heights:
         return self.ground.blend(x, y, h)
 
 
+def authored_signature(ground, bounds, reach=100):
+    """What authored ground shapes this region: outline vertices within the blend reach and footprints it overlaps.
+    Empty for regions no authored ground touches. A changed value means the region must be regenerated."""
+    x0, y0, x1, y1 = bounds
+    v = ground.vertices
+    use = (v[:, 0] >= x0-reach) & (v[:, 0] <= x1+reach) & (v[:, 1] >= y0-reach) & (v[:, 1] <= y1+reach)
+    boxes = sorted([round(float(c), 4) for c in b] for b in ground.boxes
+                   if b[2] > x0 and b[0] < x1 and b[3] > y0 and b[1] < y1)
+    if not use.any() and not boxes: return ''
+    return hashlib.sha256(np.round(v[use], 4).tobytes() + json.dumps(boxes).encode()).hexdigest()
+
+
 def region_mesh(bounds, heights, ground, upland_local=math.inf):
     x0, y0, x1, y1 = bounds
     # Ordinary quads share the same global 25 m lattice. Boundary quads acquire
@@ -281,6 +293,11 @@ def publish(args, world, folder, path, manifest, keys):
             key = f'{i},{j}'
             rec = manifest['regions'][key]
             aid, pid = ident('asset:'+key), ident('placement:'+key)
+            if rec.get('sha256') is None:  # fully covered by authored ground: no base terrain left here
+                if pid in placed: operations.append({'kind': 'delete', 'type': 'placement', 'id': pid})
+                if aid in index['assets']: operations.append({'kind': 'delete', 'type': 'asset', 'id': aid})
+                if pid in placed or aid in index['assets']: done.append(key)
+                continue
             if rec.get('published_sha256') == rec['sha256'] and aid in index['assets'] and pid in placed:
                 rec['state'] = 'published'
                 continue
@@ -300,8 +317,11 @@ def publish(args, world, folder, path, manifest, keys):
             digest = revision.change(args.world / 'store', current, delta=packet, tools=args.tools,
                                      cancel=args.cancel, cache=ROOT / 'build/assetc-cache')
             for key in done:
-                manifest['regions'][key].update({'state': 'published', 'revision': digest,
-                                                 'published_sha256': manifest['regions'][key]['sha256']})
+                rec = manifest['regions'][key]
+                if rec.get('sha256'):
+                    rec.update({'state': 'published', 'revision': digest, 'published_sha256': rec['sha256']})
+                else:
+                    rec.update({'state': 'authored', 'revision': digest})
             print(json.dumps({'published_regions': len(done), 'done': start+len(keys[start:start+args.batch]),
                               'of': len(keys), 'revision': digest}), flush=True)
         save(path, manifest)
@@ -350,15 +370,23 @@ def write_places(args, world, baseline, manifest):
 
 def run(args):
     started = time.monotonic()
-    baseline = copy_world(args.source, args.world)
+    if args.refine:  # works on the county world alone; the Castlefield copy may have moved on
+        baseline = read(args.world / 'PLAYABLE_TERRAIN_COPY.json')
+        if not baseline.get('complete'): raise ValueError('county world copy is incomplete; generate it first')
+    else:
+        if not args.source: raise ValueError('--source is required to generate')
+        baseline = copy_world(args.source, args.world)
     world = read(args.world / 'world.json')
     boundary = read(args.cache / 'boundary/boundary.json')
     ground = AuthoredGround(args.world, baseline['baseline'])
+    before = ground
+    if args.refine:  # ground authored since the copy was made counts too
+        ground = AuthoredGround(args.world, (args.world / 'store/active').read_text().strip())
     folder = args.world / 'source/playable'
     folder.mkdir(exist_ok=True)
     fine_path = args.fine
     if fine_path:
-        expected = read(args.source / 'geo_sources.json')['ea']['products']['dtm']['tiles'][0]
+        expected = read(args.world / 'geo_sources.json')['ea']['products']['dtm']['tiles'][0]
         if acquire.sha256_file(fine_path) != expected['members'][fine_path.name]:
             raise ValueError('EA DTM hash mismatch')
     inputs = {'boundary': acquire.sha256_file(args.cache / 'boundary/boundary.json'),
@@ -391,18 +419,24 @@ def run(args):
             key = f'{i},{j}'
             target = folder / f'region_{i}_{j}.glb'
             old = manifest['regions'].get(key, {})
-            if old.get('sha256') and target.exists() and acquire.sha256_file(target) == old['sha256']: continue
-            if shutil.disk_usage(folder).free < 1 << 30: raise ValueError('need 1 GiB free generation headroom')
             bounds = [max(i*REGION, full[0]), max(j*REGION, full[1]),
                       min((i+1)*REGION, full[2]), min((j+1)*REGION, full[3])]
-            manifest['regions'][key] = {'state': 'generating', 'bounds_local': bounds}
+            signature = authored_signature(ground, bounds)
+            if args.refine:  # only regions whose surrounding authored ground changed
+                if not old or old.get('authored', authored_signature(before, bounds)) == signature: continue
+            elif old.get('sha256') and target.exists() and acquire.sha256_file(target) == old['sha256']: continue
+            if shutil.disk_usage(folder).free < 1 << 30: raise ValueError('need 1 GiB free generation headroom')
+            manifest['regions'][key] = {'state': 'generating', 'bounds_local': bounds, 'authored': signature}
             save(path, manifest)
             try:
                 raw, elevations, names = region_mesh(bounds, heights, ground, UPLAND_ODN_M-world['h0'])
-                if raw is None: raise ValueError('region fully authored; explicit empty record needed')
-                atomic(target, raw)
-                manifest['regions'][key].update({'state': 'generated', 'sha256': hashlib.sha256(raw).hexdigest(),
-                                                'bytes': len(raw), 'elevations_local': elevations, 'materials': names})
+                if raw is None:
+                    manifest['regions'][key]['state'] = 'authored'
+                else:
+                    atomic(target, raw)
+                    manifest['regions'][key].update({'state': 'generated', 'sha256': hashlib.sha256(raw).hexdigest(),
+                                                     'bytes': len(raw), 'elevations_local': elevations,
+                                                     'materials': names})
             except Exception as error:
                 manifest['regions'][key].update({'state': 'failed', 'error': str(error)})
                 save(path, manifest)
@@ -424,13 +458,15 @@ def run(args):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--source', type=Path, required=True)
+    p.add_argument('--source', type=Path, help='published world to copy (not needed with --refine)')
     p.add_argument('--world', type=Path, required=True)
     p.add_argument('--cache', type=Path, required=True)
     p.add_argument('--fine', type=Path)
     p.add_argument('--extent', type=int, help='progressive gate extent in metres; omit for full envelope')
     p.add_argument('--publish', action='store_true')
     p.add_argument('--regenerate', action='store_true', help='accept a new mesh recipe over the same verified sources')
+    p.add_argument('--refine', action='store_true',
+                   help='after publishing new authored "terrain ..." ground: rebuild only the regions it touches')
     p.add_argument('--batch', type=int, default=256, help='regions per publish transaction')
     p.add_argument('--tools', type=Path, default=ROOT / 'build/tools')
     p.add_argument('--cancel', type=Path)

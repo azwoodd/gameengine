@@ -1,0 +1,215 @@
+{
+ "description": "Travel to all ten boroughs and the highest ground, a 150 s drive from Oldham towards Castlefield, and the return home.",
+ "steps": [
+  {
+   "t0": 3,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 4,
+   "action": "travel -14392.1 -12362.2"
+  },
+  {
+   "t0": 11,
+   "action": "expect arrived -14392.1 -12362.2 8"
+  },
+  {
+   "t0": 11.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 12,
+   "action": "travel -4305.4 -12880.1"
+  },
+  {
+   "t0": 19,
+   "action": "expect arrived -4305.4 -12880.1 8"
+  },
+  {
+   "t0": 19.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 20,
+   "action": "travel 1912.2 3510.2"
+  },
+  {
+   "t0": 27,
+   "action": "expect arrived 1912.2 3510.2 8"
+  },
+  {
+   "t0": 27.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 28,
+   "action": "travel 13862.1 -9270.1"
+  },
+  {
+   "t0": 35,
+   "action": "expect arrived 13862.1 -9270.1 8"
+  },
+  {
+   "t0": 35.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 36,
+   "action": "travel 7561.1 -14836.0"
+  },
+  {
+   "t0": 43,
+   "action": "expect arrived 7561.1 -14836.0 8"
+  },
+  {
+   "t0": 43.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 44,
+   "action": "travel -8198.6 -624.8"
+  },
+  {
+   "t0": 51,
+   "action": "expect arrived -8198.6 -624.8 8"
+  },
+  {
+   "t0": 51.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 52,
+   "action": "travel 9050.1 9219.9"
+  },
+  {
+   "t0": 59,
+   "action": "expect arrived 9050.1 9219.9 8"
+  },
+  {
+   "t0": 59.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 60,
+   "action": "travel 12236.7 -495.2"
+  },
+  {
+   "t0": 67,
+   "action": "expect arrived 12236.7 -495.2 8"
+  },
+  {
+   "t0": 67.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 68,
+   "action": "travel -6554.2 6099.8"
+  },
+  {
+   "t0": 75,
+   "action": "expect arrived -6554.2 6099.8 8"
+  },
+  {
+   "t0": 75.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 76,
+   "action": "travel -24260.6 -6063.0"
+  },
+  {
+   "t0": 83,
+   "action": "expect arrived -24260.6 -6063.0 8"
+  },
+  {
+   "t0": 83.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 84,
+   "action": "travel 22825.0 -4375.0"
+  },
+  {
+   "t0": 91,
+   "action": "expect arrived 22825.0 -4375.0 8"
+  },
+  {
+   "t0": 91.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 92,
+   "action": "travel 13862.1 -9270.1"
+  },
+  {
+   "t0": 99,
+   "action": "to_vehicle"
+  },
+  {
+   "t0": 100,
+   "interact": true
+  },
+  {
+   "t0": 101,
+   "action": "expect possession driving"
+  },
+  {
+   "t0": 101,
+   "action": "mark drive_start"
+  },
+  {
+   "t0": 101,
+   "t1": 251,
+   "throttle": 0.6,
+   "target": [
+    379.5,
+    -299.5
+   ]
+  },
+  {
+   "t0": 176,
+   "action": "mark drive_mid"
+  },
+  {
+   "t0": 251,
+   "action": "expect moved_from_mark_gt 1500"
+  },
+  {
+   "t0": 251,
+   "action": "expect possession driving"
+  },
+  {
+   "t0": 251,
+   "action": "mark drive_end"
+  },
+  {
+   "t0": 251.1,
+   "t1": 264,
+   "handbrake": true
+  },
+  {
+   "t0": 265,
+   "interact": true
+  },
+  {
+   "t0": 267,
+   "action": "expect possession on_foot"
+  },
+  {
+   "t0": 268,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 269,
+   "action": "travel 379.5 -299.5 11.9"
+  },
+  {
+   "t0": 277,
+   "action": "expect near 379.5 11.9 -299.5 3"
+  },
+  {
+   "t0": 277.5,
+   "action": "expect grounded"
+  }
+ ]
+}
