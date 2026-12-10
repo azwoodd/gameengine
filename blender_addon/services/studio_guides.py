@@ -17,6 +17,7 @@ import math
 
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 GREEN = (0.05, 1.0, 0.15, 1.0)
 COLOURS = {"BM_GREEN_ENVELOPE_REFERENCE": GREEN, "BM_GREEN_FOOTPRINT_REFERENCE": GREEN,
@@ -114,14 +115,36 @@ def _excluded(scene, obj):
 
 
 def ground(collection, context, obj):
-    """Raycast the loaded scene (terrain, pavements, anything else loaded) on a grid around the footprint."""
+    """Sample only identified ground; roofs, walls and other building parts never become foundations."""
     scene = context.scene
-    depsgraph = context.evaluated_depsgraph_get()
     excluded = {o.name for o in _excluded(scene, obj)}
     mw = obj.matrix_world
     world = [mw @ Vector(c) for c in obj.bound_box]
     x0, x1 = min(p.x for p in world) - GROUND_MARGIN_M, max(p.x for p in world) + GROUND_MARGIN_M
     y0, y1 = min(p.y for p in world) - GROUND_MARGIN_M, max(p.y for p in world) + GROUND_MARGIN_M
+    from ..operators.road_engineering import _is_terrain
+    from ..operators.roads import PART, JUNCTION, JUNCTION_PART
+    ground_verts, ground_faces = [], []
+    for candidate in scene.objects:
+        if candidate.type != "MESH" or candidate.name in excluded or candidate.hide_get() or candidate.bobbin.role != "NONE":
+            continue
+        recognised = (_is_terrain(candidate) or candidate.get("studio_ground") is True or
+                      candidate.get(PART) in ("road", "pavement_left", "pavement_right") or
+                      candidate.get(JUNCTION) or '"corners"' in str(candidate.get(JUNCTION_PART, "")))
+        if not recognised:
+            continue
+        cm = candidate.matrix_world
+        corners = [cm @ Vector(c) for c in candidate.bound_box]
+        if max(c.x for c in corners)<x0 or min(c.x for c in corners)>x1 or max(c.y for c in corners)<y0 or min(c.y for c in corners)>y1:
+            continue
+        if len(ground_verts)+len(candidate.data.vertices)>1_000_000:
+            raise ValueError("Foundation reference exceeds geometry budget; load fewer ground tiles")
+        base = len(ground_verts)
+        ground_verts.extend(cm @ v.co for v in candidate.data.vertices)
+        ground_faces.extend([base+i for i in face.vertices] for face in candidate.data.polygons)
+    if not ground_faces:
+        return None, None
+    tree = BVHTree.FromPolygons(ground_verts, ground_faces)
     top = max(p.z for p in world) + 100.0
     step = max(0.5, max(x1 - x0, y1 - y0) / MAX_GROUND_SAMPLES)
     nx, ny = int((x1 - x0) / step) + 1, int((y1 - y0) / step) + 1
@@ -130,16 +153,10 @@ def ground(collection, context, obj):
     for j in range(ny):
         for i in range(nx):
             origin = Vector((x0 + i * step, y0 + j * step, top))
-            for _ in range(8):
-                hit, loc, _n, _f, hobj, _m = scene.ray_cast(depsgraph, origin, Vector((0, 0, -1)), distance=1e5)
-                if not hit:
-                    break
-                if hobj.name in excluded or hobj.bobbin.role == "REFERENCE" or hobj.hide_get():
-                    origin = loc - Vector((0, 0, 0.01))
-                    continue
+            loc, _normal, _face, _distance = tree.ray_cast(origin, Vector((0, 0, -1)), 1e5)
+            if loc is not None:
                 index[(i, j)] = len(verts)
                 verts.append(inv @ loc)
-                break
     faces = [[index[(i, j)], index[(i + 1, j)], index[(i + 1, j + 1)], index[(i, j + 1)]]
              for j in range(ny - 1) for i in range(nx - 1)
              if all(k in index for k in ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)))]

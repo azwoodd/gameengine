@@ -70,3 +70,19 @@ still pass. Logs: `docs/evidence/v1.5/windows/building-workflow/`.
 
 Not covered: a visual check of the guides in an interactive Blender (they are hidden from renders by design),
 and the 356 LAG meshes' outstanding material changes in Castlefield (left as they are, unpublished).
+
+## Interactive feedback corrections — 2026-12-10
+
+Foundation guides now raycast a dedicated set of recognised terrain/generated road and pavement meshes,
+not arbitrary visible scene geometry. Explicit `studio_ground = true` also opts a mesh in. Separate roofs,
+walls, windows and balconies are excluded. If no recognised ground exists, the guide is omitted. Nearby
+ground input is capped at one million vertices. Terrain recognition follows the existing road-audit rule
+(terrain name or layered-terrain material); untagged custom pavement needs explicit opt-in.
+
+The isolated viewport now uses material colours for solids and object colours for wires, and frames the
+editable mesh's transformed bounds rather than its potentially distant origin. Actual material nodes/slots
+are unchanged by these display settings. Material Preview is still needed to see texture shading.
+
+Factory Blender regression PASS: roof/balcony over terrain, hidden ground omitted, reference protection and
+wire-colour API. Evidence: selection-session-fixes/ground-regression.txt. Interactive visual confirmation,
+axis-straightening and multi-object sessions remain pending.

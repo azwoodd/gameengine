@@ -30,9 +30,11 @@ def main():
     for screen in bpy.data.screens:
         for area in screen.areas:
             if area.type == "VIEW_3D":
-                area.spaces.active.shading.color_type = "OBJECT"
+                area.spaces.active.shading.color_type = "MATERIAL"
+                area.spaces.active.shading.wireframe_color_type = "OBJECT"
                 area.spaces.active.region_3d.view_distance = max(4.0, max(obj.dimensions) * 1.6)
-                area.spaces.active.region_3d.view_location = obj.location
+                from mathutils import Vector
+                area.spaces.active.region_3d.view_location = sum((obj.matrix_world @ Vector(c) for c in obj.bound_box), Vector()) / 8
     bpy.ops.wm.save_as_mainfile(filepath=str(target))
 
 if __name__ == "__main__":

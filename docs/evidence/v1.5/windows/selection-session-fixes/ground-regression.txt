@@ -1,0 +1,8 @@
+preflight: cpu 12.9% | memory 64.9% (5.56 GiB free) | ceiling 80%
+{"event": "start", "pid": 2948, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: separate roof/balcony excluded, missing ground omitted, protected guide, object wire colours supported
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 207253504, "group_cpu_seconds": 1.9375, "elapsed": 5.206705399992643, "peak_sampled_system_cpu_percent": 30.77}
+blender test exit: 0
