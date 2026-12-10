@@ -58,6 +58,17 @@ PRESETS = {
     "pedestrian_area": {"label": "Pedestrian area", "width": 6.0, "pavement": 0.0, "kerb": 0.0, "crossfall": 0.01,
                         "lanes": 0, "centre": "none", "edges": False, "surface": "pavement", "drive": False},
 }
+# Which road class (data/roads/engineering.json) a road built from a preset is audited against: its minimum width,
+# turning radius and gradient.
+AUDIT_CLASS = {"residential": "residential", "narrow_urban": "living_street", "rural": "unclassified",
+               "main": "primary", "dual_carriageway": "trunk", "one_way": "residential", "service": "service",
+               "alleyway": "alley", "cycle_route": "cycleway", "pedestrian_area": "pedestrian"}
+
+
+def audit_class(preset):
+    return AUDIT_CLASS.get(preset, "residential")
+
+
 PRESET_KEYS = ("width", "pavement", "kerb", "crossfall", "reservation", "lanes", "oneway", "centre", "edges",
                "surface", "drive")
 

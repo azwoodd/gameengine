@@ -12,6 +12,7 @@ from mathutils.bvhtree import BVHTree
 
 from ..properties import engine_dir, world_dir
 from ..services import road_audit as A
+from ..services import road_presets as RP
 from ..services.common import new_uuid
 from ..services.identity import ASSET, PLACEMENT
 
@@ -137,8 +138,7 @@ def gather(context):
         elif kind == "road":
             p = json.loads(o.get(PARAMS, "{}")) if isinstance(o.get(PARAMS, "{}"), str) else dict(o[PARAMS])
             width = p.get("width") or (float(o[ROAD_WIDTH_KEY]) if ROAD_WIDTH_KEY in o else None)
-            k = str(o.get("osm_highway") or {"cycle_route": "cycleway", "pedestrian_area": "pedestrian"}.get(
-                p.get("preset"), "residential"))
+            k = str(o.get("osm_highway") or RP.audit_class(p.get("preset")))
             roads.append({"name": o.name, "kind": k, "points": pts, "width_m": width,
                           "on_structure": bool(o.get(S.BRIDGE) or o.get(S.VIADUCT))})
         else:

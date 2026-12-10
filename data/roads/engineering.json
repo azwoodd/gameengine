@@ -13,6 +13,7 @@
     "living_street": {"width_m": 4.5,  "min_radius_m": 7.0,   "max_grade": 0.12},
     "pedestrian":    {"width_m": 3.0,  "min_radius_m": 2.0,   "max_grade": 0.08},
     "footway":       {"width_m": 1.8,  "min_radius_m": 1.0,   "max_grade": 0.08},
+    "alley":         {"width_m": 3.0,  "min_radius_m": 5.0,   "max_grade": 0.15},
     "cycleway":      {"width_m": 2.5,  "min_radius_m": 4.0,   "max_grade": 0.07},
     "track":         {"width_m": 3.0,  "min_radius_m": 6.0,   "max_grade": 0.18},
     "default":       {"width_m": 5.5,  "min_radius_m": 10.0,  "max_grade": 0.12}
