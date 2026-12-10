@@ -63,7 +63,7 @@ def verify(output, manifest):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--blender", default=os.environ.get("BLENDER"))
-    p.add_argument("--output", type=Path, default=ROOT / "dist" / "WorldBuilder_V1.4.zip")
+    p.add_argument("--output", type=Path, default=ROOT / "dist" / "WorldBuilder_V1.5.zip")
     p.add_argument("--no-blender", action="store_true", help="always use the zipfile fallback")
     a = p.parse_args()
     manifest = tomllib.loads((SOURCE / "blender_manifest.toml").read_text(encoding="utf-8"))
