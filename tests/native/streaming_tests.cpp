@@ -515,6 +515,53 @@ static void test_world_single_body() {
     world.set_revision(nullptr);
 }
 
+// ---------------------------------------------------------------- V1.5: base terrain viewing distance
+
+// Assets flagged base_terrain are drawn far beyond ordinary objects. Their collision still follows gameplay
+// distance, and picking never selects them by bounding box (that would steal clicks from objects behind).
+static void test_base_terrain_reach() {
+    PhysicsWorld phys;
+    phys.init(4096, 1);
+    TestStore store("base_terrain");
+    RevisionStore rs(store.root);
+    RevBuilder rb(store, 0x7000);
+    std::string col = store.put(col1_box({1, 1, 1}));
+    std::string ground_mesh = store.put(geo1(1, 7)), object_mesh = store.put(geo1(2, 8));
+    std::string ground = rb.asset(ground_mesh, col), object = rb.asset(object_mesh, col);
+    rb.assets[ground]["base_terrain"] = true;
+    rb.place(ground, 5000, 0);   // 0: inside the terrain radius, far outside the ordinary one
+    rb.place(ground, 30000, 0);  // 1: outside both
+    rb.place(object, 5000, 0);   // 2: an ordinary object just as far
+    rb.place(ground, 400, 300);  // 3: render-only distance, on the pick ray
+    rb.place(object, 500, 375);  // 4: behind it on the same ray
+    AssetManager am(rs, nullptr, 2);
+    World world(am, phys);
+    world.config().terrain_radius = 7000.f;  // between the near region (5 km) and the far one (30 km)
+    world.set_revision(rb.publish(rs));
+    std::uint64_t frame = 0;
+    auto at = [&](const DVec3& focus) {
+        settle(am, frame, [&] { return world.telemetry().pending_bodies == 0; }, 100, [&] { world.update(focus, {}, frame); });
+        world.update(focus, {}, ++frame);
+        am.update(frame, true);
+    };
+    at({0, 0, 0});
+    CHECK(world.has_base_terrain());
+    CHECK(world.telemetry().terrain_regions == 3);
+    CHECK(world.telemetry().terrain_resident == 2);
+    CHECK(world.telemetry().terrain_collision == 0);
+    CHECK(am.mesh(ground_mesh) && am.mesh(ground_mesh)->refs == 2);
+    CHECK(am.mesh(object_mesh) && am.mesh(object_mesh)->refs == 1);  // only the near object, not the far one
+    CHECK(world.pick({0, 0, 0}, normalize(Vec3{4, 0, 3}), 2000.f) == 4u);
+    at({4990, 0, 0});  // next to the far region: now it needs collision
+    CHECK(world.placement_body(0) != kNoBody);
+    CHECK(world.telemetry().terrain_collision == 1);
+    at({-8000, 0, 0});  // beyond the terrain radius again: released
+    CHECK(world.telemetry().terrain_resident == 0);
+    CHECK(world.telemetry().terrain_collision == 0);
+    CHECK(!am.mesh(ground_mesh) || am.mesh(ground_mesh)->refs == 0);
+    world.set_revision(nullptr);
+}
+
 // ---------------------------------------------------------------- B04: textures (headless bookkeeping)
 
 static void test_textures() {
@@ -1219,6 +1266,7 @@ int main(int argc, char** argv) {
     T tests[] = {{"B01 collision lifecycle", [] { test_lifecycle(collision_ops()); }},
                  {"B01 mesh lifecycle", [] { test_lifecycle(mesh_ops()); }},
                  {"B01 world single body per placement", test_world_single_body},
+                 {"V1.5 base terrain viewing distance", test_base_terrain_reach},
                  {"B01/B04 texture cache (headless bookkeeping)", test_textures},
                  {"B02 collision failures", test_collision_failures},
                  {"B05 queue limits + collision reserve + cancellation accounting", test_queue_limits},

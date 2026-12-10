@@ -234,6 +234,8 @@ def _compile_asset_record(ctx, root, value, materials, payloads):
               "collision": store_payload(payloads, col1) if col1 is not None else None,
               "materials": list(value["materials"]), "cast_shadow": value["cast_shadow"],
               "bounds": [*lo, *hi], "streaming": value.get("streaming", "cell")}
+    if value.get("base_terrain", False):
+        record["base_terrain"] = True
     ctx.emit("asset", id=value["id"], lods=len(info["lod_table"]), cache=report.get("cache"),
              stopped=report.get("stopped"))
     return record

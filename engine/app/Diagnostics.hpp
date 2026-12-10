@@ -4,10 +4,17 @@
 
 namespace bm {
 
+struct Place {  // a travel destination from <world>/places.json
+    std::string name, note;
+    double x = 0, z = 0;
+    std::optional<double> y;
+};
+
 struct WorldInfo {
     double origin_e = 0, origin_n = 0, h0 = 0, chunk_m = 250;
     bool has_origin = false;
     std::string name, crs;
+    std::vector<Place> places;
 };
 WorldInfo load_world_info(const fs::path& world_json);
 

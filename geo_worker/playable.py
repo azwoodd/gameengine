@@ -1,5 +1,6 @@
 """Generate terrain-only regions into a separate published world. No Blender scene is read.
 
+
 The normal asset compiler remains the only store writer. Outputs and region state
 are checkpointed individually; publication uses bounded v2 transactions.
 """
@@ -17,7 +18,7 @@ import uuid
 
 import numpy as np
 from common import MeshBuilder, MaterialTable
-from playable_sources import atomic, save
+from playable_sources import atomic, save, dbf_records, polygon_at, BOROUGHS
 from preview_sources import load_terrain50
 from preview import CachedTerrain
 import acquire
@@ -31,6 +32,15 @@ from payloads import validate_col1
 NAMESPACE = uuid.UUID('d403d3af-67e0-4ec8-9b50-4e882ccfd724')
 REGION = 1000
 STEP = 25
+# Elevation tint only (not land-cover data): ground above this height above sea level uses the upland material.
+UPLAND_ODN_M = 300
+RECIPE = {'step_m': STEP, 'upland_odn_m': UPLAND_ODN_M, 'uv': 'region-metres', 'version': 2}
+# Visual detail levels for distant regions; borders stay locked, collision keeps full detail.
+LOD = {'ratios': [0.35, 0.12, 0.04], 'max_error': 0.008}
+MATERIALS = {'grass': ('base-terrain-grass', 'Base terrain grass', [.19, .28, .09, 1]),
+             'moor': ('base-terrain-moor', 'Base terrain upland', [.27, .23, .11, 1])}
+# Surface detail only: the colour is flat because the available grass photograph is mostly bare soil.
+GRASS_TEXTURES = {'normal': 'tex/grass/sparse_grass_nor_gl_2k.png', 'orm': 'tex/grass/sparse_grass_arm_2k.jpg'}
 
 
 def ident(text): return str(uuid.uuid5(NAMESPACE, text))
@@ -190,7 +200,7 @@ class Heights:
         return self.ground.blend(x, y, h)
 
 
-def region_mesh(bounds, heights, ground):
+def region_mesh(bounds, heights, ground, upland_local=math.inf):
     x0, y0, x1, y1 = bounds
     # Ordinary quads share the same global 25 m lattice. Boundary quads acquire
     # every actual 1 m authored edge vertex and use a fan: no T junctions.
@@ -201,13 +211,18 @@ def region_mesh(bounds, heights, ground):
             lookup[key] = len(verts)
             verts.append(key)
         return lookup[key]
+    # Only regions that reach the authored footprint need the per-quad checks; the
+    # rest of the county is a plain lattice (same vertex order either way).
+    a, b, c, d = ground.bounds
+    near = x1 >= a-1e-5 and x0 <= c+1e-5 and y1 >= b-1e-5 and y0 <= d+1e-5
     for y in np.arange(y0, y1, STEP):
         for x in np.arange(x0, x1, STEP):
-            if ground.inside(np.array([x+STEP/2]), np.array([y+STEP/2]))[0]: continue
+            if near and ground.inside(np.array([x+STEP/2]), np.array([y+STEP/2]))[0]: continue
             corners = [(x, y), (x+STEP, y), (x+STEP, y+STEP), (x, y+STEP)]
             ring = []
             for p, q in zip(corners, corners[1:]+corners[:1]):
                 ring.append(p)
+                if not near: continue
                 pts = ground.vertices[:, :2]
                 delta = np.asarray(q)-p
                 t = ((pts-p)*delta).sum(axis=1)/(STEP*STEP)
@@ -219,7 +234,7 @@ def region_mesh(bounds, heights, ground):
             else:
                 mid = vertex((x+STEP/2, y+STEP/2))
                 tris.extend((mid, a, b) for a, b in zip(ids, ids[1:]+ids[:1]))
-    if not verts: return None, []
+    if not verts: return None, [], []
     xy = np.asarray(verts)
     z = heights(xy[:, 0], xy[:, 1])
     dx = (heights(xy[:, 0]+.5, xy[:, 1])-heights(xy[:, 0]-.5, xy[:, 1]))
@@ -227,9 +242,110 @@ def region_mesh(bounds, heights, ground):
     normals = np.stack([-dx, -dy, np.ones(len(z))], axis=1)
     normals /= np.linalg.norm(normals, axis=1)[:, None]
     mb = MeshBuilder(MaterialTable(), [(x0+x1)/2, (y0+y1)/2, 0])
-    mb.add('grass', np.column_stack([xy, z]), normals, xy / 8, np.asarray(tris).ravel())
-    raw, _ = mb.glb()
-    return raw, [float(z.min()), float(z.max())]
+    points = np.column_stack([xy, z])
+    # Texture metres from the region corner: small numbers for precision, and 2 m tiles
+    # repeat a whole number of times across 1 km so neighbours line up.
+    uv = xy - np.floor(np.array([x0, y0]) / REGION) * REGION
+    tri = np.asarray(tris)
+    high = z[tri].mean(axis=1) > upland_local
+    for name, use in (('grass', ~high), ('moor', high)):
+        if not use.any(): continue
+        ids, local = np.unique(tri[use], return_inverse=True)
+        mb.add(name, points[ids], normals[ids], uv[ids], local.ravel())
+    raw, names = mb.glb()
+    return raw, [float(z.min()), float(z.max())], names
+
+
+def material_value(source_dir, name):
+    key, label, colour = MATERIALS[name]
+    textured = all((source_dir / v).is_file() for v in GRASS_TEXTURES.values())
+    value = {'id': ident(key), 'name': label, 'base_color': colour, 'metallic': 0,
+             'roughness': 1, 'alpha': 'opaque', 'alpha_cutoff': .5, 'surface': 'grass', 'max_size': 1024,
+             'textures': {k: (GRASS_TEXTURES.get(k) if textured else None)
+                          for k in ('base', 'normal', 'orm', 'ao', 'roughness', 'metallic')}}
+    if textured:  # world-space patchiness hides the 2 m texture repeat over open fields
+        value['variation'] = {'macro': .6, 'wear': 0, 'damp': 0, 'detail': .3, 'scale_m': 60, 'seed': 7}
+    return value
+
+
+def publish(args, world, folder, path, manifest, keys):
+    """Bounded transactions through the normal compiler; a region already published as generated is skipped."""
+    source_dir = args.world / 'source'
+    first = True
+    for start in range(0, len(keys), args.batch):
+        current = (args.world / 'store/active').read_text().strip()
+        index = read(args.world / 'store/revisions' / current)
+        placed = {p['id'] for p in index['placements']}
+        operations, done = [], []
+        for i, j in keys[start:start+args.batch]:
+            key = f'{i},{j}'
+            rec = manifest['regions'][key]
+            aid, pid = ident('asset:'+key), ident('placement:'+key)
+            if rec.get('published_sha256') == rec['sha256'] and aid in index['assets'] and pid in placed:
+                rec['state'] = 'published'
+                continue
+            x0, y0, x1, y1 = rec['bounds_local']
+            operations += [{'kind': 'asset', 'value': {'id': aid, 'glb': f'playable/region_{i}_{j}.glb',
+                            'materials': [ident(MATERIALS[n][0]) for n in rec['materials']], 'collision': 'mesh',
+                            'lod': LOD, 'cast_shadow': True, 'base_terrain': True}},
+                           {'kind': 'placement', 'value': {'id': pid, 'asset': aid,
+                            'position_m': [(x0+x1)/2, (y0+y1)/2, 0], 'rotation_xyzw': [0, 0, 0, 1], 'scale': 1}}]
+            done.append(key)
+        if done:
+            if first:  # materials first, so every asset in this and later batches can reference them
+                operations = [{'kind': 'material', 'value': material_value(source_dir, n)} for n in MATERIALS] + operations
+                first = False
+            packet = source_dir / 'playable.delta.json'
+            save(packet, {'version': 2, 'world': world['id'], 'kind': 'transaction', 'operations': operations})
+            digest = revision.change(args.world / 'store', current, delta=packet, tools=args.tools,
+                                     cancel=args.cancel, cache=ROOT / 'build/assetc-cache')
+            for key in done:
+                manifest['regions'][key].update({'state': 'published', 'revision': digest,
+                                                 'published_sha256': manifest['regions'][key]['sha256']})
+            print(json.dumps({'published_regions': len(done), 'done': start+len(keys[start:start+args.batch]),
+                              'of': len(keys), 'revision': digest}), flush=True)
+        save(path, manifest)
+
+
+def borough_polygons(cache):
+    base = cache / 'boundary/district_borough_unitary_region'
+    found = {}
+    for row, fields in dbf_records(base.with_suffix('.dbf')):
+        for code in set(fields.values()) & BOROUGHS.keys():
+            found[code] = polygon_at(base.with_suffix('.shp'), base.with_suffix('.shx'), row)
+    if found.keys() != BOROUGHS.keys(): raise ValueError('missing borough polygons')
+    return found
+
+
+def write_places(args, world, baseline, manifest):
+    """Named travel targets for the engine, limited to generated regions. Borough entries are a point
+    inside the official polygon, not a town centre."""
+    index = read(args.world / 'store/revisions' / baseline)
+    spawn = index['features']['spawns'][0]['position_m']
+    places = [{'name': 'Castlefield (start)', 'x': spawn[0], 'y': spawn[1], 'z': spawn[2]}]
+    def add(name, easting, northing, note):
+        x, n = easting-world['origin_e'], northing-world['origin_n']
+        if f'{math.floor(x/REGION)},{math.floor(n/REGION)}' in manifest['regions']:
+            places.append({'name': name, 'x': round(x, 1), 'z': round(-n, 1),
+                           'bng': [round(easting), round(northing)], 'note': note})
+    polygons = borough_polygons(args.cache)
+    for code, name in BOROUGHS.items():
+        point = polygons[code].representative_point()
+        add(name, point.x, point.y, 'point inside the borough')
+    import shapely
+    from shapely.ops import unary_union
+    coarse, _ = load_terrain50(args.cache, world)
+    county = unary_union(list(polygons.values()))
+    rows, cols = np.indices(coarse.data.shape)
+    e = coarse.x0 + (cols+.5)*coarse.res + world['origin_e']
+    n = coarse.y1 - (rows+.5)*coarse.res + world['origin_n']
+    inside = shapely.contains_xy(county, e, n)
+    heights = np.where(inside, coarse.data, -np.inf)
+    top = np.unravel_index(np.argmax(heights), heights.shape)
+    add('Highest ground in the county', float(e[top]), float(n[top]),
+        f'{heights[top]+world["h0"]:.0f} m above sea level (OS Terrain 50)')
+    save(args.world / 'places.json', {'origin_bng': [world['origin_e'], world['origin_n']],
+                                      'h0_odn_m': world['h0'], 'places': places})
 
 
 def run(args):
@@ -248,10 +364,16 @@ def run(args):
     inputs = {'boundary': acquire.sha256_file(args.cache / 'boundary/boundary.json'),
               'tiles': {t['ref']: t['sha256'] for t in read(args.cache / 'terrain50/terrain50.json')['tiles']},
               'fine': acquire.sha256_file(fine_path) if fine_path else None,
-              'baseline': baseline['baseline'], 'step_m': STEP, 'version': 1}
+              'baseline': baseline['baseline'], **RECIPE}
     path = folder / 'generation.json'
     manifest = read(path) if path.exists() else {'inputs': inputs, 'regions': {}, 'runs': []}
-    if manifest['inputs'] != inputs: raise ValueError('generation inputs changed; explicit migration required')
+    if manifest['inputs'] != inputs:
+        sources = ('boundary', 'tiles', 'fine', 'baseline')
+        if not args.regenerate or any(manifest['inputs'][k] != inputs[k] for k in sources):
+            raise ValueError('generation inputs changed; explicit migration required')
+        # Same verified sources, new mesh recipe: keep the old record, regenerate, republish by stable ID.
+        save(folder / f"generation.v{manifest['inputs'].get('version', 1)}.json", manifest)
+        manifest = {'inputs': inputs, 'regions': {}, 'runs': manifest['runs']}
     local = [v-world['origin_e' if k%2 == 0 else 'origin_n'] for k, v in enumerate(boundary['bounds_bng'])]
     if args.extent:
         local = [max(local[0], -args.extent/2), max(local[1], -args.extent/2),
@@ -263,6 +385,7 @@ def run(args):
     full = [v-world['origin_e' if k%2 == 0 else 'origin_n'] for k, v in enumerate(boundary['bounds_bng'])]
     with ExitStack() as stack:
         heights = Heights(stack, args.cache, world, fine_path, ground)
+        made = 0
         for i, j in keys:
             if args.cancel and args.cancel.exists(): raise InterruptedError('cancel requested; completed regions retained')
             key = f'{i},{j}'
@@ -275,53 +398,25 @@ def run(args):
             manifest['regions'][key] = {'state': 'generating', 'bounds_local': bounds}
             save(path, manifest)
             try:
-                raw, elevations = region_mesh(bounds, heights, ground)
+                raw, elevations, names = region_mesh(bounds, heights, ground, UPLAND_ODN_M-world['h0'])
                 if raw is None: raise ValueError('region fully authored; explicit empty record needed')
                 atomic(target, raw)
                 manifest['regions'][key].update({'state': 'generated', 'sha256': hashlib.sha256(raw).hexdigest(),
-                                                'bytes': len(raw), 'elevations_local': elevations})
+                                                'bytes': len(raw), 'elevations_local': elevations, 'materials': names})
             except Exception as error:
                 manifest['regions'][key].update({'state': 'failed', 'error': str(error)})
                 save(path, manifest)
                 raise
-            save(path, manifest)
-            print(json.dumps({'region': key, 'state': 'generated', 'bytes': len(raw)}), flush=True)
+            made += 1
+            if made % 64 == 0:
+                save(path, manifest)
+                print(json.dumps({'generated_regions': made, 'of': len(keys), 'last': key}), flush=True)
         save(folder / 'authored_ground.json', {'assets': ground.assets, 'footprints': ground.boxes,
                                               'boundary_vertices': ground.vertices.tolist()})
+    save(path, manifest)
     if args.publish:
-        material_id = ident('base-terrain-grass')
-        for start in range(0, len(keys), 64):
-            current = (args.world / 'store/active').read_text().strip()
-            index = read(args.world / 'store/revisions' / current)
-            operations = []
-            if material_id not in index['materials']:
-                operations.append({'kind': 'material', 'value': {'id': material_id, 'name': 'Geographical grass',
-                    'base_color': [.25, .36, .17, 1], 'metallic': 0, 'roughness': 1, 'alpha': 'opaque',
-                    'alpha_cutoff': .5, 'surface': 'grass', 'max_size': 1024,
-                    'textures': {k: None for k in ('base', 'normal', 'orm', 'ao', 'roughness', 'metallic')}}})
-            done = []
-            for i, j in keys[start:start+64]:
-                key = f'{i},{j}'
-                rec = manifest['regions'][key]
-                aid, pid = ident('asset:'+key), ident('placement:'+key)
-                if aid in index['assets'] and any(p['id'] == pid for p in index['placements']):
-                    rec['state'] = 'published'
-                    continue
-                x0, y0, x1, y1 = rec['bounds_local']
-                operations += [{'kind': 'asset', 'value': {'id': aid, 'glb': f'region_{i}_{j}.glb',
-                                'materials': [material_id], 'collision': 'mesh', 'lod': None, 'cast_shadow': True}},
-                               {'kind': 'placement', 'value': {'id': pid, 'asset': aid,
-                                'position_m': [(x0+x1)/2, (y0+y1)/2, 0], 'rotation_xyzw': [0, 0, 0, 1], 'scale': 1}}]
-                done.append(key)
-            if operations:
-                packet = folder / 'publish.json'
-                save(packet, {'version': 2, 'world': world['id'],
-                              'kind': 'transaction', 'operations': operations})
-                digest = revision.change(args.world / 'store', current, delta=packet, tools=args.tools,
-                                         cancel=args.cancel, cache=ROOT / 'build/assetc-cache')
-                for key in done: manifest['regions'][key].update({'state': 'published', 'revision': digest})
-                print(json.dumps({'published_regions': len(done), 'revision': digest}), flush=True)
-            save(path, manifest)
+        publish(args, world, folder, path, manifest, keys)
+    write_places(args, world, baseline['baseline'], manifest)
     manifest['runs'].append({'extent_m': args.extent, 'regions_requested': len(keys),
                              'elapsed_s': time.monotonic()-started})
     save(path, manifest)
@@ -335,6 +430,8 @@ if __name__ == '__main__':
     p.add_argument('--fine', type=Path)
     p.add_argument('--extent', type=int, help='progressive gate extent in metres; omit for full envelope')
     p.add_argument('--publish', action='store_true')
+    p.add_argument('--regenerate', action='store_true', help='accept a new mesh recipe over the same verified sources')
+    p.add_argument('--batch', type=int, default=256, help='regions per publish transaction')
     p.add_argument('--tools', type=Path, default=ROOT / 'build/tools')
     p.add_argument('--cancel', type=Path)
     run(p.parse_args())

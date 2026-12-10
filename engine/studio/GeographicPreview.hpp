@@ -71,7 +71,7 @@ struct GeographicPreview {
                 const auto& t=tiles[i];if(!t.known)continue;
                 double dx=t.x+500-cam.position.x,dy=-t.y-500-cam.position.z;
                 double d=dx*dx+dy*dy;
-                if(d<(cam.far_m+1500)*(cam.far_m+1500))order.emplace_back(d,i);
+                if(d<4500.0*4500.0)order.emplace_back(d,i);
             }
             std::sort(order.begin(),order.end());if(order.size()>kResidentTiles)order.resize(kResidentTiles);
             std::set<std::size_t> wanted,near;

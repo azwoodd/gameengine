@@ -46,6 +46,7 @@ struct Options {
 #endif
     int width = 1600, height = 900;
     bool headless = false, vsync = true, validation = false, fullscreen = false;
+    float terrain_radius = StreamingConfig{}.terrain_radius;  // how far base terrain is drawn
     bool vsync_from_cli = false;
     bool studio = false; // opt-in: normal runtime path remains unchanged
     int msaa = 4;  // V1.3: --no-vsync wins over the saved setting for this run (not persisted)
@@ -144,6 +145,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         } else if (a == "--width") o.width = std::stoi(next());
         else if (a == "--height") o.height = std::stoi(next());
         else if (a == "--fullscreen") o.fullscreen = true;
+        else if (a == "--terrain-radius") o.terrain_radius = std::clamp(std::stof(next()), 1000.f, 30000.f);
         else if (a == "--msaa") o.msaa = std::max(1, std::min(8, std::stoi(next())));  // V1.3: 1 = off
         else if (a == "--wetness") o.wetness = std::max(0.f, std::min(1.f, std::stof(next())));  // V1.4
         else if (a == "--shadow-blend") o.shadow_blend = std::stoi(next()) != 0;               // V1.4
@@ -230,7 +232,19 @@ struct ScriptRunner {
             in.steer += si.steer;
             in.handbrake |= si.handbrake;
             if (si.device != "script") in.device = si.device;
-            if (s.has_target) {  // steer towards the target in the camera frame
+            if (s.has_target && game.possession() == Possession::Driving) {  // keep the car heading for the target
+                if (auto* v = game.vehicle()) {
+                    const DVec3 pos = game.focus();
+                    const DVec3 ahead = v->to_world({0, 0, -1}) - pos;
+                    const double dx = s.target_x - pos.x, dz = s.target_z - pos.z, d = std::hypot(dx, dz);
+                    const double f = std::hypot(ahead.x, ahead.z);
+                    if (d > 1.0 && f > 1e-3) {
+                        const double side = (dx * -ahead.z + dz * ahead.x) / (d * f);   // right of the car
+                        const double front = (dx * ahead.x + dz * ahead.z) / (d * f);
+                        in.steer += clampf(float(front < 0 ? (side < 0 ? -1.0 : 1.0) : side * 2.0), -1.f, 1.f);
+                    }
+                }
+            } else if (s.has_target) {  // steer towards the target in the camera frame
                 DVec3 pos = game.focus();
                 double dx = s.target_x - pos.x, dz = s.target_z - pos.z, d = std::hypot(dx, dz);
                 if (d > 0.35) {
@@ -267,7 +281,13 @@ struct ScriptRunner {
         std::string cmd;
         ss >> cmd;
         auto& c = game.character();
-        if (cmd == "teleport") {
+        if (cmd == "travel") {  // as the diagnostics Travel list does: x z [expected ground height]
+            double x, z, y;
+            ss >> x >> z;
+            std::optional<double> height;
+            if (ss >> y) height = y;
+            if (!game.travel(x, z, height)) expect(false, action, {{"error", "cannot travel yet"}}, t);
+        } else if (cmd == "teleport") {
             double x, y, z;
             ss >> x >> y >> z;
             game.teleport({x, y, z});
@@ -358,6 +378,11 @@ struct ScriptRunner {
                 ss >> x >> y >> z >> r;
                 double d = length(p - DVec3{x, y, z});
                 expect(d <= r, action, {{"distance", d}, {"position", {p.x, p.y, p.z}}}, t);
+            } else if (what == "arrived") {  // travel finished within r metres (plan) of x z
+                double x, z, r;
+                ss >> x >> z >> r;
+                const double d = std::hypot(p.x - x, p.z - z);
+                expect(!game.travelling() && d <= r, action, {{"distance", d}, {"position", {p.x, p.y, p.z}}}, t);
             } else if (what == "moved_from_mark_gt") {
                 double r;
                 ss >> r;
@@ -588,6 +613,7 @@ int main(int argc, char** argv) {
     RevisionStore store(opt.world_dir / "store");
     auto assets_ptr = std::make_unique<AssetManager>(store, renderer.get(), 2);
     auto world_ptr = std::make_unique<World>(*assets_ptr, physics);
+    world_ptr->config().terrain_radius = opt.terrain_radius;
     auto game_ptr = std::make_unique<Game>(renderer.get(), physics, *assets_ptr, *world_ptr, opt.data_dir);
     game_ptr->load_character({opt.world_dir / "characters" / "player", opt.data_dir / "characters" / "player"});
     AssetManager& assets = *assets_ptr;
@@ -1041,6 +1067,7 @@ int main(int argc, char** argv) {
         if (renderer) {
             Lighting L = game.lighting();
             game.fill_lights(L, cam.position);
+            L.far_terrain = world.has_base_terrain();
             L.debug_view = ui_light.debug_view;
             L.fog_density = ui_light.fog_density;
             L.exposure *= ui_light.exposure;
@@ -1162,6 +1189,10 @@ int main(int argc, char** argv) {
                      {"script_results", script.results},
                      {"script_failed", script.failed},
                      {"collision_waits", world.telemetry().collision_not_ready_events},
+                     {"terrain", {{"regions", world.telemetry().terrain_regions},
+                                  {"resident", world.telemetry().terrain_resident},
+                                  {"collision", world.telemetry().terrain_collision},
+                                  {"view_m", world.config().terrain_radius}}},
                      {"streaming", {{"render_cells", world.telemetry().render_cells}, {"visible", world.telemetry().visible_instances},
                                 {"culled", world.telemetry().culled}, {"pending_meshes", world.telemetry().pending_meshes},
                                 {"active_placements", world.telemetry().active_placements}, {"static_bodies", world.telemetry().static_bodies}}},

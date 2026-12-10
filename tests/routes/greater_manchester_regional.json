@@ -1,0 +1,159 @@
+{
+ "description": "Travel, a 2-minute steered drive across 1 km regions, parked-car streaming, corners of the 12 km block and the return to Castlefield.",
+ "steps": [
+  {
+   "t0": 3,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 4,
+   "action": "travel -4500 3000"
+  },
+  {
+   "t0": 14,
+   "action": "expect arrived -4500 3000 8"
+  },
+  {
+   "t0": 14.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 15,
+   "action": "to_vehicle"
+  },
+  {
+   "t0": 16,
+   "interact": true
+  },
+  {
+   "t0": 17,
+   "action": "expect possession driving"
+  },
+  {
+   "t0": 17,
+   "action": "mark drive_start"
+  },
+  {
+   "t0": 17,
+   "t1": 137,
+   "throttle": 1,
+   "target": [
+    4500,
+    3000
+   ]
+  },
+  {
+   "t0": 77,
+   "action": "expect speed_gt 8"
+  },
+  {
+   "t0": 77,
+   "action": "mark drive_mid"
+  },
+  {
+   "t0": 137,
+   "action": "expect moved_from_mark_gt 800"
+  },
+  {
+   "t0": 137,
+   "action": "expect possession driving"
+  },
+  {
+   "t0": 137.1,
+   "t1": 150,
+   "handbrake": true
+  },
+  {
+   "t0": 150,
+   "action": "mark drive_end"
+  },
+  {
+   "t0": 151,
+   "interact": true
+  },
+  {
+   "t0": 153,
+   "action": "expect possession on_foot"
+  },
+  {
+   "t0": 154,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 155,
+   "action": "travel -2000 -4000"
+  },
+  {
+   "t0": 165,
+   "action": "expect arrived -2000 -4000 8"
+  },
+  {
+   "t0": 166,
+   "action": "teleport -800 220 -4000"
+  },
+  {
+   "t0": 190,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 191,
+   "action": "to_vehicle"
+  },
+  {
+   "t0": 196,
+   "action": "expect arrived -1996.5 -4000 8"
+  },
+  {
+   "t0": 196.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 197,
+   "action": "travel 5500 5500"
+  },
+  {
+   "t0": 207,
+   "action": "expect arrived 5500 5500 8"
+  },
+  {
+   "t0": 207.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 208,
+   "action": "travel -5500 -5500"
+  },
+  {
+   "t0": 218,
+   "action": "expect arrived -5500 -5500 8"
+  },
+  {
+   "t0": 218.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 219,
+   "action": "travel 379.5 -299.5 11.9"
+  },
+  {
+   "t0": 229,
+   "action": "expect near 379.5 11.9 -299.5 3"
+  },
+  {
+   "t0": 229.5,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 230,
+   "action": "travel 60000 0"
+  },
+  {
+   "t0": 245,
+   "action": "expect arrived 379.5 -299.5 6"
+  },
+  {
+   "t0": 245.5,
+   "action": "expect grounded"
+  }
+ ]
+}

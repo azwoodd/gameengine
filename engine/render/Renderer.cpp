@@ -1551,7 +1551,8 @@ void Renderer::end_frame() {
         cb->camera_pos[3] = 1.f;
         cb->weather[0] = std::max(0.f, std::min(1.f, L.wetness));
         cb->weather[1] = d.settings.shadow_blend ? 0.15f : 0.f;
-        cb->weather[2] = cb->weather[3] = 0.f;
+        cb->weather[2] = L.far_terrain ? 1.f : 0.f;
+        cb->weather[3] = 0.f;
         cb->params2[0] = L.ambient;
         cb->params2[1] = float(L.debug_view);
         cb->params2[2] = float(std::fmod(d.time_s, 1000.0));

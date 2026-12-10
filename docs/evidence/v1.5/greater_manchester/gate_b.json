@@ -1,0 +1,44 @@
+{
+  "date": "2026-12-10",
+  "revision": "d1e0483dc3416363d2705e882c04f38fc43c5a33a2ba4efc2a0499794435fa7d",
+  "extent_m": 12000,
+  "generation": {
+    "regions": 144,
+    "elapsed_s": 90,
+    "peak_job_commit_mib": 866,
+    "peak_system_cpu_percent": 28.6
+  },
+  "offline_verification": {
+    "region_seam_max_m": 0.0,
+    "authored_boundary_max_error_m": 7e-06,
+    "datum_max_error_m": 3.1e-06,
+    "elevation_range_odn_m": [
+      12.1,
+      112.8
+    ],
+    "lod_triangles": [
+      462080,
+      162194,
+      87734
+    ],
+    "baseline_placements_preserved": 1427
+  },
+  "native_tests": "ctest 5/5",
+  "engine_run_d3d11": {
+    "checks": 21,
+    "failed": [],
+    "drive_m": 3585,
+    "drive_s": 120,
+    "collision_hold_frames_during_drive": 0,
+    "average_fps_vsync": 180,
+    "peak_working_set_mib": 182,
+    "peak_private_mib": 516,
+    "peak_gpu_local_mib": 315,
+    "terrain": {
+      "collision": 1,
+      "regions": 144,
+      "resident": 144,
+      "view_m": 12000.0
+    }
+  }
+}

@@ -115,6 +115,7 @@ struct Lighting {
     float lights_on = 0.0f;  // V1.2: 0 by day .. 1 at night; scales emissive materials (lamps, lit windows)
     std::vector<PointLight> lights;  // V1.2: up to kMaxPointLights, nearest the camera (Game::fill_lights)
     int debug_view = 0;  // 0 lit, 1 normals, 2 albedo
+    bool far_terrain = false;  // V1.5: the world has base terrain; haze thins with distance
     float wetness = 0.0f;  // V1.4: 0 dry .. 1 soaked (darker porous materials, glossier surfaces, puddles)
 };
 

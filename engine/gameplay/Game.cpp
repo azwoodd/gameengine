@@ -421,6 +421,11 @@ void Game::fixed_tick(float dt, const InputState& in) {
     interiors_.tick(dt);
     if (++character_poll_ % 60 == 0 && !character_dirs_.empty()) poll_character();  // once a second
     if (!spawned_) return;
+    if (travel_) {
+        tick_travel(dt);
+        last_focus_ = focus();
+        return;
+    }
     if (in.interact_pressed) interact();
     DVec3 f = focus();
     float look = 4.f + std::min(30.f, length(focus_velocity()) * 0.6f);
@@ -459,6 +464,18 @@ void Game::fixed_tick(float dt, const InputState& in) {
         DVec3 p;
         Quat q;
         v->transform(p, q);
+        // A parked car whose ground has streamed out would fall through the world: hold it until it returns.
+        // (Beyond the world there are no cells, so "ready" is true and the kill plane below still applies.)
+        if (!S().traffic && !(possession_ == Possession::Driving && cur_ == driving_)) {
+            if (!world_.collision_ready(p, 4.f)) {
+                v->freeze();
+                v->store_previous();
+                S().frozen = true;
+                continue;
+            }
+            if (S().frozen) v->thaw();
+        }
+        S().frozen = false;
         if (p.y < kill_y_) {
             v->place(S().spawn + DVec3{0, v->def().susp_max + v->def().wheel_radius, 0}, S().yaw);
             v->clear_flood();
@@ -778,7 +795,99 @@ void Game::load_character(const std::vector<fs::path>& dirs) {
     }
 }
 
+namespace {
+constexpr double kTravelHoldY = 700.0;  // above any ground in the county, while the destination streams in
+constexpr float kTravelBesideM = 3.5f;  // an unoccupied car arrives this far east of the player
+}  // namespace
+
+bool Game::travel(double x, double z, std::optional<double> y) {
+    if (!spawned_ || !std::isfinite(x) || !std::isfinite(z)) return false;
+    const DVec3 from = travel_ ? travel_->from : focus();
+    travel_ = Travel{x, z, y, from};
+    set_notice(Notice::None, {});
+    log_event(format("travelling to (%.0f, %.0f)", x, z));
+    hold_for_travel();
+    return true;
+}
+
+void Game::hold_for_travel() {
+    const bool driving = possession_ == Possession::Driving;
+    const DVec3 up{travel_->x, kTravelHoldY, travel_->z};
+    if (!driving) character_->teleport(up);
+    if (free_camera()) rig_.set_free_position(up);  // Studio streams around its camera
+    if (auto* v = vehicle()) {  // the driven car, otherwise the nearest one comes along
+        DVec3 p;
+        Quat q;
+        v->transform(p, q);
+        v->place(up + DVec3{driving ? 0.0 : kTravelBesideM, 0, 0}, quat_yaw(q));
+        v->freeze();
+    }
+}
+
+void Game::tick_travel(float dt) {
+    Travel& t = *travel_;
+    t.waited += dt;
+    auto* v = vehicle();
+    if (v) {
+        v->freeze();
+        v->store_previous();
+    }
+    const bool ready = world_.collision_ready({t.x, 0, t.z}, 12.f);
+    if (!ready) {
+        world_.note_collision_wait();
+        if (t.waited < 30.f) return;
+    }
+    const double top = t.y ? *t.y + 2.0 : kTravelHoldY - 1.0;
+    const auto ground = [&](double x, double z, double& out) {
+        RayHit hit;
+        if (!physics_.raycast_static({x, top, z}, {0.f, -1400.f, 0.f}, hit, {})) return false;
+        out = hit.point.y;
+        return true;
+    };
+    double here = 0;
+    if (!ready || !ground(t.x, t.z, here)) {
+        if (t.fallbacks < 2) {
+            const DVec3 back = t.fallbacks == 0 ? t.from : spawn_point_;
+            log_event(format("travel: no ground at (%.0f, %.0f); going back", t.x, t.z));
+            travel_ = Travel{back.x, back.z, back.y, spawn_point_, 0.f, t.fallbacks + 1};
+            hold_for_travel();
+            return;
+        }
+        here = spawn_point_.y;
+    }
+    const DVec3 feet{t.x, here + 0.05, t.z};
+    const bool driving = possession_ == Possession::Driving;
+    if (v) {
+        DVec3 p;
+        Quat q;
+        v->transform(p, q);
+        const float yaw = quat_yaw(q);
+        const double cx = t.x + (driving ? 0.0 : kTravelBesideM), cz = t.z;
+        // Highest ground under the body, so a slope never starts inside it.
+        const Quat turn = Quat::yaw(yaw);
+        const Vec3 half = v->def().body_half_extents;
+        double highest = here, g = 0;
+        for (const Vec3& corner : {Vec3{0, 0, 0}, Vec3{-half.x, 0, -half.z}, Vec3{half.x, 0, -half.z},
+                                   Vec3{-half.x, 0, half.z}, Vec3{half.x, 0, half.z}}) {
+            const Vec3 o = turn.rotate(corner);
+            if (ground(cx + o.x, cz + o.z, g)) highest = std::max(highest, g);
+        }
+        v->place({cx, highest - v->lowest_wheel_point() + 0.05, cz}, yaw);
+    }
+    if (!driving) character_->teleport(feet);
+    if (free_camera()) {
+        rig_.set_free_position(feet + DVec3{0, 120, 180});
+        rig_.set_yaw(0);
+        rig_.set_pitch(-0.55f);
+    }
+    last_safe_ = feet;
+    collision_hold_ = false;
+    log_event(format("arrived at (%.0f, %.1f, %.0f) after %.1f s", feet.x, feet.y, feet.z, t.waited));
+    travel_.reset();
+}
+
 void Game::teleport(const DVec3& feet) {
+    travel_.reset();
     if (possession_ == Possession::Driving) {
         character_->set_enabled(true);
         possession_ = Possession::OnFoot;
@@ -855,6 +964,7 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
     if (auto w = water_.query(target.x, target.z); w && target.y + 1.5 > w.surface_y) floor_y = w.surface_y;  // pivot (head height) above the surface
     rig_.update(dt, in, target, target_yaw, &physics_, ignore, floor_y);
     rig_.fill(cam);
+    cam.far_m = world_.has_base_terrain() ? std::max(Camera{}.far_m, world_.config().terrain_radius * 1.25f) : Camera{}.far_m;
     // Matrices for portal visibility (the renderer recomputes them with the real aspect ratio).
     float aspect = renderer_ && renderer_->height() > 0 ? float(renderer_->width()) / float(renderer_->height()) : 16.f / 9.f;
     cam.view = Mat4::look_to({0, 0, 0}, cam.forward, cam.up);

@@ -21,6 +21,23 @@ WorldInfo load_world_info(const fs::path& path) {
     } catch (const std::exception& e) {
         BM_WARN("world.json ignored: %s", e.what());
     }
+    const fs::path places = path.parent_path() / "places.json";
+    if (!fs::exists(places, ec)) return w;
+    try {
+        auto j = nlohmann::json::parse(read_text(places, 1 << 20));
+        for (const auto& item : j.at("places")) {
+            Place p;
+            p.name = item.at("name").get<std::string>();
+            p.note = item.value("note", std::string{});
+            p.x = item.at("x").get<double>();
+            p.z = item.at("z").get<double>();
+            if (item.contains("y")) p.y = item.at("y").get<double>();
+            w.places.push_back(std::move(p));
+        }
+    } catch (const std::exception& e) {
+        BM_WARN("places.json ignored: %s", e.what());
+        w.places.clear();
+    }
     return w;
 }
 
@@ -48,6 +65,25 @@ void draw_diagnostics(DiagnosticsState& ui, Game& game, World& world, AssetManag
     ImGui::SetNextWindowPos({8, 8}, ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize({430, 640}, ImGuiCond_FirstUseEver);
     ImGui::Begin("Bobbin Mill diagnostics (F1)");
+    if (!info.places.empty() && ImGui::CollapsingHeader("Travel", ImGuiTreeNodeFlags_DefaultOpen)) {
+        if (game.travelling()) ImGui::TextColored({1, 0.8f, 0.3f, 1}, "Loading the ground there...");
+        ImGui::TextWrapped("Moves you and the car. Distances are in a straight line.");
+        const DVec3 here = game.focus();
+        for (const auto& place : info.places) {
+            if (ImGui::Button(place.name.c_str(), {230, 0})) game.travel(place.x, place.z, place.y);
+            if (!place.note.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", place.note.c_str());
+            ImGui::SameLine();
+            ImGui::TextDisabled("%.1f km", std::hypot(place.x - here.x, place.z - here.z) / 1000.0);
+        }
+        if (info.has_origin) {
+            static int grid[2] = {0, 0};
+            if (grid[0] == 0) { grid[0] = int(info.origin_e); grid[1] = int(info.origin_n); }
+            ImGui::SetNextItemWidth(200);
+            ImGui::InputInt2("grid E, N", grid);
+            ImGui::SameLine();
+            if (ImGui::Button("Go")) game.travel(grid[0] - info.origin_e, info.origin_n - grid[1]);
+        }
+    }
     if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
         ImGui::Text("FPS %.1f   frame %.2f ms   CPU %.2f ms   sim %.2f ms", times.frame_ms > 0 ? 1000.0 / times.frame_ms : 0.0, times.frame_ms,
                     times.cpu_ms, times.sim_ms);

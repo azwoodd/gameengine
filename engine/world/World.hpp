@@ -17,6 +17,7 @@ struct StreamingConfig {
     float unload_margin = 60.f;      // hysteresis before a cell is released
     float predict_seconds = 1.5f;    // velocity look-ahead for loading
     float max_draw_distance = 1200.f;
+    float terrain_radius = 12000.f;  // base terrain only; other streaming and draw distances are unchanged
     float shadow_distance = 220.f;
     float lod_hysteresis = 0.2f;     // fraction beyond the switching distance before changing LOD again
 };
@@ -31,6 +32,7 @@ struct WorldTelemetry {
     std::uint32_t collision_not_ready_events = 0;  // times gameplay had to wait for collision
     std::int32_t focus_cell_x = 0, focus_cell_z = 0;
     double streaming_ms = 0, render_build_ms = 0;
+    std::uint32_t terrain_regions = 0, terrain_resident = 0, terrain_collision = 0;
 };
 
 // Why collision near a point is not ready (B02 diagnostic for gameplay holds).
@@ -64,6 +66,8 @@ public:
     // (a permanently failed one is preferred over a pending one); `reason` is a one-line summary.
     bool collision_blocker(const DVec3& p, float radius, CollisionBlocker& out, std::string& reason) const;
     void note_collision_wait() { ++telemetry_.collision_not_ready_events; }
+    // True when the revision has regional base terrain (drawn far beyond ordinary content).
+    bool has_base_terrain() const { return !terrain_.empty(); }
     const WorldTelemetry& telemetry() const { return telemetry_; }
 
     // Gameplay hooks.
@@ -131,6 +135,8 @@ private:
     std::vector<PState> state_;
     std::unordered_set<std::uint64_t> render_cells_, collision_cells_;
     std::vector<std::uint32_t> always_;
+    std::vector<std::uint32_t> terrain_;
+    std::unordered_set<std::uint32_t> terrain_render_;
     std::unordered_set<std::uint32_t> pending_bodies_;
     std::unordered_set<std::uint32_t> failed_bodies_;  // collision acquired but Failed (still blocking)
     std::vector<std::vector<const GpuMaterial*>> materials_cache_;  // per asset, stable during a frame

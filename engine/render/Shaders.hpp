@@ -24,6 +24,7 @@ cbuffer cbFrame
     float4   g_LightDir[32];    // xyz spot direction, w cos outer angle (< -1: point light)
     float4   g_CameraPos;       // V1.3: camera world position (runtime axes, m) - world-space terrain tiling
     float4   g_Weather;         // V1.4: x wetness 0..1, y shadow cascade blend band (fraction of a cascade, 0 = off)
+                                // V1.5: z 1 = base terrain world, seen for kilometres
 };
 
 static const float PI = 3.14159265;
@@ -51,7 +52,11 @@ float3 ApplyFog(float3 color, float3 wpos)
     float dist = length(wpos);
     float3 dir = wpos / max(dist, 1e-3);
     float heightFalloff = exp(-max(wpos.y + g_ViewForward.w, 0.0) * 0.02);
-    float f = 1.0 - exp(-dist * g_Params.w * heightFalloff);
+    // Base terrain worlds: identical haze near the camera, far thinner beyond 600 m, with a gentle aerial
+    // perspective so distant hills still recede.
+    float beyond = g_Weather.z > 0.5 ? max(dist - 600.0, 0.0) : 0.0;
+    float f = 1.0 - exp(-(dist - beyond * 0.93) * g_Params.w * heightFalloff);
+    f = max(f, 0.8 * (1.0 - exp(-beyond / 14000.0)));
     return lerp(color, SkyColor(float3(dir.x, max(dir.y, 0.02), dir.z)), saturate(f));
 }
 )";

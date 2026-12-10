@@ -306,6 +306,7 @@
           "cast_shadow": {
             "type": "boolean"
           },
+          "base_terrain": { "type": "boolean" },
           "streaming": {
             "enum": [
               "cell",

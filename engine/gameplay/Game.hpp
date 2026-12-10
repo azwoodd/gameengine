@@ -55,6 +55,13 @@ public:
     bool save(const fs::path& path, std::string& error, SaveFault fault = SaveFault::None);
     bool load(const fs::path& path, std::string& error);
     void teleport(const DVec3& feet);
+    // Moves the player, and the current vehicle with them, to the ground at (x, z), which may be far outside the
+    // loaded area: both are held high above until its collision has streamed in. `y` is the expected ground
+    // height of a known spot (so cover overhead is ignored); without it the highest surface is used. A
+    // destination without ground returns the player to where they were. False before the player has spawned.
+    bool travel(double x, double z, std::optional<double> y = std::nullopt);
+    bool travelling() const { return travel_.has_value(); }
+    DVec3 spawn_point() const { return spawn_point_; }
     // Authored player character: the first of <dirs> holding character.json (docs/v1.2/HUMANOID_STANDARD.md).
     void load_character(const std::vector<fs::path>& dirs);
     bool skinned_character() const { return skin_mesh_ != nullptr; }
@@ -131,6 +138,16 @@ public:
 
 private:
     void try_spawn();
+    struct Travel {
+        double x = 0, z = 0;
+        std::optional<double> y;
+        DVec3 from;
+        float waited = 0;
+        int fallbacks = 0;  // 1: returning to `from`; 2: to the spawn point
+    };
+    std::optional<Travel> travel_;
+    void hold_for_travel();
+    void tick_travel(float dt);
     void build_meshes(Renderer& r);
     DVec3 ground_below(const DVec3& p, bool& ok) const;
 
@@ -179,6 +196,7 @@ private:
         DVec3 spawn;
         float yaw = 0;
         bool pending = false, flooded_logged = false;
+        bool frozen = false;  // parked on ground whose collision is not loaded
         float water_depth = 0;
         std::string json;  // definition currently spawned (to detect republished changes)
         bool traffic = false;  // an ambient AI car (not a world feature; never saved)

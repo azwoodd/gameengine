@@ -49,6 +49,7 @@ struct AssetDef {
     bool has_bounds = false;  // local mesh AABB from the index (v3); used for cell overlap before load
     AABB bounds;
     bool always_resident = false;
+    bool base_terrain = false; // optional v3 terrain region; ordinary assets retain their existing radii
 };
 
 struct Placement {

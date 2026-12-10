@@ -453,6 +453,14 @@ void Vehicle::place(const DVec3& to, float yaw) {
     prev_rot = up;
 }
 
+void Vehicle::freeze() {
+    if (valid()) physics_.system().GetBodyInterface().DeactivateBody(JPH::BodyID(body_));
+}
+
+void Vehicle::thaw() {
+    if (valid()) physics_.system().GetBodyInterface().ActivateBody(JPH::BodyID(body_));
+}
+
 float Vehicle::apply_water(double surface_y, bool in_water, float dt) {
     if (!valid()) return 0;
     DVec3 p;

@@ -53,6 +53,7 @@
           "cast_shadow": {
             "type": "boolean"
           },
+          "base_terrain": { "type": "boolean" },
           "bounds": {
             "type": "array",
             "minItems": 6,

@@ -107,6 +107,9 @@ public:
     void recover(double ground_y);
     // Moves the vehicle to `pos` (vehicle frame origin) with heading `yaw`, at rest (test setup, respawn).
     void place(const DVec3& pos, float yaw);
+    // Stops simulating the vehicle where it is (its ground is not loaded) until thaw(), drive() or place().
+    void freeze();
+    void thaw();
     // Water interaction, called once per fixed tick before the physics step. Returns the depth of the
     // water surface above the vehicle frame origin (<= 0: dry). V1.2 defect V05 (drove through water).
     float apply_water(double surface_y, bool in_water, float dt);

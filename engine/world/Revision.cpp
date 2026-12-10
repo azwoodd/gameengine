@@ -281,6 +281,7 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             std::string streaming = a.value("streaming", std::string("cell"));
             require(streaming == "cell" || streaming == "always", "asset streaming policy");
             d.always_resident = streaming == "always";
+            d.base_terrain = a.value("base_terrain", false);
         }
         require(!d.mesh.empty(), "asset without mesh");
         rev->asset_index[d.id] = std::uint32_t(rev->assets.size());

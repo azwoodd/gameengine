@@ -46,6 +46,8 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
     render_cells_.clear();
     collision_cells_.clear();
     always_.clear();
+    terrain_.clear();
+    terrain_render_.clear();
     pending_bodies_.clear();
     failed_bodies_.clear();
     materials_cache_.clear();
@@ -62,6 +64,7 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
     for (std::uint32_t p = 0; p < rev_->placements.size(); ++p) {
         const auto& pl = rev_->placements[p];
         const auto& asset = rev_->assets[pl.asset];
+        if (asset.base_terrain) terrain_.push_back(p);
         if (asset.always_resident) {
             always_.push_back(p);
             continue;
@@ -190,6 +193,25 @@ void World::update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame
     update_set(render_cells_, cfg_.render_radius, false);
     update_set(collision_cells_, cfg_.collision_radius, true);
 
+    // A separate visual reference lets coarse ground extend beyond authored
+    // scenery without loading all the buildings in those distant cells. The
+    // same bounded asynchronous asset queue and budgets still own the data.
+    std::vector<std::pair<float, std::uint32_t>> terrain_add;
+    for (auto p : terrain_) {
+        const auto& pl = rev_->placements[p];
+        const auto& a = rev_->assets[pl.asset];
+        const float radius = length(a.bounds.max - a.bounds.min) * pl.scale * .5f;
+        const Vec3 centre = pl.rotation.rotate(a.bounds.center() * pl.scale);
+        const float distance = float(std::hypot(pl.position.x + centre.x - focus.x, pl.position.z + centre.z - focus.z)) - radius;
+        if (distance < cfg_.terrain_radius && !terrain_render_.count(p)) terrain_add.push_back({distance, p});
+        if (distance > cfg_.terrain_radius + cfg_.unload_margin && terrain_render_.erase(p)) deactivate_render(p);
+    }
+    std::sort(terrain_add.begin(), terrain_add.end());
+    for (auto [distance, p] : terrain_add) {
+        terrain_render_.insert(p);
+        activate_render(p, distance);
+    }
+
     // Create bodies whose shapes have arrived. Bounded per frame; broad phase rebuilt after big batches.
     std::uint32_t added = 0;
     // A failed collision can recover (preloaded by revision preparation, or re-requested): poll again.
@@ -251,6 +273,10 @@ void World::update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame
     std::uint32_t active = 0;
     for (const auto& s : state_) active += s.render_refs > 0;
     telemetry_.active_placements = active;
+    telemetry_.terrain_regions = std::uint32_t(terrain_.size());
+    telemetry_.terrain_resident = std::uint32_t(terrain_render_.size());
+    telemetry_.terrain_collision = 0;
+    for (auto p : terrain_) telemetry_.terrain_collision += state_[p].body != kNoBody;
     telemetry_.streaming_ms = sw.ms();
 }
 
@@ -396,7 +422,7 @@ void World::render(Renderer& r, const Camera& cam) {
         Vec3 center = Vec3(pos - cam.position) + rot.rotate(mesh->bounds.center() * scale);
         float radius = mesh->radius * scale;
         float dist = std::max(0.f, length(center) - radius);
-        if (dist > cfg_.max_draw_distance) { ++telemetry_.culled; return; }
+        if (dist > (asset.base_terrain ? cfg_.terrain_radius + radius : cfg_.max_draw_distance)) { ++telemetry_.culled; return; }
         bool visible = cam.frustum.sphere_visible(center, radius);
         bool shadow = asset.cast_shadow && dist < cfg_.shadow_distance;
         if (!visible && !shadow) { ++telemetry_.culled; return; }
@@ -489,6 +515,7 @@ void World::render(Renderer& r, const Camera& cam) {
         }
     }
     for (auto p : always_) draw_placement(p);
+    for (auto p : terrain_render_) draw_placement(p);
     telemetry_.render_build_ms = sw.ms();
 }
 
@@ -583,7 +610,7 @@ std::uint32_t World::pick(const DVec3& origin, const Vec3& dir, float max_dist) 
         Quat rot;
         float scale;
         transform_of(p, pos, rot, scale);
-        if (!asset.has_bounds || !(scale > 0)) continue;
+        if (!asset.has_bounds || !(scale > 0) || asset.base_terrain) continue;  // a region's box would swallow every ray
         const Quat inv = rot.conjugate();
         const Vec3 o = inv.rotate(Vec3(origin - pos)) * (1.f / scale);
         const Vec3 d = inv.rotate(dir) * (1.f / scale);  // same ray parameter as world space

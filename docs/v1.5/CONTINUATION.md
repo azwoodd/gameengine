@@ -220,3 +220,10 @@ route 8/8; walking across all four authored edges and driving out north passed. 
 z=-340 stalls (cause not determined; the user says to treat it as a non-issue) and was removed from the route.
 Evidence: docs/evidence/v1.5/greater_manchester/gate_a.json.
 World: work/Greater-Manchester-V15-Playable (separate copy). Next: terrain flag + view distance, then county generation.
+
+## 2026-12-10 - Greater Manchester Gate B (12 km) validated
+Engine: assets flagged base_terrain draw to 12 km (--terrain-radius), thinner far haze only in such worlds, F1 Travel
+list from <world>/places.json (Game::travel holds until collision streams), parked cars no longer fall when their
+ground streams out. Generator: 144 regions with detail levels. ctest 5/5; regional route DX11 21/21 (3.6 km drive, no
+collision waits). Evidence: docs/evidence/v1.5/greater_manchester/gate_b.json. Next: full county (Gate C), launchers.
+Resume generation: geo_worker/playable.py --publish --regenerate without --extent (resumes by region hash).
