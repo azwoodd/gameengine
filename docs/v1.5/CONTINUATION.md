@@ -212,3 +212,11 @@ Done and pushed: staged delete and duplicate, group pivot choice (see STUDIO.md)
 
 ## 2026-12-10 — Greater Manchester terrain acquisition
 User requested a separate complete playable county terrain world. Boundary-Line union of all ten boroughs verified; aligned BNG bounds [351500,381000,406250,421250], 35,259 logical chunks. All 30 required OS Terrain 50 tiles acquired and verified, nine reused. Resume verified; three source integrity tests pass. See GREATER_MANCHESTER_TERRAIN.md for measured acquisition evidence and remaining gates. No Castlefield source/store changes; current immutable starting revision b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076. Continue small playable expansion before regional/full generation. All resource safeguards remain enabled.
+
+## 2026-12-10 - Greater Manchester Gate A (2 km) validated
+Recovered GPT's local terrain work (committed unchanged as d0932a8). On the 4-region world: offline verification passed
+(1,427 placements preserved, region seams 0 m, authored boundary error 7e-6 m); DX11 and DX12 each passed the driving
+route 8/8; walking across all four authored edges and driving out north passed. A scripted straight drive from x=478,
+z=-340 stalls (cause not determined; the user says to treat it as a non-issue) and was removed from the route.
+Evidence: docs/evidence/v1.5/greater_manchester/gate_a.json.
+World: work/Greater-Manchester-V15-Playable (separate copy). Next: terrain flag + view distance, then county generation.

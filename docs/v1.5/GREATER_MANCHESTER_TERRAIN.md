@@ -1,6 +1,6 @@
 # Greater Manchester playable terrain
 
-Status (2026-12-10): boundary and source acquisition verified. Playable generation and runtime acceptance are in progress; this is not yet a launch-ready world.
+Status (2026-12-10): boundary and sources verified; the 2 km playable expansion is validated (Gate A, `docs/evidence/v1.5/greater_manchester/gate_a.json`). Regional and full-county generation are in progress; this is not yet a launch-ready world.
 
 ## Geography and provenance
 

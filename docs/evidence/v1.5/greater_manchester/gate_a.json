@@ -1,0 +1,54 @@
+{
+  "date": "2026-12-10",
+  "revision": "a038e6838cfc24a8a135c08369a0b585d9e6e5b04dd47784451f683f34109f89",
+  "offline_verification": {
+    "baseline_placements_preserved": 1427,
+    "regions": 4,
+    "generated_m2": 3750000,
+    "authored_m2": 250000,
+    "region_seam_max_m": 0.0,
+    "authored_boundary_max_error_m": 7e-06,
+    "pre_existing_castlefield_seam_m": 0.230001
+  },
+  "engine_runs": {
+    "greater_manchester_small d3d11": {
+      "checks": 8,
+      "failed": [],
+      "average_fps": 179,
+      "cpu_frame_ms": 5.58,
+      "gpu_frame_ms": 3.81,
+      "gpu_local_mib": 296
+    },
+    "greater_manchester_small d3d12": {
+      "checks": 8,
+      "failed": [],
+      "average_fps": 173,
+      "cpu_frame_ms": 5.79,
+      "gpu_frame_ms": 1.37,
+      "gpu_local_mib": 316
+    },
+    "greater_manchester_boundary d3d11": {
+      "checks": 33,
+      "failed": [
+        "expect speed_gt 3",
+        "expect moved_from_mark_gt 35"
+      ],
+      "average_fps": 180,
+      "cpu_frame_ms": 5.55,
+      "gpu_frame_ms": 5.45,
+      "gpu_local_mib": 303
+    },
+    "greater_manchester_boundary d3d12": {
+      "checks": 33,
+      "failed": [
+        "expect speed_gt 3",
+        "expect moved_from_mark_gt 35"
+      ],
+      "average_fps": 180,
+      "cpu_frame_ms": 5.56,
+      "gpu_frame_ms": 1.77,
+      "gpu_local_mib": 324
+    }
+  },
+  "note": "The two failures in each boundary run are the scripted east drive (car placed at x=478, z=-340 and driven straight stopped after 0.5 m; cause not determined, the user reports it is not a driving problem). That segment was removed from the committed route; the other 31 checks are unchanged."
+}

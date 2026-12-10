@@ -1,0 +1,251 @@
+{
+ "description": "Walk both ways across all four authored/base terrain edges, then drive out across the north edge.",
+ "steps": [
+  {
+   "t0": 3,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 4.0,
+   "action": "teleport 25 7.16 -325"
+  },
+  {
+   "t0": 8.0,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 8.1,
+   "action": "mark west_inside"
+  },
+  {
+   "t0": 8.2,
+   "t1": 22.0,
+   "target": [
+    -25,
+    -325
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 22.5,
+   "action": "expect near -25 5.63 -325 6"
+  },
+  {
+   "t0": 22.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 23.0,
+   "t1": 37.0,
+   "target": [
+    25,
+    -325
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 37.5,
+   "action": "expect near 25 5.66 -325 6"
+  },
+  {
+   "t0": 37.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 39.0,
+   "action": "teleport 250 9.1 -475"
+  },
+  {
+   "t0": 43.0,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 43.1,
+   "action": "mark north_inside"
+  },
+  {
+   "t0": 43.2,
+   "t1": 57.0,
+   "target": [
+    250,
+    -525
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 57.5,
+   "action": "expect near 250 7.14 -525 6"
+  },
+  {
+   "t0": 57.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 58.0,
+   "t1": 72.0,
+   "target": [
+    250,
+    -475
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 72.5,
+   "action": "expect near 250 7.6 -475 6"
+  },
+  {
+   "t0": 72.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 74.0,
+   "action": "teleport 475 15.54 -340"
+  },
+  {
+   "t0": 78.0,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 78.1,
+   "action": "mark east_inside"
+  },
+  {
+   "t0": 78.2,
+   "t1": 92.0,
+   "target": [
+    525,
+    -340
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 92.5,
+   "action": "expect near 525 13.9 -340 6"
+  },
+  {
+   "t0": 92.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 93.0,
+   "t1": 107.0,
+   "target": [
+    475,
+    -340
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 107.5,
+   "action": "expect near 475 14.04 -340 6"
+  },
+  {
+   "t0": 107.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 109.0,
+   "action": "teleport 300 8.219999999999999 -25"
+  },
+  {
+   "t0": 113.0,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 113.1,
+   "action": "mark south_inside"
+  },
+  {
+   "t0": 113.2,
+   "t1": 127.0,
+   "target": [
+    300,
+    25
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 127.5,
+   "action": "expect near 300 7.48 25 6"
+  },
+  {
+   "t0": 127.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 128.0,
+   "t1": 142.0,
+   "target": [
+    300,
+    -25
+   ],
+   "sprint": true
+  },
+  {
+   "t0": 142.5,
+   "action": "expect near 300 6.72 -25 6"
+  },
+  {
+   "t0": 142.6,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 167.0,
+   "action": "teleport 250 10.7 -478"
+  },
+  {
+   "t0": 170.0,
+   "action": "place_vehicle 250 8.7 -478 0"
+  },
+  {
+   "t0": 173.0,
+   "action": "to_vehicle"
+  },
+  {
+   "t0": 174.0,
+   "interact": true
+  },
+  {
+   "t0": 174.5,
+   "action": "expect possession driving"
+  },
+  {
+   "t0": 175.0,
+   "action": "mark drive_north"
+  },
+  {
+   "t0": 175.0,
+   "t1": 181.0,
+   "throttle": 1
+  },
+  {
+   "t0": 180.0,
+   "action": "expect speed_gt 3"
+  },
+  {
+   "t0": 181.0,
+   "action": "expect moved_from_mark_gt 35"
+  },
+  {
+   "t0": 181.0,
+   "action": "expect height_gt 4.5"
+  },
+  {
+   "t0": 181.1,
+   "t1": 185.0,
+   "brake": 1
+  },
+  {
+   "t0": 185.5,
+   "interact": true
+  },
+  {
+   "t0": 187.0,
+   "action": "expect possession on_foot"
+  },
+  {
+   "t0": 188.0,
+   "action": "expect grounded"
+  }
+ ]
+}
