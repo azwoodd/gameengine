@@ -227,7 +227,7 @@ struct Automation {
             if (!r) throw std::runtime_error("no active revision");
             if (what == "select") {
                 const auto id = s.at("placement").get<std::string>();
-                bool ok = panel.select_placement(*r, id, "studio script");
+                bool ok = panel.select_placement(*r, id, "studio script",s.value("extend",false));
                 record(s, ok, {{"placement", id}}, wall);
             } else if (what == "select_first_instance") {  // first placement using an asset (by asset UUID)
                 const auto id = s.at("asset").get<std::string>();
@@ -325,11 +325,10 @@ struct Automation {
                 bool ok = hit == h && g.begin(view, *cur, h, m0);
                 Xform x = *cur;
                 if (ok) {
-                    const auto from = panel.edits.staged(panel.selected);
+                    panel.begin_selection_drag(*r);
                     x = g.drag(view, m1);
                     g.end();
-                    panel.edits.set_state(world, *r, panel.selected, x, true);
-                    panel.edits.record(panel.selected, from, panel.edits.staged(panel.selected));
+                    panel.apply_selection_drag(world,*r,x,true);
                 }
                 ok = gizmo_result(g, h, *cur, x, expect, got) && ok;
                 record(s, ok, {{"tool", tool_name(g.tool)}, {"handle", hn}, {"hit", hit}, {"from_px", {m0.x, m0.y}},
@@ -356,9 +355,11 @@ struct Automation {
                         } else at = at_normalised(s.at("at"), display_w, display_h);
                         const int b = s.value("button", std::string("right")) == "left" ? 0 : 1;
                         queue_pos(at, 3);
+                        if(s.value("shift",false)){Injected e;e.kind=Injected::Key;e.key=ImGuiMod_Shift;e.down=true;input_queue.push_back(e);}
                         queue_button(b, true);
                         queue_wait(1);
                         queue_button(b, false);
+                        if(s.value("shift",false)){Injected e;e.kind=Injected::Key;e.key=ImGuiMod_Shift;e.down=false;input_queue.push_back(e);}
                         step_expect = {{"px", {at.x, at.y}}};
                     } else if (what == "drag_gizmo") {
                         if (!step_xform) throw std::runtime_error("nothing selected");
@@ -511,7 +512,7 @@ struct Automation {
                                  {"pending_meshes", t.pending_meshes}, {"static_bodies", t.static_bodies},
                                  {"focus_cell", {t.focus_cell_x, t.focus_cell_z}}, {"meshes_ready", a.meshes_ready},
                                  {"geometry_bytes", a.geometry_bytes}, {"texture_bytes", a.texture_bytes},
-                                 {"play", panel.play}, {"free_camera", game.free_camera()}}, wall);
+                                 {"selection",panel.selection},{"play", panel.play}, {"free_camera", game.free_camera()}}, wall);
             } else if (what == "quit") {
                 record(s, true, {}, wall);
                 finished = true;

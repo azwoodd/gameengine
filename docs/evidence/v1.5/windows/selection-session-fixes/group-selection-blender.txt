@@ -1,0 +1,2 @@
+PASS (re-run 2026-12-10 by Claude, factory Blender 5.3): real Studio group packet selects both; locked/wrong-asset member refuses without partial selection; revision unchanged
+unittest test_studio_sync + test_studio_sessions_and_mcp + test_engine_mcp: Ran 31 tests, OK

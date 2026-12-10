@@ -18,6 +18,9 @@ struct Panel {
     GeographicPreview geography;
     Catalogue catalogue;
     std::string selected, selected_asset, selected_material, sync_status;
+    std::vector<std::string> selection;
+    std::map<std::string,Xform> drag_initial;
+    std::map<std::string,std::optional<Xform>> drag_previous;
     char query[256]{};
     int kind=0;
     bool play=false, bounds=false, grid=false, show_map=true;
@@ -38,8 +41,32 @@ struct Panel {
 
     void update_pivot(const Revision& r) {
         gizmo.pivot_local={};
-        const auto p=resolve_placement(r,selected);
-        if(p!=none){const auto& a=r.assets[r.placements[p].asset];if(a.has_bounds)gizmo.pivot_local=a.bounds.center();}
+        auto primary=edits.current(r,selected);if(!primary)return;
+        DVec3 centre;std::size_t count=0;
+        for(const auto& id:selection){auto i=resolve_placement(r,id);auto x=edits.current(r,id);if(i==none||!x)continue;
+            const auto& a=r.assets[r.placements[i].asset];
+            centre+=x->position+DVec3(x->rotation.rotate((a.has_bounds?a.bounds.center():Vec3{})*x->scale));++count;}
+        if(count)gizmo.pivot_local=primary->rotation.conjugate().rotate(Vec3(centre/double(count)-primary->position))/primary->scale;
+    }
+    void begin_selection_drag(const Revision& r) {
+        drag_initial.clear();drag_previous.clear();
+        for(const auto& id:selection)if(auto x=edits.current(r,id)){drag_initial[id]=*x;drag_previous[id]=edits.staged(id);}
+    }
+    void apply_selection_drag(World& world,const Revision& r,const Xform& target,bool finish) {
+        const auto before=drag_initial.at(selected);
+        const auto q=(target.rotation*before.rotation.conjugate()).normalized();
+        const float ratio=target.scale/before.scale;
+        const auto c0=gizmo.at_pivot(before).position,c1=gizmo.at_pivot(target).position;
+        std::map<std::string,Xform> next;
+        for(const auto& [id,x]:drag_initial){
+            Xform y=id==selected?target:Xform{c1+DVec3(q.rotate(Vec3(x.position-c0)*ratio)),(q*x.rotation).normalized(),x.scale*ratio};
+            if(y.scale<.01f||y.scale>100.f)throw std::runtime_error("Group scale exceeds a member's supported range");
+            next[id]=y;
+        }
+        for(const auto& [id,x]:next)edits.set_state(world,r,id,x,finish);
+        if(finish){std::vector<EditSession::Step> steps;
+            for(const auto& [id,x]:next)steps.push_back({id,drag_previous.at(id),edits.staged(id)});
+            edits.record_group(std::move(steps));drag_initial.clear();drag_previous.clear();}
     }
     bool refresh(const Revision& r,World& world) {
         if (catalogue.digest==r.digest) return false;
@@ -47,6 +74,7 @@ struct Panel {
         gizmo.end(); drag_from.reset();
         edits.rebase(world,r);  // World dropped every preview with the old revision
         auto p=resolve_placement(r,selected);
+        std::erase_if(selection,[&](const auto& id){return resolve_placement(r,id)==none;});
         if (p==none) selected.clear();
         else selected_asset=r.assets[r.placements[p].asset].id;
         if (r.asset_index.find(selected_asset)==r.asset_index.end()) selected_asset.clear();
@@ -64,29 +92,35 @@ struct Panel {
         return true;
     }
     // `source` names the UI path or command that changed the selection (logged for diagnostics).
-    void pick(const Revision& r,std::uint32_t i,const char* source="ui") {
-        selected=i<r.placement_ids.size()?r.placement_ids[i]:"";
-        selected_asset.clear(); selected_material.clear();
-        if(i<r.placements.size() && r.placements[i].asset<r.assets.size())
-            selected_asset=r.assets[r.placements[i].asset].id;
+    void pick(const Revision& r,std::uint32_t i,const char* source="ui",bool extend=false) {
+        if(gizmo.active!=kNoHandle)return;
+        const std::string id=i<r.placement_ids.size()?r.placement_ids[i]:"";
+        if(!extend)selection.clear();
+        if(!id.empty()){
+            auto it=std::find(selection.begin(),selection.end(),id);
+            if(extend&&it!=selection.end())selection.erase(it);
+            else if(selection.size()<256)selection.push_back(id);
+            else {edits.status="Selection limit: 256 objects";return;}
+        }
+        selected=selection.empty()?"":selection.back();
+        selected_asset.clear();selected_material.clear();
+        const auto p=resolve_placement(r,selected);
+        if(p!=none)selected_asset=r.assets[r.placements[p].asset].id;
         update_pivot(r);
-        BM_INFO("studio: selection %s via %s",selected.empty()?"(none)":selected.c_str(),source);
+        BM_INFO("studio: selection %zu objects, primary %s via %s",selection.size(),selected.c_str(),source);
     }
-    bool select_placement(const Revision& r,const std::string& id,const char* source="command") {
-        auto p=resolve_placement(r,id);
-        if(p==none) return false;
-        pick(r,p,source);
-        return true;
+    bool select_placement(const Revision& r,const std::string& id,const char* source="command",bool extend=false) {
+        auto p=resolve_placement(r,id);if(p==none)return false;pick(r,p,source,extend);return true;
     }
     // Ray through a logical viewport position (pixels) using the actual scene camera.
     static Vec3 screen_ray(const Camera& cam,float mx,float my,float width,float height) {
         return View::of(cam,width,height).ray({mx,my});
     }
     std::uint32_t pick_screen(World& world,const Revision& r,const Camera& cam,float mx,float my,float width,float height,
-                              const char* source) {
+                              const char* source,bool extend=false) {
         if(!(width>0&&height>0&&mx>=0&&my>=0&&mx<=width&&my<=height)) return none;  // never ray-cast from garbage
         auto i=world.pick(cam.position,screen_ray(cam,mx,my,width,height),400.f);
-        pick(r,i,source);
+        pick(r,i,source,extend);
         return resolve_placement(r,selected);
     }
     // The part of the window the docked panels leave for the 3D view (logical pixels: x0, y0, x1, y1).
@@ -112,6 +146,13 @@ struct Panel {
         if(a.has_bounds) {
             centre=x.position+DVec3(x.rotation.rotate(a.bounds.center()*x.scale));
             radius=std::max(0.25f,length(a.bounds.extent())*x.scale);
+        }
+        if(selection.size()>1){
+            update_pivot(r);centre=gizmo.at_pivot(x).position;radius=.25f;
+            for(const auto& id:selection){auto i=resolve_placement(r,id);auto pose=edits.current(r,id);if(i==none||!pose)continue;
+                const auto& asset=r.assets[r.placements[i].asset];
+                const auto c=pose->position+DVec3(pose->rotation.rotate((asset.has_bounds?asset.bounds.center():Vec3{})*pose->scale));
+                radius=std::max(radius,float(length(c-centre))+(asset.has_bounds?length(asset.bounds.extent())*pose->scale:5.f));}
         }
         float offset=screen_x.value_or(0.f), visible=1.f;
         if(!screen_x) {
@@ -146,6 +187,11 @@ struct Panel {
         const auto& a=r.assets[r.placements[pi].asset];
         nlohmann::json message={{"version",1},{"world",r.world},{"revision",r.digest},
             {"placement",selected},{"asset",a.id}};
+        if(selection.size()>1){
+            message={{"version",2},{"world",r.world},{"revision",r.digest},{"placements",nlohmann::json::array()}};
+            for(const auto& id:selection){const auto i=resolve_placement(r,id);if(i==none)throw std::runtime_error("Selection changed");
+                message["placements"].push_back({{"placement",id},{"asset",r.assets[r.placements[i].asset].id}});}
+        }
         auto data=message.dump(2);
         write_file_atomic(store_root/"studio_selection.json",
             ByteSpan(reinterpret_cast<const std::uint8_t*>(data.data()),data.size()));
@@ -397,21 +443,21 @@ struct Panel {
                 const float reserve=150.f+(show_map?250.f:0.f);
                 const float list_h=std::max(120.f,ImGui::GetContentRegionAvail().y-reserve);
                 if(kind<3) {
-                    ImGui::TextDisabled("%zu results",rows.size());
+                    ImGui::TextDisabled("%zu results | %zu selected (Shift-click)",rows.size(),selection.size());
                     ImGui::BeginChild("catalogue",ImVec2(0,list_h),true);
                     ImGuiListClipper clip;
                     clip.Begin(static_cast<int>(rows.size()));
                     while(clip.Step()) for(int n=clip.DisplayStart;n<clip.DisplayEnd;++n) {
                         auto i=rows[n];
                         const auto& name=kind==0?r->placement_ids[i]:kind==1?r->assets[i].id:r->materials[i].name;
-                        bool active=kind==0?selected==name:kind==1?selected_asset==name:selected_material==r->materials[i].id;
+                        bool active=kind==0?std::find(selection.begin(),selection.end(),name)!=selection.end():kind==1?selected_asset==name:selected_material==r->materials[i].id;
                         ImGui::PushID(static_cast<int>(i));
                         const bool staged=kind==0&&edits.edits.count(name);
                         if(staged) ImGui::PushStyleColor(ImGuiCol_Text,IM_COL32(255,214,64,255));
                         if(ImGui::Selectable(name.c_str(),active)) {
-                            if(kind==0) pick(*r,i,"catalogue list");
-                            else if(kind==1) {selected_asset=name;selected.clear();selected_material.clear();}
-                            else {selected_material=r->materials[i].id;selected.clear();selected_asset.clear();}
+                            if(kind==0) pick(*r,i,"catalogue list",ImGui::GetIO().KeyShift);
+                            else if(kind==1) {selected_asset=name;selected.clear();selection.clear();selected_material.clear();}
+                            else {selected_material=r->materials[i].id;selected.clear();selection.clear();selected_asset.clear();}
                         }
                         if(staged) ImGui::PopStyleColor();
                         if(kind==0&&ImGui::IsItemHovered()&&ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) frame_now(*r,game,cam);
@@ -449,6 +495,7 @@ struct Panel {
         ImGui::End();
     }
     void transform_editor(World& world,const Revision& r) {
+        if(selection.size()>1){ImGui::TextWrapped("%zu selected. Drag the gizmo to transform the group; Shift-click toggles members.",selection.size());return;}
         auto cur=edits.current(r,selected);
         if(!cur) return;
         Xform x=*cur;
@@ -615,10 +662,10 @@ struct Panel {
                 const Xform x=gizmo.drag(view,m);
                 const bool released=!ImGui::IsMouseDown(ImGuiMouseButton_Left);
                 try {
-                    edits.set_state(world,r,selected,x,released);
+                    apply_selection_drag(world,r,x,released);
                     if(released) {
                         BM_INFO("studio: %s gizmo handle %d released at (%.0f, %.0f): %.4f",tool_name(gizmo.tool),gizmo.active,m.x,m.y,gizmo.readout);
-                        edits.record(selected,drag_from,edits.staged(selected)); gizmo.end(); drag_from.reset();
+                        gizmo.end(); drag_from.reset();
                     }
                 } catch(const std::exception& e) { edits.status=e.what(); gizmo.end(); drag_from.reset(); }
             }
@@ -627,6 +674,7 @@ struct Panel {
         gizmo.hovered=(cur&&over&&look_button<0)?gizmo.hit(view,*cur,m):kNoHandle;
         if(over&&gizmo.hovered!=kNoHandle&&ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             drag_from=edits.staged(selected);
+            begin_selection_drag(r);
             if(gizmo.begin(view,*cur,gizmo.hovered,m)) {
                 BM_INFO("studio: %s gizmo handle %d grabbed at (%.0f, %.0f)",tool_name(gizmo.tool),gizmo.active,m.x,m.y);
                 return;
@@ -650,7 +698,7 @@ struct Panel {
         // Selection mode: a right click (not a drag) selects what is under the cursor.
         if(ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
             if(right_press_in_view&&selection_mode&&io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right]<25.f)
-                pick_screen(world,r,cam,m.x,m.y,io.DisplaySize.x,io.DisplaySize.y,"viewport right-click");
+                pick_screen(world,r,cam,m.x,m.y,io.DisplaySize.x,io.DisplaySize.y,"viewport right-click",io.KeyShift);
             right_press_in_view=false;
         }
     }
@@ -669,11 +717,24 @@ struct Panel {
         world.draw_bounds=bounds;world.draw_cell_grid=grid;
         world.highlight=r?resolve_placement(*r,selected):none;
         if(!r||play) { gizmo.end(); look_button=-1; return; }
+        if(gizmo.active==kNoHandle)update_pivot(*r);
         if(scripted) gizmo.hovered=kNoHandle;  // a command script owns selection and edits
         else viewport_input(world,*r,game,cam,mouse_captured);
         if(auto cur=edits.current(*r,selected)) {
             const auto& io=ImGui::GetIO();
             gizmo.draw(ImGui::GetBackgroundDrawList(),View::of(cam,io.DisplaySize.x,io.DisplaySize.y),*cur);
+            if(selection.size()>1){
+                const auto view=View::of(cam,io.DisplaySize.x,io.DisplaySize.y);
+                auto* dl=ImGui::GetBackgroundDrawList();
+                for(const auto& id:selection){auto i=resolve_placement(*r,id);auto pose=edits.current(*r,id);if(i==none||!pose)continue;
+                    const auto& a=r->assets[r->placements[i].asset];if(!a.has_bounds)continue;
+                    ImVec2 screen[8];bool visible[8];
+                    for(int k=0;k<8;++k){Vec3 p{k&1?a.bounds.max.x:a.bounds.min.x,k&2?a.bounds.max.y:a.bounds.min.y,k&4?a.bounds.max.z:a.bounds.min.z};
+                        visible[k]=view.project(pose->position+DVec3(pose->rotation.rotate(p*pose->scale)),screen[k]);}
+                    for(int k=0;k<8;++k)for(int bit:{1,2,4})if(!(k&bit)&&visible[k]&&visible[k|bit])
+                        dl->AddLine(screen[k],screen[k|bit],IM_COL32(255,214,64,220),1.5f);
+                }
+            }
         }
     }
 };

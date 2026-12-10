@@ -5,7 +5,7 @@ from ..properties import world_dir
 from ..services.identity import PLACEMENT, ASSET, local_editable
 from ..services.manifest import compile_placement
 from ..services.scene import placement_record, scale_problem
-from ..services.studio_sync import read_selection, read_edits, runtime_close, to_authoring
+from ..services.studio_sync import read_selection, read_selections, read_edits, runtime_close, to_authoring
 
 class BOBBIN_OT_select_studio_entity(bpy.types.Operator):
     bl_idname = "bobbin.select_studio_entity"
@@ -22,21 +22,24 @@ class BOBBIN_OT_select_studio_entity(bpy.types.Operator):
             self.report({"WARNING"}, "Choose the world project first")
             return {"CANCELLED"}
         try:
-            packet = read_selection(root)
-            matches = [obj for obj in context.view_layer.objects if obj.get(PLACEMENT) == packet["placement"]]
-            if len(matches) != 1:
-                raise ValueError("Selected entity is unloaded, missing or duplicated; load its chunk and resend")
-            obj = matches[0]
-            if obj.type != "MESH" or obj.data.get(ASSET) != packet["asset"]:
-                raise ValueError("Selected source asset differs from the published revision")
-            if not obj.visible_get() or obj.hide_select:
-                raise ValueError("Selected entity is hidden or locked")
-            # No geometry or publication changes. Do not clear other selections until checks pass.
+            packets = read_selections(root)
+            targets=[]
+            for packet in packets:
+                matches=[o for o in context.view_layer.objects if o.get(PLACEMENT)==packet["placement"]]
+                if len(matches)!=1:
+                    raise ValueError("A selected entity is unloaded, missing or duplicated; load its chunk and resend")
+                obj=matches[0]
+                if obj.type!="MESH" or obj.data.get(ASSET)!=packet["asset"]:
+                    raise ValueError("A selected source asset differs from the published revision")
+                if not obj.visible_get() or obj.hide_select:
+                    raise ValueError("A selected entity is hidden or locked")
+                targets.append(obj)
             for other in context.selected_objects:
                 other.select_set(False)
-            obj.select_set(True)
-            context.view_layer.objects.active = obj
-            self.report({"INFO"}, "Studio entity selected: " + obj.name)
+            for obj in targets:
+                obj.select_set(True)
+            context.view_layer.objects.active=targets[-1]
+            self.report({"INFO"}, f"{len(targets)} Studio objects selected")
             return {"FINISHED"}
         except (OSError, ValueError, TypeError, RuntimeError) as exc:
             self.report({"WARNING"}, str(exc))

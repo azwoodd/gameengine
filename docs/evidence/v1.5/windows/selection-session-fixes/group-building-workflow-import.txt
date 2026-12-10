@@ -1,0 +1,38 @@
+preflight: cpu 10.3% | memory 52.3% (7.56 GiB free) | ceiling 80%
+{"event": "start", "pid": 30756, "memory_mib": 6144, "cpu_percent": 60.0}
+00:01.672  blend            | Read blend: "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\building-feedback-regression\original.blend"
+Info: Preview imported (not publishable). Review and explicitly apply if correct. Materials: Fixture facade edited -> new material Fixture facade (edited) (shared original unchanged); new material Session trim
+PASS: preview imported
+PASS: unchanged window materials map to the originals
+PASS: edited facade becomes a new material without the original's identity
+PASS: material new in the session is kept
+PASS: no stray session copies (only the 2 new materials)
+PASS: shared original facade material is unchanged
+PASS: preview is a non-publishing reference
+Info: Unique asset applied; original placement ID preserved. Review, then Publish Selected (Delta).
+PASS: preview applied to the original placement
+PASS: edited building gets a unique asset
+PASS: neighbour keeps the shared mesh, asset and materials
+PASS: status: edited building is a new, unpublished asset
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_meshopt_bridge.dll
+11:23:20 | INFO: Starting glTF 2.0 export
+11:23:20 | INFO: Extracting primitive: Window fixture.002
+11:23:20 | INFO: Primitives created: 4
+11:23:20 | INFO: Finished glTF 2.0 export in 0.05397748947143555 s
+
+Warning: BobbinWindow residential uv: Window material (residential, rooms 3.6 x 2.8 x 4.5 m, uv mapping)
+Warning: BobbinWindow commercial world: Window material (commercial, rooms 3.6 x 2.8 x 4.5 m, world mapping)
+Info: Publishing (delta, 1 mesh export(s)) in the background
+PASS: Publish Selected made one delta revision
+PASS: building placement uses the new asset
+PASS: neighbour placement still uses the old asset
+PASS: edited and new materials published alongside the original (['BobbinWindow_commercial_world', 'BobbinWindow_residential_uv', 'Fixture_facade', 'Fixture_facade__edited_', 'Session_trim', 'asphalt', 'brick', 'concrete', 'glass', 'grass', 'metal', 'pavement', 'slate', 'stone', 'wood'])
+PASS: original facade material record unchanged
+PASS: status after publishing: both published
+PASS: building workflow phase import
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 585400320, "group_cpu_seconds": 5.5625, "elapsed": 5.7922261000057915, "peak_sampled_system_cpu_percent": 31.82}
+blender test exit: 0

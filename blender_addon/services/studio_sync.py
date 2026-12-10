@@ -22,24 +22,55 @@ def read_bounded(path, size):
         raise ValueError("Studio selection file exceeds size limit")
     return data.decode("utf-8")
 
-def read_selection(world_dir):
+def read_selections(world_dir):
     root = Path(world_dir)
-    packet = json.loads(read_bounded(root / "store" / "studio_selection.json", MAX_PACKET))
-    required = {"version", "world", "revision", "placement", "asset"}
-    if not isinstance(packet, dict) or set(packet) != required or type(packet["version"]) is not int or packet["version"] != 1:
+    raw = read_bounded(root / "store/studio_selection.json", 65536)
+    try:
+        packet = json.loads(raw)
+    except ValueError:
+        if len(raw.encode("utf-8"))>MAX_PACKET:
+            raise ValueError("Studio selection file exceeds size limit") from None
+        raise
+    if not isinstance(packet,dict) or type(packet.get("version")) is not int:
         raise ValueError("Unsupported Studio selection protocol")
-    if any(not canonical_uuid(packet[key]) for key in ("world", "placement", "asset")):
+    version=packet["version"]
+    if version==1:
+        if set(packet)!={"version","world","revision","placement","asset"} or len(raw.encode("utf-8"))>MAX_PACKET:
+            raise ValueError("Unsupported Studio selection protocol")
+        entries=[{"placement":packet["placement"],"asset":packet["asset"]}]
+    elif version==2:
+        if set(packet)!={"version","world","revision","placements"}:
+            raise ValueError("Unsupported Studio selection protocol")
+        entries=packet["placements"]
+        if not isinstance(entries,list) or not 1<=len(entries)<=256:
+            raise ValueError("Studio selection must contain 1 to 256 objects")
+    else:
+        raise ValueError("Unsupported Studio selection protocol")
+    if not canonical_uuid(packet.get("world")):
         raise ValueError("Invalid Studio selection identity")
-    revision = packet["revision"]
-    if not isinstance(revision, str) or not DIGEST.fullmatch(revision):
+    revision=packet.get("revision")
+    if not isinstance(revision,str) or not DIGEST.fullmatch(revision):
         raise ValueError("Invalid Studio selection revision")
-    world = json.loads(read_bounded(root / "world.json", 1 << 20))
-    if world.get("id") != packet["world"]:
+    seen=set()
+    for entry in entries:
+        if not isinstance(entry,dict) or set(entry)!={"placement","asset"} or any(not canonical_uuid(entry[k]) for k in ("placement","asset")):
+            raise ValueError("Invalid Studio selection identity")
+        if entry["placement"] in seen:
+            raise ValueError("Duplicate Studio selection identity")
+        seen.add(entry["placement"])
+    world=json.loads(read_bounded(root/"world.json",1<<20))
+    if world.get("id")!=packet["world"]:
         raise ValueError("Studio is using a different world")
-    current = read_bounded(root / "store" / "active", 256).strip()
-    if current != revision:
+    if read_bounded(root/"store/active",256).strip()!=revision:
         raise ValueError("Studio selection is stale; resend it after the active revision changes")
-    return packet
+    return [dict(version=1,world=packet["world"],revision=revision,**entry) for entry in entries]
+
+
+def read_selection(world_dir):
+    packets=read_selections(world_dir)
+    if len(packets)!=1:
+        raise ValueError("This isolated-session operation needs one object; use Select Studio entity to select the complete group in the main world")
+    return packets[0]
 
 # ---- V1.5 Studio transform edits (store/studio_edits.json) ----------------------------------------------------
 MAX_EDITS_PACKET = 256 * 1024

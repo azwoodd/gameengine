@@ -56,5 +56,16 @@ class SelectionTests(unittest.TestCase):
         self.write(dict(self.packet,version=True))
         with self.assertRaises(ValueError):
             read_selection(self.root)
+    def test_group(self):
+        entries=[{k:self.packet[k] for k in ('placement','asset')},
+                 dict(placement=str(uuid.uuid4()),asset=str(uuid.uuid4()))]
+        group=dict(version=2,world=self.packet['world'],revision=self.packet['revision'],placements=entries)
+        self.write(group)
+        self.assertEqual([p['placement'] for p in studio_sync.read_selections(self.root)], [e['placement'] for e in entries])
+        with self.assertRaisesRegex(ValueError,'one object'):
+            read_selection(self.root)  # legacy single-object consumer must never silently drop members
+        for bad in ([],entries*2,entries+[dict(entries[0],placement='../x')],entries+[dict(entries[0],extra=True)]):
+            self.write(dict(group,placements=bad))
+            with self.assertRaises(ValueError): studio_sync.read_selections(self.root)
 if __name__=='__main__':
     unittest.main()

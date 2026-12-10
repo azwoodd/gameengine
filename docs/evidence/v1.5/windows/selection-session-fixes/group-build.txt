@@ -1,0 +1,5 @@
+{"event": "start", "pid": 8108, "memory_mib": 6144, "cpu_percent": 25.0}
+[0/2] Re-checking globbed directories...
+[1/3] Building CXX object engine\CMakeFiles\BobbinMill.dir\app\main.cpp.obj
+[2/3] Linking CXX executable engine\BobbinMill.exe
+{"event": "finished", "exit_code": 0, "peak_job_commit": 1073979392, "group_cpu_seconds": 96.109375, "elapsed": 31.47011549999297, "peak_sampled_system_cpu_percent": 43.31}

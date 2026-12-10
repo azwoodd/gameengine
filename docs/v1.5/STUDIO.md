@@ -48,8 +48,23 @@ Heading ±15 buttons.
 Geometry edits use the isolated session instead: Send selection to Blender > Select Studio entity > Open
 isolated session > Import preview > Apply > Publish Selected (Delta).
 
-Not yet: deleting or adding placements from Studio, multi-selection, non-uniform scale, moving a placement
-into another owner cell's streaming set before publish (previews stream with their published cell).
+Not yet: deleting or adding placements from Studio, non-uniform scale, moving a placement into another owner
+cell's streaming set before publish (previews stream with their published cell).
+
+## Multi-selection and grouped editing (2026-12-10)
+Shift + right-click (viewport) or Shift + click (Outliner list) adds a placement to the selection or removes it,
+up to 256. Every member is outlined and the Outliner shows the count. With more than one selected, Move / Rotate /
+Scale act on the group about the average of the members' geometry centres, keeping their relative layout; one
+Ctrl+Z undoes the whole drag. Scale is refused if any member would leave 0.01–100. The typed Inspector fields are
+for a single placement only.
+
+**Send selection to Blender** writes protocol version 2 (`placements: [{placement, asset}]`) for a group and the
+unchanged version 1 for a single object. WorldBuilder > **Select Studio entity** selects the whole group in the
+main scene, or nothing if any member is missing, hidden, locked or a different asset.
+
+Verified: `tests/studio/group_building_editing.json` 46/46 and `phase_b_editing.json` 54/54 on D3D11 and D3D12,
+31/31 protocol tests, `tests/blender_studio_group_selection.py`. Evidence: `selection-session-fixes/group-*`.
+No publication.
 
 ## Selected geometry pivot correction (2026-12-10)
 Gizmos now use the selected mesh bounds centre, transformed by the current staged pose, rather than the

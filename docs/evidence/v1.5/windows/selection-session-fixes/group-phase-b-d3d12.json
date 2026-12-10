@@ -1,0 +1,1005 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "camera": [
+          379.5,
+          46.9,
+          -254.5
+        ],
+        "culled": 186,
+        "focus_cell": [
+          3,
+          2
+        ],
+        "free_camera": true,
+        "geographic_preview": {
+          "buildings": 0,
+          "coverage": 0.0,
+          "coverage_by_source": {},
+          "cull_lines": true,
+          "culled_line_tiles": 0,
+          "culled_lines": 0,
+          "enabled": true,
+          "error": "",
+          "evictions": 0,
+          "gpu_bytes": 0,
+          "loads": 0,
+          "peak_gpu_bytes": 0,
+          "resident": 0,
+          "resident_blocks": 0,
+          "resident_limit": 32,
+          "revision": "",
+          "show_blocks": true,
+          "size_km": 0,
+          "submitted_lines": 0,
+          "version": 1
+        },
+        "geometry_bytes": 78336384,
+        "gpu_ms": 0.5099773406982422,
+        "meshes_ready": 475,
+        "pending_meshes": 759,
+        "play": false,
+        "render_cells": 34,
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "selection": [],
+        "static_bodies": 1038,
+        "texture_bytes": 18793328,
+        "visible": 263
+      },
+      "do": "status",
+      "pass": true,
+      "t": 1.4839523
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "select",
+      "pass": true,
+      "t": 2.0683682
+    },
+    {
+      "detail": {
+        "local": false,
+        "snap": false,
+        "tool": "move"
+      },
+      "do": "tool",
+      "pass": true,
+      "t": 2.8202473
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "frame",
+      "pass": true,
+      "t": 3.3313238
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 3.8424484999999997
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\feedback-phase-b-d3d12\\B0-selected.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 4.3535585
+    },
+    {
+      "detail": {
+        "from_px": [
+          658.2054443359375,
+          393.60626220703125
+        ],
+        "handle": "x",
+        "hit": 0,
+        "requested": 2.0,
+        "result": 2.0000009536743164,
+        "ring_plane": true,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.5915639400482178,
+            -0.0,
+            0.8062580823898315
+          ],
+          "runtime_m": [
+            449.5244149536743,
+            10.614944,
+            -493.946228
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          692.7098388671875,
+          423.9570007324219
+        ],
+        "tool": "move"
+      },
+      "do": "gizmo_drag",
+      "pass": true,
+      "t": 4.9479551
+    },
+    {
+      "detail": {
+        "from_px": [
+          647.4588623046875,
+          384.1534118652344
+        ],
+        "handle": "centre",
+        "hit": 3,
+        "requested": [
+          1.0,
+          -1.5
+        ],
+        "result": [
+          1.0,
+          -1.5000019073486328
+        ],
+        "ring_plane": true,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.5915639400482178,
+            -0.0,
+            0.8062580823898315
+          ],
+          "runtime_m": [
+            450.5244149536743,
+            10.614944,
+            -495.44622990734865
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          705.5243530273438,
+          387.2669372558594
+        ],
+        "tool": "move"
+      },
+      "do": "gizmo_drag",
+      "pass": true,
+      "t": 5.4590569
+    },
+    {
+      "detail": {
+        "from_px": [
+          806.86279296875,
+          406.9373779296875
+        ],
+        "handle": "y",
+        "hit": 1,
+        "requested": 30,
+        "result": 30.0000057220459,
+        "ring_plane": true,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.7800819873809814,
+            0.0,
+            0.6256773471832275
+          ],
+          "runtime_m": [
+            450.5244149536743,
+            10.614944,
+            -495.44622990734865
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          802.2869873046875,
+          382.2158508300781
+        ],
+        "tool": "rotate"
+      },
+      "do": "gizmo_drag",
+      "pass": true,
+      "t": 5.97018
+    },
+    {
+      "detail": {
+        "from_px": [
+          710.0338134765625,
+          297.118896484375
+        ],
+        "handle": "y",
+        "hit": 1,
+        "requested": 1.5,
+        "result": 1.5000001192092896,
+        "ring_plane": true,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.7800819873809814,
+            0.0,
+            0.6256773471832275
+          ],
+          "runtime_m": [
+            450.5244149536743,
+            8.721938867324829,
+            -495.44622990734865
+          ],
+          "scale": 1.5000001192092896
+        },
+        "to_px": [
+          712.529541015625,
+          247.22604370117188
+        ],
+        "tool": "scale"
+      },
+      "do": "gizmo_drag",
+      "pass": true,
+      "t": 6.4812513
+    },
+    {
+      "detail": {
+        "edits": [
+          {
+            "after": {
+              "rotation_xyzw": [
+                0.0,
+                0.7800819873809814,
+                0.0,
+                0.6256773471832275
+              ],
+              "runtime_m": [
+                450.5244149536743,
+                8.721938867324829,
+                -495.44622990734865
+              ],
+              "scale": 1.5000001192092896
+            },
+            "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+            "before": {
+              "rotation_xyzw": [
+                0.0,
+                0.5915639400482178,
+                -0.0,
+                0.8062580823898315
+              ],
+              "runtime_m": [
+                447.524414,
+                10.614944,
+                -493.946228
+              ],
+              "scale": 1.0
+            },
+            "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+          }
+        ],
+        "kind": "studio_transform_edits",
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "version": 1,
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "edits",
+      "pass": true,
+      "t": 6.9923786
+    },
+    {
+      "detail": {
+        "staged": 1
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 7.5035006
+    },
+    {
+      "detail": {
+        "staged": 1
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 8.0145866
+    },
+    {
+      "detail": {
+        "staged": 1
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 8.5256878
+    },
+    {
+      "detail": {
+        "staged": 0
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 9.0367911
+    },
+    {
+      "detail": {
+        "edits": [],
+        "kind": "studio_transform_edits",
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "version": 1,
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "edits",
+      "pass": true,
+      "t": 9.5478901
+    },
+    {
+      "detail": {
+        "staged": 1
+      },
+      "do": "redo",
+      "pass": true,
+      "t": 10.0589699
+    },
+    {
+      "detail": {
+        "staged": 1
+      },
+      "do": "redo",
+      "pass": true,
+      "t": 10.5647525
+    },
+    {
+      "detail": {
+        "staged": 1
+      },
+      "do": "redo",
+      "pass": true,
+      "t": 11.0756162
+    },
+    {
+      "detail": {
+        "staged": 1
+      },
+      "do": "redo",
+      "pass": true,
+      "t": 11.5812584
+    },
+    {
+      "detail": {
+        "edits": [
+          {
+            "after": {
+              "rotation_xyzw": [
+                0.0,
+                0.7800819873809814,
+                0.0,
+                0.6256773471832275
+              ],
+              "runtime_m": [
+                450.5244149536743,
+                8.721938867324829,
+                -495.44622990734865
+              ],
+              "scale": 1.5000001192092896
+            },
+            "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+            "before": {
+              "rotation_xyzw": [
+                0.0,
+                0.5915639400482178,
+                -0.0,
+                0.8062580823898315
+              ],
+              "runtime_m": [
+                447.524414,
+                10.614944,
+                -493.946228
+              ],
+              "scale": 1.0
+            },
+            "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+          }
+        ],
+        "kind": "studio_transform_edits",
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "version": 1,
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "edits",
+      "pass": true,
+      "t": 12.0922774
+    },
+    {
+      "detail": null,
+      "do": "revert_edits",
+      "pass": true,
+      "t": 12.6033797
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "frame",
+      "pass": true,
+      "t": 13.1237807
+    },
+    {
+      "detail": {
+        "from_px": [
+          658.0,
+          393.0
+        ],
+        "handle": 0,
+        "matches_gizmo_maths": true,
+        "requested": 2.0,
+        "result": 1.979966163635254,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.5915639400482178,
+            -0.0,
+            0.8062580823898315
+          ],
+          "runtime_m": [
+            449.50438016363523,
+            10.614944,
+            -493.946228
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          692.0,
+          423.0
+        ],
+        "undo_steps_added": 1
+      },
+      "do": "drag_gizmo",
+      "pass": true,
+      "t": 13.7311011
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\feedback-phase-b-d3d12\\B1-moved.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 14.2368476
+    },
+    {
+      "detail": {
+        "from_px": [
+          592.0,
+          429.0
+        ],
+        "handle": 1,
+        "matches_gizmo_maths": true,
+        "requested": 30,
+        "result": 29.979995727539063,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.7799725532531738,
+            0.0,
+            0.6258137226104736
+          ],
+          "runtime_m": [
+            449.50438016363523,
+            10.614944,
+            -493.946228
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          649.0,
+          437.0
+        ],
+        "undo_steps_added": 1
+      },
+      "do": "drag_gizmo",
+      "pass": true,
+      "t": 14.9311225
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\feedback-phase-b-d3d12\\B2-rotated.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 15.4422052
+    },
+    {
+      "detail": {
+        "from_px": [
+          647.0,
+          293.0
+        ],
+        "handle": 1,
+        "matches_gizmo_maths": true,
+        "requested": 1.25,
+        "result": 1.2527552843093872,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.7799725532531738,
+            0.0,
+            0.6258137226104736
+          ],
+          "runtime_m": [
+            449.50438016363523,
+            9.658010263198852,
+            -493.946228
+          ],
+          "scale": 1.2527552843093872
+        },
+        "to_px": [
+          647.0,
+          268.0
+        ],
+        "undo_steps_added": 1
+      },
+      "do": "drag_gizmo",
+      "pass": true,
+      "t": 16.1366386
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 16.647769200000003
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\feedback-phase-b-d3d12\\B3-scaled.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 17.1535143
+    },
+    {
+      "detail": {
+        "asset": {
+          "always_resident": false,
+          "cast_shadow": true,
+          "collision": "9f59f31803fb703a77bc6da34aa76e66ebe44efbcb9ad36ed9f58b3860c8f64d",
+          "collision_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "kind": "mesh",
+            "surface": "default",
+            "triangles": 1244,
+            "verified": true,
+            "vertices": 655
+          },
+          "id": "676510aa-ddd8-4aea-b701-a61661f9296c",
+          "instances": 94,
+          "local_bounds": {
+            "max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ]
+          },
+          "materials": [
+            {
+              "alpha": 0,
+              "base_color": [
+                1.0,
+                1.0,
+                1.0,
+                1.0
+              ],
+              "id": "9623633b-d526-46ae-8ee4-6fef76a1c475",
+              "metallic": 1.0,
+              "name": "street_light_trim.002",
+              "roughness": 1.0,
+              "surface": "default",
+              "terrain": false,
+              "tex_base": "46989ebaad776ba3f98d83a4534e5a64646c016b4a6789dab7daff05fd8d88a2",
+              "tex_normal": "1d8ebae320fd0587b547482ea477154f069ff90b0006d0906a5d96b839ac492c",
+              "tex_orm": "639c3eee27ce90396f18a84ae9636ccf2e725c27380a6eca39fb6d33dea6003d"
+            }
+          ],
+          "mesh": "c73b97917dfcee30973447fb2d7ab1cf063d557fd9c97ca19dc6c298496950f0",
+          "mesh_payload": {
+            "bounds_max": [
+              0.45469236373901367,
+              7.572018146514893,
+              1.2277522087097168
+            ],
+            "bounds_min": [
+              -0.45469236373901367,
+              0.0,
+              -1.2277522087097168
+            ],
+            "indices": 3732,
+            "lods": [
+              {
+                "error_m": 0.0,
+                "submeshes": 1,
+                "triangles": 1244
+              }
+            ],
+            "material_slots": 1,
+            "radius": 4.0059943199157715,
+            "verified": true,
+            "vertices": 1467
+          }
+        },
+        "placement": {
+          "cell": [
+            3,
+            3
+          ],
+          "collections": [],
+          "id": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+          "position": [
+            447.524414,
+            10.614944,
+            -493.946228
+          ],
+          "rotation_xyzw": [
+            0.0,
+            0.5915639400482178,
+            -0.0,
+            0.8062580823898315
+          ],
+          "scale": 1.0,
+          "staged": {
+            "rotation_xyzw": [
+              0.0,
+              0.7799725532531738,
+              0.0,
+              0.6258137226104736
+            ],
+            "runtime_m": [
+              449.50438016363523,
+              9.658010263198852,
+              -493.946228
+            ],
+            "scale": 1.2527552843093872
+          }
+        },
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "inspect",
+      "pass": true,
+      "t": 17.7477063
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+        "px": [
+          624.0,
+          326.0
+        ]
+      },
+      "do": "click",
+      "pass": true,
+      "t": 18.3088045
+    },
+    {
+      "detail": {
+        "local": false,
+        "snap": false,
+        "tool": "scale"
+      },
+      "do": "tool",
+      "pass": true,
+      "t": 18.8199213
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd",
+        "px": [
+          614.3999633789063,
+          633.5999755859375
+        ]
+      },
+      "do": "click",
+      "pass": true,
+      "t": 19.381024200000002
+    },
+    {
+      "detail": {
+        "local": false,
+        "snap": false,
+        "tool": "scale"
+      },
+      "do": "tool",
+      "pass": true,
+      "t": 19.892127400000003
+    },
+    {
+      "detail": {
+        "placement": "62a27b6f-31d3-58d7-bf6f-83d769f738f4",
+        "px": [
+          614.3999633789063,
+          633.5999755859375
+        ]
+      },
+      "do": "click",
+      "pass": true,
+      "t": 20.4532142
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "select",
+      "pass": true,
+      "t": 20.9643078
+    },
+    {
+      "detail": {
+        "local": false,
+        "snap": false,
+        "tool": "select"
+      },
+      "do": "tool",
+      "pass": true,
+      "t": 21.4754015
+    },
+    {
+      "detail": {
+        "by": [
+          120,
+          -40
+        ],
+        "expected_pitch_change": 0.14000000059604645,
+        "expected_yaw_change": -0.42000001668930054,
+        "pitch_change": 0.1400001049041748,
+        "yaw_change": -0.4200000762939453
+      },
+      "do": "drag_look",
+      "pass": true,
+      "t": 22.0698681
+    },
+    {
+      "detail": {
+        "by": [
+          -120,
+          40
+        ],
+        "expected_pitch_change": -0.14000000059604645,
+        "expected_yaw_change": 0.42000001668930054,
+        "pitch_change": -0.1400001049041748,
+        "yaw_change": 0.4200000762939453
+      },
+      "do": "drag_look",
+      "pass": true,
+      "t": 22.6701027
+    },
+    {
+      "detail": {
+        "along": 1.4000303745269775,
+        "camera_moved": [
+          -1.1305611953139305,
+          -0.5916784331202507,
+          -0.5760495606809855
+        ]
+      },
+      "do": "keys",
+      "pass": true,
+      "t": 23.3310615
+    },
+    {
+      "detail": {
+        "along": 1.4009952545166016,
+        "camera_moved": [
+          0.0,
+          1.400995209813118,
+          0.0
+        ]
+      },
+      "do": "keys",
+      "pass": true,
+      "t": 23.992054800000002
+    },
+    {
+      "detail": {
+        "along": 5.999999523162842,
+        "camera_moved": [
+          -4.845157146453857,
+          -2.5357096195220947,
+          -2.4687302112579346
+        ]
+      },
+      "do": "wheel",
+      "pass": true,
+      "t": 24.542086400000002
+    },
+    {
+      "detail": {
+        "camera_moved": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "tool": "rotate"
+      },
+      "do": "keys",
+      "pass": true,
+      "t": 25.097618500000003
+    },
+    {
+      "detail": {
+        "camera_moved": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "staged": 1
+      },
+      "do": "keys",
+      "pass": true,
+      "t": 25.664251200000002
+    },
+    {
+      "detail": {
+        "edits": [
+          {
+            "after": {
+              "rotation_xyzw": [
+                0.0,
+                0.7799725532531738,
+                0.0,
+                0.6258137226104736
+              ],
+              "runtime_m": [
+                449.50438016363523,
+                10.614944,
+                -493.946228
+              ],
+              "scale": 1.0
+            },
+            "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+            "before": {
+              "rotation_xyzw": [
+                0.0,
+                0.5915639400482178,
+                -0.0,
+                0.8062580823898315
+              ],
+              "runtime_m": [
+                447.524414,
+                10.614944,
+                -493.946228
+              ],
+              "scale": 1.0
+            },
+            "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+          }
+        ],
+        "kind": "studio_transform_edits",
+        "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+        "version": 1,
+        "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+      },
+      "do": "edits",
+      "pass": true,
+      "t": 26.1779891
+    },
+    {
+      "detail": {
+        "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+      },
+      "do": "frame",
+      "pass": true,
+      "t": 26.681131800000003
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 27.191958200000002
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\feedback-phase-b-d3d12\\B4-final.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 27.703467300000003
+    },
+    {
+      "detail": {
+        "packet": {
+          "edits": [
+            {
+              "after": {
+                "rotation_xyzw": [
+                  0.0,
+                  0.7799725532531738,
+                  0.0,
+                  0.6258137226104736
+                ],
+                "runtime_m": [
+                  449.50438016363523,
+                  10.614944,
+                  -493.946228
+                ],
+                "scale": 1.0
+              },
+              "asset": "676510aa-ddd8-4aea-b701-a61661f9296c",
+              "before": {
+                "rotation_xyzw": [
+                  0.0,
+                  0.5915639400482178,
+                  -0.0,
+                  0.8062580823898315
+                ],
+                "runtime_m": [
+                  447.524414,
+                  10.614944,
+                  -493.946228
+                ],
+                "scale": 1.0
+              },
+              "placement": "b61a4d97-83d7-41ca-9a9b-8a5742a91bfd"
+            }
+          ],
+          "kind": "studio_transform_edits",
+          "revision": "b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076",
+          "version": 1,
+          "world": "16552f67-05e4-41fe-a6e7-5a15656d9a37"
+        },
+        "status": "1 edit(s) sent. In Blender choose WorldBuilder > Apply Studio edits, review, then Publish Selected (Delta)."
+      },
+      "do": "send_edits",
+      "pass": true,
+      "t": 28.2975439
+    },
+    {
+      "detail": null,
+      "do": "revert_edits",
+      "pass": true,
+      "t": 28.808681900000003
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 29.3197261
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\feedback-phase-b-d3d12\\B5-reverted.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 29.830799600000002
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 30.430812300000003
+    }
+  ]
+}

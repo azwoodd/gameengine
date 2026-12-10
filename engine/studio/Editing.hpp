@@ -65,7 +65,7 @@ struct StagedEdit {
 struct EditSession {
     std::string revision;  // revision every `before` was read from
     std::map<std::string, StagedEdit> edits;
-    struct Step { std::string placement; std::optional<Xform> from, to; };  // nullopt = published (not staged)
+    struct Step { std::string placement; std::optional<Xform> from, to; std::vector<Step> group; };  // nullopt = published (not staged)
     std::vector<Step> undo_stack, redo_stack;
     std::string status;
 
@@ -105,6 +105,11 @@ struct EditSession {
         undo_stack.push_back({id, from, to});
         redo_stack.clear();
     }
+    void record_group(std::vector<Step> steps) {
+        if(steps.empty())return;
+        if(steps.size()==1){record(steps[0].placement,steps[0].from,steps[0].to);return;}
+        Step batch;batch.group=std::move(steps);undo_stack.push_back(std::move(batch));redo_stack.clear();
+    }
     // One user action (inspector field, script step, finished gizmo drag): stage and record one undo step.
     bool stage(World& world, const Revision& r, const std::string& id, const Xform& to) {
         auto from = staged(id);
@@ -116,7 +121,8 @@ struct EditSession {
         if (undo_stack.empty()) return false;
         auto step = undo_stack.back();
         undo_stack.pop_back();
-        set_state(world, r, step.placement, step.from, true);
+        if(step.group.empty())set_state(world,r,step.placement,step.from,true);
+        else for(const auto& e:step.group)set_state(world,r,e.placement,e.from,true);
         redo_stack.push_back(step);
         return true;
     }
@@ -124,7 +130,8 @@ struct EditSession {
         if (redo_stack.empty()) return false;
         auto step = redo_stack.back();
         redo_stack.pop_back();
-        set_state(world, r, step.placement, step.to, true);
+        if(step.group.empty())set_state(world,r,step.placement,step.to,true);
+        else for(const auto& e:step.group)set_state(world,r,e.placement,e.to,true);
         undo_stack.push_back(step);
         return true;
     }

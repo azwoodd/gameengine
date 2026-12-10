@@ -1,0 +1,187 @@
+{
+  "steps": [
+    {
+      "do": "select",
+      "placement": "0a69c8bd-17bc-48d8-aaac-0814a91ce55c"
+    },
+    {
+      "do": "select",
+      "placement": "bece12f9-8568-4a18-b33b-13faeda19e01",
+      "extend": true
+    },
+    {
+      "do": "frame",
+      "yaw": 63,
+      "pitch": -30,
+      "margin": 2.4
+    },
+    {
+      "do": "wait_streaming",
+      "timeout": 60
+    },
+    {
+      "do": "send_to_blender"
+    },
+    {
+      "do": "status"
+    },
+    {
+      "do": "gizmo_drag",
+      "tool": "move",
+      "handle": "x",
+      "distance": 20
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "send_edits"
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "edits",
+      "expect": 0
+    },
+    {
+      "do": "redo"
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "gizmo_drag",
+      "tool": "rotate",
+      "handle": "y",
+      "deg": 30
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "send_edits"
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "edits",
+      "expect": 0
+    },
+    {
+      "do": "redo"
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "gizmo_drag",
+      "tool": "scale",
+      "handle": "y",
+      "factor": 1.5
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "send_edits"
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "edits",
+      "expect": 0
+    },
+    {
+      "do": "redo"
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "drag_gizmo",
+      "tool": "move",
+      "handle": "x",
+      "distance": 20
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "edits",
+      "expect": 0
+    },
+    {
+      "do": "drag_gizmo",
+      "tool": "rotate",
+      "handle": "y",
+      "deg": 30
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "edits",
+      "expect": 0
+    },
+    {
+      "do": "drag_gizmo",
+      "tool": "scale",
+      "handle": "y",
+      "factor": 1.5
+    },
+    {
+      "do": "edits",
+      "expect": 2
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "edits",
+      "expect": 0
+    },
+    {
+      "do": "screenshot",
+      "path": "group-centred.png"
+    },
+    {
+      "do": "click",
+      "at": "selection",
+      "button": "right",
+      "shift": true,
+      "expect": "0a69c8bd-17bc-48d8-aaac-0814a91ce55c"
+    },
+    {
+      "do": "status"
+    },
+    {
+      "do": "quit"
+    }
+  ]
+}
