@@ -106,7 +106,14 @@ Window material assigned by the real operator inside the session, no publish ope
 preview refused with nothing changed, three changed parts applied, the unchanged pane and the neighbour keeping the
 shared asset, Publish Selected delta and rollback. Single-object session and building-workflow regressions pass.
 `workspace.png` is the real windowed session (taken before the group view was pulled back from 1.6x to 2.4x).
-Evidence: `group-session/`. Not yet done: a hands-on pass on a real Castlefield building.
+Evidence: `group-session/`.
+
+Real geometry: `tests/blender_studio_group_real.py` on the 1830 Warehouse (massing + roof, appended from the copied
+review scene into a light file because the whole scene would breach the 4 GiB floor at the time): one session,
+99.6 x 21.6 x 14.9 m, raised roof returns to its geographic position, nothing saved or published. It found that an
+untouched textured material came back as a new "(edited)" duplicate in material-editing sessions (single and group),
+because the comparison used image and node-group datablock names. Fixed: materials compare by content (image file,
+node-group graph, Value/RGB outputs, colour ramps, curves). Not yet done: your own hands-on pass in the GUI.
 
 ## Interactive feedback corrections — 2026-12-10
 

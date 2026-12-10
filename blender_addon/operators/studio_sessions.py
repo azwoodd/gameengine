@@ -11,6 +11,7 @@ from ..services.common import new_uuid
 from ..services.scene import fingerprint, scale_problem, SOURCE_GLB, IMPORT_FP, MATERIAL_ID
 from ..services.studio_sync import read_selections
 from ..services import studio_sessions as S
+from ..services.studio_sessions import stem as _stem
 from ..services import studio_guides as G
 
 def source_object(context, packet):
@@ -25,10 +26,6 @@ def source_object(context, packet):
     if not obj.data.vertices or scale_problem(obj):
         raise ValueError("Original geometry is empty or has an unsupported scale")
     return obj
-
-def _stem(name):
-    base, dot, tail = name.rpartition(".")
-    return base if dot and len(tail) == 3 and tail.isdigit() else name
 
 def same_material(incoming, original):
     """True when a material appended back from the session file is a copy of the original slot's material."""

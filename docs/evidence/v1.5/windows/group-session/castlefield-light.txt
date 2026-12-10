@@ -1,0 +1,8 @@
+﻿preflight: cpu 8.5% | memory 67.8% (5.1 GiB free) | ceiling 80%
+{"event": "start", "pid": 6780, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: appended the real parts: 1830 Warehouse | footprint massing, 1830 Warehouse | roof
+Info: Saved copy as "group_real_light.blend"
+PASS: review scene untouched
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+{"event": "finished", "exit_code": 0, "peak_job_commit": 278163456, "group_cpu_seconds": 2.46875, "elapsed": 2.4935277000040514, "peak_sampled_system_cpu_percent": 15.57}
+blender test exit: 0

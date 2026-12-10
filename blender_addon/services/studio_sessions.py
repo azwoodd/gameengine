@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import os
 import uuid
 from pathlib import Path
 from .studio_sync import canonical_uuid, DIGEST, read_bounded
@@ -142,46 +143,78 @@ def load_descriptor(world_dir, edited_file):
     return doc
 
 
-def _value(v):
+def stem(name):
+    """Datablock name without Blender's ".001" copy suffix."""
+    base, dot, tail = name.rpartition(".")
+    return base if dot and len(tail) == 3 and tail.isdigit() else name
+
+
+def _value(v, depth=0):
     if isinstance(v, float):
         return round(v, 5)
     if isinstance(v, (str, int, bool)) or v is None:
         return v
-    if hasattr(v, "name") and hasattr(v, "users"):        # an ID datablock: its name and, for images, its file
-        return (type(v).__name__, v.name, getattr(v, "filepath", ""))
+    if hasattr(v, "name") and hasattr(v, "users"):
+        # A datablock is identified by its content, never its name: a session copy returns renamed "x.001".
+        if hasattr(v, "nodes"):                             # node group: its graph
+            return ("NodeTree", _tree(v, depth + 1))
+        path = getattr(v, "filepath", "")
+        if path:                                            # image: the file it shows
+            import bpy
+            return (type(v).__name__, os.path.normcase(os.path.abspath(bpy.path.abspath(path))))
+        return (type(v).__name__, stem(v.name))
     try:
-        return tuple(_value(x) for x in v)
+        return tuple(_value(x, depth) for x in v)
     except TypeError:
         return repr(v)
 
 
-def _props(owner, skip=("rna_type", "name", "location", "width", "height", "dimensions", "select", "location_absolute")):
+def _props(owner, skip=("rna_type", "name", "location", "width", "height", "dimensions", "select", "location_absolute"),
+           depth=0):
     out = []
     for prop in owner.bl_rna.properties:
         key = prop.identifier
         if key in skip or prop.type == "COLLECTION" or (prop.type == "POINTER" and key not in ("image", "node_tree")):
             continue
         try:
-            out.append((key, _value(getattr(owner, key))))
+            out.append((key, _value(getattr(owner, key), depth)))
         except AttributeError:
             continue
     return out
 
 
+def _tree(tree, depth=0):
+    """A node graph as plain data: node types and settings, values, ramps, curves, images, groups and links."""
+    if depth > 8:
+        return "nested too deeply"
+    parts = []
+    for n in sorted(tree.nodes, key=lambda n: n.name):
+        sockets = [(s.identifier, _value(s.default_value, depth)) for s in n.inputs
+                   if not s.is_linked and hasattr(s, "default_value")]
+        if not len(n.inputs):                               # Value, RGB: the setting lives on the output
+            sockets += [(s.identifier, _value(s.default_value, depth)) for s in n.outputs if hasattr(s, "default_value")]
+        extra = []
+        ramp = getattr(n, "color_ramp", None)
+        if ramp is not None:
+            extra.append((ramp.interpolation, [(_value(e.position), _value(e.color)) for e in ramp.elements]))
+        mapping = getattr(n, "mapping", None)
+        if mapping is not None and hasattr(mapping, "curves"):
+            extra.append([[_value(p.location) for p in curve.points] for curve in mapping.curves])
+        parts.append((n.bl_idname, n.name, _props(n, depth=depth), sockets, extra))
+    parts.append(sorted((l.from_node.name, l.from_socket.identifier, l.to_node.name, l.to_socket.identifier)
+                        for l in tree.links))
+    return parts
+
+
 def material_signature(mat):
-    """Content hash of a material: viewport colour, blend settings, its WorldBuilder settings and its node graph
-    (node types and settings, unlinked socket values, images, links). Two copies of the same material match;
-    any edit in an isolated session changes it. Names of nodes are part of the graph (copies keep them)."""
+    """Content hash of a material: viewport colour, blend settings, its WorldBuilder settings and its node graph.
+    Two copies of the same material match; any edit in an isolated session changes it. Names of nodes are part of
+    the graph (copies keep them); names of images and node groups are not."""
     if mat is None:
         return None
     parts = [("diffuse", _value(mat.diffuse_color)), ("blend", getattr(mat, "blend_method", "")),
              ("bobbin", _props(mat.bobbin)), ("use_nodes", mat.use_nodes)]
     tree = mat.node_tree if mat.use_nodes else None
     if tree is not None:
-        for n in sorted(tree.nodes, key=lambda n: n.name):
-            sockets = [(s.identifier, _value(s.default_value)) for s in n.inputs
-                       if not s.is_linked and hasattr(s, "default_value")]
-            parts.append((n.bl_idname, n.name, _props(n), sockets))
-        parts.append(sorted((l.from_node.name, l.from_socket.identifier, l.to_node.name, l.to_socket.identifier)
-                            for l in tree.links))
+        parts.append(_tree(tree))
     return hashlib.sha256(repr(parts).encode()).hexdigest()

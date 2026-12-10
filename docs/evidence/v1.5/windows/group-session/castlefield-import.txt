@@ -1,0 +1,21 @@
+﻿preflight: cpu 10.8% | memory 67.4% (5.17 GiB free) | ceiling 80%
+{"event": "start", "pid": 17200, "memory_mib": 6144, "cpu_percent": 60.0}
+00:01.593  blend            | Read blend: "C:\Users\Work\Documents\Codex\2026-12-09\referenced-chatgpt-conversation-this-is-an\work\Castlefield-V15-Test\studio_sessions\group_real_light.blend"
+PASS: every part is loaded in the authoring scene: 1830 Warehouse | footprint massing, 1830 Warehouse | roof
+Info: 1 changed part(s) previewed, 1 unchanged (not publishable until applied)
+PASS: preview imported
+PASS: only the raised part previews; the others compare unchanged on real geometry
+PASS: raised part returns to its geographic position (max error 0.000 mm, 4 vertices)
+Info: 1 part(s) updated with new assets; placement IDs preserved. Review, then Publish Selected (Delta).
+PASS: applied to the original placement
+PASS: new asset, same transform
+PASS: other parts keep their meshes and assets
+PASS: only the changed part is selected for publishing
+PASS: source vs published: {'1830 Warehouse | footprint massing': 'changed', '1830 Warehouse | roof': 'new asset'}
+PASS: authoring .blend untouched; nothing published
+PASS: real group session phase import
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 220549120, "group_cpu_seconds": 1.890625, "elapsed": 1.923070299992105, "peak_sampled_system_cpu_percent": 14.26}
+blender test exit: 0

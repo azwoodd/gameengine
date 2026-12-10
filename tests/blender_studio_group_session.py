@@ -179,6 +179,33 @@ if PHASE == "setup":
 
     brick, slate, frame_mat = (material("Group brick", (0.5, 0.2, 0.15, 1)), material("Group slate", (0.1, 0.1, 0.12, 1)),
                                material("Group glazing", (0.3, 0.4, 0.5, 1)))
+    # Real materials use image files and node groups, which Blender renames (".001") when a session copy returns.
+    image = bpy.data.images.new("group_brick.png", 8, 8)
+    image.filepath_raw, image.file_format = str(WORLD / "group_brick.png"), "PNG"
+    image.save()
+    image = bpy.data.images.load(str(WORLD / "group_brick.png"), check_existing=False)
+    image.name = "group_brick.png"
+    for textured in (brick, slate):
+        node = textured.node_tree.nodes.new("ShaderNodeTexImage")
+        node.image = image
+        shader = next(n for n in textured.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        textured.node_tree.links.new(node.outputs["Color"], shader.inputs["Base Color"])
+    group = bpy.data.node_groups.new("Group roughness", "ShaderNodeTree")
+    group.interface.new_socket("Value", in_out="OUTPUT", socket_type="NodeSocketFloat")
+    value = group.nodes.new("ShaderNodeValue")
+    value.outputs[0].default_value = 0.2
+    group.links.new(value.outputs[0], group.nodes.new("NodeGroupOutput").inputs[0])
+    holder = frame_mat.node_tree.nodes.new("ShaderNodeGroup")
+    holder.node_tree = group
+    from blender_addon.services.studio_sessions import material_signature
+    twin, twin_group = frame_mat.copy(), group.copy()
+    twin.node_tree.nodes[holder.name].node_tree = twin_group
+    check(material_signature(twin) == material_signature(frame_mat), "a renamed copy of a node group is not an edit")
+    twin_group.nodes[value.name].outputs[0].default_value = 0.9
+    check(material_signature(twin) != material_signature(frame_mat), "an edit inside a node group is detected")
+    bpy.data.materials.remove(twin)
+    bpy.data.node_groups.remove(twin_group)
+
     building = Matrix.Translation((-40, 40, 0)) @ Matrix.Rotation(HEADING, 4, "Z")
 
     def at(offset):        # a part whose mesh is baked away from its object origin
@@ -270,6 +297,9 @@ elif PHASE == "import":
     check(wall_mats[0] is brick and len(wall_mats) == 2 and wall_mats[1].bobbin.window
           and wall_mats[1].bobbin.window_type == "office", "walls keep brick and gain the Window material")
     check(inventory()[2] == start[2] + 1, "only the new Window material was added")
+    check(list(previews[roof[PLACEMENT]].data.materials) == list(roof.data.materials)
+          and list(previews[win_a[PLACEMENT]].data.materials) == list(win_a.data.materials),
+          "untouched textured and node-group materials return as the originals")
     check(bpy.ops.bobbin.import_studio_preview(filepath=edit) == {"CANCELLED"}, "second import of one session refused")
 
     moved = previews[roof[PLACEMENT]]

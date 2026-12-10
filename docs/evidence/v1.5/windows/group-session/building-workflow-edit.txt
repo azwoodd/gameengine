@@ -1,0 +1,21 @@
+﻿preflight: cpu 21.9% | memory 70.6% (4.67 GiB free) | ceiling 80%
+{"event": "start", "pid": 22188, "memory_mib": 6144, "cpu_percent": 60.0}
+Info: Saved as "edit.blend"
+PASS: session descriptor records the explicit material mode
+PASS: BM_GREEN_ENVELOPE_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_GREEN_FOOTPRINT_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_GROUND_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_ROAD_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_NORTH_REFERENCE present, unselectable, locked, never rendered
+PASS: BM_SURROUNDINGS_REFERENCE present, unselectable, locked, never rendered
+PASS: ground guide sampled from the scene's terrain (2288 quads)
+PASS: ground guide lies at the building's foundation level
+PASS: road guide has kerb and pavement edges (12 segments)
+C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\tests\blender_building_workflow.py:67: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  trim.use_nodes = True
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+Info: Saved as "edit.blend"
+PASS: building workflow phase edit
+Error: Not freed memory blocks: 315, total unfreed memory 0.023346 MB
+{"event": "finished", "exit_code": 0, "peak_job_commit": 221347840, "group_cpu_seconds": 2.09375, "elapsed": 2.131749399995897, "peak_sampled_system_cpu_percent": 25.48}
+blender test exit: 0

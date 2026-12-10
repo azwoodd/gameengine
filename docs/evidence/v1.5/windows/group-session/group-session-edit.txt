@@ -1,5 +1,5 @@
-﻿preflight: cpu 19.3% | memory 71.1% (4.58 GiB free) | ceiling 80%
-{"event": "start", "pid": 32088, "memory_mib": 6144, "cpu_percent": 60.0}
+﻿preflight: cpu 12.1% | memory 69.3% (4.88 GiB free) | ceiling 80%
+{"event": "start", "pid": 32776, "memory_mib": 6144, "cpu_percent": 60.0}
 Info: Saved as "edit.blend"
 PASS: every selected part is in the one session
 PASS: parts start with applied transforms
@@ -28,5 +28,5 @@ Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
 Info: Saved as "edit.blend"
 PASS: group session phase edit
 Error: Not freed memory blocks: 315, total unfreed memory 0.023346 MB
-{"event": "finished", "exit_code": 0, "peak_job_commit": 220893184, "group_cpu_seconds": 2.296875, "elapsed": 2.141036000000895, "peak_sampled_system_cpu_percent": 21.96}
+{"event": "finished", "exit_code": 0, "peak_job_commit": 220872704, "group_cpu_seconds": 2.15625, "elapsed": 1.9755464999907417, "peak_sampled_system_cpu_percent": 16.35}
 blender test exit: 0
