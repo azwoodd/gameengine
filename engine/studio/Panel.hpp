@@ -6,11 +6,15 @@
 #include "studio/GeographicPreview.hpp"
 #include "app/Diagnostics.hpp"
 #include "assets/Payloads.hpp"
+#include "world/WindowPictures.hpp"
+#include <SDL3/SDL_dialog.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
+#include <mutex>
 #include <optional>
 
 namespace bm::studio {
@@ -194,6 +198,130 @@ struct Panel {
         update_pivot(r);
         dirty=true;
         return true;
+    }
+    // ---- V1.5 window pictures: which picture each window shows, chosen here (see world/WindowPictures.hpp) ----
+    using WindowSlot=std::pair<std::string,std::uint32_t>;  // placement id, material slot
+    std::string window_status;
+    std::size_t mix_turn=0;
+    static bool window_asset(const Revision& r,std::uint32_t placement) {
+        for(auto m:r.assets[r.placements[placement].asset].materials)
+            if(m<r.materials.size()&&r.materials[m].window_material())return true;
+        return false;
+    }
+    std::vector<WindowSlot> window_targets(const Revision& r) const {
+        std::vector<WindowSlot> out;
+        const auto ids=selection.empty()?std::vector<std::string>{selected}:selection;
+        for(const auto& id:ids){
+            auto i=resolve_placement(r,id);if(i==none)continue;
+            const auto& a=r.assets[r.placements[i].asset];
+            for(std::uint32_t s=0;s<a.materials.size();++s)
+                if(a.materials[s]<r.materials.size()&&r.materials[a.materials[s]].window_material())
+                    out.emplace_back(r.placement_ids[i],s);
+        }
+        return out;
+    }
+    std::size_t set_window_picture(WindowPictures& pictures,const Revision& r,const std::string& name) const {
+        const auto targets=window_targets(r);
+        for(const auto& [id,slot]:targets)pictures.choose(id,slot,name);
+        return targets.size();
+    }
+    // A different picture on each window, row by row; pressing again shuffles them along.
+    std::size_t mix_window_pictures(WindowPictures& pictures,const Revision& r) {
+        auto targets=window_targets(r);const auto names=pictures.names();
+        if(names.empty())return 0;
+        std::stable_sort(targets.begin(),targets.end(),[&](const WindowSlot& a,const WindowSlot& b){
+            const auto& p=r.placements[resolve_placement(r,a.first)].position;
+            const auto& q=r.placements[resolve_placement(r,b.first)].position;
+            const long long ph=std::llround(p.y*2),qh=std::llround(q.y*2);
+            return ph!=qh?ph<qh:p.x!=q.x?p.x<q.x:p.z<q.z;});
+        for(std::size_t i=0;i<targets.size();++i)
+            pictures.choose(targets[i].first,targets[i].second,names[(i+mix_turn)%names.size()]);
+        ++mix_turn;
+        return targets.size();
+    }
+    // Select the window objects that sit on the selected building.
+    std::size_t select_windows_on(const Revision& r,const char* source) {
+        const auto box=selection_bounds(r);
+        if(!box)return 0;
+        const double pad=0.6;
+        std::vector<std::string> found;
+        for(std::uint32_t i=0;i<r.placements.size()&&found.size()<256;++i){
+            if(!window_asset(r,i)||std::find(selection.begin(),selection.end(),r.placement_ids[i])!=selection.end())continue;
+            const auto& p=r.placements[i];const auto& a=r.assets[p.asset];
+            const DVec3 c=p.position+DVec3(p.rotation.rotate((a.has_bounds?a.bounds.center():Vec3{})*p.scale));
+            if(c.x>=box->first.x-pad&&c.x<=box->second.x+pad&&c.y>=box->first.y-pad&&c.y<=box->second.y+pad&&
+               c.z>=box->first.z-pad&&c.z<=box->second.z+pad)found.push_back(r.placement_ids[i]);
+        }
+        if(found.empty())return 0;
+        clear_selection(r,source);
+        for(const auto& id:found)select_placement(r,id,source,true);
+        return found.size();
+    }
+    // The file dialog answers on another thread, later.
+    struct PictureInbox { std::mutex lock; std::vector<std::string> files; };
+    static PictureInbox& picture_inbox() { static PictureInbox inbox; return inbox; }
+    static void SDLCALL pictures_picked(void*,const char* const* files,int) {
+        std::lock_guard guard(picture_inbox().lock);
+        for(;files&&*files;++files)picture_inbox().files.emplace_back(*files);
+    }
+    void take_picked_pictures(WindowPictures& pictures) {
+        std::vector<std::string> files;
+        {std::lock_guard guard(picture_inbox().lock);files.swap(picture_inbox().files);}
+        for(const auto& f:files){
+            try{window_status="Added "+pictures.add(fs::path(std::u8string(f.begin(),f.end())));}
+            catch(const std::exception& e){window_status=e.what();}
+        }
+    }
+    static bool picture_combo(const char* label,const std::vector<std::string>& names,const std::string& current,
+                              const char* none_label,std::string& out) {
+        bool changed=false;
+        if(ImGui::BeginCombo(label,current.empty()?none_label:current.c_str())){
+            if(ImGui::Selectable("As published",false)){out.clear();changed=true;}
+            for(const auto& n:names)if(ImGui::Selectable(n.c_str(),n==current)){out=n;changed=true;}
+            ImGui::EndCombo();
+        }
+        return changed;
+    }
+    void window_section(WindowPictures& pictures,const Revision& r) {
+        take_picked_pictures(pictures);
+        if(std::none_of(r.materials.begin(),r.materials.end(),[](const auto& m){return m.window_material();}))return;
+        ImGui::SeparatorText("Window pictures");
+        const auto names=pictures.names();
+        const auto targets=window_targets(r);
+        try{
+            std::string pick_name;
+            if(targets.size()>1){
+                ImGui::Text("%zu windows selected",targets.size());
+                if(picture_combo("##all",names,"","Set all to...",pick_name))set_window_picture(pictures,r,pick_name);
+                ImGui::SameLine();
+                if(ImGui::Button("Mix"))mix_window_pictures(pictures,r);
+            }
+            if(targets.size()<=24)for(std::size_t i=0;i<targets.size();++i){
+                const auto& [id,slot]=targets[i];
+                const auto name=catalogue.names.find(id);
+                auto label=name!=catalogue.names.end()?name->second:id.substr(0,8);
+                // several windows on one object: tell them apart by the room each was published with
+                const auto sharing=std::count_if(targets.begin(),targets.end(),[&](const WindowSlot& t){return t.first==id;});
+                if(sharing>1){
+                    label=r.materials[r.assets[r.placements[resolve_placement(r,id)].asset].materials[slot]].name;
+                    if(label.rfind("BobbinWindow_",0)==0)label=label.substr(13);
+                }
+                label+="##w"+std::to_string(i);
+                ImGui::SetNextItemWidth(150);
+                if(picture_combo(label.c_str(),names,pictures.chosen(id,slot),"As published",pick_name))
+                    pictures.choose(id,slot,pick_name);
+            }
+            if(targets.empty()){
+                ImGui::TextWrapped("Select a window to choose its picture.");
+                if(resolve_placement(r,selected)!=none&&ImGui::Button("Select the windows on this object")&&
+                   !select_windows_on(r,"windows on object"))window_status="No window objects found on this one";
+            }
+            static const SDL_DialogFileFilter filter{"Pictures","png;jpg;jpeg"};
+            if(ImGui::Button("Add picture..."))SDL_ShowOpenFileDialog(&Panel::pictures_picked,nullptr,nullptr,&filter,1,nullptr,true);
+            ImGui::SameLine();
+            if(ImGui::Button("Rescan"))pictures.rescan();
+        } catch(const std::exception& e){window_status=e.what();}
+        if(!window_status.empty())ImGui::TextWrapped("%s",window_status.c_str());
     }
     // `source` names the UI path or command that changed the selection (logged for diagnostics).
     void pick(const Revision& r,std::uint32_t i,const char* source="ui",bool extend=false) {
@@ -773,6 +901,7 @@ struct Panel {
                     }
                     if(!sync_status.empty()) ImGui::TextWrapped("%s",sync_status.c_str());
                 }
+                window_section(world.window_pictures,*r);
                 auto ai=r->asset_index.find(selected_asset);
                 if(selection.size()<2 && ai!=r->asset_index.end() && ai->second<r->assets.size()) {
                     const auto& a=r->assets[ai->second];

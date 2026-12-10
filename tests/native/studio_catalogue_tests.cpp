@@ -1,7 +1,9 @@
 // Regression tests: no renderer, no payloads, no source mutation.
 #include "studio/Catalogue.hpp"
 #include "studio/PreviewData.hpp"
+#include "world/WindowPictures.hpp"
 #include <cstdio>
+#include <fstream>
 using namespace bm;
 int main(){
     int failures=0;
@@ -86,5 +88,29 @@ int main(){
     badb=v2;badb["blocks"][0][1]=5.0;check(reject(badb),"v2 rejects inverted block");
     badb=v2;badb["quads"][0]=4;check(reject(badb),"v2 rejects unknown quad kind");
     auto noblocks=studio::decode_preview_tile(v2,0,0,false);check(noblocks.blocks==0,"far tiles decode without blocks");
+    {   // window pictures chosen in the engine
+        namespace fs=std::filesystem;
+        const auto art=fs::path(__FILE__).parent_path()/".."/".."/"blender_addon"/"textures"/"window";
+        const auto tmp=fs::temp_directory_path()/"bobbin_window_pictures_test";
+        fs::remove_all(tmp);fs::create_directories(tmp);
+        bm::WindowPictures w;w.open(tmp/"world",art);
+        check(w.has("shop")&&w.has("living")&&w.chosen("p1",0).empty(),"built-in pictures listed, nothing chosen");
+        w.choose("p1",0,"shop");
+        bm::WindowPictures again;again.open(tmp/"world",art);
+        check(again.chosen("p1",0)=="shop","a choice is saved with the world");
+        again.choose("p1",0,"");check(again.choices().empty(),"and can be put back to the published picture");
+        bool refused=false;try{again.choose("p1",0,"nothing")  ;}catch(const std::exception&){refused=true;}
+        check(refused,"an unknown picture is refused");
+        const auto mine=tmp/"My Shop!.png";fs::copy_file(art/"living.png",mine);
+        check(again.add(mine)=="My Shop"&&again.add(mine)=="My Shop","adding copies into the world once");
+        fs::copy_file(art/"office.png",mine,fs::copy_options::overwrite_existing);
+        check(again.add(mine)=="My Shop 2","a different picture with the same name keeps both");
+        {std::ofstream(tmp/"bad.png")<<"not a picture";}
+        refused=false;try{again.add(tmp/"bad.png");}catch(const std::exception&){refused=true;}
+        check(refused,"a file that is not a picture is refused");
+        auto img=again.load("My Shop");
+        check(img.width==512&&img.height==512&&img.mips.size()==10,"pictures load with mips");
+        fs::remove_all(tmp);
+    }
     return failures?1:0;
 }

@@ -38,6 +38,22 @@ Model your own pane a few centimetres in front of the window plane and give it a
 - For a clearer pane make your own material and set **Alpha: Blend** in WorldBuilder's material settings. A material
   that is see-through in Blender but left on Alpha: Opaque publishes solid and hides the room; publishing now says so.
 
+## Choosing pictures in the engine (Studio)
+
+In Blender the window material only marks a plane as a window. Which picture it shows can be changed in Studio, with no
+republishing:
+
+1. Click a window (Shift-click or Ctrl+drag for several). Selecting a building offers **Select the windows on this
+   object**.
+2. Under **Window pictures** pick a picture per window, **Set all to...**, or **Mix** (press again to shuffle).
+   **As published** puts back what Blender published.
+3. **Add picture...** copies a PNG or JPEG into the world; it is in the list at once. You can also drop files into
+   `<world>/windows/pictures/` and press **Rescan**.
+
+Choices are saved at once in `<world>/windows/choices.json` and shown by Studio and the game. They are not part of the
+published revision: copy the `windows` folder with the world. Claude can do the same through the BobbinMill MCP tool
+`studio_window_picture`.
+
 ## Making your own pictures
 
 An ordinary **square** picture of a room, nothing to convert (chosen 2026-12-10 after comparing it in the engine with

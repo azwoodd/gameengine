@@ -49,6 +49,9 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
     pending_bodies_.clear();
     failed_bodies_.clear();
     materials_cache_.clear();
+    dressed_.clear();
+    picture_materials_.clear();
+    dressed_version_ = 0;
     rev_ = std::move(rev);
     assets_.set_revision(rev_);
     telemetry_ = {};
@@ -320,8 +323,48 @@ void World::world_bounds(std::uint32_t p, Vec3& center, float& radius) const {
     radius = asset.has_bounds ? length(asset.bounds.extent()) * pl.scale : 1.f;
 }
 
+void World::dress_windows(Renderer& r) {
+    if (dressed_version_ == window_pictures.version()) return;
+    dressed_version_ = window_pictures.version();
+    dressed_.clear();
+    std::map<std::pair<std::string, std::uint32_t>, std::shared_ptr<GpuMaterial>> kept;
+    std::map<std::string, std::shared_ptr<GpuTexture>> textures;
+    for (const auto& [id, slots] : window_pictures.choices()) {
+        const auto found = rev_->placement_index.find(id);
+        if (found == rev_->placement_index.end()) continue;
+        const auto& asset = rev_->assets[rev_->placements[found->second].asset];
+        for (const auto& [slot, picture] : slots) {
+            if (slot >= asset.materials.size() || !window_pictures.has(picture)) continue;
+            const auto material = asset.materials[slot];
+            if (material >= rev_->materials.size() || !rev_->materials[material].window_material()) continue;
+            const auto key = std::make_pair(picture, material);
+            auto& gpu = kept[key];
+            if (!gpu) {
+                if (auto old = picture_materials_.find(key); old != picture_materials_.end()) gpu = old->second;
+            }
+            if (!gpu) try {
+                auto& texture = textures[picture];
+                if (!texture) texture = r.create_texture(window_pictures.load(picture), "window " + picture, 0);
+                MaterialDef def = rev_->materials[material];  // the published window, showing one other picture
+                def.window[2][0] = def.window[2][1] = 1;
+                if (def.window[2][2] <= 0) def.window[2][2] = 0.6f;
+                for (auto& c : def.base_color) c = 1;
+                const float identity[6] = {1, 0, 0, 0, 1, 0};
+                for (int i = 0; i < 6; ++i) def.uv_xform[0][i] = identity[i];
+                gpu = r.create_material(def, texture, nullptr, nullptr);
+            } catch (const std::exception& e) {
+                log_message(LogLevel::Warn, "window picture " + picture + ": " + e.what());
+                continue;
+            }
+            dressed_[found->second].slots.emplace_back(slot, gpu);
+        }
+    }
+    picture_materials_.swap(kept);
+}
+
 void World::render(Renderer& r, const Camera& cam) {
     if (!rev_) return;
+    dress_windows(r);
     Stopwatch sw;
     ++frame_stamp_;
     telemetry_.visible_instances = telemetry_.shadow_instances = telemetry_.culled = 0;
@@ -374,6 +417,13 @@ void World::render(Renderer& r, const Camera& cam) {
         di.mesh = mesh;
         di.lod = target;
         di.materials = &mats;
+        if (!dressed_.empty())
+            if (auto d = dressed_.find(p); d != dressed_.end()) {
+                d->second.materials = mats;
+                for (const auto& [slot, material] : d->second.slots)
+                    if (slot < d->second.materials.size()) d->second.materials[slot] = material.get();
+                di.materials = &d->second.materials;
+            }
         make_rows(pos, rot, scale, cam.position, di.rows);
         if (p == highlight) { di.extra[0] = 0.35f; di.extra[1] = 0.25f; }
         di.center = center;

@@ -1,6 +1,8 @@
 // World streaming: spatial cells, placement activation, LOD, culling and streamed collision.
 #pragma once
 #include "world/AssetManager.hpp"
+#include "world/WindowPictures.hpp"
+#include <map>
 
 #include <functional>
 #include <optional>
@@ -76,6 +78,7 @@ public:
     std::uint32_t placement_body(std::uint32_t placement) const;
     std::function<bool(std::uint32_t placement)> visibility_filter;  // false = do not draw (portals)
     std::uint32_t highlight = 0xffffffffu;
+    WindowPictures window_pictures;  // V1.5: pictures chosen per window in the engine
     bool draw_cell_grid = false, draw_bounds = false;
     // Placement under a world-space ray for the developer inspector: streamed collision geometry, then
     // oriented local bounds of render-only placements (V1.5).
@@ -128,6 +131,15 @@ private:
     std::unordered_set<std::uint32_t> pending_bodies_;
     std::unordered_set<std::uint32_t> failed_bodies_;  // collision acquired but Failed (still blocking)
     std::vector<std::vector<const GpuMaterial*>> materials_cache_;  // per asset, stable during a frame
+    // placements whose windows show a chosen picture
+    struct Dressed {
+        std::vector<std::pair<std::uint32_t, std::shared_ptr<GpuMaterial>>> slots;
+        std::vector<const GpuMaterial*> materials;
+    };
+    std::unordered_map<std::uint32_t, Dressed> dressed_;
+    std::map<std::pair<std::string, std::uint32_t>, std::shared_ptr<GpuMaterial>> picture_materials_;
+    std::uint64_t dressed_version_ = 0;
+    void dress_windows(Renderer& renderer);
     std::uint32_t frame_stamp_ = 0;
     std::uint64_t frame_ = 0;
     WorldTelemetry telemetry_;

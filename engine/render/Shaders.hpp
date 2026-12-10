@@ -659,7 +659,7 @@ float4 WindowShade(PSIn i, bool frontFace)
     env += g_SunColor.rgb * g_SunDir.w * pow(saturate(dot(r, g_SunDir.xyz)), 600.0) * 6.0 * (1.0 - farK);
     float3 glassT = g_BaseColor.rgb;
     float3 color = col * pow(max(glassT, 1e-3), 2.0 - night) * (1.0 - F) + env * F * lerp(1.0, 0.25, night);
-    color += i.Extra.rgb;
+    color += i.Extra.rgb * 0.08;  // selection tint, kept faint so a window's picture can be judged while choosing
     color = ApplyFog(color, i.WPos);
     if (g_Params2.y == 1.0) return float4(Ng * 0.5 + 0.5, 1.0);
     if (g_Params2.y == 2.0) return float4(col, 1.0);

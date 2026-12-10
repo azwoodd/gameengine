@@ -236,7 +236,20 @@ struct Automation {
         bool done = true;
         try {
             if (!r) throw std::runtime_error("no active revision");
-            if (what == "select" && s.contains("placements")) {  // a whole group at once
+            if (what == "window_picture") {  // choose the selected windows' picture ("" = as published), or mix
+                const std::size_t n = s.value("mix", false) ? panel.mix_window_pictures(world.window_pictures, *r)
+                                                            : panel.set_window_picture(world.window_pictures, *r, s.value("picture", ""));
+                json chosen = json::array();
+                for (const auto& [id, slot] : panel.window_targets(*r))
+                    chosen.push_back({{"placement", id}, {"slot", slot}, {"picture", world.window_pictures.chosen(id, slot)}});
+                record(s, n > 0 && n == s.value("expect", n), {{"windows", n}, {"chosen", chosen}, {"pictures", world.window_pictures.names()}}, wall);
+            } else if (what == "select_windows") {
+                const auto n = panel.select_windows_on(*r, "studio script");
+                record(s, n > 0 && n == s.value("expect", n), {{"selected", n}}, wall);
+            } else if (what == "add_window_picture") {  // scripts only: the engine inbox does not allow it
+                const auto name = world.window_pictures.add(resolve(s.at("file").get<std::string>()));
+                record(s, world.window_pictures.has(name), {{"name", name}}, wall);
+            } else if (what == "select" && s.contains("placements")) {  // a whole group at once
                 panel.clear_selection(*r, "studio script");
                 std::size_t missing = 0;
                 for (const auto& v : s.at("placements")) {

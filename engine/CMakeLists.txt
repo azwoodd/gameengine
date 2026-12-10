@@ -4,8 +4,10 @@ add_library(bobbin_core STATIC
   core/Core.cpp core/Math.cpp core/Settings.cpp
   assets/Payloads.cpp
   world/Revision.cpp
+  world/WindowPictures.cpp
 )
 target_include_directories(bobbin_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(bobbin_core PRIVATE "${BOBBIN_TP}/stb")
 target_link_libraries(bobbin_core PUBLIC bobbin_json)
 target_compile_features(bobbin_core PUBLIC cxx_std_20)
 if(WIN32)
@@ -38,6 +40,10 @@ endif()
 
 add_executable(BobbinMill app/main.cpp)
 target_link_libraries(BobbinMill PRIVATE bobbin_runtime)
+# the six built-in window rooms, next to the executable
+add_custom_command(TARGET BobbinMill POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../blender_addon/textures/window"
+          "$<TARGET_FILE_DIR:BobbinMill>/window_pictures")
 target_include_directories(BobbinMill PRIVATE "${BOBBIN_TP}/stb")
 if(WIN32)
   # Console subsystem keeps logs visible during development; Launch_Game.cmd starts it normally.

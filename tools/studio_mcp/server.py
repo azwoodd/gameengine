@@ -145,6 +145,17 @@ def tools_for(bridge, allow_write):
                  "rotate_deg": N, "scale": N}), stage)
     tool("studio_drop_to_ground", "Stage the current selection resting on the surface below it (a group moves as one).",
          schema(), lambda: st([{"do": "drop_to_ground", "delay": 0.3}, {"do": "edits", "delay": 0.1}]))
+    def window_picture(placement_id=None, placement_ids=None, picture="", mix=False, windows_on_object=False):
+        steps = [selecting(placement_id, placement_ids)] if placement_id or placement_ids else []
+        if windows_on_object:
+            steps.append({"do": "select_windows", "delay": 0.2})
+        return st(steps + [{"do": "window_picture", "picture": picture, "mix": mix, "delay": 0.3}])
+    tool("studio_window_picture", "Choose the picture the selected windows show (or those of placement_id(s); "
+                                  "windows_on_object first selects the windows on a building). picture '' puts back "
+                                  "the published one; mix gives each window a different one. Returns the picture names. "
+                                  "Saved beside the world at once; nothing is published.",
+         schema({"placement_id": UUID, "placement_ids": PLACEMENTS, "picture": S, "mix": B,
+                 "windows_on_object": B}), window_picture)
     tool("studio_staged_edits", "List the staged (unpublished) Studio edits.", schema(),
          lambda: st([{"do": "edits", "delay": 0.1}]))
     tool("studio_undo", "Undo the last staged Studio edit.", schema(), lambda: st([{"do": "undo", "delay": 0.1}]))

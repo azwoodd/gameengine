@@ -592,6 +592,10 @@ int main(int argc, char** argv) {
     AssetManager& assets = *assets_ptr;
     World& world = *world_ptr;
     Game& game = *game_ptr;
+    {
+        const char* base = SDL_GetBasePath();  // the built-in window rooms are copied next to the executable
+        world.window_pictures.open(opt.world_dir, fs::path(base ? base : ".") / "window_pictures");
+    }
     WorldInfo info = load_world_info(opt.world_dir / "world.json");
     DiagnosticsState ui;
     ui.visible = false;
