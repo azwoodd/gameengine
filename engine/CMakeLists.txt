@@ -5,9 +5,11 @@ add_library(bobbin_core STATIC
   assets/Payloads.cpp
   world/Revision.cpp
   world/WindowPictures.cpp
+  script/ScriptHost.cpp
 )
 target_include_directories(bobbin_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(bobbin_core PRIVATE "${BOBBIN_TP}/stb")
+target_link_libraries(bobbin_core PRIVATE bobbin_lua)
 target_link_libraries(bobbin_core PUBLIC bobbin_json)
 target_compile_features(bobbin_core PUBLIC cxx_std_20)
 if(WIN32)

@@ -102,6 +102,26 @@ void WindowPictures::choose(const std::string& placement, std::uint32_t slot, co
     save();
 }
 
+bool WindowPictures::show(const std::string& placement, std::uint32_t slot, const std::string& picture) {
+    if (!picture.empty() && !has(picture)) return false;
+    if (picture.empty()) {
+        if (live_.count(placement)) live_[placement].erase(slot);
+    } else if (live_[placement][slot] == picture) {
+        return true;
+    } else {
+        live_[placement][slot] = picture;
+    }
+    ++version_;
+    return true;
+}
+
+std::map<std::string, std::map<std::uint32_t, std::string>> WindowPictures::shown() const {
+    auto out = choices_;
+    for (const auto& [placement, slots] : live_)
+        for (const auto& [slot, picture] : slots) out[placement][slot] = picture;
+    return out;
+}
+
 void WindowPictures::save() const {
     nlohmann::json windows = nlohmann::json::object();
     for (const auto& [placement, slots] : choices_)

@@ -329,7 +329,7 @@ void World::dress_windows(Renderer& r) {
     dressed_.clear();
     std::map<std::pair<std::string, std::uint32_t>, std::shared_ptr<GpuMaterial>> kept;
     std::map<std::string, std::shared_ptr<GpuTexture>> textures;
-    for (const auto& [id, slots] : window_pictures.choices()) {
+    for (const auto& [id, slots] : window_pictures.shown()) {
         const auto found = rev_->placement_index.find(id);
         if (found == rev_->placement_index.end()) continue;
         const auto& asset = rev_->assets[rev_->placements[found->second].asset];

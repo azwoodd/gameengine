@@ -88,6 +88,14 @@ set(ozz_build_msvc_rt_dll ON CACHE BOOL "" FORCE)
 add_subdirectory("${BOBBIN_TP}/ozz-animation" "${CMAKE_BINARY_DIR}/tp/ozz" EXCLUDE_FROM_ALL)
 
 # ---- Dear ImGui (core + SDL3 platform backend; rendering backend is ours on Diligent) ----------------
+# Lua for sandboxed gameplay scripts: only the core and the safe libraries are built (no io, os, package or debug).
+set(BOBBIN_LUA_FILES lapi lauxlib lbaselib lcode lctype ldebug ldo ldump lfunc lgc llex lmathlib lmem lobject lopcodes
+  lparser lstate lstring lstrlib ltable ltablib ltm lundump lvm lzio)
+list(TRANSFORM BOBBIN_LUA_FILES PREPEND "${BOBBIN_TP}/Lua/")
+list(TRANSFORM BOBBIN_LUA_FILES APPEND ".c")
+add_library(bobbin_lua STATIC ${BOBBIN_LUA_FILES})
+target_include_directories(bobbin_lua PUBLIC "${BOBBIN_TP}/Lua")
+
 set(IMGUI_DIR "${BOBBIN_TP}/imgui")
 add_library(bobbin_imgui STATIC
   ${IMGUI_DIR}/imgui.cpp ${IMGUI_DIR}/imgui_draw.cpp ${IMGUI_DIR}/imgui_tables.cpp

@@ -20,6 +20,10 @@ public:
     std::string chosen(const std::string& placement, std::uint32_t slot) const;
     // "" goes back to the published picture. Saved at once.
     void choose(const std::string& placement, std::uint32_t slot, const std::string& picture);
+    // Shown while running only (gameplay scripts); never saved. "" removes it again.
+    bool show(const std::string& placement, std::uint32_t slot, const std::string& picture);
+    // Saved choices with the running ones on top: what is drawn.
+    std::map<std::string, std::map<std::uint32_t, std::string>> shown() const;
     // Copy a PNG or JPEG into <world>/windows/pictures and return its name. Throws on anything else.
     std::string add(const std::filesystem::path& file);
     DdsImage load(const std::string& name) const;  // RGBA8 sRGB with mips
@@ -30,7 +34,7 @@ private:
     void save() const;
     std::filesystem::path folder_, builtin_;
     std::map<std::string, std::filesystem::path> files_;
-    std::map<std::string, std::map<std::uint32_t, std::string>> choices_;
+    std::map<std::string, std::map<std::uint32_t, std::string>> choices_, live_;
     std::uint64_t version_ = 1;
 };
 

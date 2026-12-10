@@ -110,6 +110,16 @@
       "licence": "MIT OR Unlicense",
       "gate": "G1",
       "purpose": "stb_image PNG/JPEG decode in tools/texc"
+    },
+    {
+      "name": "Lua",
+      "url": "https://github.com/lua/lua",
+      "tag": "v5.4.8",
+      "commit": "6e22fedb74cf0c9b6656e9fce8b7331db847c605",
+      "submodules": false,
+      "licence": "MIT",
+      "gate": "G2",
+      "purpose": "sandboxed gameplay scripts (engine/script); io, os, package and debug libraries are not built"
     }
   ]
 }

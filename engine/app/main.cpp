@@ -10,6 +10,7 @@
 #include "gameplay/Game.hpp"
 #include "core/Settings.hpp"
 #include "world/CandidatePrep.hpp"
+#include "script/ScriptHost.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -596,6 +597,52 @@ int main(int argc, char** argv) {
         const char* base = SDL_GetBasePath();  // the built-in window rooms are copied next to the executable
         world.window_pictures.open(opt.world_dir, fs::path(base ? base : ".") / "window_pictures");
     }
+    // V1.5 gameplay scripts: <world>/scripts/*.lua (game, and Studio while playing). F7 reloads them.
+    struct LiveScriptWorld : ScriptWorld {
+        World* world = nullptr;
+        fs::path names_file;
+        std::map<std::string, std::string> names;  // readable name -> placement id
+        void read_names() {
+            names.clear();
+            std::ifstream in(names_file, std::ios::binary);
+            if (!in) return;
+            try {
+                const auto doc = nlohmann::json::parse(in);  // must outlive the loop
+                for (const auto& [id, entry] : doc.at("placements").items())
+                    names.emplace(entry.at("name").get<std::string>(), id);
+            } catch (const std::exception&) {
+            }
+        }
+        std::string find(const std::string& name) const override {
+            const auto it = names.find(name);
+            return it == names.end() ? std::string() : it->second;
+        }
+        bool position(const std::string& id, std::array<double, 3>& out) const override {
+            const auto r = world->revision();
+            if (!r) return false;
+            const auto it = r->placement_index.find(id);
+            if (it == r->placement_index.end()) return false;
+            const auto& p = r->placements[it->second].position;
+            out = {p.x, p.y, p.z};
+            return true;
+        }
+        bool set_window_picture(const std::string& id, const std::string& picture) override {
+            const auto r = world->revision();
+            if (!r) return false;
+            const auto it = r->placement_index.find(id);
+            if (it == r->placement_index.end()) return false;
+            const auto& asset = r->assets[r->placements[it->second].asset];
+            bool any = false;
+            for (std::uint32_t slot = 0; slot < asset.materials.size(); ++slot)
+                if (r->materials[asset.materials[slot]].window_material())
+                    any = world->window_pictures.show(id, slot, picture) || any;
+            return any;
+        }
+    } script_world;
+    script_world.world = &world;
+    script_world.names_file = opt.world_dir / "source" / "worldbuilder" / "names.json";
+    ScriptHost scripts(script_world, [](const std::string& line) { log_message(LogLevel::Info, "script " + line); });
+    bool scripts_loaded = false, reload_key = false;
     WorldInfo info = load_world_info(opt.world_dir / "world.json");
     DiagnosticsState ui;
     ui.visible = false;
@@ -799,6 +846,22 @@ int main(int argc, char** argv) {
             tick_in.reset_vehicle = pending_edges.reset_vehicle;
             pending_edges.jump = pending_edges.interact_pressed = pending_edges.reset_vehicle = false;
             game.fixed_tick(float(tick), tick_in);
+            if (world.revision() && (!opt.studio || studio_panel.play)) {
+                const bool* keys = SDL_GetKeyboardState(nullptr);
+                if (!scripts_loaded || (keys[SDL_SCANCODE_F7] && !reload_key)) {
+                    script_world.read_names();
+                    const auto running = scripts.load(opt.world_dir / "scripts");
+                    if (running || !scripts.errors().empty())
+                        log_message(LogLevel::Info, "scripts running: " + std::to_string(running));
+                    scripts_loaded = true;
+                }
+                reload_key = keys[SDL_SCANCODE_F7];
+                scripts.update(tick, game.time_of_day_hours());
+                if (tick_in.interact_pressed) {
+                    const DVec3 at = game.focus();
+                    scripts.interact({at.x, at.y, at.z});
+                }
+            }
             physics.step(float(tick));
             acc -= tick;
             sim_t += tick;

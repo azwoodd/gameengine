@@ -2,6 +2,7 @@
 #include "studio/Catalogue.hpp"
 #include "studio/PreviewData.hpp"
 #include "world/WindowPictures.hpp"
+#include "script/ScriptHost.hpp"
 #include <cstdio>
 #include <fstream>
 using namespace bm;
@@ -110,7 +111,40 @@ int main(){
         check(refused,"a file that is not a picture is refused");
         auto img=again.load("My Shop");
         check(img.width==512&&img.height==512&&img.mips.size()==10,"pictures load with mips");
+        check(again.show("p2",0,"shop")&&again.shown().at("p2").at(0)=="shop"&&!again.choices().count("p2"),
+              "a script's picture is shown but never saved");
         fs::remove_all(tmp);
+    }
+    {   // gameplay scripts: sandbox, budgets, callbacks, reload
+        namespace fs=std::filesystem;
+        const auto dir=fs::temp_directory_path()/"bobbin_script_test";
+        fs::remove_all(dir);fs::create_directories(dir);
+        struct Fake:bm::ScriptWorld {
+            std::string shown;
+            std::string find(const std::string& n) const override{return n=="shop window"?"w1":"";}
+            bool position(const std::string& id,std::array<double,3>& p) const override{p={10,0,0};return id=="w1";}
+            bool set_window_picture(const std::string& id,const std::string& pic) override{shown=pic;return id=="w1";}
+        } fake;
+        std::vector<std::string> lines;
+        bm::ScriptHost host(fake,[&](const std::string& l){lines.push_back(l);});
+        auto write=[&](const char* name,const char* text){std::ofstream(dir/name)<<text;};
+        write("a.lua","local w=world.find('shop window')\n"
+              "function on_load() assert(io==nil and os==nil and require==nil and load==nil and dofile==nil) end\n"
+              "function on_hour(h) world.set_window_picture(w, h>=17 and 'shop' or '') end\n"
+              "world.on_interact(w, 3, function() world.set_window_picture(w,'cafe') end)\n");
+        check(host.load(dir)==1&&host.errors().empty(),"a script loads in the sandbox");
+        host.update(0.016,18.0);check(fake.shown=="shop","on_hour reaches the world");
+        host.interact({0,0,0});check(fake.shown=="shop","out of reach does nothing");
+        host.interact({9,0,0});check(fake.shown=="cafe","interaction in reach runs");
+        write("b.lua","function on_update() while true do pcall(function() while true do end end) end end\n");
+        write("c.lua","local t={} for i=1,1e7 do t[i]=string.rep('x',1000)..i end\n");
+        write("d.lua","this is not lua");
+        check(host.load(dir)==2,"memory hog and broken script are refused at load");
+        host.update(0.016,9.0);
+        check(host.running()==1&&host.errors().size()==3,"an endless loop is stopped and switched off; the others run");
+        fs::remove(dir/"b.lua");fs::remove(dir/"c.lua");fs::remove(dir/"d.lua");
+        check(host.load(dir)==1&&host.errors().empty(),"reload starts clean");
+        fs::remove_all(dir);
     }
     return failures?1:0;
 }
