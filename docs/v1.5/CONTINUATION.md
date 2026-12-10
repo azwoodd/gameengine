@@ -175,6 +175,11 @@ Took over GPT's uncommitted local work without rewriting it. Pushed to `bobbinmi
 - `2f0f078` Untouched textured materials no longer return as "(edited)" duplicates (found on the real 1830
   Warehouse geometry).
 - Window material verified end to end from a multipart session on D3D11 and D3D12 (`WINDOW_MATERIAL.md`).
+- The user rejected how that looked ("a bunch of randomness") and set the intent: one rounded parallax interior per
+  window, with a fisheye art template for pictures to be generated later with GPT. Now the default: one picture per
+  window on a half-sphere, UVs fitted automatically, template and converter, six stand-in rooms (`WINDOW_MATERIAL.md`).
+  Waiting on the user: their view of the new look, and real art.
+- Striped shadows on walls almost edge-on to the sun (existing shadow rendering): for the rendering pass.
 
 Open: Studio usability items, grouped import/apply over MCP, updated extension ZIP and launch kit (the kit still
 holds the 2026-12-09 build), Lua foundation, rendering and road work. Two small Studio robustness faults found in

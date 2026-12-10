@@ -177,7 +177,8 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
             }
             if (m.contains("window")) {  // V1.5 native interior-mapped Window material
                 const json& w = m["window"];
-                require(w.is_object() && w.size() == 7, "window: type, room_depth_m, room_width_m, room_height_m, lit_fraction, seed, mapping");
+                require(w.is_object() && (w.size() == 7 || (w.size() == 8 && w.contains("picture"))),
+                        "window: type, room_depth_m, room_width_m, room_height_m, lit_fraction, seed, mapping (and picture)");
                 static const char* kTypes[8] = {"residential", "living", "bedroom", "kitchen", "office", "shop", "cafe", "commercial"};
                 const json& type = field(w, "type");
                 require(type.is_string(), "window type: string");
@@ -197,6 +198,19 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
                 require(d.window[1][2] == float(int(d.window[1][2])), "window seed: integer");
                 d.window[1][3] = mapping == "world" ? 1.f : 0.f;
                 require(d.alpha == AlphaMode::Opaque, "window materials are opaque (the glass is shaded, not blended)");
+                if (w.contains("picture")) {  // the base texture is an interior picture on a half-sphere
+                    const json& p = w["picture"];
+                    require(p.is_object() && p.size() == 4, "window picture: columns, rows, depth, projection");
+                    d.window[2][0] = float(number(field(p, "columns"), "window picture columns", 1, 8));
+                    d.window[2][1] = float(number(field(p, "rows"), "window picture rows", 1, 8));
+                    d.window[2][2] = float(number(field(p, "depth"), "window picture depth", 0.1, 1.5));
+                    require(d.window[2][0] == float(int(d.window[2][0])) && d.window[2][1] == float(int(d.window[2][1])),
+                            "window picture columns and rows: integers");
+                    const json& projection = field(p, "projection");
+                    require(projection == "dome" || projection == "flat", "window picture projection: dome or flat");
+                    d.window[2][3] = projection == "dome" ? 1.f : 0.f;
+                    require(!d.tex_base.empty(), "window picture needs a base colour texture");
+                }
             }
             if (m.contains("terrain")) {  // V1.3 ADR-024
                 const json& tr = m["terrain"];

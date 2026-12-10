@@ -541,12 +541,20 @@ class BOBBIN_PT_material_browser(_Base, bpy.types.Panel):
             col = box.column(align=True)                           # V1.5 native Window material
             col.prop(mat.bobbin, "window")
             if mat.bobbin.window:
-                col.prop(mat.bobbin, "window_type")
+                col.prop(mat.bobbin, "window_picture")
                 col.prop(mat.bobbin, "window_mapping")
-                row = col.row(align=True)
-                row.prop(mat.bobbin, "window_width", text="W")
-                row.prop(mat.bobbin, "window_height", text="H")
-                row.prop(mat.bobbin, "window_depth", text="D")
+                if mat.bobbin.window_picture:
+                    col.prop(mat.bobbin, "window_projection")
+                    row = col.row(align=True)
+                    row.prop(mat.bobbin, "window_columns", text="Across")
+                    row.prop(mat.bobbin, "window_rows", text="Down")
+                    col.prop(mat.bobbin, "window_curve")
+                else:
+                    col.prop(mat.bobbin, "window_type")
+                    row = col.row(align=True)
+                    row.prop(mat.bobbin, "window_width", text="W")
+                    row.prop(mat.bobbin, "window_height", text="H")
+                    row.prop(mat.bobbin, "window_depth", text="D")
                 row = col.row(align=True)
                 row.prop(mat.bobbin, "window_lit")
                 row.prop(mat.bobbin, "window_seed")

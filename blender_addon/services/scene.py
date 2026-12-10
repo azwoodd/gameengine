@@ -437,6 +437,8 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
         record["variation"] = variation
     window = matlib.window_of(settings)
     if window:                           # V1.5 native interior-mapped Window material
+        if "picture" in window and "base" not in images:
+            raise ValueError(f"material {mat.name}: a Window picture needs an image on Base Color")
         record["window"] = window
         record["alpha"] = "opaque"
         notes.append(f"{mat.name}: Window material ({window['type']}, rooms {window['room_width_m']} x "

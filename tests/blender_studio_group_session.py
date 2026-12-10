@@ -103,7 +103,8 @@ if PHASE == "edit":
     for f in bm.faces:
         f.select = f.index == south
     bmesh.update_edit_mesh(wall_obj.data)
-    check(bpy.ops.bobbin.assign_window_material("EXEC_DEFAULT", interior="office", mapping="world") == {"FINISHED"},
+    check(bpy.ops.bobbin.assign_window_material("EXEC_DEFAULT", style="drawn", interior="office", mapping="world")
+          == {"FINISHED"},
           "Window material assigned to the selected wall face")
     bpy.ops.object.mode_set(mode="OBJECT")
 

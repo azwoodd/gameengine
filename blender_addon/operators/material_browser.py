@@ -7,12 +7,13 @@ from pathlib import Path
 import os
 
 import bpy
-from bpy.props import EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
 
 from .. import properties
 from ..services import material_browser as MB
 from ..services import materials as matlib
 from ..services import scene as scenesvc
+from ..services import window_fit
 
 PBR_SOURCE = "bobbin_pbr_source"     # on a material imported from a texture library: "<folder>|<set name>"
 REPORT_TEXT = "WorldBuilder Texture Report"
@@ -734,19 +735,71 @@ def window_material(name, interior, mapping):
     return mat
 
 
+ROOMS = ("living", "bedroom", "kitchen", "office", "shop", "cafe")
+ROOM_ART = Path(__file__).resolve().parents[1] / "textures" / "window"
+
+
+def picture_material(name, image, projection, columns, rows, depth, mapping):
+    """The Window material showing `image` behind the glass: reused by name, its window settings brought up to date."""
+    mat = bpy.data.materials.get(name)
+    if mat is None or not mat.bobbin.window_picture:
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        bsdf = next(n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+        bsdf.inputs["Roughness"].default_value = 0.05
+        node = mat.node_tree.nodes.new("ShaderNodeTexImage")
+        node.location = (bsdf.location.x - 320, bsdf.location.y)
+        mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
+        mat.bobbin.window = mat.bobbin.window_picture = True
+        mat.bobbin.surface = "glass"
+    next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE").image = image
+    mat.bobbin.window_projection = projection
+    mat.bobbin.window_columns, mat.bobbin.window_rows = columns, rows
+    mat.bobbin.window_curve = depth
+    mat.bobbin.window_mapping = mapping
+    return mat
+
+
+def room_image(kind):
+    """A built-in interior, packed into the .blend so it does not depend on where the add-on is installed."""
+    name = f"BobbinWindow {kind}.png"
+    image = bpy.data.images.get(name)
+    if image is None:
+        image = bpy.data.images.load(str(ROOM_ART / f"{kind}.png"))
+        image.name = name
+        image.pack()
+    return image
+
+
 class BOBBIN_OT_assign_window_material(bpy.types.Operator):
-    """Assign a native Window material (rooms behind the glass in the engine). Edit Mode: the selected faces of
-    the active mesh; Object Mode: every face of the selected meshes that already uses the active material slot.
-    The material is created once per interior type and reused. Publish Selected (Delta) to see it in the engine."""
+    """Put an interior behind window faces (seen in the engine). Edit Mode: the selected faces; Object Mode: the
+    faces using the active material slot of each selected mesh. Each window gets one whole interior, with no UV work.
+    Publish Selected (Delta) to see it"""
     bl_idname = "bobbin.assign_window_material"
     bl_label = "Assign Window material"
     bl_options = {"REGISTER", "UNDO"}
 
+    style: EnumProperty(name="Inside", default="picture", items=[
+        ("picture", "Picture", "A picture on a half-sphere behind the glass, gaining depth as you move"),
+        ("drawn", "Drawn rooms", "Rooms the engine draws itself")])
+    room: EnumProperty(name="Room", default="mixed", items=[("mixed", "Mixed", "A different built-in room per window")]
+                       + [(k, k.title(), f"The built-in {k} on every window") for k in ROOMS])
+    picture: StringProperty(name="Own picture", subtype="FILE_PATH",
+                            description="Your image or sheet of images. Empty = the built-in rooms")
+    projection: EnumProperty(name="It is", default="dome", items=[
+        ("dome", "Fisheye art", "Made from the template in the add-on's textures/window folder"),
+        ("flat", "Ordinary picture", "A normal photo or drawing")])
+    columns: IntProperty(name="Pictures across", default=1, min=1, max=8)
+    rows: IntProperty(name="Pictures down", default=1, min=1, max=8)
+    depth: FloatProperty(name="Depth", default=0.6, min=0.1, max=1.5,
+                         description="How far back the half-sphere goes, relative to half the window")
     interior: EnumProperty(name="Interior", default="residential",
                            items=properties.WINDOW_TYPE_ITEMS)
-    mapping: EnumProperty(name="Rooms from", default="world",
-                          items=[("uv", "UV squares", "Each 0..1 UV square is one room"),
-                                 ("world", "World grid", "Rooms tile the facade (any UVs)")])
+    mapping: EnumProperty(name="Rooms from", default="uv",
+                          items=[("uv", "One per window", "Each window shows one whole interior"),
+                                 ("world", "World grid", "Rooms tile the facade (continuous glazing)")])
+    fit: BoolProperty(name="Fit UVs to each window", default=True,
+                      description="Turn off to keep UVs you mapped yourself (each 0..1 square is one interior)")
 
     @classmethod
     def poll(cls, context):
@@ -755,32 +808,92 @@ class BOBBIN_OT_assign_window_material(bpy.types.Operator):
     def invoke(self, context, event):
         return context.window_manager.invoke_props_dialog(self)
 
+    def draw(self, context):
+        layout = self.layout
+        layout.row().prop(self, "style", expand=True)
+        if self.style == "picture":
+            layout.prop(self, "picture")
+            if self.picture:
+                layout.prop(self, "projection")
+                row = layout.row(align=True)
+                row.prop(self, "columns")
+                row.prop(self, "rows")
+            else:
+                layout.prop(self, "room")
+            layout.prop(self, "depth")
+        else:
+            layout.prop(self, "interior")
+        layout.prop(self, "mapping")
+        if self.mapping == "uv":
+            layout.prop(self, "fit")
+
+    def _chooser(self):
+        """windows -> their materials."""
+        if self.style == "drawn":
+            mat = window_material(f"BobbinWindow {self.interior} {self.mapping}", self.interior, self.mapping)
+            return lambda found: [mat] * len(found)
+        suffix = " world" if self.mapping == "world" else ""
+        if self.picture:
+            path = Path(bpy.path.abspath(self.picture))
+            if not path.is_file():
+                raise ValueError(f"No picture at {path}")
+            mat = picture_material(f"BobbinWindow {path.stem}{suffix}", bpy.data.images.load(str(path), check_existing=True),
+                                   self.projection, self.columns, self.rows, self.depth, self.mapping)
+            return lambda found: [mat] * len(found)
+        kinds = ROOMS if self.room == "mixed" else (self.room,)
+        return lambda found: [picture_material(f"BobbinWindow {kind}{suffix}", room_image(kind), "dome", 1, 1,
+                                               self.depth, self.mapping) for kind in window_fit.mix(found, kinds)]
+
+    def _apply(self, bm, obj, faces, choose):
+        """Give every window among `faces` its material and, for one-per-window, its own UV square."""
+        mesh = obj.data
+        render = next((l.name for l in mesh.uv_layers if l.active_render), None)
+        found = window_fit.windows(faces, obj.matrix_world)
+        chosen = choose(found)                             # materials exist before any face points at them
+        layer = (bm.loops.layers.uv.get(render) if render else None) or bm.loops.layers.uv.verify()
+        for window, mat in zip(found, chosen):
+            if mat.name not in mesh.materials:
+                mesh.materials.append(mat)
+            slot = list(mesh.materials).index(mat)
+            for face in window[0]:
+                face.material_index = slot
+            if self.mapping == "uv" and self.fit:
+                window_fit.fit(window, layer)
+        return len(found)
+
     def execute(self, context):
         import bmesh
-        name = f"BobbinWindow {self.interior} {self.mapping}"
-        mat = window_material(name, self.interior, self.mapping)
+        try:
+            choose = self._chooser()
+        except ValueError as exc:
+            self.report({"ERROR"}, str(exc))
+            return {"CANCELLED"}
         if context.mode == "EDIT_MESH":
             obj = context.object
-            if mat.name not in obj.data.materials:
-                obj.data.materials.append(mat)
-            slot = list(obj.data.materials).index(mat)
             bm = bmesh.from_edit_mesh(obj.data)
             faces = [f for f in bm.faces if f.select]
             if not faces:
                 self.report({"WARNING"}, "Select the window faces first")
                 return {"CANCELLED"}
-            for f in faces:
-                f.material_index = slot
+            count = self._apply(bm, obj, faces, choose)
             bmesh.update_edit_mesh(obj.data)
-            self.report({"INFO"}, f"{len(faces)} face(s) of {obj.name} now use {mat.name}. Publish Selected (Delta)")
-            return {"FINISHED"}
-        count = 0
-        for obj in context.selected_objects:
-            if obj.type != "MESH" or not obj.material_slots:
-                continue
-            obj.material_slots[obj.active_material_index].material = mat
-            count += 1
-        self.report({"INFO"}, f"{count} object(s): active slot now uses {mat.name}. Publish Selected (Delta)")
+        else:
+            count, done = 0, set()
+            for obj in context.selected_objects:
+                if obj.type != "MESH" or not obj.material_slots or obj.data.name in done:
+                    continue
+                done.add(obj.data.name)
+                bm = bmesh.new()
+                bm.from_mesh(obj.data)
+                faces = [f for f in bm.faces if f.material_index == obj.active_material_index]
+                count += self._apply(bm, obj, faces, choose)
+                bm.to_mesh(obj.data)
+                bm.free()
+                obj.data.update()
+            if not count:
+                self.report({"WARNING"}, "No faces use the active material slot of the selected meshes")
+                return {"CANCELLED"}
+        self.report({"INFO"}, f"{count} window(s) now use a Window material. Publish Selected (Delta)")
         return {"FINISHED"}
 
 

@@ -112,8 +112,9 @@ cbuffer cbMaterial
     // all zero = off), [1] = 1 / macro feature size (1/m), seed.
     float4 g_Var[2];
     // V1.5 native Window material (WINDOW=1 pipeline): (1, room depth m, width m, height m), (type, lit fraction,
-    // seed, mapping 0 = one room per UV square / 1 = world grid). Zero for every other material.
-    float4 g_Window[2];
+    // seed, mapping 0 = one room per UV square / 1 = world grid), (picture columns, rows, depth, 1 = fisheye art;
+    // columns 0 = rooms drawn by the shader). Zero for every other material.
+    float4 g_Window[3];
 #endif
 };
 #define UVX(R, uv) float2(dot(R[0].xyz, float3(uv, 1.0)), dot(R[1].xyz, float3(uv, 1.0)))
@@ -522,6 +523,47 @@ float3 InteriorRoom(float3 ro, float3 rd, float4 h, int type, float night, float
     return lerp(roomDay, roomNight, night);
 }
 
+// A picture on a half-sphere behind the glass. The dome is DOME_RADIUS window half-widths across and
+// g_Window[2].z deep. Fisheye art (g_Window[2].w = 1) is unwrapped around it like a 180 degree lens; an ordinary
+// picture is projected straight on. Keep DOME_RADIUS and LENS in step with scripts/window_fisheye.py.
+float3 PictureRoom(float2 f, float2 fx, float2 fy, float3 v, float2 halfSize, float2 pick)
+{
+    static const float DOME_RADIUS = 1.5, LENS = 0.5;
+    float2 cells = g_Window[2].xy;
+    uint tw, th;
+    g_Base.GetDimensions(tw, th);
+    float2 cellPx = float2(tw, th) / cells;
+    float2 cell = min(floor(pick * cells), cells - 1.0);
+    float depth = g_Window[2].z;
+    float2 p = f * 2.0 - 1.0;                                           // -1..1 across the window
+    // where the eye ray leaves the half-ellipsoid (it starts inside it)
+    float R2 = DOME_RADIUS * DOME_RADIUS;
+    float a = dot(v.xy, v.xy) / R2 + v.z * v.z / (depth * depth);
+    float b = dot(p, v.xy) / R2;
+    float c = dot(p, p) / R2 - 1.0;
+    float t = (-b + sqrt(max(b * b - a * c, 0.0))) / a;
+    float2 q = p + v.xy * t;
+    // never stretch the picture: a wide or tall window crops it
+    float shape = (halfSize.x / halfSize.y) / (cellPx.x / cellPx.y);
+    float2 fit = shape > 1.0 ? float2(1.0, 1.0 / shape) : float2(shape, 1.0);
+    q *= fit;
+    float2 uv;
+    if (g_Window[2].w > 0.5) {
+        float len = length(q);
+        float angle = atan2(len, LENS * sqrt(max(R2 - len * len, 0.0)));
+        uv = 0.5 + q / max(len, 1e-5) * (angle / 3.14159265);
+    } else {
+        uv = q * 0.45 + 0.5;
+        uv = 1.0 - abs(1.0 - fmod(abs(uv), 2.0));                       // mirror past the edge at steep angles
+    }
+    float2 gx = fx * fit * 0.9, gy = fy * fit * 0.9;                     // from the window, not from the parallax
+    float texels = max(max(length(gx * cellPx), length(gy * cellPx)), 1.0);
+    float2 inset = min(0.5 * texels / cellPx, 0.5);
+    uv = clamp(uv, inset, 1.0 - inset);                                  // never bleed into the next picture
+    float2 flip = float2(1.0, -1.0) / cells;
+    return g_Base.SampleGrad(g_Base_sampler, (cell + float2(uv.x, 1.0 - uv.y)) / cells, gx * flip, gy * flip).rgb;
+}
+
 float4 WindowShade(PSIn i, bool frontFace)
 {
     float3 Ng = normalize(i.Nrm);
@@ -535,8 +577,12 @@ float4 WindowShade(PSIn i, bool frontFace)
     float2 f;      // the pixel in its pane, 0..1 (x along the facade, y up)
     float2 id;
     float3 ro;     // where the pane's pixel lies on the room's front wall (room box 0..1)
+    float2 pane = room.xy;     // metres the 0..1 square covers
+    float2 fx, fy;             // screen derivatives of f, taken before frac() so window edges do not seam
+    bool picture = g_Window[2].x > 0.5;
     if (g_Window[1].w > 0.5) {                                          // world grid: rooms tile the facade
         float2 rc = float2(dot(Pw, T), Pw.y) / room.xy;
+        fx = ddx(rc); fy = ddy(rc);
         f = frac(rc); id = floor(rc) + floor(dot(Pw, Ng) * 0.5) * 17.0;
         ro = float3(f, 0.0);
     } else {
@@ -548,7 +594,9 @@ float4 WindowShade(PSIn i, bool frontFace)
         det = abs(det) < 1e-12 ? 1e-12 : det;
         float3 dPdu = (dPx * dUy.y - dPy * dUx.y) / det;                // metres per UV unit, along u
         float3 dPdv = (dPy * dUx.x - dPx * dUy.x) / det;                // along v (glTF v runs down)
-        float2 pane = min(float2(length(dPdu), length(dPdv)), room.xy);
+        float2 size = float2(length(dPdu), length(dPdv));
+        pane = picture ? size : min(size, room.xy);                     // a picture fills its window, whatever its size
+        fx = float2(dUx.x, -dUx.y); fy = float2(dUy.x, -dUy.y);
         f = float2(frac(i.UV.x), 1.0 - frac(i.UV.y));
         float3 corner = Pw - dPdu * frac(i.UV.x) - dPdv * frac(i.UV.y);  // the pane's UV origin, stable per pane
         float3 q = floor(corner * 2.0 + 0.5);
@@ -565,8 +613,18 @@ float4 WindowShade(PSIn i, bool frontFace)
     if (type == 0) type = 1 + int(h.y * 2.999);                         // residential mix
     if (type == 7) type = 4 + int(h.w * 2.999);                         // commercial mix
     float3 dayLight = IwDayLight(Ng);
+    float3 col;
+    float farK = 0.0;
+    if (picture) {
+        float2 halfSize = max(pane * 0.5, 1e-3);
+        float3 v = float3(dot(d, T) / halfSize.x, dot(d, up) / halfSize.y,
+                          max(dot(d, -Ng), 1e-4) / min(halfSize.x, halfSize.y));
+        float3 art = PictureRoom(f, fx, fy, v, halfSize, h.yz);          // mips average it out at distance
+        float3 nightArt = art * (step(h.x, g_Window[1].y) * float3(0.90, 0.77, 0.61) + 0.03);
+        col = lerp(art * (0.20 + 0.34 * dayLight), nightArt, night);    // indoors reads darker than the street
+    } else {
     float blind;
-    float3 col = InteriorRoom(ro, rd, h, type, night, dayLight, g_Window[1].y, blind);
+    col = InteriorRoom(ro, rd, h, type, night, dayLight, g_Window[1].y, blind);
     // window dressing: curtains in homes, blinds in offices
     float3 fabric = lerp(float3(0.70, 0.66, 0.58), lerp(float3(0.50, 0.20, 0.18), float3(0.25, 0.35, 0.50), h.z), step(0.5, h.w));
     float litNight = step(h.x, g_Window[1].y);
@@ -581,14 +639,15 @@ float4 WindowShade(PSIn i, bool frontFace)
         col = lerp(col, float3(0.70, 0.68, 0.62) * back * (0.85 + 0.15 * step(0.5, frac(f.y * 40.0))), drop);
     }
     // from afar: rooms average out (as smaller mips would), no crawling speckle
-    float farK = smoothstep(0.12, 0.5, max(fwidth(f.x) * 0.5, fwidth(f.y)));
+    farK = smoothstep(0.12, 0.5, max(fwidth(f.x) * 0.5, fwidth(f.y)));
     float3 meanRoom = lerp(float3(0.50, 0.48, 0.44) * dayLight * 0.22, float3(1.0, 0.85, 0.65) * g_Window[1].y * 0.28, night);
     col = lerp(col, meanRoom, farK);
+    }
     // glass: tint (base colour = transmission), Fresnel mirror of the sky, sun glint
     float cosv = saturate(dot(-d, Ng));
     float F = 0.06 + 0.94 * pow(1.0 - cosv, 5.0);
     float3 r = reflect(d, Ng);
-    float3 env = SkyColor(float3(r.x, max(r.y, -0.2), r.z)) * (r.y < 0.0 ? 0.35 : 1.0);
+    float3 env = SkyColor(float3(r.x, max(r.y, -0.2), r.z)) * lerp(0.35, 1.0, smoothstep(-0.12, 0.08, r.y));  // soft horizon
     env += g_SunColor.rgb * g_SunDir.w * pow(saturate(dot(r, g_SunDir.xyz)), 600.0) * 6.0 * (1.0 - farK);
     float3 glassT = g_BaseColor.rgb;
     float3 color = col * pow(max(glassT, 1e-3), 2.0 - night) * (1.0 - F) + env * F * lerp(1.0, 0.25, night);

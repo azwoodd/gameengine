@@ -21,9 +21,9 @@ WINDOW_TYPES = ("residential", "living", "bedroom", "kitchen", "office", "shop",
 
 def window_record(w):
     """V1.5: the validated, normalised `window` block of a material (same limits as the runtime's Revision.cpp)."""
-    require(isinstance(w, dict) and set(w) == {"type", "room_depth_m", "room_width_m", "room_height_m",
-                                                "lit_fraction", "seed", "mapping"},
-            "window: type, room_depth_m, room_width_m, room_height_m, lit_fraction, seed, mapping")
+    require(isinstance(w, dict) and set(w) - {"picture"} == {"type", "room_depth_m", "room_width_m", "room_height_m",
+                                                             "lit_fraction", "seed", "mapping"},
+            "window: type, room_depth_m, room_width_m, room_height_m, lit_fraction, seed, mapping (and picture)")
     require(w["type"] in WINDOW_TYPES, f"window type: one of {', '.join(WINDOW_TYPES)}")
     require(w["mapping"] in ("uv", "world"), "window mapping: uv or world")
     def num(key, lo, hi):
@@ -32,9 +32,21 @@ def window_record(w):
         return round(v, 6)
     seed = w["seed"]
     require(isinstance(seed, int) and 0 <= seed <= 65535, "window seed: integer 0..65535")
-    return {"type": w["type"], "room_depth_m": num("room_depth_m", 1, 20), "room_width_m": num("room_width_m", 1, 20),
-            "room_height_m": num("room_height_m", 2, 8), "lit_fraction": num("lit_fraction", 0, 1), "seed": seed,
-            "mapping": w["mapping"]}
+    out = {"type": w["type"], "room_depth_m": num("room_depth_m", 1, 20), "room_width_m": num("room_width_m", 1, 20),
+           "room_height_m": num("room_height_m", 2, 8), "lit_fraction": num("lit_fraction", 0, 1), "seed": seed,
+           "mapping": w["mapping"]}
+    if "picture" in w:      # the base texture is a picture (or a grid of pictures) seen behind the glass
+        p = w["picture"]
+        require(isinstance(p, dict) and set(p) == {"columns", "rows", "depth", "projection"},
+                "window picture: columns, rows, depth, projection")
+        for key in ("columns", "rows"):
+            require(isinstance(p[key], int) and 1 <= p[key] <= 8, f"window picture {key}: integer 1..8")
+        depth = float(p["depth"])
+        require(0.1 <= depth <= 1.5, "window picture depth: 0.1..1.5")
+        require(p["projection"] in ("dome", "flat"), "window picture projection: dome or flat")
+        out["picture"] = {"columns": p["columns"], "rows": p["rows"], "depth": round(depth, 6),
+                          "projection": p["projection"]}
+    return out
 
 def compile_texture(ctx, role, maps, settings):
     """maps: {map name: Path}; settings: dict of tool options. Returns (dds bytes, report)."""
@@ -150,6 +162,7 @@ def compile_material(ctx, root, material):
     if material.get("window"):  # V1.5 native interior-mapped Window material (runtime shader, no textures)
         record["window"] = window_record(material["window"])
         require(record["alpha"] == "opaque", "window materials are opaque (the glass is shaded, not blended)")
+        require("picture" not in record["window"] or "base" in out, "window picture needs a base colour image")
     if material.get("uv_transforms"):  # V1.4: per-texture UV transforms (only when the textures' transforms differ)
         record["uv_transforms"] = {k: [[float(x) for x in row] for row in m] for k, m in material["uv_transforms"].items()}
     if material.get("emissive"):  # V1.2 ADR-021: optional, only written when non-zero (older records unchanged)

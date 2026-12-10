@@ -1,0 +1,371 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "debug_view": 2,
+        "do": "view",
+        "grid": false,
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 0.5256014000000001
+    },
+    {
+      "detail": {
+        "pos": [
+          0.4,
+          1.6,
+          -21.5
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 1.0367009
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 4.0477415
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\T1-template-square-on.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 5.0588546999999995
+    },
+    {
+      "detail": {
+        "pos": [
+          -2.49,
+          1.6,
+          -22.54
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 5.631067799999999
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\T2-template-from-left.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 6.6421491
+    },
+    {
+      "detail": {
+        "debug_view": 0,
+        "do": "view"
+      },
+      "do": "view",
+      "pass": true,
+      "t": 7.2143755999999994
+    },
+    {
+      "detail": {
+        "pos": [
+          -6.6,
+          1.7,
+          -22.15
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 7.7254612
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\S1-shop-from-left.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 8.736562199999998
+    },
+    {
+      "detail": {
+        "pos": [
+          -3.4,
+          1.7,
+          -21.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 9.308780599999999
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\S2-shop-square-on.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 10.319862599999999
+    },
+    {
+      "detail": {
+        "pos": [
+          -0.19,
+          1.7,
+          -22.15
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 10.8920938
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\S3-shop-from-right.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 11.903468499999999
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          3.5,
+          -13.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 12.4753669
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\D1-facade.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 13.4810182
+    },
+    {
+      "detail": {
+        "pos": [
+          -9.19,
+          3.5,
+          -16.79
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 14.053221599999999
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\D2-facade-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 15.06632
+    },
+    {
+      "detail": {
+        "pos": [
+          -1.6,
+          4.9,
+          -22.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 15.636414499999999
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\W1-small-square-on.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 16.6475349
+    },
+    {
+      "detail": {
+        "pos": [
+          0.97,
+          4.9,
+          -22.92
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 17.2197164
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\W2-small-from-right.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 18.230817899999998
+    },
+    {
+      "detail": {
+        "pos": [
+          11.28,
+          3.5,
+          -21.88
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 18.803024699999998
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\D3-grazing.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 19.814121
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          8.0,
+          14.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 20.3811032
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\D4-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 21.3918617
+    },
+    {
+      "detail": {
+        "do": "view",
+        "time": 22.5
+      },
+      "do": "view",
+      "pass": true,
+      "t": 21.964069199999997
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          3.5,
+          -13.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 22.4696255
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\N1-facade.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 23.980699899999998
+    },
+    {
+      "detail": {
+        "pos": [
+          -9.19,
+          3.5,
+          -16.79
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 24.5529144
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\window-picture3-d3d11\\N2-facade-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 25.5640102
+    },
+    {
+      "detail": {
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 26.1362135
+    },
+    {
+      "detail": {
+        "camera": [
+          -9.19,
+          3.5,
+          -16.79
+        ],
+        "culled": 0,
+        "focus_cell": [
+          -1,
+          0
+        ],
+        "free_camera": true,
+        "geographic_preview": {
+          "buildings": 0,
+          "coverage": 0.0,
+          "coverage_by_source": {},
+          "cull_lines": true,
+          "culled_line_tiles": 0,
+          "culled_lines": 0,
+          "enabled": true,
+          "error": "",
+          "evictions": 0,
+          "gpu_bytes": 0,
+          "loads": 0,
+          "peak_gpu_bytes": 0,
+          "resident": 0,
+          "resident_blocks": 0,
+          "resident_limit": 32,
+          "revision": "",
+          "show_blocks": true,
+          "size_km": 0,
+          "submitted_lines": 0,
+          "version": 1
+        },
+        "geometry_bytes": 957888,
+        "gpu_ms": 5.167961120605469,
+        "meshes_ready": 67,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 4,
+        "revision": "bcef99d2117b840561656e51b13dc9f0018903e15a53abd05e83ae87a276e895",
+        "selection": [],
+        "static_bodies": 76,
+        "texture_bytes": 5330528,
+        "visible": 9
+      },
+      "do": "status",
+      "pass": true,
+      "t": 26.6473199
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 27.158411299999997
+    }
+  ]
+}

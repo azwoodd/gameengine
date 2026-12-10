@@ -57,6 +57,6 @@ def assign(obj, faces, interior, mapping):
     for f in bm.faces:
         f.select = f.index in faces
     bmesh.update_edit_mesh(obj.data)
-    r = bpy.ops.bobbin.assign_window_material("EXEC_DEFAULT", interior=interior, mapping=mapping)
+    r = bpy.ops.bobbin.assign_window_material("EXEC_DEFAULT", style="drawn", interior=interior, mapping=mapping)
     bpy.ops.object.mode_set(mode="OBJECT")
     assert r == {"FINISHED"}, r

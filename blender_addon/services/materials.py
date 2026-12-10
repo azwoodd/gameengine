@@ -80,13 +80,18 @@ def window_of(settings):
     if not getattr(settings, "window", False):
         return None
     clamp = lambda v, lo, hi: round(min(max(float(v), lo), hi), 6)
-    return {"type": str(getattr(settings, "window_type", "residential")),
+    out = {"type": str(getattr(settings, "window_type", "residential")),
             "room_depth_m": clamp(getattr(settings, "window_depth", 4.5), 1.0, 20.0),
             "room_width_m": clamp(getattr(settings, "window_width", 3.6), 1.0, 20.0),
             "room_height_m": clamp(getattr(settings, "window_height", 2.8), 2.0, 8.0),
             "lit_fraction": clamp(getattr(settings, "window_lit", 0.55), 0.0, 1.0),
             "seed": int(getattr(settings, "window_seed", 0)) & 0xFFFF,
-            "mapping": str(getattr(settings, "window_mapping", "uv"))}
+           "mapping": str(getattr(settings, "window_mapping", "uv"))}
+    if getattr(settings, "window_picture", False):     # the Base Color image on a half-sphere behind the glass
+        out["picture"] = {"columns": int(settings.window_columns), "rows": int(settings.window_rows),
+                          "depth": clamp(settings.window_curve, 0.1, 1.5),
+                          "projection": str(settings.window_projection)}
+    return out
 
 
 def window_library_record(record, window):

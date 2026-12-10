@@ -1,0 +1,23 @@
+{"event": "start", "pid": 19936, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: assigned with the default settings
+PASS: default is one interior per window
+PASS: default shows a built-in picture, packed into the .blend
+PASS: small: one 0..1 square across the whole window
+PASS: small: upright, not mirrored
+PASS: mullioned: one 0..1 square across the whole window
+PASS: mullioned: upright, not mirrored
+PASS: triangles: one 0..1 square across the whole window
+PASS: triangles: upright, not mirrored
+PASS: wall keeps its own material and UVs
+PASS: world grid assigned
+PASS: world grid leaves every UV alone
+PASS: assigned in Object Mode
+PASS: object mode small: one 0..1 square across the whole window
+PASS: object mode small: upright, not mirrored
+PASS: object mode mullioned: one 0..1 square across the whole window
+PASS: object mode mullioned: upright, not mirrored
+PASS: object mode triangles: one 0..1 square across the whole window
+PASS: object mode triangles: upright, not mirrored
+PASS: object mode: wall UVs untouched
+PASS: window fit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 207265792, "group_cpu_seconds": 1.828125, "elapsed": 1.7235848999989685, "peak_sampled_system_cpu_percent": 13.25}

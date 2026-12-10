@@ -241,6 +241,16 @@ class BobbinMaterialSettings(bpy.types.PropertyGroup):
     window_mapping: EnumProperty(name="Rooms from", default="uv", items=[
         ("uv", "UV squares", "Each 0..1 UV square of a window face is one room (map each pane to 0..1)"),
         ("world", "World grid", "Rooms tile the facade every room width/height (any UVs)")])
+    window_picture: BoolProperty(name="Picture inside", default=False,
+                                 description="Show the Base Color image on a half-sphere behind the glass instead of "
+                                             "rooms drawn by the engine")
+    window_projection: EnumProperty(name="Picture is", default="dome", items=[
+        ("dome", "Fisheye art", "Made from the template in the add-on's textures/window folder"),
+        ("flat", "Ordinary picture", "A normal photo or drawing")])
+    window_columns: IntProperty(name="Pictures across", default=1, min=1, max=8)
+    window_rows: IntProperty(name="Pictures down", default=1, min=1, max=8)
+    window_curve: FloatProperty(name="Dome depth", default=0.6, min=0.1, max=1.5,
+                                description="How far back the half-sphere goes, relative to half the window")
 
 
 classes = (BobbinPreferences, BobbinTombstone, BobbinWorldSettings, BobbinObjectSettings, BobbinAssetSettings,

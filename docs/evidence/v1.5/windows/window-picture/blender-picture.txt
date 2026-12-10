@@ -1,0 +1,12 @@
+{"event": "start", "pid": 32820, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: 'Mixed' gives five windows picked together five different rooms (['BobbinWindow cafe', 'BobbinWindow kitchen', 'BobbinWindow living', 'BobbinWindow office', 'BobbinWindow shop'])
+PASS: a chosen room and an own picture get their own materials
+PASS: every window material published
+PASS: BobbinWindow cafe: picture record with its texture
+PASS: BobbinWindow living: picture record with its texture
+PASS: BobbinWindow office: picture record with its texture
+PASS: BobbinWindow shop: picture record with its texture
+PASS: BobbinWindow kitchen: picture record with its texture
+PASS: BobbinWindow template: picture record with its texture
+PASS: window picture bcef99d2117b840561656e51b13dc9f0018903e15a53abd05e83ae87a276e895
+{"event": "finished", "exit_code": 0, "peak_job_commit": 591757312, "group_cpu_seconds": 18.796875, "elapsed": 14.793650499996147, "peak_sampled_system_cpu_percent": 48.59}

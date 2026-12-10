@@ -66,8 +66,10 @@ class BOBBIN_PT_session(bpy.types.Panel):
         if editable and material is not None and material.bobbin.window:
             box = layout.box()
             box.label(text=material.name, icon="MATERIAL")
-            for name in ("window_type", "window_mapping", "window_width", "window_height", "window_depth",
-                         "window_lit", "window_seed"):
+            names = (("window_curve", "window_projection", "window_columns", "window_rows")
+                     if material.bobbin.window_picture else
+                     ("window_type", "window_width", "window_height", "window_depth"))
+            for name in names + ("window_mapping", "window_lit", "window_seed"):
                 box.prop(material.bobbin, name)
         layout.operator("bobbin.session_save", icon="FILE_TICK")
         layout.label(text="Keep every part; join new geometry into one")

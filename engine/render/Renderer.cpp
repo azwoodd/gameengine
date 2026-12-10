@@ -108,7 +108,7 @@ struct MaterialCB {
     float material[4];
     float uv[3][2][4] = {{{1, 0, 0, 0}, {0, 1, 0, 0}}, {{1, 0, 0, 0}, {0, 1, 0, 0}}, {{1, 0, 0, 0}, {0, 1, 0, 0}}};
     float variation[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};  // V1.4 Phase T.7 (all zero: no variation)
-    float window[2][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}};     // V1.5 Window material (WINDOW pipeline only)
+    float window[3][4] = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}};  // V1.5 Window material (WINDOW pipeline only)
 };
 struct TerrainCB {  // V1.3 ADR-024: MaterialCB followed by the layer factors (shader cbMaterial with TERRAIN=1)
     float base_color[4];
@@ -896,7 +896,7 @@ std::shared_ptr<GpuMaterial> Renderer::create_material(const MaterialDef& def, s
         for (int c = 0; c < 4; ++c) cb.variation[r][c] = def.variation[r][c];
     const bool window = def.window_material() && def.alpha == AlphaMode::Opaque && d_->pso_window;
     if (window)                          // V1.5 Window material
-        for (int r = 0; r < 2; ++r)
+        for (int r = 0; r < 3; ++r)
             for (int c = 0; c < 4; ++c) cb.window[r][c] = def.window[r][c];
     BufferDesc bd;
     bd.Name = "cbMaterial";

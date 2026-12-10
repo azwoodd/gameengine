@@ -1,0 +1,14 @@
+D3D11 vs D3D12, viewport only (RTX 3070), same world and script:
+T1-template-square-on    mean abs diff 0.000   pixels differing >8/255: 0
+T2-template-from-left    mean abs diff 0.000   pixels differing >8/255: 0
+S1-shop-from-left        mean abs diff 0.001   pixels differing >8/255: 0
+S2-shop-square-on        mean abs diff 0.000   pixels differing >8/255: 0
+S3-shop-from-right       mean abs diff 0.000   pixels differing >8/255: 0
+D1-facade                mean abs diff 0.000   pixels differing >8/255: 0
+D2-facade-oblique        mean abs diff 0.000   pixels differing >8/255: 0
+W1-small-square-on       mean abs diff 0.001   pixels differing >8/255: 0
+W2-small-from-right      mean abs diff 0.000   pixels differing >8/255: 0
+D3-grazing               mean abs diff 0.001   pixels differing >8/255: 1
+D4-far                   mean abs diff 0.001   pixels differing >8/255: 12
+N1-facade                mean abs diff 0.000   pixels differing >8/255: 0
+N2-facade-oblique        mean abs diff 0.086   pixels differing >8/255: 0
