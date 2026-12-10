@@ -1,5 +1,7 @@
 """The compiler's validation of a Window material's `window` record, with and without an interior picture."""
+import json
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -25,6 +27,38 @@ class WindowRecordTests(unittest.TestCase):
                     dict(good, depth=0.0), dict(good, depth=2.0), dict(good, projection="dome"), dict(good, extra=1)):
             with self.subTest(bad=bad), self.assertRaises(Exception):
                 textures.window_record(dict(DRAWN, picture=bad))
+
+
+class SurfaceListTests(unittest.TestCase):
+    """The engine, compiler, add-on and schemas each keep the surface names; collision stores the position."""
+
+    @staticmethod
+    def names(path, pattern):
+        block = re.search(pattern, (ROOT / path).read_text(encoding="utf-8"), re.S).group(1)
+        return re.findall(r'"([a-z_]+)"', block)
+
+    def test_every_list_has_the_engine_names(self):
+        engine = self.names("engine/assets/Payloads.cpp", r"kSurfaceNames[^{]*\{(.*?)\}")
+        self.assertIn("window", engine)
+        self.assertEqual(self.names("tools/assetc/payloads.py", r"\nSURFACES = \[(.*?)\]"), engine)
+        self.assertEqual(self.names("blender_addon/services/common.py", r"\nSURFACES = \((.*?)\)"), engine)
+        self.assertEqual(sorted(self.names("geo_worker/assemble.py", r"\nSURFACES = \{(.*?)\}")), sorted(engine))
+        for folder in ("schemas", "blender_addon/schemas"):
+            for name in ("revision.v3.schema.json", "source.v2.schema.json"):
+                found = []
+
+                def walk(node):
+                    if isinstance(node, dict):
+                        if "water_edge" in node.get("enum", []):
+                            found.append(node["enum"])
+                        for value in node.values():
+                            walk(value)
+                    elif isinstance(node, list):
+                        for value in node:
+                            walk(value)
+
+                walk(json.loads((ROOT / folder / name).read_text(encoding="utf-8")))
+                self.assertEqual(found, [engine], f"{folder}/{name}")
 
 
 if __name__ == "__main__":

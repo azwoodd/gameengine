@@ -440,9 +440,13 @@ def material_record(mat, names, engine_dir, source_dir, notes, extra=None):
         if "picture" in window and "base" not in images:
             raise ValueError(f"material {mat.name}: a Window picture needs an image on Base Color")
         record["window"] = window
+        record["surface"] = "window"
         record["alpha"] = "opaque"
         notes.append(f"{mat.name}: Window material ({window['type']}, rooms {window['room_width_m']} x "
                      f"{window['room_height_m']} x {window['room_depth_m']} m, {window['mapping']} mapping)")
+    elif settings.alpha == "opaque" and analysis.alpha_value < 0.999:
+        notes.append(f"{mat.name}: see-through in Blender (alpha {analysis.alpha_value:.2f}) but publishes SOLID; "
+                     "set its Alpha to Blend in the WorldBuilder material settings")
     notes.extend(analysis.notes)
     return mid, record, False
 

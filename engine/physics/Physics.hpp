@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace JPH {
 class PhysicsSystem;
@@ -65,6 +66,9 @@ public:
     void step(float dt);
 
     bool raycast(const DVec3& origin, const Vec3& dir_times_length, RayHit& hit, bool include_dynamic = true) const;
+    // V1.5 Studio: nearest static hit on a body that is not in `ignore`.
+    bool raycast_static(const DVec3& origin, const Vec3& dir_times_length, RayHit& hit,
+                        const std::vector<std::uint32_t>& ignore) const;
     // Sphere sweep; returns the fraction [0,1] of the sweep that is free.
     float sphere_cast(const DVec3& from, const Vec3& delta, float radius, std::uint32_t ignore_body = 0xffffffff) const;
     bool overlaps_capsule(const DVec3& center, float half_height, float radius, std::uint32_t ignore_body = 0xffffffff) const;

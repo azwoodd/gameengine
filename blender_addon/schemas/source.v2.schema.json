@@ -77,7 +77,8 @@
               "brick",
               "glass",
               "stone",
-              "water_edge"
+              "water_edge",
+              "window"
             ]
           },
           "max_size": {

@@ -111,7 +111,7 @@ COL1_MAX_MESH_VERTICES = 262_144
 COL1_MAX_MESH_INDICES = 1_572_864
 COL1_CONVEX_POINTS = (4, 256)
 SURFACES = ["default", "asphalt", "concrete", "cobble", "grass", "soil", "wood", "metal", "brick", "glass",
-            "stone", "water_edge"]
+            "stone", "water_edge", "window"]
 # A triangle is degenerate ("zero area") when |cross(b-a, c-a)| (twice its area, evaluated in float64 from the
 # stored float32 coordinates) is at most this many square metres. The compiler removes exactly these.
 DEGENERATE_TWICE_AREA_M2 = 1e-12

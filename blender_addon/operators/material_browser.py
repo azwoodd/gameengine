@@ -8,6 +8,7 @@ import os
 
 import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, PointerProperty, StringProperty
+from mathutils import Matrix
 
 from .. import properties
 from ..services import material_browser as MB
@@ -731,7 +732,7 @@ def window_material(name, interior, mapping):
         mat.bobbin.window = True
         mat.bobbin.window_type = interior
         mat.bobbin.window_mapping = mapping
-        mat.bobbin.surface = "glass"
+    mat.bobbin.surface = "window"
     return mat
 
 
@@ -751,7 +752,7 @@ def picture_material(name, image, columns, rows, depth, mapping):
         node.location = (bsdf.location.x - 320, bsdf.location.y)
         mat.node_tree.links.new(node.outputs["Color"], bsdf.inputs["Base Color"])
         mat.bobbin.window = mat.bobbin.window_picture = True
-        mat.bobbin.surface = "glass"
+    mat.bobbin.surface = "window"       # its own type: the interior is not glass (glass goes on its own pane)
     next(n for n in mat.node_tree.nodes if n.type == "TEX_IMAGE").image = image
     mat.bobbin.window_columns, mat.bobbin.window_rows = columns, rows
     mat.bobbin.window_curve = depth
@@ -841,21 +842,42 @@ class BOBBIN_OT_assign_window_material(bpy.types.Operator):
         return lambda found: [picture_material(f"BobbinWindow {kind}{suffix}", room_image(kind), 1, 1,
                                                self.depth, self.mapping) for kind in window_fit.mix(found, kinds)]
 
-    def _apply(self, bm, obj, faces, choose):
-        """Give every window among `faces` its material and, for one-per-window, its own UV square."""
-        mesh = obj.data
-        render = next((l.name for l in mesh.uv_layers if l.active_render), None)
-        found = window_fit.windows(faces, obj.matrix_world)
-        chosen = choose(found)                             # materials exist before any face points at them
+    @staticmethod
+    def _apply_stretch(obj):
+        """A flat window plane stretched to fit its opening cannot publish (placements need an even scale), so put the
+        scale into the mesh. Nothing visibly changes. Anything else is left alone."""
+        s, mesh = obj.scale, obj.data
+        flat = any(max(v.co[i] for v in mesh.vertices) - min(v.co[i] for v in mesh.vertices) < 1e-6 for i in range(3))
+        if max(s) - min(s) < 1e-5 or not flat or mesh.users != 1 or obj.modifiers or obj.children or mesh.shape_keys:
+            return
+        mesh.transform(Matrix.Diagonal((*s, 1.0)))
+        obj.scale = (1.0, 1.0, 1.0)
+
+    @staticmethod
+    def _collect(bm, obj, wanted):
+        """(object, UV layer, its windows). The layer is made first: adding one invalidates face references."""
+        render = next((l.name for l in obj.data.uv_layers if l.active_render), None)
         layer = (bm.loops.layers.uv.get(render) if render else None) or bm.loops.layers.uv.verify()
-        for window, mat in zip(found, chosen):
-            if mat.name not in mesh.materials:
-                mesh.materials.append(mat)
-            slot = list(mesh.materials).index(mat)
-            for face in window[0]:
-                face.material_index = slot
-            if self.mapping == "uv" and self.fit:
-                window_fit.fit(window, layer)
+        return obj, layer, window_fit.windows([f for f in bm.faces if wanted(f)], obj.matrix_world)
+
+    def _apply(self, parts, choose):
+        """Give every window its material and, for one-per-window, its own UV square. Rooms are chosen across all the
+        objects together, so a row of separate window planes gets different ones."""
+        found = [window for _, _, mine in parts for window in mine]
+        if not found:
+            return 0
+        chosen = iter(choose(found))                       # materials exist before any face points at them
+        for obj, layer, mine in parts:
+            mesh = obj.data
+            for window in mine:
+                mat = next(chosen)
+                if mat.name not in mesh.materials:
+                    mesh.materials.append(mat)
+                slot = list(mesh.materials).index(mat)
+                for face in window[0]:
+                    face.material_index = slot
+                if self.mapping == "uv" and self.fit:
+                    window_fit.fit(window, layer)
         return len(found)
 
     def execute(self, context):
@@ -867,26 +889,33 @@ class BOBBIN_OT_assign_window_material(bpy.types.Operator):
             return {"CANCELLED"}
         if context.mode == "EDIT_MESH":
             obj = context.object
-            bm = bmesh.from_edit_mesh(obj.data)
-            faces = [f for f in bm.faces if f.select]
-            if not faces:
+            bm = bmesh.from_edit_mesh(obj.data)                # keep this reference: its faces die with it
+            count = self._apply([self._collect(bm, obj, lambda f: f.select)], choose)
+            if not count:
                 self.report({"WARNING"}, "Select the window faces first")
                 return {"CANCELLED"}
-            count = self._apply(bm, obj, faces, choose)
             bmesh.update_edit_mesh(obj.data)
         else:
-            count, done = 0, set()
+            parts, meshes, done = [], [], set()
             for obj in context.selected_objects:
-                if obj.type != "MESH" or not obj.material_slots or obj.data.name in done:
+                if obj.type != "MESH" or obj.data.name in done:
                     continue
                 done.add(obj.data.name)
                 bm = bmesh.new()
                 bm.from_mesh(obj.data)
-                faces = [f for f in bm.faces if f.material_index == obj.active_material_index]
-                count += self._apply(bm, obj, faces, choose)
-                bm.to_mesh(obj.data)
+                meshes.append((bm, obj))
+                # an object with no material yet (a new plane): the whole of it is the window
+                parts.append(self._collect(bm, obj, lambda f, o=obj: not o.material_slots
+                                           or f.material_index == o.active_material_index))
+            count = self._apply(parts, choose)
+            for (bm, obj), (_, _, mine) in zip(meshes, parts):
+                whole = sum(len(window[0]) for window in mine) == len(bm.faces)
+                if count:
+                    bm.to_mesh(obj.data)
+                    obj.data.update()
                 bm.free()
-                obj.data.update()
+                if count and whole:
+                    self._apply_stretch(obj)
             if not count:
                 self.report({"WARNING"}, "No faces use the active material slot of the selected meshes")
                 return {"CANCELLED"}

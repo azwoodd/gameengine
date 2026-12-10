@@ -165,7 +165,7 @@ class COL1Validator(unittest.TestCase):
             "magic": b"COL2" + good[4:],
             "version": patched(good, 4, "<I", 2),
             "kind": patched(good, 8, "<I", 4),
-            "surface": patched(good, 20, "<I", 12),
+            "surface": patched(good, 20, "<I", 13),
             "reserved": patched(good, 60, "<I", 1),
             "nan aabb": patched(good, 24, "<f", math.nan),
             "min > max": patched(good, 24, "<f", 9.0),

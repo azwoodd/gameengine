@@ -148,7 +148,7 @@ MeshData parse_mesh(ByteSpan payload) {
 }
 
 static const char* kSurfaceNames[] = {"default", "asphalt", "concrete", "cobble", "grass", "soil",
-                                      "wood", "metal", "brick", "glass", "stone", "water_edge"};
+                                      "wood", "metal", "brick", "glass", "stone", "water_edge", "window"};
 const char* surface_name(Surface s) {
     auto i = std::uint32_t(s);
     return i < std::uint32_t(Surface::Count) ? kSurfaceNames[i] : "default";

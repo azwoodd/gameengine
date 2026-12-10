@@ -21,7 +21,7 @@ sys.path.insert(0, str(HERE))
 
 from common import FALLBACK_COLOURS, MATERIALS, material_id, stable_id  # noqa: E402
 
-SURFACES = {"default", "asphalt", "concrete", "cobble", "grass", "soil", "wood", "metal", "brick", "glass",
+SURFACES = {"window", "default", "asphalt", "concrete", "cobble", "grass", "soil", "wood", "metal", "brick", "glass",
             "stone", "water_edge"}
 SURFACE_FALLBACK = {"sandstone": "stone", "slate": "stone", "pavement": "concrete"}
 SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")

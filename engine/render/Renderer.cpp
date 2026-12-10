@@ -564,7 +564,8 @@ bool Renderer::Impl::create_pipelines() {
         GraphicsPipelineStateCreateInfo ci;
         base_pipeline(ci, "mesh window");
         ci.GraphicsPipeline.InputLayout = {mesh_layout, 8};
-        ci.GraphicsPipeline.RasterizerDesc.CullMode = CULL_MODE_BACK;
+        // both sides: a hand-placed window plane works whichever way it was stood up (the shader turns it to the viewer)
+        ci.GraphicsPipeline.RasterizerDesc.CullMode = CULL_MODE_NONE;
         ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = True;
         ci.pVS = vs_mesh;
         ci.pPS = ps_window;

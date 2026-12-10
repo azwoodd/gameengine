@@ -6,7 +6,15 @@ tint, sky reflection and day/night lighting are added by the engine.
 
 ## Using it (WorldBuilder)
 
-1. Select the window faces (Edit Mode), or the objects with the window material slot active (Object Mode).
+The intended way: **Add > Mesh > Plane**, stand it up, put it in the window opening, assign. The half-sphere exists
+only in the engine; in Blender it stays a flat plane. Which way the plane faces or is turned does not matter: the
+engine draws the room upright from whichever side you look. (A building you can walk into would therefore show the
+room from inside too; leave windows of enterable buildings as ordinary glass.)
+
+For glass in front, make your own pane with an ordinary see-through material a few centimetres in front of the
+plane. It publishes as **glass**; the plane's material publishes as its own surface type, **window**.
+
+1. Select the window planes (Object Mode), or faces of a mesh (Edit Mode, or the window material slot active).
 2. WorldBuilder > Materials > **Assign Window material**, then OK. The defaults give each window a different
    built-in room (living room, bedroom, kitchen, office, shop, cafe).
 3. **Publish Selected (Delta)**: the running engine hot-reloads and shows the rooms.
@@ -20,6 +28,15 @@ goes, default 0.6 of half the window). In the material panel afterwards: depth, 
 at night, seed. The Base Color image is the picture.
 
 Not seeing depth? The Blender viewport shows the flat picture; the depth only appears in the engine.
+
+### Glass in front
+
+Model your own pane a few centimetres in front of the window plane and give it a see-through material.
+
+- The library **glass** material works as it is (it publishes see-through, surface type glass). It is fairly heavy
+  (60 % solid) and greys the room a little.
+- For a clearer pane make your own material and set **Alpha: Blend** in WorldBuilder's material settings. A material
+  that is see-through in Blender but left on Alpha: Opaque publishes solid and hides the room; publishing now says so.
 
 ## Making your own pictures
 
@@ -74,6 +91,13 @@ position, so they are stable as the camera moves. D3D11 and D3D12; ordinary mate
 
 Seen while testing: striped shadows on walls almost edge-on to the sun (existing shadow rendering, not this
 material). Not fixed.
+
+## Verified (2026-12-10, planes and glass)
+
+`tests/blender_window_picture.py` 22 checks and `tests/studio/window_picture.json` 39/39 steps on D3D11 and D3D12,
+0 warnings: three new planes (facing out, facing in, turned a quarter) each draw the room upright and unmirrored;
+library and hand-made glass publish as glass in front of them. `tests/blender_window_fit.py` 21 checks.
+Evidence: `docs/evidence/v1.5/windows/window-planes/`.
 
 ## Verified earlier (drawn rooms)
 

@@ -595,6 +595,20 @@ float4 WindowShade(PSIn i, bool frontFace)
         float3 corner = Pw - dPdu * frac(i.UV.x) - dPdv * frac(i.UV.y);  // the pane's UV origin, stable per pane
         float3 q = floor(corner * 2.0 + 0.5);
         id = float2(q.x + q.y * 0.37, q.z + q.y * 1.91);
+        if (picture) {
+            // A room is always upright and unmirrored for whoever looks at it, however the plane was stood up, turned or
+            // mapped: take right and up from the world, not from which way the UVs happen to run.
+            float3 du = dPdu / max(size.x, 1e-6), dv = dPdv / max(size.y, 1e-6);
+            bool sideways = abs(dot(du, up)) > abs(dot(du, T));          // u runs up the wall and v across it
+            float3 across = sideways ? dv : du, upward = sideways ? du : dv;
+            float2 uv01 = frac(i.UV);
+            float2 c = sideways ? uv01.yx : uv01;
+            float2 s = float2(dot(across, T) < 0.0 ? -1.0 : 1.0, dot(upward, up) < 0.0 ? -1.0 : 1.0);
+            f = float2(s.x > 0.0 ? c.x : 1.0 - c.x, s.y > 0.0 ? c.y : 1.0 - c.y);
+            fx = (sideways ? dUx.yx : dUx) * s;
+            fy = (sideways ? dUy.yx : dUy) * s;
+            pane = sideways ? size.yx : size;
+        }
         float sill = (room.y - pane.y) * 0.7;
         ro = float3(0.5 + (f.x - 0.5) * pane.x / room.x, (sill + f.y * pane.y) / room.y, 0.0);
     }

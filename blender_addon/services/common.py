@@ -11,7 +11,7 @@ import uuid
 
 FEATURE_LISTS = ("spawns", "water", "interiors", "doors", "vehicles", "roads")
 SURFACES = ("default", "asphalt", "concrete", "cobble", "grass", "soil", "wood", "metal", "brick", "glass",
-            "stone", "water_edge")
+            "stone", "water_edge", "window")
 COLLISION_MODES = ("mesh", "convex", "box", "none")
 SEGMENT = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.-]*")
 DIGEST = re.compile(r"[0-9a-f]{64}")

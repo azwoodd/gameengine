@@ -1,0 +1,431 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "debug_view": 2,
+        "do": "view",
+        "grid": false,
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 0.5179246000000001
+    },
+    {
+      "detail": {
+        "pos": [
+          0.4,
+          1.6,
+          -21.5
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 1.0286833000000002
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.0
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 4.0397417
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\T1-grid-square-on.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 5.0508205
+    },
+    {
+      "detail": {
+        "pos": [
+          -2.49,
+          1.6,
+          -22.54
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 5.628608000000001
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\T2-grid-from-left.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 6.6397371000000005
+    },
+    {
+      "detail": {
+        "debug_view": 0,
+        "do": "view"
+      },
+      "do": "view",
+      "pass": true,
+      "t": 7.2230024
+    },
+    {
+      "detail": {
+        "pos": [
+          -6.6,
+          1.7,
+          -22.15
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 7.7341107000000004
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\S1-shop-from-left.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 8.745195
+    },
+    {
+      "detail": {
+        "pos": [
+          -3.4,
+          1.7,
+          -21.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 9.328519100000001
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\S2-shop-square-on.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 10.3396097
+    },
+    {
+      "detail": {
+        "pos": [
+          -0.19,
+          1.7,
+          -22.15
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 10.9229368
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\S3-shop-from-right.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 11.934024200000001
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          3.5,
+          -13.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 12.5173404
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\D1-facade.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 13.528432200000001
+    },
+    {
+      "detail": {
+        "pos": [
+          -9.19,
+          3.5,
+          -16.79
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 14.1006377
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\D2-facade-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 15.111735300000001
+    },
+    {
+      "detail": {
+        "pos": [
+          -1.6,
+          4.9,
+          -22.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 15.6839385
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\W1-small-square-on.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 16.695040000000002
+    },
+    {
+      "detail": {
+        "pos": [
+          0.97,
+          4.9,
+          -22.92
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 17.283911200000002
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\W2-small-from-right.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 18.294991000000003
+    },
+    {
+      "detail": {
+        "pos": [
+          11.28,
+          3.5,
+          -21.88
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 18.8727857
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\D3-grazing.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 19.883835200000004
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          8.0,
+          14.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 20.456052500000002
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\D4-far.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 21.467166400000004
+    },
+    {
+      "detail": {
+        "pos": [
+          -4.0,
+          6.4,
+          -23.47
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 22.039364000000003
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\P1-plane-facing-out.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 23.050470200000003
+    },
+    {
+      "detail": {
+        "pos": [
+          0.0,
+          6.4,
+          -23.47
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 23.628225900000004
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\P2-plane-facing-in.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 24.639326200000003
+    },
+    {
+      "detail": {
+        "pos": [
+          4.0,
+          6.4,
+          -23.47
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 25.211506600000003
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\P3-plane-turned.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 26.222628000000004
+    },
+    {
+      "detail": {
+        "do": "view",
+        "time": 22.5
+      },
+      "do": "view",
+      "pass": true,
+      "t": 26.794829300000004
+    },
+    {
+      "detail": {
+        "pos": [
+          0,
+          3.5,
+          -13.0
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 27.305930600000003
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\N1-facade.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 28.817003600000003
+    },
+    {
+      "detail": {
+        "pos": [
+          -9.19,
+          3.5,
+          -16.79
+        ]
+      },
+      "do": "camera",
+      "pass": true,
+      "t": 29.389231000000002
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\AppData\\Local\\Temp\\claude\\s\\882340074503\\scratchpad\\art\\wp8-d3d11\\N2-facade-oblique.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 30.400314500000004
+    },
+    {
+      "detail": {
+        "do": "view",
+        "time": 13.0
+      },
+      "do": "view",
+      "pass": true,
+      "t": 30.972535200000003
+    },
+    {
+      "detail": {
+        "camera": [
+          -9.19,
+          3.5,
+          -16.79
+        ],
+        "culled": 0,
+        "focus_cell": [
+          -1,
+          0
+        ],
+        "free_camera": true,
+        "geographic_preview": {
+          "buildings": 0,
+          "coverage": 0.0,
+          "coverage_by_source": {},
+          "cull_lines": true,
+          "culled_line_tiles": 0,
+          "culled_lines": 0,
+          "enabled": true,
+          "error": "",
+          "evictions": 0,
+          "gpu_bytes": 0,
+          "loads": 0,
+          "peak_gpu_bytes": 0,
+          "resident": 0,
+          "resident_blocks": 0,
+          "resident_limit": 32,
+          "revision": "",
+          "show_blocks": true,
+          "size_km": 0,
+          "submitted_lines": 0,
+          "version": 1
+        },
+        "geometry_bytes": 958752,
+        "gpu_ms": 4.0264129638671875,
+        "meshes_ready": 70,
+        "pending_meshes": 0,
+        "play": false,
+        "render_cells": 4,
+        "revision": "716bcbdf40163ad9025d2fdfc5eaeac6f7bf466565d45eb71724c8a345cc6b97",
+        "selection": [],
+        "static_bodies": 81,
+        "texture_bytes": 1922576,
+        "visible": 14
+      },
+      "do": "status",
+      "pass": true,
+      "t": 31.483615900000004
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 31.9947212
+    }
+  ]
+}

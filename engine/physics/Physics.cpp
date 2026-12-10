@@ -22,6 +22,7 @@
 #include <Jolt/Physics/PhysicsSystem.h>
 #include <Jolt/RegisterTypes.h>
 
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 
@@ -112,6 +113,15 @@ public:
 private:
     std::uint32_t id_;
 };
+class IgnoreBodies final : public JPH::BodyFilter {
+public:
+    explicit IgnoreBodies(const std::vector<std::uint32_t>& ids) : ids_(ids) {}
+    bool ShouldCollide(const JPH::BodyID& b) const override {
+        return std::find(ids_.begin(), ids_.end(), b.GetIndexAndSequenceNumber()) == ids_.end();
+    }
+private:
+    const std::vector<std::uint32_t>& ids_;
+};
 
 JPH::RVec3 to_j(const DVec3& v) { return JPH::RVec3(v.x, v.y, v.z); }
 JPH::Quat to_j(const Quat& q) { return JPH::Quat(q.x, q.y, q.z, q.w).Normalized(); }
@@ -138,7 +148,8 @@ float surface_friction(Surface s) {
         case Surface::Wood: return 0.7f;
         case Surface::Metal: return 0.5f;
         case Surface::Brick: return 0.8f;
-        case Surface::Glass: return 0.3f;
+        case Surface::Glass:
+        case Surface::Window: return 0.3f;
         case Surface::Stone: return 0.8f;
         case Surface::WaterEdge: return 0.6f;
         default: return 0.7f;
@@ -279,6 +290,20 @@ bool PhysicsWorld::raycast(const DVec3& origin, const Vec3& dir, RayHit& hit, bo
         hit.normal = {n.GetX(), n.GetY(), n.GetZ()};
         hit.user = lock.GetBody().GetUserData();
     }
+    return true;
+}
+
+bool PhysicsWorld::raycast_static(const DVec3& origin, const Vec3& dir, RayHit& hit,
+                                  const std::vector<std::uint32_t>& ignore) const {
+    JPH::RRayCast ray{to_j(origin), JPH::Vec3(dir.x, dir.y, dir.z)};
+    JPH::RayCastResult r;
+    StaticOnlyLayer filter(false);
+    IgnoreBodies bodies(ignore);
+    if (!d_->system->GetNarrowPhaseQuery().CastRay(ray, r, {}, filter, bodies)) return false;
+    JPH::RVec3 p = ray.GetPointOnRay(r.mFraction);
+    hit.distance = r.mFraction * double(length(dir));
+    hit.point = {p.GetX(), p.GetY(), p.GetZ()};
+    hit.body = r.mBodyID.GetIndexAndSequenceNumber();
     return true;
 }
 

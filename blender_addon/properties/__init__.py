@@ -12,7 +12,7 @@ ADDON_PACKAGE = __package__.rpartition(".")[0]
 
 SURFACE_ITEMS = [(s, s.replace("_", " ").title(), "") for s in
                  ("default", "asphalt", "concrete", "cobble", "grass", "soil", "wood", "metal", "brick", "glass",
-                  "stone", "water_edge")]
+                  "stone", "water_edge", "window")]
 
 
 def _abs(value):

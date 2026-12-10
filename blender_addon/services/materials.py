@@ -103,6 +103,7 @@ def window_library_record(record, window):
     out["id"] = str(uuid.uuid5(uuid.UUID(record["id"]), "window:" + key))
     out["name"] = f"{record['name']}_window{hashlib.sha256(key.encode()).hexdigest()[:6]}"
     out["window"] = dict(window)
+    out["surface"] = "window"
     out["alpha"] = "opaque"
     return out
 

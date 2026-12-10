@@ -36,7 +36,7 @@ LIBRARY_CATEGORY = {
     "grass": "GROUND", "soil": "GROUND", "gravel": "GROUND", "rock": "GROUND", "foliage": "GROUND",
     "water_edge": "GROUND",
     "asphalt": "ROAD", "concrete": "ROAD", "pavement": "ROAD", "cobble": "ROAD",
-    "brick": "BUILDING", "sandstone": "BUILDING", "slate": "BUILDING", "wood": "BUILDING", "glass": "BUILDING",
+    "brick": "BUILDING", "sandstone": "BUILDING", "slate": "BUILDING", "wood": "BUILDING", "glass": "BUILDING", "window": "BUILDING",
     "metal": "BUILDING", "stone": "BUILDING",
     "lamp_glow": "LIGHT", "window_lit": "LIGHT",
 }

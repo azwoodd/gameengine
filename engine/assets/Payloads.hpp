@@ -47,7 +47,7 @@ MeshData parse_mesh(ByteSpan payload);  // dispatch on magic
 
 enum class CollisionKind : std::uint32_t { Mesh = 1, Convex = 2, Box = 3 };
 enum class Surface : std::uint32_t {
-    Default = 0, Asphalt, Concrete, Cobble, Grass, Soil, Wood, Metal, Brick, Glass, Stone, WaterEdge, Count
+    Default = 0, Asphalt, Concrete, Cobble, Grass, Soil, Wood, Metal, Brick, Glass, Stone, WaterEdge, Window, Count
 };
 const char* surface_name(Surface s);
 Surface surface_from_name(const std::string& s);
