@@ -100,6 +100,13 @@ check(abs(bpy.data.objects["Cube B"].location.y - 10) < 1e-5 and abs(copies[0].l
       "the original stays, the copy is where Studio put it")
 copy_id = copies[0][PLACEMENT]
 check(set(o.get(PLACEMENT) for o in bpy.context.selected_objects) == {ids["C"], copy_id}, "moved and copied selected")
+from blender_addon.services import mcp_inbox  # noqa: E402
+try:
+    mcp_inbox.handle(bpy.context, WORLD, "publish_selected", {"placements": [ids["C"], copy_id]})
+    refused = False
+except ValueError as exc:
+    refused = "deletion" in str(exc)
+check(refused, "an engine MCP publish that does not name the pending Studio deletion is refused")
 head, after = publish(scope="SELECTED", mode="DELTA")
 check(ids["A"] not in after and copy_id in after and ids["B"] in after, "published: A gone, copy added, B kept")
 check(ids["D"] in after, "the unrelated pending deletion is not swept in")

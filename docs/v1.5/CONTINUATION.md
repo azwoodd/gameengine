@@ -206,3 +206,6 @@ All on `bobbinmill/v1.5`, committed and pushed. Read `LATER.md` for what is deli
 Verification at this checkpoint: ctest 5/5; Python 529 tests with only the pre-existing/missing-asset failures listed
 in `LATER.md`; Studio scripts on D3D11 and D3D12 (usability, group and phase-B editing, window pictures, window
 picker); live MCP chain (Studio, WorldBuilder, publish one object, roll back, acknowledge).
+
+## 2026-12-10 late checkpoint
+Done and pushed: staged delete and duplicate, group pivot choice (see STUDIO.md). Next: the road work in LATER.md.

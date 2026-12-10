@@ -3,13 +3,12 @@
 Not done in this pass, or worth improving. Roughly in order of usefulness.
 
 ## Not done from the takeover brief
-- **Staged delete and duplicate in Studio.** Design: Del stages a hidden preview; studio_edits.json v2 adds
-  {"op":"delete"} (keep v1 for transforms only); WorldBuilder apply checks the transform and records a tombstone like
-  Delete From World, included by Publish Selected (it currently drops tombstones). Duplicate: "Copy to here" stages a
-  copy and returns the original; WorldBuilder apply copies the object with a new placement ID.
-- Pivot options (individual origins, active object, cursor).
-- Roads: bridge approaches, terrain transitions, foundations. Duke Street's two clearance findings remain (gameplay
-  defaults, not certified limits).
+- Roads: bridge approaches, terrain transitions, foundations (not started). Duke Street's two clearance
+  findings remain (gameplay defaults, not certified limits).
+- Pivot at a placeable 3D cursor (centre, active and each are done).
+- A staged copy cannot be picked or moved before publishing.
+- A Studio deletion applied in Blender stays marked for Publish Selected until published or undone, even
+  after saving and reopening; the publish notes say how many are included. Consider asking first.
 - Rendering/optimisation beyond the D3D12 parity check; nothing was measured for speed.
 
 ## Windows

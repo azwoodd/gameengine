@@ -118,6 +118,10 @@ def handle(context, root, kind, args):
         if expect is not None and (not isinstance(expect, str) or active(root) != expect):
             raise ValueError("the active revision changed: validate again before publishing")
         gone = {s.target for s in context.scene.bobbin_world.deletions if s.approved}
+        unnamed = sorted(gone - set(ids))   # a request publishes only what it names
+        if unnamed:
+            raise ValueError(f"{len(unnamed)} Studio deletion(s) are pending and would publish too: name them in "
+                             f"placements as well, or undo them in Blender: {unnamed[:3]}")
         objects, missing = _objects_for(context, [i for i in ids if i not in gone])
         if missing:
             raise ValueError(f"{len(missing)} placement(s) not in the open scene: {missing[:3]}")

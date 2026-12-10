@@ -62,10 +62,10 @@ isolated session > Import preview > Apply > Publish Selected (Delta).
 - Both go through Send edits to WorldBuilder like a move. **Apply Studio edits** removes the deleted objects (each
   recorded as a deletion) and creates the copies with new identities on the same mesh. **Publish Selected (Delta)**
   includes the deletions applied from Studio; deletions made by hand in Blender still wait for Publish Collection /
-  All, as before.
+  All, as before. An engine MCP publish must name every pending Studio deletion or it is refused.
 - Ctrl+Z in Blender after Apply restores the objects and removes the recorded deletions.
 
-Verified 2026-12-10: `tests/blender_studio_delete_duplicate.py` (14 checks, then 4 on a Studio-written request),
+Verified 2026-12-10: `tests/blender_studio_delete_duplicate.py` (15 checks, then 4 on a Studio-written request),
 `tests/studio_delete_duplicate.py` 28/28 on D3D11 and D3D12, both new MCP tools against a live Studio; Phase B 54/54,
 group building 46/46 and selection 36/36 re-run on D3D11. Blender's own Ctrl+Z after Apply was not exercised.
 
@@ -109,3 +109,8 @@ injected mouse move/rotate/scale, one undo each, and centre-preservation asserti
 Initial 2 m mouse movement at this building-wide zoom spanned only two pixels and missed the distance tolerance
 (1.796 m); exact mathematics passed. The mouse test now requests 20 m (20.015 m measured) without widening
 its tolerance. No publish. D3D12 and broad Phase B re-run pending. Test: tests/studio/offset_building_pivot.json.
+
+## Group pivot (2026-12-10)
+Toolbar **Pivot** cycles what a group turns and scales about: its centre (default), the active (last picked)
+object, or each object's own centre. Remembered per world. `tests/studio_pivot_modes.py` passes on D3D11 and D3D12;
+Phase B 54/54, group building 46/46 and offset pivot 17/17 re-run on D3D11.
