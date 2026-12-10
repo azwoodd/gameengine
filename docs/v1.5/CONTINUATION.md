@@ -209,3 +209,6 @@ picker); live MCP chain (Studio, WorldBuilder, publish one object, roll back, ac
 
 ## 2026-12-10 late checkpoint
 Done and pushed: staged delete and duplicate, group pivot choice (see STUDIO.md). Next: the road work in LATER.md.
+
+## 2026-12-10 — Greater Manchester terrain acquisition
+User requested a separate complete playable county terrain world. Boundary-Line union of all ten boroughs verified; aligned BNG bounds [351500,381000,406250,421250], 35,259 logical chunks. All 30 required OS Terrain 50 tiles acquired and verified, nine reused. Resume verified; three source integrity tests pass. See GREATER_MANCHESTER_TERRAIN.md for measured acquisition evidence and remaining gates. No Castlefield source/store changes; current immutable starting revision b0ce5ad01e820d75e823f99f979cb383716b3f66280efd9068101d8ad066a076. Continue small playable expansion before regional/full generation. All resource safeguards remain enabled.

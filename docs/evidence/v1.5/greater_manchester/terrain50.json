@@ -1,0 +1,286 @@
+{
+ "source": "OS Terrain 50",
+ "url": "https://omseprd1stdstordownload.blob.core.windows.net/downloads/Terrain50/2026-07/allGB/ASCII%20Grid%20and%20GML/terr50_gagg_gb.zip",
+ "release": "2026-07",
+ "archive_bytes": 161706566,
+ "licence": "Contains OS data (c) Crown copyright and database right. Open Government Licence v3.0. OS Terrain 50, 50 m grid, heights in metres above Ordnance Datum Newlyn.",
+ "bounds_bng": [
+  351500,
+  381000,
+  406250,
+  421250
+ ],
+ "tiles": [
+  {
+   "ref": "SJ58",
+   "member": "data/sj/sj58_OST50GRID_20260529.zip",
+   "asc": "SJ58.asc",
+   "sha256": "2e0edf3e4c2e5db10fe32418856f88f22021c64b3a3f33239a187539395d1810",
+   "zip_crc32": 2136260069,
+   "llx": 350000,
+   "lly": 380000
+  },
+  {
+   "ref": "SJ59",
+   "member": "data/sj/sj59_OST50GRID_20260529.zip",
+   "asc": "SJ59.asc",
+   "sha256": "4d8f69e72e15e9a562b1577d8ca88ad2134d625ae599a37c1e3ff80f94cb3b03",
+   "zip_crc32": 1462317446,
+   "llx": 350000,
+   "lly": 390000
+  },
+  {
+   "ref": "SD50",
+   "member": "data/sd/sd50_OST50GRID_20260529.zip",
+   "asc": "SD50.asc",
+   "sha256": "525d4dc21a65d34c6f8b883012d322cc4ce59008ec87c5a1e6a5d94cf150e3c5",
+   "zip_crc32": 1820057174,
+   "llx": 350000,
+   "lly": 400000
+  },
+  {
+   "ref": "SD51",
+   "member": "data/sd/sd51_OST50GRID_20260529.zip",
+   "asc": "SD51.asc",
+   "sha256": "19900aa065669306aef97d7d52fc97680d9cfd686c07882eb572eef3580f3c43",
+   "zip_crc32": 2753122634,
+   "llx": 350000,
+   "lly": 410000
+  },
+  {
+   "ref": "SD52",
+   "member": "data/sd/sd52_OST50GRID_20260529.zip",
+   "asc": "SD52.asc",
+   "sha256": "c9ae90a01d1ab4940aaf9d201c136b508bdc7c833db79b17d0d6994c669a4299",
+   "zip_crc32": 147197390,
+   "llx": 350000,
+   "lly": 420000
+  },
+  {
+   "ref": "SJ68",
+   "member": "data/sj/sj68_OST50GRID_20260529.zip",
+   "asc": "SJ68.asc",
+   "sha256": "e0247fc95d055fe9e999e8262eb4ba5616fc1c782e7bb4b7b1a94dfc587092da",
+   "zip_crc32": 3546229722,
+   "llx": 360000,
+   "lly": 380000
+  },
+  {
+   "ref": "SJ69",
+   "member": "data/sj/sj69_OST50GRID_20260529.zip",
+   "asc": "SJ69.asc",
+   "sha256": "412f98ee5dbcd7c668044cfd7a7b971efcd70ca333e730d5ee78f2b36f6f2d00",
+   "zip_crc32": 4105072462,
+   "llx": 360000,
+   "lly": 390000
+  },
+  {
+   "ref": "SD60",
+   "member": "data/sd/sd60_OST50GRID_20260529.zip",
+   "asc": "SD60.asc",
+   "sha256": "7dc90ab316095d85e65362ed45725a49bbe9fbcca1f29adfdc8c90a96c698073",
+   "zip_crc32": 1496086587,
+   "llx": 360000,
+   "lly": 400000
+  },
+  {
+   "ref": "SD61",
+   "member": "data/sd/sd61_OST50GRID_20260529.zip",
+   "asc": "SD61.asc",
+   "sha256": "7aeb5672bb84e299d2a6c3cc55c6a734c2d2645c91bd7eab1d7379113cec691b",
+   "zip_crc32": 3540897188,
+   "llx": 360000,
+   "lly": 410000
+  },
+  {
+   "ref": "SD62",
+   "member": "data/sd/sd62_OST50GRID_20260529.zip",
+   "asc": "SD62.asc",
+   "sha256": "22c3690aeb1cb2950f70cd192f4b56c1e06e4629f22e29d8da06da291b938bf8",
+   "zip_crc32": 2005849728,
+   "llx": 360000,
+   "lly": 420000
+  },
+  {
+   "ref": "SJ78",
+   "member": "data/sj/sj78_OST50GRID_20260529.zip",
+   "asc": "SJ78.asc",
+   "sha256": "e6f20bbce9edc8726dc3c43a36d3bf906d6e454f4fe1a3d65022e5928f012719",
+   "zip_crc32": 2528269520,
+   "llx": 370000,
+   "lly": 380000
+  },
+  {
+   "ref": "SJ79",
+   "member": "data/sj/sj79_OST50GRID_20260529.zip",
+   "asc": "SJ79.asc",
+   "sha256": "3f3e0eea9482f79da9f1fe9806132b958fa45f667a537891b533868167843120",
+   "zip_crc32": 843687890,
+   "llx": 370000,
+   "lly": 390000
+  },
+  {
+   "ref": "SD70",
+   "member": "data/sd/sd70_OST50GRID_20260529.zip",
+   "asc": "SD70.asc",
+   "sha256": "cd8c75f07b39cc3c843c2dc41318232b3a4e93e5a04287aeb280588f281ac9c8",
+   "zip_crc32": 1660754232,
+   "llx": 370000,
+   "lly": 400000
+  },
+  {
+   "ref": "SD71",
+   "member": "data/sd/sd71_OST50GRID_20260529.zip",
+   "asc": "SD71.asc",
+   "sha256": "9e69d24817dce6587231b7623e21cb8f5da9eb7895d08969f2d93662ff0c033b",
+   "zip_crc32": 1544098248,
+   "llx": 370000,
+   "lly": 410000
+  },
+  {
+   "ref": "SD72",
+   "member": "data/sd/sd72_OST50GRID_20260529.zip",
+   "asc": "SD72.asc",
+   "sha256": "3be780343b032ad7867229e809658ea8930a788ecbcbf4637d65b65f83525a3a",
+   "zip_crc32": 2570495576,
+   "llx": 370000,
+   "lly": 420000
+  },
+  {
+   "ref": "SJ88",
+   "member": "data/sj/sj88_OST50GRID_20260529.zip",
+   "asc": "SJ88.asc",
+   "sha256": "e9dae6de30497436051ec3a9d51cd25fb07588b3e3cf382773510b815a12ade1",
+   "zip_crc32": 2017811864,
+   "llx": 380000,
+   "lly": 380000
+  },
+  {
+   "ref": "SJ89",
+   "member": "data/sj/sj89_OST50GRID_20260529.zip",
+   "asc": "SJ89.asc",
+   "sha256": "654ccda9732757bd143a4c9a744f1ca0c8406155515ed470cb20279f1295e3c5",
+   "zip_crc32": 571101735,
+   "llx": 380000,
+   "lly": 390000
+  },
+  {
+   "ref": "SD80",
+   "member": "data/sd/sd80_OST50GRID_20260529.zip",
+   "asc": "SD80.asc",
+   "sha256": "6cbdc3c8828b838f88d552eb7f349757b07b8b8455dac51d80a97db36f4403ea",
+   "zip_crc32": 1840529113,
+   "llx": 380000,
+   "lly": 400000
+  },
+  {
+   "ref": "SD81",
+   "member": "data/sd/sd81_OST50GRID_20260529.zip",
+   "asc": "SD81.asc",
+   "sha256": "4d11b0c4430ba2138fa49eb79479856cd203d3cb17a2ce1c92e4e5f7a5d4c127",
+   "zip_crc32": 3115735228,
+   "llx": 380000,
+   "lly": 410000
+  },
+  {
+   "ref": "SD82",
+   "member": "data/sd/sd82_OST50GRID_20260529.zip",
+   "asc": "SD82.asc",
+   "sha256": "5c6146b9fc438d76d5c73aba21d84c2b84e9b307ff9e331959aaa4083f63bc26",
+   "zip_crc32": 3267228648,
+   "llx": 380000,
+   "lly": 420000
+  },
+  {
+   "ref": "SJ98",
+   "member": "data/sj/sj98_OST50GRID_20260529.zip",
+   "asc": "SJ98.asc",
+   "sha256": "ad42cad62ed8dc3bd51aea5c64d6138dfddb4117fb7888390509613037f15c97",
+   "zip_crc32": 3889390127,
+   "llx": 390000,
+   "lly": 380000
+  },
+  {
+   "ref": "SJ99",
+   "member": "data/sj/sj99_OST50GRID_20260529.zip",
+   "asc": "SJ99.asc",
+   "sha256": "56a6e17eabafb5cc1b61825f850cd6a7fb8f65369d2ed9a968c0a9a04cdedc1b",
+   "zip_crc32": 4067706244,
+   "llx": 390000,
+   "lly": 390000
+  },
+  {
+   "ref": "SD90",
+   "member": "data/sd/sd90_OST50GRID_20260529.zip",
+   "asc": "SD90.asc",
+   "sha256": "33afb45a3db390e864d678223f57cce4fe8ca2e3cf71c1de59ed5782ea8dde9d",
+   "zip_crc32": 317026915,
+   "llx": 390000,
+   "lly": 400000
+  },
+  {
+   "ref": "SD91",
+   "member": "data/sd/sd91_OST50GRID_20260529.zip",
+   "asc": "SD91.asc",
+   "sha256": "25eab1a6678606369e11c7574632337f19e19e07c1d8045c8f79c7919657a0a3",
+   "zip_crc32": 1110607784,
+   "llx": 390000,
+   "lly": 410000
+  },
+  {
+   "ref": "SD92",
+   "member": "data/sd/sd92_OST50GRID_20260529.zip",
+   "asc": "SD92.asc",
+   "sha256": "74d22da7977284c97b5e85a3c810ebfc00e69a53535b6d96fdfc3fa92eed2912",
+   "zip_crc32": 2979316408,
+   "llx": 390000,
+   "lly": 420000
+  },
+  {
+   "ref": "SK08",
+   "member": "data/sk/sk08_OST50GRID_20260529.zip",
+   "asc": "SK08.asc",
+   "sha256": "6c7e6b4d46120e8f47aeeef3684b499e0d4791bcca570ba12ec52415dd85dd5c",
+   "zip_crc32": 2306807243,
+   "llx": 400000,
+   "lly": 380000
+  },
+  {
+   "ref": "SK09",
+   "member": "data/sk/sk09_OST50GRID_20260529.zip",
+   "asc": "SK09.asc",
+   "sha256": "66d51539706a313f49f2c08dcd541b018b6ccc5db3379004c000f1b31f5b4592",
+   "zip_crc32": 719576763,
+   "llx": 400000,
+   "lly": 390000
+  },
+  {
+   "ref": "SE00",
+   "member": "data/se/se00_OST50GRID_20260529.zip",
+   "asc": "SE00.asc",
+   "sha256": "044a915b16bad943e66ac8d9c676d42fa5388024b7eb7ca64f23d9e305d07df2",
+   "zip_crc32": 2060771716,
+   "llx": 400000,
+   "lly": 400000
+  },
+  {
+   "ref": "SE01",
+   "member": "data/se/se01_OST50GRID_20260529.zip",
+   "asc": "SE01.asc",
+   "sha256": "13e5219d7c5e6c431cc1ed07bd9eb3b4dcf334133071efc1233d6c4725d58184",
+   "zip_crc32": 289694188,
+   "llx": 400000,
+   "lly": 410000
+  },
+  {
+   "ref": "SE02",
+   "member": "data/se/se02_OST50GRID_20260529.zip",
+   "asc": "SE02.asc",
+   "sha256": "fdd61e179ed6fb48f7d6b566f94128306bfa0936c6e5a06c64b2b4e6ed59a726",
+   "zip_crc32": 651242258,
+   "llx": 400000,
+   "lly": 420000
+  }
+ ],
+ "bytes_transferred_this_run": 231641
+}

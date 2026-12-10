@@ -1,0 +1,71 @@
+{
+ "source": "OS Boundary-Line",
+ "url": "https://omseprd1stdstordownload.blob.core.windows.net/downloads/BoundaryLine/2026-10/allGB/ESRI%20Shapefile/bdline_essh_gb.zip",
+ "archive_bytes": 737044434,
+ "licence": "Contains OS data \u00a9 Crown copyright and database right 2026. Open Government Licence v3.0.",
+ "members": {
+  "Data/GB/district_borough_unitary_region.dbf": {
+   "sha256": "2b11737946b816ebaf5fb36ddd3f0ead67580d8c43cbbf44aee03769e44e6419",
+   "bytes": 138764,
+   "zip_crc32": 3140794386
+  },
+  "Data/GB/district_borough_unitary_region.shx": {
+   "sha256": "7040780d300ea294641fe976ce1457ffe345bcdb4af7c4bf848a3814dad9045d",
+   "bytes": 2900,
+   "zip_crc32": 1197968586
+  },
+  "Data/GB/district_borough_unitary_region.shp": {
+   "sha256": "c2e218607c788d97bf6d9a72ab7b0f9ce8dd69432c43678525a2ea9494f568f2",
+   "bytes": 121298464,
+   "zip_crc32": 1617720306
+  },
+  "Data/GB/district_borough_unitary_region.prj": {
+   "sha256": "d97d276680377a05a19a8b8030ae04c4a87e883a9e5c07d0c646e5402e773a89",
+   "bytes": 417,
+   "zip_crc32": 2120848404
+  }
+ },
+ "bytes_transferred_this_run": 50208401,
+ "crs": "EPSG:27700",
+ "origin_bng": [
+  382750,
+  397500
+ ],
+ "h0_odn_m": 19.5,
+ "bounds_bng": [
+  351500,
+  381000,
+  406250,
+  421250
+ ],
+ "county_bounds_bng": [
+  351669.43,
+  381152.59,
+  406087.1967,
+  421037.6986
+ ],
+ "county_area_km2": 1275.9621834470925,
+ "county_coverage_percent": 100,
+ "chunk_range_half_open": [
+  -125,
+  -66,
+  94,
+  95
+ ],
+ "logical_chunks": 35259,
+ "width_m": 54750,
+ "height_m": 40250,
+ "area_km2": 2203.6875,
+ "boroughs": {
+  "E08000001": "Bolton",
+  "E08000002": "Bury",
+  "E08000003": "Manchester",
+  "E08000004": "Oldham",
+  "E08000005": "Rochdale",
+  "E08000006": "Salford",
+  "E08000007": "Stockport",
+  "E08000008": "Tameside",
+  "E08000009": "Trafford",
+  "E08000010": "Wigan"
+ }
+}
