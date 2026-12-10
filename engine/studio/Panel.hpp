@@ -52,7 +52,7 @@ struct Panel {
     nlohmann::json workspace_json() const {
         return {{"version",1},{"outliner_w",outliner_w},{"inspector_w",inspector_w},{"show_outliner",show_outliner},
                 {"show_inspector",show_inspector},{"tool",tool_name(gizmo.tool)},{"local",gizmo.local},
-                {"snap",gizmo.snap},{"move_speed",move_speed},{"selection_mode",selection_mode},{"bounds",bounds},
+                {"snap",gizmo.snap},{"pivot",Gizmo::pivot_name(gizmo.pivot)},{"move_speed",move_speed},{"selection_mode",selection_mode},{"bounds",bounds},
                 {"grid",grid},{"map",show_map}};
     }
     void apply_workspace(const nlohmann::json& j) {  // unknown or ill-typed entries are ignored
@@ -62,6 +62,7 @@ struct Panel {
         number("move_speed",move_speed,1.f,200.f);
         flag("show_outliner",show_outliner);flag("show_inspector",show_inspector);flag("local",gizmo.local);
         flag("snap",gizmo.snap);flag("selection_mode",selection_mode);flag("bounds",bounds);flag("grid",grid);flag("map",show_map);
+        if(j.contains("pivot")&&j["pivot"].is_string())gizmo.set_pivot(j["pivot"].get<std::string>());
         if(j.contains("tool")&&j["tool"].is_string())
             for(int t=0;t<4;++t)if(j["tool"].get<std::string>()==tool_name(Tool(t)))gizmo.tool=Tool(t);
     }
@@ -103,6 +104,7 @@ struct Panel {
         auto primary=edits.current(r,selected);if(!primary)return;
         DVec3 centre;std::size_t count=0;
         for(const auto& id:selection){auto i=resolve_placement(r,id);auto x=edits.current(r,id);if(i==none||!x)continue;
+            if(gizmo.pivot!=Gizmo::Pivot::Centre&&id!=selected)continue;
             const auto& a=r.assets[r.placements[i].asset];
             centre+=x->position+DVec3(x->rotation.rotate((a.has_bounds?a.bounds.center():Vec3{})*x->scale));++count;}
         if(count)gizmo.pivot_local=primary->rotation.conjugate().rotate(Vec3(centre/double(count)-primary->position))/primary->scale;
@@ -171,6 +173,13 @@ struct Panel {
         for(const auto& [id,x]:drag_initial){
             Xform y=id==selected?target:Xform{c1+DVec3(q.rotate(Vec3(x.position-c0)*ratio)),(q*x.rotation).normalized(),x.scale*ratio};
             if(y.scale<.01f||y.scale>100.f)throw std::runtime_error("Group scale exceeds a member's supported range");
+            if(id!=selected&&gizmo.pivot==Gizmo::Pivot::Each)
+                if(auto i=resolve_placement(r,id);i!=none){  // about its own centre, following the primary's movement
+                    const auto& a=r.assets[r.placements[i].asset];
+                    const Vec3 c=a.has_bounds?a.bounds.center():Vec3{};
+                    const DVec3 own=x.position+DVec3(x.rotation.rotate(c*x.scale))+(c1-c0);
+                    y.position=own-DVec3(y.rotation.rotate(c*y.scale));
+                }
             next[id]=y;
         }
         for(const auto& [id,x]:next)edits.set_state(world,r,id,x,finish);
@@ -681,6 +690,11 @@ struct Panel {
             if(toggle(gizmo.local?"Local":"World",gizmo.local,"Gizmo axes: world or the object's own (L)")) gizmo.local=!gizmo.local;
             ImGui::SameLine();
             if(toggle("Snap",gizmo.snap,"Snap moves to 0.5 m, rotations to 15 deg, scale to 0.1")) gizmo.snap=!gizmo.snap;
+            ImGui::SameLine();
+            static const char* pivot_labels[]={"Pivot: centre","Pivot: active","Pivot: each"};
+            if(toggle(pivot_labels[int(gizmo.pivot)],gizmo.pivot!=Gizmo::Pivot::Centre,
+                      "What a group turns and scales about: its centre, the last picked object, or each its own centre"))
+                gizmo.pivot=Gizmo::Pivot((int(gizmo.pivot)+1)%3);
             bar();
             ImGui::BeginDisabled(!r||edits.undo_stack.empty());
             if(ImGui::Button("Undo")&&r) undo(world,*r);

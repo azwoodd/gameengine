@@ -325,6 +325,7 @@ struct Automation {
                 panel.gizmo.local = s.value("local", panel.gizmo.local);
                 panel.gizmo.snap = s.value("snap", panel.gizmo.snap);
                 if (s.contains("selection_mode")) panel.selection_mode = s["selection_mode"].get<bool>();
+                if (s.contains("pivot") && !panel.gizmo.set_pivot(s["pivot"].get<std::string>())) found = -1;
                 record(s, found >= 0, {{"tool", t}, {"local", panel.gizmo.local}, {"snap", panel.gizmo.snap}}, wall);
             } else if (what == "transform" && panel.selection.size() > 1) {  // the whole group, about its centre
                 panel.update_pivot(*r);

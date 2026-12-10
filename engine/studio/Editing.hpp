@@ -380,6 +380,18 @@ inline float seg_distance(ImVec2 p, ImVec2 a, ImVec2 b) {
 }
 
 struct Gizmo {
+    // V1.5: what a group turns and scales about - its centre, the primary (last picked) object, or each its own.
+    enum class Pivot { Centre = 0, Active, Each };
+    Pivot pivot = Pivot::Centre;
+    static const char* pivot_name(Pivot p) {
+        static const char* names[] = {"centre", "active", "each"};
+        return names[int(p)];
+    }
+    bool set_pivot(const std::string& name) {
+        for (int i = 0; i < 3; ++i)
+            if (name == pivot_name(Pivot(i))) { pivot = Pivot(i); return true; }
+        return false;
+    }
     Vec3 pivot_local{}; // mesh bounds centre; placement identity/origin stays unchanged
     Xform at_pivot(Xform x) const { x.position += DVec3(x.rotation.rotate(pivot_local*x.scale)); return x; }
     Xform at_origin(Xform x) const { x.position -= DVec3(x.rotation.rotate(pivot_local*x.scale)); return x; }
