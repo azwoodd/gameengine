@@ -1,0 +1,24 @@
+{
+ "description": "Small playable expansion: preserved Castlefield spawn, teleport onto base terrain, enter/drive/exit a car, return to Castlefield.",
+ "steps": [
+  {"t0": 3, "action": "expect grounded"},
+  {"t0": 3.1, "action": "mark Castlefield"},
+  {"t0": 4, "action": "teleport 750 35 500"},
+  {"t0": 8, "action": "expect grounded"},
+  {"t0": 8.1, "action": "expect near 750 10 500 25"},
+  {"t0": 8.2, "action": "mark terrain"},
+  {"t0": 9, "action": "place_vehicle 750 20 500 0"},
+  {"t0": 12, "action": "to_vehicle"},
+  {"t0": 13, "interact": true},
+  {"t0": 13.5, "action": "expect possession driving"},
+  {"t0": 14, "action": "mark drive"},
+  {"t0": 14, "t1": 21, "throttle": 1},
+  {"t0": 19, "action": "expect speed_gt 3"},
+  {"t0": 21, "action": "expect moved_from_mark_gt 20"},
+  {"t0": 21.1, "t1": 25, "brake": 1},
+  {"t0": 25.5, "interact": true},
+  {"t0": 27, "action": "expect grounded"},
+  {"t0": 28, "action": "teleport 100 30 -100"},
+  {"t0": 33, "action": "expect grounded"}
+ ]
+}
