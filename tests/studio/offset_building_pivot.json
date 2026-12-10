@@ -1,0 +1,79 @@
+{
+  "steps": [
+    {
+      "do": "select",
+      "placement": "0a69c8bd-17bc-48d8-aaac-0814a91ce55c"
+    },
+    {
+      "do": "frame",
+      "yaw": 63,
+      "pitch": -30,
+      "margin": 2.4
+    },
+    {
+      "do": "wait_streaming",
+      "timeout": 60
+    },
+    {
+      "do": "screenshot",
+      "path": "roof-centred.png"
+    },
+    {
+      "do": "gizmo_drag",
+      "tool": "move",
+      "handle": "x",
+      "distance": 2
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "gizmo_drag",
+      "tool": "rotate",
+      "handle": "y",
+      "deg": 30
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "gizmo_drag",
+      "tool": "scale",
+      "handle": "y",
+      "factor": 1.5
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "drag_gizmo",
+      "tool": "move",
+      "handle": "x",
+      "distance": 20
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "drag_gizmo",
+      "tool": "rotate",
+      "handle": "y",
+      "deg": 30
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "drag_gizmo",
+      "tool": "scale",
+      "handle": "y",
+      "factor": 1.5
+    },
+    {
+      "do": "undo"
+    },
+    {
+      "do": "quit"
+    }
+  ]
+}

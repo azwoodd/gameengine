@@ -36,6 +36,11 @@ struct Panel {
     bool right_press_in_view=false;
     static constexpr float kToolbarH=38.f, kStatusH=26.f;
 
+    void update_pivot(const Revision& r) {
+        gizmo.pivot_local={};
+        const auto p=resolve_placement(r,selected);
+        if(p!=none){const auto& a=r.assets[r.placements[p].asset];if(a.has_bounds)gizmo.pivot_local=a.bounds.center();}
+    }
     bool refresh(const Revision& r,World& world) {
         if (catalogue.digest==r.digest) return false;
         catalogue.rebuild(r);
@@ -54,6 +59,7 @@ struct Panel {
             }
         }
         selected_material.clear();
+        update_pivot(r);
         dirty=true;
         return true;
     }
@@ -63,6 +69,7 @@ struct Panel {
         selected_asset.clear(); selected_material.clear();
         if(i<r.placements.size() && r.placements[i].asset<r.assets.size())
             selected_asset=r.assets[r.placements[i].asset].id;
+        update_pivot(r);
         BM_INFO("studio: selection %s via %s",selected.empty()?"(none)":selected.c_str(),source);
     }
     bool select_placement(const Revision& r,const std::string& id,const char* source="command") {

@@ -100,7 +100,8 @@ struct Automation {
         return best;
     }
     // Screen target of a gizmo request (same geometry for gizmo_drag and drag_gizmo).
-    static ImVec2 gizmo_target(Gizmo& g, const View& view, const Xform& cur, int h, ImVec2 m0, const json& s, json& expect) {
+    static ImVec2 gizmo_target(Gizmo& g, const View& view, const Xform& origin, int h, ImVec2 m0, const json& s, json& expect) {
+        const Xform cur=g.at_pivot(origin);
         ImVec2 m1 = m0;
         const float len = g.length(view, cur);
         if (g.tool == Tool::Move && h == kCentre) {
@@ -141,6 +142,7 @@ struct Automation {
             return std::fabs(along - expect.get<double>()) < move_tol;
         }
         if (g.tool == Tool::Rotate) {
+            if(length(g.at_pivot(x).position-g.at_pivot(from).position)>0.01)return false;
             const Quat dq = x.rotation * from.rotation.conjugate();
             float deg = 2.f * std::acos(std::min(1.f, std::fabs(dq.w))) * 180.f / kPi;
             if (dot(Vec3{dq.x, dq.y, dq.z}, g.axis(from, h)) * dq.w < 0) deg = -deg;
@@ -148,6 +150,7 @@ struct Automation {
             return std::fabs(deg - expect.get<float>()) < rot_tol;
         }
         got = x.scale / from.scale;
+        if(length(g.at_pivot(x).position-g.at_pivot(from).position)>0.01)return false;
         return std::fabs(x.scale / from.scale - expect.get<float>()) < scale_tol * expect.get<float>();
     }
     static int handle_named(const std::string& hn) {

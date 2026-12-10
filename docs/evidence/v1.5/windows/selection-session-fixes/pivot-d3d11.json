@@ -1,0 +1,301 @@
+{
+  "completed": true,
+  "failed": false,
+  "steps": [
+    {
+      "detail": {
+        "placement": "0a69c8bd-17bc-48d8-aaac-0814a91ce55c"
+      },
+      "do": "select",
+      "pass": true,
+      "t": 0.6869705
+    },
+    {
+      "detail": {
+        "placement": "0a69c8bd-17bc-48d8-aaac-0814a91ce55c"
+      },
+      "do": "frame",
+      "pass": true,
+      "t": 1.198036
+    },
+    {
+      "detail": {
+        "pending_meshes": 0,
+        "queue_depth": 0,
+        "waited_s": 0.16145969999999998
+      },
+      "do": "wait_streaming",
+      "pass": true,
+      "t": 1.870613
+    },
+    {
+      "detail": {
+        "path": "C:\\Users\\Work\\.codex\\worktrees\\bobbinmill-v15\\gameengine\\build\\runtime-evidence\\pivot-d3d11-retry\\roof-centred.png"
+      },
+      "do": "screenshot",
+      "pass": true,
+      "t": 2.381333
+    },
+    {
+      "detail": {
+        "from_px": [
+          658.1123046875,
+          399.5563659667969
+        ],
+        "handle": "x",
+        "hit": 0,
+        "requested": 2.0,
+        "result": 2.00006103515625,
+        "ring_plane": true,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.0,
+            -0.0,
+            1.0
+          ],
+          "runtime_m": [
+            2.00006103515625,
+            0.0,
+            0.0
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          660.3028564453125,
+          401.829833984375
+        ],
+        "tool": "move"
+      },
+      "do": "gizmo_drag",
+      "pass": true,
+      "t": 2.9646797
+    },
+    {
+      "detail": {
+        "staged": 0
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 3.4757834
+    },
+    {
+      "detail": {
+        "from_px": [
+          571.1661376953125,
+          412.48846435546875
+        ],
+        "handle": "y",
+        "hit": 1,
+        "requested": 30,
+        "result": 29.99995231628418,
+        "ring_plane": true,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.2588188350200653,
+            0.0,
+            0.965925931930542
+          ],
+          "runtime_m": [
+            226.64186096191406,
+            0.0,
+            67.10064697265625
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          629.6788940429688,
+          417.6479797363281
+        ],
+        "tool": "rotate"
+      },
+      "do": "gizmo_drag",
+      "pass": true,
+      "t": 3.986875
+    },
+    {
+      "detail": {
+        "staged": 0
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 4.49798
+    },
+    {
+      "detail": {
+        "from_px": [
+          618.3507690429688,
+          270.94342041015625
+        ],
+        "handle": "y",
+        "hit": 1,
+        "requested": 1.5,
+        "result": 1.500000238418579,
+        "ring_plane": true,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.0,
+            -0.0,
+            1.0
+          ],
+          "runtime_m": [
+            -119.26629638671875,
+            -10.805503845214844,
+            194.68487548828125
+          ],
+          "scale": 1.500000238418579
+        },
+        "to_px": [
+          617.4197998046875,
+          220.6705780029297
+        ],
+        "tool": "scale"
+      },
+      "do": "gizmo_drag",
+      "pass": true,
+      "t": 5.0090763
+    },
+    {
+      "detail": {
+        "staged": 0
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 5.5201762
+    },
+    {
+      "detail": {
+        "from_px": [
+          658.0,
+          399.0
+        ],
+        "handle": 0,
+        "matches_gizmo_maths": true,
+        "requested": 20.0,
+        "result": 20.01462173461914,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.0,
+            -0.0,
+            1.0
+          ],
+          "runtime_m": [
+            20.01462173461914,
+            0.0,
+            0.0
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          681.0,
+          423.0
+        ],
+        "undo_steps_added": 1
+      },
+      "do": "drag_gizmo",
+      "pass": true,
+      "t": 6.1257217
+    },
+    {
+      "detail": {
+        "staged": 0
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 6.6368266
+    },
+    {
+      "detail": {
+        "from_px": [
+          571.0,
+          412.0
+        ],
+        "handle": 1,
+        "matches_gizmo_maths": true,
+        "requested": 30,
+        "result": 30.003196716308594,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.2588460445404053,
+            0.0,
+            0.9659186005592346
+          ],
+          "runtime_m": [
+            226.66757583618164,
+            0.0,
+            67.10128784179688
+          ],
+          "scale": 1.0
+        },
+        "to_px": [
+          629.0,
+          417.0
+        ],
+        "undo_steps_added": 1
+      },
+      "do": "drag_gizmo",
+      "pass": true,
+      "t": 7.2479029
+    },
+    {
+      "detail": {
+        "staged": 0
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 7.7590418
+    },
+    {
+      "detail": {
+        "from_px": [
+          618.0,
+          270.0
+        ],
+        "handle": 1,
+        "matches_gizmo_maths": true,
+        "requested": 1.5,
+        "result": 1.4917759895324707,
+        "staged": {
+          "rotation_xyzw": [
+            0.0,
+            0.0,
+            -0.0,
+            1.0
+          ],
+          "runtime_m": [
+            -117.3045654296875,
+            -10.627769470214844,
+            191.48260498046875
+          ],
+          "scale": 1.4917759895324707
+        },
+        "to_px": [
+          617.0,
+          220.0
+        ],
+        "undo_steps_added": 1
+      },
+      "do": "drag_gizmo",
+      "pass": true,
+      "t": 8.3701286
+    },
+    {
+      "detail": {
+        "staged": 0
+      },
+      "do": "undo",
+      "pass": true,
+      "t": 8.8811987
+    },
+    {
+      "detail": null,
+      "do": "quit",
+      "pass": true,
+      "t": 9.3923151
+    }
+  ]
+}

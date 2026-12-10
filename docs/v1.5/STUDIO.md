@@ -50,3 +50,12 @@ isolated session > Import preview > Apply > Publish Selected (Delta).
 
 Not yet: deleting or adding placements from Studio, multi-selection, non-uniform scale, moving a placement
 into another owner cell's streaming set before publish (previews stream with their published cell).
+
+## Selected geometry pivot correction (2026-12-10)
+Gizmos now use the selected mesh bounds centre, transformed by the current staged pose, rather than the
+placement origin. Placement origins/identities remain intact. Rotation/scale preserve that geometry centre.
+Guarded build and 17-step D3D11 regression on the offset 1830 Warehouse roof passed: direct move/rotate/scale,
+injected mouse move/rotate/scale, one undo each, and centre-preservation assertions. Capture inspected.
+Initial 2 m mouse movement at this building-wide zoom spanned only two pixels and missed the distance tolerance
+(1.796 m); exact mathematics passed. The mouse test now requests 20 m (20.015 m measured) without widening
+its tolerance. No publish. D3D12 and broad Phase B re-run pending. Test: tests/studio/offset_building_pivot.json.

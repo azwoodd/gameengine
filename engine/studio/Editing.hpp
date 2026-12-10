@@ -253,6 +253,15 @@ inline float seg_distance(ImVec2 p, ImVec2 a, ImVec2 b) {
 }
 
 struct Gizmo {
+    Vec3 pivot_local{}; // mesh bounds centre; placement identity/origin stays unchanged
+    Xform at_pivot(Xform x) const { x.position += DVec3(x.rotation.rotate(pivot_local*x.scale)); return x; }
+    Xform at_origin(Xform x) const { x.position -= DVec3(x.rotation.rotate(pivot_local*x.scale)); return x; }
+    int hit(const View& v,const Xform& x,ImVec2 m) const { return hit_at(v,at_pivot(x),m); }
+    ImVec2 grab_point(const View& v,const Xform& x,int h) const { return grab_point_at(v,at_pivot(x),h); }
+    bool begin(const View& v,const Xform& x,int h,ImVec2 m) { return begin_at(v,at_pivot(x),h,m); }
+    Xform drag(const View& v,ImVec2 m) { return at_origin(drag_at(v,m)); }
+    void draw(ImDrawList* dl,const View& v,const Xform& x) const { draw_at(dl,v,at_pivot(x)); }
+
     Tool tool = Tool::Move;
     bool local = false, snap = false;
     float move_step = 0.5f, rotate_step_deg = 15.f, scale_step = 0.1f;
@@ -291,7 +300,7 @@ struct Gizmo {
         }
     }
     // Closest handle under the mouse (within a few pixels), or kNoHandle.
-    int hit(const View& v, const Xform& x, ImVec2 m) const {
+    int hit_at(const View& v, const Xform& x, ImVec2 m) const {
         if (!editing()) return kNoHandle;
         ImVec2 c;
         if (!v.project(x.position, c)) return kNoHandle;
@@ -324,7 +333,7 @@ struct Gizmo {
         return best;
     }
     // Where a script grabs a handle: an axis near its tip, a ring at the point farthest from the centre on screen.
-    ImVec2 grab_point(const View& v, const Xform& x, int handle) const {
+    ImVec2 grab_point_at(const View& v, const Xform& x, int handle) const {
         ImVec2 out{};
         const float len = length(v, x);
         if (handle == kCentre || handle == kNoHandle) { v.project(x.position, out); return out; }
@@ -370,7 +379,7 @@ struct Gizmo {
         if (t <= 0) return std::nullopt;
         return v.eye + DVec3(d * t);
     }
-    bool begin(const View& v, const Xform& x, int handle, ImVec2 m) {
+    bool begin_at(const View& v, const Xform& x, int handle, ImVec2 m) {
         if (handle == kNoHandle) return false;
         start = x;
         length_m = length(v, x);
@@ -408,7 +417,7 @@ struct Gizmo {
         return true;
     }
     // Transform for the mouse at `m` during the drag started by begin().
-    Xform drag(const View& v, ImVec2 m) {
+    Xform drag_at(const View& v, ImVec2 m) {
         Xform x = start;
         if (active == kNoHandle) return x;
         if (tool == Tool::Move) {
@@ -461,7 +470,7 @@ struct Gizmo {
     void end() { active = kNoHandle; }
 
     // Drawn on the background list so docked panels stay on top.
-    void draw(ImDrawList* dl, const View& v, const Xform& x) const {
+    void draw_at(ImDrawList* dl, const View& v, const Xform& x) const {
         if (!editing()) return;
         ImVec2 c;
         if (!v.project(x.position, c)) return;
