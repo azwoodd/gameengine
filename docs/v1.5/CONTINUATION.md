@@ -187,3 +187,22 @@ Open: Studio usability items, grouped import/apply over MCP, updated extension Z
 holds the 2026-12-09 build), Lua foundation, rendering and road work. Two small Studio robustness faults found in
 review: a group drag that fails part-way leaves earlier previews staged without an undo step; if a new revision
 removes the primary of a selection, the other members stay selected with no primary.
+
+## 2026-12-10 evening checkpoint (Claude Code): windows, Studio, MCP, package, scripts, roads
+
+All on `bobbinmill/v1.5`, committed and pushed. Read `LATER.md` for what is deliberately left.
+
+- Windows: stand a plane in the opening and assign; own surface type `window`; drawn upright from either side; glass
+  panes in front. Pictures are chosen and added inside Studio (`WINDOW_MATERIAL.md`).
+- Studio: box select, group list and size, deselect, drop to ground, remembered layout (`STUDIO.md`).
+- MCP: multi-select, grouped transform, name search, session import/apply, window pictures (`tools/studio_mcp`).
+- Package and kit: `dist/WorldBuilder_V1.5.zip` (installed and exercised in a throwaway Blender profile); launchers for
+  Studio, Studio and Explorer together, and Studio for Claude.
+- Scripts: sandboxed Lua foundation (`SCRIPTING.md`).
+- Roads: preset-built roads are audited against their own class.
+- Rendering: the pending D3D12 preview-line check is done: `geographic_preview_castlefield.json` 21/21 on both back ends
+  and the three viewport captures are pixel-identical. No performance claim is made.
+
+Verification at this checkpoint: ctest 5/5; Python 529 tests with only the pre-existing/missing-asset failures listed
+in `LATER.md`; Studio scripts on D3D11 and D3D12 (usability, group and phase-B editing, window pictures, window
+picker); live MCP chain (Studio, WorldBuilder, publish one object, roll back, acknowledge).

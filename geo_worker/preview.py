@@ -258,7 +258,7 @@ def build(world_dir, cache, out, size_km, preview_cache=None):
     if world["crs"] != "EPSG:27700" or world.get("h0") is None:
         raise ValueError("A fixed EPSG:27700 origin and vertical datum are required")
     sources, geo = read_json(world_dir / "geo_sources.json"), read_json(world_dir / "geo.json")
-    head = (world_dir / "store/active").read_text().strip()
+    head = (world_dir / "store/active").read_text(encoding="utf-8").strip()
     if len(head) != 64 or any(c not in "0123456789abcdef" for c in head):
         raise ValueError("Invalid active revision")
     rev_path = world_dir / "store/revisions" / head
