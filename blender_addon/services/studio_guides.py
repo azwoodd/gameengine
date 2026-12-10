@@ -87,21 +87,28 @@ def _inset(ring, d):
     return out
 
 
-def modelling_frame(obj):
-    """Rigid source-local -> modelling coordinates; longest footprint edge becomes an axis."""
-    ring = _hull([v.co for v in obj.data.vertices])
-    if len(ring) < 3:
-        return Matrix.Identity(4)
-    a, b = max(zip(ring, ring[1:] + ring[:1]), key=lambda pair:
-               (pair[1][0]-pair[0][0])**2 + (pair[1][1]-pair[0][1])**2)
-    angle = math.atan2(b[1]-a[1], b[0]-a[0])
-    angle = (angle + math.pi/4) % (math.pi/2) - math.pi/4
+def frame_for(points):
+    """Rigid points -> modelling coordinates: the longest footprint edge on an axis, centred on X/Y, base on Z=0.
+    Points in one vertical plane (panes of one facade) still straighten along that plane."""
+    ring = _hull(points)
+    angle = 0.0
+    if len(ring) >= 2:
+        a, b = max(zip(ring, ring[1:] + ring[:1]), key=lambda pair:
+                   (pair[1][0]-pair[0][0])**2 + (pair[1][1]-pair[0][1])**2)
+        angle = math.atan2(b[1]-a[1], b[0]-a[0])
+        angle = (angle + math.pi/4) % (math.pi/2) - math.pi/4
     rotation = Matrix.Rotation(-angle, 4, 'Z')
-    points = [rotation @ v.co for v in obj.data.vertices]
-    centre = Vector(((min(p.x for p in points)+max(p.x for p in points))/2,
-                     (min(p.y for p in points)+max(p.y for p in points))/2,
-                     min(p.z for p in points)))
+    turned = [rotation @ p for p in points]
+    centre = Vector(((min(p.x for p in turned)+max(p.x for p in turned))/2,
+                     (min(p.y for p in turned)+max(p.y for p in turned))/2,
+                     min(p.z for p in turned)))
     return Matrix.Translation(-centre) @ rotation
+
+
+def modelling_frame(obj):
+    """Rigid source-local -> modelling coordinates for a single-object session."""
+    points = [v.co for v in obj.data.vertices]
+    return frame_for(points) if len(_hull(points)) >= 3 else Matrix.Identity(4)
 
 
 def envelope(collection, obj):
@@ -131,10 +138,10 @@ def _excluded(scene, obj):
     return {o for o in scene.objects if o.type == "MESH" and o.data == obj.data}
 
 
-def ground(collection, context, obj):
+def ground(collection, context, obj, exclude=None):
     """Sample only identified ground; roofs, walls and other building parts never become foundations."""
     scene = context.scene
-    excluded = {o.name for o in _excluded(scene, obj)}
+    excluded = {o.name for o in (_excluded(scene, obj) if exclude is None else exclude)}
     mw = obj.matrix_world
     world = [mw @ Vector(c) for c in obj.bound_box]
     x0, x1 = min(p.x for p in world) - GROUND_MARGIN_M, max(p.x for p in world) + GROUND_MARGIN_M
@@ -227,9 +234,9 @@ def roads(collection, context, obj):
     return _mesh_object(collection, "BM_ROAD_REFERENCE", verts, edges)
 
 
-def surroundings(collection, context, obj):
+def surroundings(collection, context, obj, excluded):
+    """`excluded`: the objects being edited."""
     scene = context.scene
-    excluded = _excluded(scene, obj)
     centre = obj.matrix_world.translation
     inv = obj.matrix_world.inverted()
     verts, faces = [], []
@@ -286,14 +293,16 @@ def north(collection, obj):
     return _mesh_object(collection, "BM_NORTH_REFERENCE", verts, edges)
 
 
-def make_guides(collection, context, obj, include_surroundings=True):
-    """All guides for `obj`; returns (objects, meshes) so the caller can clean up."""
+def make_guides(collection, context, obj, include_surroundings=True, exclude=None):
+    """All guides for `obj`; returns (objects, meshes) so the caller can clean up. `obj` needs only .data,
+    .matrix_world and .bound_box; `exclude` is what is being edited (default: obj's mesh instances)."""
+    exclude = _excluded(context.scene, obj) if exclude is None else exclude
     objects, meshes = [], []
     builders = [lambda: envelope(collection, obj), lambda: footprint(collection, obj),
-                lambda: ground(collection, context, obj), lambda: roads(collection, context, obj),
+                lambda: ground(collection, context, obj, exclude), lambda: roads(collection, context, obj),
                 lambda: north(collection, obj)]
     if include_surroundings:
-        builders.append(lambda: surroundings(collection, context, obj))
+        builders.append(lambda: surroundings(collection, context, obj, exclude))
     for build in builders:
         o, m = build()
         if o is not None:

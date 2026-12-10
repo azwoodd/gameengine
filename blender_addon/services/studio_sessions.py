@@ -8,8 +8,12 @@ from pathlib import Path
 from .studio_sync import canonical_uuid, DIGEST, read_bounded
 
 SESSION_VERSION = 1
+GROUP_VERSION = 2                      # several parts of one building in one session
 EDITABLE_NAME = "BM_EDITABLE"
+MEMBER = "studio_member"               # object property in a group session: the placement the part came from
 MAX_DESCRIPTOR = 16384
+MAX_GROUP_DESCRIPTOR = 1 << 20
+MAX_MEMBERS = 256
 MATERIAL_MODES = ("locked", "edit")   # V1.5: "edit" is the explicit, opt-in material-editing session
 
 def session_parent(world_dir):
@@ -37,41 +41,97 @@ def write_descriptor(path, packet, matrix, source_fingerprint, material_mode="lo
         json.dump(descriptor, f, indent=2, allow_nan=False)
     return descriptor
 
+def write_group_descriptor(path, world, revision, members, material_mode, frame):
+    """members: [{placement, asset, object, source_matrix, source_fingerprint, session_signature}];
+    frame: rigid world -> modelling matrix shared by every part."""
+    if material_mode not in MATERIAL_MODES:
+        raise ValueError("Unknown material mode")
+    descriptor = {
+        "version": GROUP_VERSION, "session": path.name, "world": world, "revision": revision,
+        "material_mode": material_mode, "frame": [list(row) for row in frame],
+        "members": [dict(m, source_matrix=[list(row) for row in m["source_matrix"]]) for m in members],
+    }
+    with (path / "session.json").open("x", encoding="utf-8") as f:
+        json.dump(descriptor, f, indent=1, allow_nan=False)
+    return descriptor
+
+
+def _is_matrix(value, bound=math.inf):
+    return (isinstance(value, list) and len(value) == 4 and all(
+        isinstance(row, list) and len(row) == 4 and
+        all(type(x) in (int, float) and math.isfinite(x) and abs(x) <= bound for x in row) for row in value))
+
+
+def _check_frame(frame):
+    if not _is_matrix(frame, 1e6):
+        raise ValueError("Invalid modelling frame")
+    if (any(abs(frame[3][k]-v) > 1e-5 for k, v in enumerate((0, 0, 0, 1))) or
+        any(abs(frame[i][2]-v) > 1e-5 for i, v in enumerate((0, 0, 1))) or
+        any(abs(frame[2][i]) > 1e-5 for i in (0, 1)) or
+        abs(frame[0][0]-frame[1][1]) > 1e-5 or abs(frame[0][1]+frame[1][0]) > 1e-5 or
+        abs(frame[0][0]**2+frame[1][0]**2-1) > 1e-5):
+        raise ValueError("Modelling frame must be a rigid horizontal rotation and translation")
+
+
+def _check_current(root, world_id, revision):
+    if not isinstance(revision, str) or not DIGEST.fullmatch(revision):
+        raise ValueError("Invalid edit session revision")
+    world = json.loads(read_bounded(root / "world.json", 1 << 20))
+    if world.get("id") != world_id:
+        raise ValueError("Edit session belongs to a different world")
+    if read_bounded(root / "store" / "active", 256).strip() != revision:
+        raise ValueError("Edit session is stale; reopen from the current revision before importing")
+
+
+def _check_group(root, doc):
+    if not canonical_uuid(doc.get("world")):
+        raise ValueError("Invalid edit session identity")
+    _check_current(root, doc["world"], doc.get("revision"))
+    members = doc.get("members")
+    if not isinstance(members, list) or not 2 <= len(members) <= MAX_MEMBERS:
+        raise ValueError(f"A group session holds 2 to {MAX_MEMBERS} parts")
+    keys = {"placement", "asset", "object", "source_matrix", "source_fingerprint", "session_signature"}
+    seen = set()
+    for m in members:
+        if (not isinstance(m, dict) or set(m) != keys
+                or not canonical_uuid(m["placement"]) or not canonical_uuid(m["asset"]) or m["placement"] in seen
+                or not isinstance(m["object"], str) or not m["object"] or not _is_matrix(m["source_matrix"], 1e7)
+                or any(not isinstance(m[k], str) or not DIGEST.fullmatch(m[k])
+                       for k in ("source_fingerprint", "session_signature"))):
+            raise ValueError("Invalid edit session member")
+        seen.add(m["placement"])
+    _check_frame(doc.get("frame"))
+    if doc.get("material_mode") not in MATERIAL_MODES:
+        raise ValueError("Invalid edit session material mode")
+
+
 def load_descriptor(world_dir, edited_file):
     root = Path(world_dir).resolve()
     edited = Path(edited_file).resolve()
     parent = session_parent(root).resolve()
     if edited.name != "edit.blend" or edited.parent.parent != parent or not canonical_uuid(edited.parent.name):
         raise ValueError("Choose edit.blend in this world's studio_sessions folder")
-    doc = json.loads(read_bounded(edited.parent / "session.json", MAX_DESCRIPTOR))
-    if not isinstance(doc, dict) or type(doc.get("version")) is not int or doc["version"] != SESSION_VERSION or doc.get("session") != edited.parent.name:
+    raw = read_bounded(edited.parent / "session.json", MAX_GROUP_DESCRIPTOR)
+    doc = json.loads(raw)
+    if not isinstance(doc, dict) or type(doc.get("version")) is not int or doc.get("session") != edited.parent.name:
+        raise ValueError("Invalid edit session descriptor")
+    if doc["version"] == GROUP_VERSION:
+        _check_group(root, doc)
+        if not edited.is_file():
+            raise ValueError("Save the isolated Blender file before importing")
+        return doc
+    if doc["version"] != SESSION_VERSION or len(raw.encode("utf-8")) > MAX_DESCRIPTOR:
         raise ValueError("Invalid edit session descriptor")
     packet = doc.get("selection")
     if not isinstance(packet, dict) or set(packet) != {"version", "world", "revision", "placement", "asset"} or type(packet["version"]) is not int or packet["version"] != 1:
         raise ValueError("Invalid edit session selection")
     if any(not canonical_uuid(packet[key]) for key in ("world", "placement", "asset")):
         raise ValueError("Invalid edit session identity")
-    if not isinstance(packet["revision"], str) or not DIGEST.fullmatch(packet["revision"]):
-        raise ValueError("Invalid edit session revision")
-    world = json.loads(read_bounded(root / "world.json", 1 << 20))
-    if world.get("id") != packet["world"]:
-        raise ValueError("Edit session belongs to a different world")
-    if read_bounded(root / "store" / "active", 256).strip() != packet["revision"]:
-        raise ValueError("Edit session is stale; reopen from the current revision before importing")
-    matrix = doc.get("source_matrix")
-    if not isinstance(matrix, list) or len(matrix) != 4 or any(not isinstance(row, list) or len(row) != 4 or any(type(x) not in (int, float) or not math.isfinite(x) for x in row) for row in matrix):
+    _check_current(root, packet["world"], packet["revision"])
+    if not _is_matrix(doc.get("source_matrix")):
         raise ValueError("Invalid edit session transform")
-    frame = doc.get("edit_frame")
-    if frame is not None:
-        if (not isinstance(frame, list) or len(frame)!=4 or any(not isinstance(row,list) or len(row)!=4 or
-            any(type(x) not in (int,float) or not math.isfinite(x) or abs(x)>1e6 for x in row) for row in frame)):
-            raise ValueError("Invalid modelling frame")
-        if (any(abs(frame[3][k]-v)>1e-5 for k,v in enumerate((0,0,0,1))) or
-            any(abs(frame[i][2]-v)>1e-5 for i,v in enumerate((0,0,1))) or
-            any(abs(frame[2][i])>1e-5 for i in (0,1)) or
-            abs(frame[0][0]-frame[1][1])>1e-5 or abs(frame[0][1]+frame[1][0])>1e-5 or
-            abs(frame[0][0]**2+frame[1][0]**2-1)>1e-5):
-            raise ValueError("Modelling frame must be a rigid horizontal rotation and translation")
+    if doc.get("edit_frame") is not None:
+        _check_frame(doc["edit_frame"])
     h = doc.get("source_fingerprint")
     if not isinstance(h, str) or not DIGEST.fullmatch(h):
         raise ValueError("Invalid source fingerprint")

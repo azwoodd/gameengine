@@ -73,7 +73,7 @@ def placement_record(obj):
             "rotation_xyzw": normalised_quat((rot.x, rot.y, rot.z, rot.w)), "scale": round(float(scale.x), 6)}
 
 
-def fingerprint(mesh, rep=None):
+def fingerprint(mesh, rep=None, names=True):
     """Hash of everything that goes into the exported GLB: geometry, UVs, normals, material slot names and the
     representative object's modifier stack."""
     h = hashlib.sha256()
@@ -95,7 +95,8 @@ def fingerprint(mesh, rep=None):
     normals = getattr(mesh, "corner_normals", None)
     if normals is not None:
         put(normals, "vector", "f", 3)
-    h.update(repr([m.name if m else "" for m in mesh.materials]).encode())
+    if names:       # False: geometry only, for comparing meshes appended from another file (names gain suffixes)
+        h.update(repr([m.name if m else "" for m in mesh.materials]).encode())
     if rep is not None:
         for mod in rep.modifiers:
             values = [mod.type, mod.name, mod.show_render]

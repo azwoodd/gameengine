@@ -1,0 +1,64 @@
+﻿preflight: cpu 9.4% | memory 71% (4.6 GiB free) | ceiling 80%
+{"event": "start", "pid": 27096, "memory_mib": 6144, "cpu_percent": 60.0}
+00:01.719  blend            | Read blend: "C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\group-final-2\original.blend"
+Warning: Group window B: moved since the session opened; reopen the edit session
+PASS: one stale member refuses the import
+PASS: refused import adds nothing
+Info: 3 changed part(s) previewed, 1 unchanged (not publishable until applied). Materials: new material BobbinWindow office world
+PASS: group preview imported
+PASS: previews only for the three changed parts
+PASS: previews are non-publishing references without identities
+PASS: Group walls: preview at the original transform ([-62.9264, 17.232, 0.0])
+PASS: Group roof: preview at the original transform ([-21.4773, 42.4306, 0.0])
+PASS: Group window A: preview at the original transform ([-41.1908, 35.1274, 1.0])
+PASS: walls return to their exact geographic coordinates
+PASS: roof lifted exactly 0.5 m in the world
+PASS: pane edit returns along the building's own axis
+PASS: walls keep brick and gain the Window material
+PASS: only the new Window material was added
+Warning: This session's preview is already in the scene; apply it or delete it first
+PASS: second import of one session refused
+Warning: Studio preview - Group roof was moved; import the session again
+PASS: one moved preview refuses the whole apply
+PASS: refused apply changes no part
+Info: 3 part(s) updated with new assets; placement IDs preserved. Review, then Publish Selected (Delta).
+PASS: group preview applied
+PASS: Group walls: unique asset, same placement, old mesh kept
+PASS: Group roof: unique asset, same placement, old mesh kept
+PASS: Group window A: unique asset, same placement, old mesh kept
+PASS: unchanged pane and neighbour instance keep the shared asset
+PASS: only the changed parts selected for publishing
+PASS: nothing published by import or apply
+INFO Draco is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_draco_bridge.dll
+INFO MeshOptimizer is available, use library at C:\Program Files\Blender Foundation\Blender 5.3\blender.shared\bf_intern_meshopt_bridge.dll
+12:14:30 | INFO: Starting glTF 2.0 export
+12:14:30 | INFO: Extracting primitive: Group roof.002
+12:14:30 | INFO: Primitives created: 1
+12:14:30 | INFO: Finished glTF 2.0 export in 0.04690074920654297 s
+
+12:14:30 | INFO: Starting glTF 2.0 export
+12:14:30 | INFO: Extracting primitive: Group walls.002
+12:14:30 | INFO: Primitives created: 2
+12:14:30 | INFO: Finished glTF 2.0 export in 0.006000518798828125 s
+
+12:14:30 | INFO: Starting glTF 2.0 export
+12:14:30 | INFO: Extracting primitive: Group window A.002
+12:14:30 | INFO: Primitives created: 1
+12:14:30 | INFO: Finished glTF 2.0 export in 0.004119873046875 s
+
+Warning: BobbinWindow office world: Window material (office, rooms 3.6 x 2.8 x 4.5 m, world mapping)
+Info: Publishing (delta, 3 mesh export(s)) in the background
+PASS: Publish Selected made one delta revision
+PASS: Group walls: new asset published
+PASS: Group roof: new asset published
+PASS: Group window A: new asset published
+PASS: every other placement unchanged
+PASS: Window material published
+PASS: rollback accepted
+PASS: rolled back to the revision before the group edit
+PASS: group session phase import
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 586678272, "group_cpu_seconds": 8.03125, "elapsed": 7.75342969999474, "peak_sampled_system_cpu_percent": 25.83}
+blender test exit: 0

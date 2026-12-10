@@ -1,0 +1,17 @@
+﻿preflight: cpu 15% | memory 67.8% (5.11 GiB free) | ceiling 80%
+{"event": "start", "pid": 20536, "memory_mib": 6144, "cpu_percent": 60.0}
+PASS: test directory must be new
+Info: Isolated session launched: C:\Users\Work\.codex\worktrees\bobbinmill-v15\gameengine\build\reg-single-final\studio_sessions\b3ac9547-10e3-45b2-81c8-a1562303943e
+PASS: export operator succeeds
+PASS: one separate Blender launch requested
+PASS: launch disables project scripts
+PASS: temporary source objects cleaned up
+PASS: export preserves source geometry
+PASS: export preserves shared mesh
+Info: Saved as "original.blend"
+PASS: Studio Blender phase export
+Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:33:43)
+
+Blender quit
+{"event": "finished", "exit_code": 0, "peak_job_commit": 215662592, "group_cpu_seconds": 2.140625, "elapsed": 2.0074830000085058, "peak_sampled_system_cpu_percent": 20.16}
+blender test exit: 0

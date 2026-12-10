@@ -76,6 +76,54 @@ class SessionTests(WorldFixture):
         with self.assertRaisesRegex(ValueError, 'Save'):
             sessions.load_descriptor(self.root, self.edit)
 
+class GroupSessionTests(WorldFixture):
+    def setUp(self):
+        super().setUp()
+        self.session = sessions.create_directory(self.root)
+        self.edit = self.session/'edit.blend'
+        self.matrix = [[int(i == j) for j in range(4)] for i in range(4)]
+        self.members = [dict(placement=str(uuid.uuid4()), asset=str(uuid.uuid4()), object=f'PART {n:02d} Wall',
+                             source_matrix=self.matrix, source_fingerprint='c'*64, session_signature='d'*64)
+                        for n in range(1, 4)]
+        self.doc = sessions.write_group_descriptor(self.session, self.packet['world'], self.packet['revision'],
+                                                   self.members, 'edit', self.matrix)
+        self.edit.touch()
+    def refused(self, pattern):
+        (self.session/'session.json').write_text(json.dumps(self.doc))
+        with self.assertRaisesRegex(ValueError, pattern):
+            sessions.load_descriptor(self.root, self.edit)
+    def test_round_trip(self):
+        self.assertEqual(sessions.load_descriptor(self.root, self.edit), self.doc)
+    def test_large_group_fits(self):
+        many = [dict(self.members[0], placement=str(uuid.uuid4())) for _ in range(256)]
+        other = sessions.create_directory(self.root)
+        sessions.write_group_descriptor(other, self.packet['world'], self.packet['revision'], many, 'locked',
+                                        self.matrix)
+        (other/'edit.blend').touch()
+        self.assertEqual(len(sessions.load_descriptor(self.root, other/'edit.blend')['members']), 256)
+    def test_stale(self):
+        (self.store/'active').write_text('b'*64)
+        self.refused('stale')
+    def test_wrong_world(self):
+        self.doc['world'] = str(uuid.uuid4())
+        self.refused('different world')
+    def test_duplicate_member(self):
+        self.doc['members'][1]['placement'] = self.doc['members'][0]['placement']
+        self.refused('member')
+    def test_bad_member(self):
+        for key, value in (('asset', '../x'), ('source_fingerprint', 'bad'), ('session_signature', None),
+                           ('source_matrix', [[1]]), ('object', '')):
+            saved = self.doc['members'][2][key]
+            self.doc['members'][2][key] = value
+            self.refused('member')
+            self.doc['members'][2][key] = saved
+    def test_single_member_group_refused(self):
+        del self.doc['members'][1:]
+        self.refused('2 to 256')
+    def test_frame_must_be_rigid(self):
+        self.doc['frame'] = [[2 if i == j == 0 else int(i == j) for j in range(4)] for i in range(4)]
+        self.refused('Modelling frame')
+
 class MCPBackendTests(WorldFixture):
     def setUp(self):
         super().setUp()
