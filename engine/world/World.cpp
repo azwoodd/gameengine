@@ -52,6 +52,7 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
     dressed_.clear();
     picture_materials_.clear();
     dressed_version_ = 0;
+    ghosts.clear();
     rev_ = std::move(rev);
     assets_.set_revision(rev_);
     telemetry_ = {};
@@ -440,6 +441,29 @@ void World::render(Renderer& r, const Camera& cam) {
         if (draw_bounds && visible && dist < 150.f)
             r.box(mesh->bounds, Mat4::trs(Vec3(pos - cam.position), rot, scale), p == highlight ? 0xff00ffffu : 0xff808080u);
     };
+    for (const auto& g : ghosts) {
+        if (g.source >= rev_->placements.size()) continue;
+        const auto& pl = rev_->placements[g.source];
+        const auto& asset = rev_->assets[pl.asset];
+        auto* me = assets_.mesh(asset.mesh);
+        if (!me || me->state != LoadState::Ready || !me->gpu) continue;
+        auto& mats = materials_cache[pl.asset];
+        if (mats.empty()) {
+            for (auto m : asset.materials) mats.push_back(assets_.material(m));
+            if (mats.empty() || std::find(mats.begin(), mats.end(), nullptr) != mats.end()) { mats.clear(); continue; }
+        }
+        DrawInstance di;
+        di.mesh = me->gpu.get();
+        di.materials = &mats;
+        make_rows(g.position, g.rotation, g.scale, cam.position, di.rows);
+        di.extra[1] = 0.2f;  // blue-green tint: a staged copy
+        di.extra[2] = 0.35f;
+        di.center = Vec3(g.position - cam.position) + g.rotation.rotate(di.mesh->bounds.center() * g.scale);
+        di.radius = di.mesh->radius * g.scale;
+        di.cast_shadow = asset.cast_shadow;
+        di.visible = cam.frustum.sphere_visible(di.center, di.radius);
+        r.submit(di);
+    }
     for (auto key : render_cells_) {
         const auto& cell = cells_[key];
         std::int32_t cx = std::int32_t(key >> 32), cn = std::int32_t(std::uint32_t(key));

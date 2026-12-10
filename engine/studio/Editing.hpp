@@ -12,6 +12,7 @@
 #include <cmath>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -62,10 +63,19 @@ struct StagedEdit {
     bool conflict = false; // the published transform changed under the edit: not previewed, not sent
 };
 
+struct StagedCopy {
+    std::string placement, asset;  // the object copied
+    Xform before, after;           // its published transform, and where the copy goes
+};
+
 struct EditSession {
     std::string revision;  // revision every `before` was read from
     std::map<std::string, StagedEdit> edits;
-    struct Step { std::string placement; std::optional<Xform> from, to; std::vector<Step> group; };  // nullopt = published (not staged)
+    std::set<std::string> deletions;  // placements staged for deletion (previewed by parking them far below)
+    std::vector<StagedCopy> copies;
+    // kind 0: a move, nullopt = published (not staged). 1: a deletion. 2: a copy at `to`.
+    struct Step { std::string placement; std::optional<Xform> from, to; std::vector<Step> group; int kind = 0; };
+    bool empty() const { return edits.empty() && deletions.empty() && copies.empty(); }
     std::vector<Step> undo_stack, redo_stack;
     std::string status;
 
@@ -81,7 +91,82 @@ struct EditSession {
         return published_xform(r, i);
     }
     std::size_t sendable() const {
-        return std::size_t(std::count_if(edits.begin(), edits.end(), [](const auto& e) { return !e.second.conflict; }));
+        return std::size_t(std::count_if(edits.begin(), edits.end(), [](const auto& e) { return !e.second.conflict; })) +
+               deletions.size() + copies.size();
+    }
+    void claim(const Revision& r) {
+        if (empty()) revision = r.digest;
+        if (revision != r.digest) throw std::runtime_error("staged edits belong to another revision");
+    }
+    // The copies and deletions as the world shows them.
+    void show(World& world, const Revision& r) const {
+        for (const auto& id : deletions)
+            if (auto i = resolve_placement(r, id); i != none) {
+                const Xform x = published_xform(r, i);
+                world.set_preview(i, {x.position.x, x.position.y - 10000.0, x.position.z}, x.rotation, x.scale, true);
+            }
+        world.ghosts.clear();
+        for (const auto& c : copies)
+            if (auto i = resolve_placement(r, c.placement); i != none)
+                world.ghosts.push_back({i, c.after.position, c.after.rotation, c.after.scale});
+    }
+    void set_deleted(World& world, const Revision& r, const std::string& id, bool on) {
+        auto i = resolve_placement(r, id);
+        if (i == none) return;
+        if (on) { claim(r); deletions.insert(id); }
+        else { deletions.erase(id); world.clear_preview(i); }
+        if (empty()) revision.clear();
+        show(world, r);
+    }
+    void set_copy(World& world, const Revision& r, const std::string& id, const Xform& at, bool on) {
+        auto i = resolve_placement(r, id);
+        if (i == none) return;
+        if (on) {
+            claim(r);
+            copies.push_back({id, r.assets[r.placements[i].asset].id, published_xform(r, i), at});
+        } else {
+            for (auto it = copies.rbegin(); it != copies.rend(); ++it)
+                if (it->placement == id && xform_close(it->after, at)) { copies.erase(std::next(it).base()); break; }
+        }
+        if (empty()) revision.clear();
+        show(world, r);
+    }
+    void apply(World& world, const Revision& r, const Step& s, bool forward) {
+        if (s.kind == 1) set_deleted(world, r, s.placement, forward);
+        else if (s.kind == 2) set_copy(world, r, s.placement, *s.to, forward);
+        else set_state(world, r, s.placement, forward ? s.to : s.from, true);
+    }
+    std::size_t stage_delete(World& world, const Revision& r, const std::vector<std::string>& ids) {
+        std::vector<Step> steps;
+        std::size_t count = 0;
+        for (const auto& id : ids) {
+            if (resolve_placement(r, id) == none || deletions.count(id)) continue;
+            if (const auto moved = staged(id)) {  // a deleted object keeps no staged move
+                steps.push_back({id, moved, std::nullopt});
+                set_state(world, r, id, std::nullopt, true);
+            }
+            steps.push_back({id, std::nullopt, std::nullopt, {}, 1});
+            set_deleted(world, r, id, true);
+            ++count;
+        }
+        record_group(std::move(steps));
+        return count;
+    }
+    // "Duplicate here": each moved object goes back to where it was and a copy stays at the new place.
+    std::size_t stage_copy(World& world, const Revision& r, const std::vector<std::string>& ids) {
+        std::vector<Step> steps;
+        std::size_t count = 0;
+        for (const auto& id : ids) {
+            const auto moved = staged(id);
+            if (!moved) continue;
+            steps.push_back({id, moved, std::nullopt});
+            set_state(world, r, id, std::nullopt, true);
+            steps.push_back({id, std::nullopt, moved, {}, 2});
+            set_copy(world, r, id, *moved, true);
+            ++count;
+        }
+        record_group(std::move(steps));
+        return count;
     }
     // Put a placement in a state: a staged transform, or nullopt for its published one. No undo record.
     bool set_state(World& world, const Revision& r, const std::string& id, const std::optional<Xform>& to,
@@ -93,12 +178,12 @@ struct EditSession {
             edits.erase(id);
             world.clear_preview(i);
         } else {
-            if (edits.empty()) revision = r.digest;
-            if (revision != r.digest) throw std::runtime_error("staged edits belong to another revision");
+            if (deletions.count(id)) return false;
+            claim(r);
             edits[id] = {id, r.assets[r.placements[i].asset].id, pub, *to, false};
             world.set_preview(i, to->position, to->rotation, to->scale, rebuild_collision);
         }
-        if (edits.empty()) revision.clear();
+        if (empty()) revision.clear();
         return true;
     }
     void record(const std::string& id, const std::optional<Xform>& from, const std::optional<Xform>& to) {
@@ -107,7 +192,7 @@ struct EditSession {
     }
     void record_group(std::vector<Step> steps) {
         if(steps.empty())return;
-        if(steps.size()==1){record(steps[0].placement,steps[0].from,steps[0].to);return;}
+        if(steps.size()==1&&steps[0].kind==0){record(steps[0].placement,steps[0].from,steps[0].to);return;}
         Step batch;batch.group=std::move(steps);undo_stack.push_back(std::move(batch));redo_stack.clear();
     }
     // One user action (inspector field, script step, finished gizmo drag): stage and record one undo step.
@@ -121,8 +206,8 @@ struct EditSession {
         if (undo_stack.empty()) return false;
         auto step = undo_stack.back();
         undo_stack.pop_back();
-        if(step.group.empty())set_state(world,r,step.placement,step.from,true);
-        else for(const auto& e:step.group)set_state(world,r,e.placement,e.from,true);
+        if(step.group.empty())apply(world,r,step,false);
+        else for(auto e=step.group.rbegin();e!=step.group.rend();++e)apply(world,r,*e,false);
         redo_stack.push_back(step);
         return true;
     }
@@ -130,8 +215,8 @@ struct EditSession {
         if (redo_stack.empty()) return false;
         auto step = redo_stack.back();
         redo_stack.pop_back();
-        if(step.group.empty())set_state(world,r,step.placement,step.to,true);
-        else for(const auto& e:step.group)set_state(world,r,e.placement,e.to,true);
+        if(step.group.empty())apply(world,r,step,true);
+        else for(const auto& e:step.group)apply(world,r,e,true);
         undo_stack.push_back(step);
         return true;
     }
@@ -140,13 +225,18 @@ struct EditSession {
         if (!edits.count(id)) return;
         if (auto i = resolve_placement(r, id); i != none) world.clear_preview(i);
         edits.erase(id);
-        if (edits.empty()) revision.clear();
+        if (empty()) revision.clear();
         if (from) record(id, from, std::nullopt);
     }
     void revert_all(World& world, const Revision& r) {
         std::vector<std::string> ids;
         for (const auto& [id, e] : edits) ids.push_back(id);
         for (const auto& id : ids) revert(world, r, id);
+        for (const auto& id : deletions)
+            if (auto i = resolve_placement(r, id); i != none) world.clear_preview(i);
+        deletions.clear();
+        copies.clear();
+        world.ghosts.clear();
         undo_stack.clear();
         redo_stack.clear();
         revision.clear();
@@ -154,8 +244,9 @@ struct EditSession {
     // A new revision became active (World cleared every preview). Edits the revision now publishes are done;
     // edits whose published transform is unchanged are re-based and previewed again; others are conflicts.
     void rebase(World& world, const Revision& r) {
-        if (edits.empty()) { revision.clear(); return; }
+        if (empty()) { revision.clear(); return; }
         if (revision == r.digest) {  // same revision reloaded: just restore the previews
+            show(world, r);
             for (const auto& [id, e] : edits)
                 if (auto i = resolve_placement(r, id); i != none && !e.conflict)
                     world.set_preview(i, e.after.position, e.after.rotation, e.after.scale, true);
@@ -177,20 +268,49 @@ struct EditSession {
             }
             ++it;
         }
+        for (auto it = deletions.begin(); it != deletions.end();)
+            if (resolve_placement(r, *it) == none) { it = deletions.erase(it); ++done; }
+            else { ++it; ++kept; }
+        for (auto it = copies.begin(); it != copies.end();) {
+            bool published = false;  // a placement of that asset now stands where the copy was staged
+            for (std::uint32_t i = 0; i < r.placements.size() && !published; ++i)
+                published = r.assets[r.placements[i].asset].id == it->asset && xform_close(published_xform(r, i), it->after);
+            const auto source = resolve_placement(r, it->placement);
+            if (published) { it = copies.erase(it); ++done; }
+            else if (source == none) { it = copies.erase(it); ++conflicts; }
+            else { ++it; ++kept; }
+        }
         undo_stack.clear();
         redo_stack.clear();
-        revision = edits.empty() ? std::string() : r.digest;
+        revision = empty() ? std::string() : r.digest;
+        show(world, r);
         status = "Revision " + r.digest.substr(0, 12) + ": " + std::to_string(done) + " edit(s) now published, " +
                  std::to_string(kept) + " still staged, " + std::to_string(conflicts) + " conflict(s)";
         BM_INFO("studio: %s", status.c_str());
     }
     nlohmann::json packet(const Revision& r) const {
         nlohmann::json list = nlohmann::json::array();
+        const bool more = !deletions.empty() || !copies.empty();  // version 1 (moves only) is unchanged
+        auto entry = [&](const char* op, const std::string& placement, const std::string& asset, const Xform& before) {
+            nlohmann::json x{{"placement", placement}, {"asset", asset}, {"before", xform_json(before)}};
+            if (more) x["op"] = op;
+            return x;
+        };
         for (const auto& [id, e] : edits)
-            if (!e.conflict)
-                list.push_back({{"placement", e.placement}, {"asset", e.asset}, {"before", xform_json(e.before)},
-                                {"after", xform_json(e.after)}});
-        return {{"version", 1}, {"kind", "studio_transform_edits"}, {"world", r.world}, {"revision", r.digest},
+            if (!e.conflict) {
+                auto x = entry("transform", e.placement, e.asset, e.before);
+                x["after"] = xform_json(e.after);
+                list.push_back(x);
+            }
+        for (const auto& id : deletions)
+            if (auto i = resolve_placement(r, id); i != none)
+                list.push_back(entry("delete", id, r.assets[r.placements[i].asset].id, published_xform(r, i)));
+        for (const auto& c : copies) {
+            auto x = entry("duplicate", c.placement, c.asset, c.before);
+            x["after"] = xform_json(c.after);
+            list.push_back(x);
+        }
+        return {{"version", more ? 2 : 1}, {"kind", "studio_transform_edits"}, {"world", r.world}, {"revision", r.digest},
                 {"edits", list}};
     }
     // Explicit hand-off (writes store/studio_edits.json only). Refuses stale or conflicting state.
@@ -204,7 +324,7 @@ struct EditSession {
         auto data = packet(r).dump(2);
         write_file_atomic(store_root / "studio_edits.json",
                           ByteSpan(reinterpret_cast<const std::uint8_t*>(data.data()), data.size()));
-        BM_INFO("studio: %zu transform edit(s) sent to WorldBuilder (revision %.12s)", sendable(), r.digest.c_str());
+        BM_INFO("studio: %zu edit(s) sent to WorldBuilder (revision %.12s)", sendable(), r.digest.c_str());
         return std::to_string(sendable()) + " edit(s) sent. In Blender choose WorldBuilder > Apply Studio edits, "
                "review, then Publish Selected (Delta).";
     }

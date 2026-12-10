@@ -88,10 +88,12 @@ def handle(context, root, kind, args):
     if kind == "apply_studio_edits":
         ok, err = _op(lambda: bpy.ops.bobbin.apply_studio_edits())
         from .identity import PLACEMENT
-        return {"ok": ok, "error": err, "selected": [o.get(PLACEMENT) for o in context.selected_objects]}
+        return {"ok": ok, "error": err, "selected": [o.get(PLACEMENT) for o in context.selected_objects],
+                "deleted": [s.target for s in context.scene.bobbin_world.deletions if s.approved]}
     if kind == "validate":
         ids = _placements(args)
-        objects, missing = _objects_for(context, ids)
+        gone = {s.target for s in context.scene.bobbin_world.deletions if s.approved}  # deletions to publish
+        objects, missing = _objects_for(context, [i for i in ids if i not in gone])
         _, counts, statuses = source_status.status(context, objects)
         problems = [f"placement {i} is not in the open scene (load its chunk)" for i in missing]
         problems += [f"{n}: loaded from another world" for n, s in statuses.items() if s == "other world"]
@@ -115,7 +117,8 @@ def handle(context, root, kind, args):
         expect = args.get("expect_revision")
         if expect is not None and (not isinstance(expect, str) or active(root) != expect):
             raise ValueError("the active revision changed: validate again before publishing")
-        objects, missing = _objects_for(context, ids)
+        gone = {s.target for s in context.scene.bobbin_world.deletions if s.approved}
+        objects, missing = _objects_for(context, [i for i in ids if i not in gone])
         if missing:
             raise ValueError(f"{len(missing)} placement(s) not in the open scene: {missing[:3]}")
         _select(context, objects)

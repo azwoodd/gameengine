@@ -109,7 +109,7 @@ def read_edits(world_dir):
     root = Path(world_dir)
     packet = json.loads(read_bounded(root / "store" / "studio_edits.json", MAX_EDITS_PACKET))
     if (not isinstance(packet, dict) or set(packet) != EDIT_KEYS or type(packet["version"]) is not int
-            or packet["version"] != 1 or packet["kind"] != "studio_transform_edits"):
+            or packet["version"] not in (1, 2) or packet["kind"] != "studio_transform_edits"):
         raise ValueError("Unsupported Studio edits protocol")
     if not canonical_uuid(packet["world"]):
         raise ValueError("Invalid Studio edits world")
@@ -121,15 +121,20 @@ def read_edits(world_dir):
         raise ValueError(f"Studio edits must list 1 to {MAX_EDITS} edits")
     out, seen = [], set()
     for e in edits:
-        if not isinstance(e, dict) or set(e) != {"placement", "asset", "before", "after"}:
+        # version 1: moves only. Version 2 names the operation; a deletion has no "after".
+        op = e.get("op") if isinstance(e, dict) and packet["version"] == 2 else "transform"
+        keys = {"placement", "asset", "before"} | ({"op"} if packet["version"] == 2 else set())
+        if op not in ("transform", "delete", "duplicate") or not isinstance(e, dict) \
+                or set(e) != keys | (set() if op == "delete" else {"after"}):
             raise ValueError("Unsupported Studio edit entry")
         if not canonical_uuid(e["placement"]) or not canonical_uuid(e["asset"]):
             raise ValueError("Invalid Studio edit identity")
-        if e["placement"] in seen:
-            raise ValueError("Studio edits list a placement twice")
-        seen.add(e["placement"])
-        out.append({"placement": e["placement"], "asset": e["asset"], "before": _xform(e["before"]),
-                    "after": _xform(e["after"])})
+        if op != "duplicate":                    # one object may be copied several times, but moved or deleted once
+            if e["placement"] in seen:
+                raise ValueError("Studio edits list a placement twice")
+            seen.add(e["placement"])
+        out.append({"op": op, "placement": e["placement"], "asset": e["asset"], "before": _xform(e["before"]),
+                    "after": None if op == "delete" else _xform(e["after"])})
     world = json.loads(read_bounded(root / "world.json", 1 << 20))
     if world.get("id") != packet["world"]:
         raise ValueError("Studio is using a different world")

@@ -79,6 +79,9 @@ public:
     std::function<bool(std::uint32_t placement)> visibility_filter;  // false = do not draw (portals)
     std::uint32_t highlight = 0xffffffffu;
     WindowPictures window_pictures;  // V1.5: pictures chosen per window in the engine
+    // V1.5 Studio: staged copies, drawn (tinted) as extra instances of a placement; not pickable, no collision.
+    struct Ghost { std::uint32_t source; DVec3 position; Quat rotation; float scale; };
+    std::vector<Ghost> ghosts;
     bool draw_cell_grid = false, draw_bounds = false;
     // Placement under a world-space ray for the developer inspector: streamed collision geometry, then
     // oriented local bounds of render-only placements (V1.5).

@@ -66,7 +66,7 @@ struct Automation {
             {"W", ImGuiKey_W}, {"A", ImGuiKey_A}, {"S", ImGuiKey_S}, {"D", ImGuiKey_D}, {"Q", ImGuiKey_Q}, {"E", ImGuiKey_E},
             {"F", ImGuiKey_F}, {"L", ImGuiKey_L}, {"Z", ImGuiKey_Z}, {"Y", ImGuiKey_Y}, {"1", ImGuiKey_1}, {"2", ImGuiKey_2},
             {"3", ImGuiKey_3}, {"4", ImGuiKey_4}, {"Ctrl", ImGuiMod_Ctrl}, {"Shift", ImGuiMod_Shift}, {"G", ImGuiKey_G},
-            {"Escape", ImGuiKey_Escape}};
+            {"Escape", ImGuiKey_Escape}, {"Delete", ImGuiKey_Delete}};
         for (const auto& [name, key] : keys) if (k == name) return key;
         throw std::runtime_error("unknown key " + k);
     }
@@ -554,7 +554,11 @@ struct Automation {
                 record(s, ok, {{"staged", panel.edits.sendable()}}, wall);
             } else if (what == "revert_edits") {
                 panel.edits.revert_all(world, *r);
-                record(s, panel.edits.edits.empty(), {}, wall);
+                record(s, panel.edits.empty(), {}, wall);
+            } else if (what == "stage_delete" || what == "stage_duplicate") {  // the selection
+                const auto n = what == "stage_delete" ? panel.delete_now(world, *r) : panel.duplicate_now(world, *r);
+                record(s, n == s.value("expect", std::size_t(1)),
+                       {{"staged", n}, {"copies", world.ghosts.size()}, {"deletions", panel.edits.deletions.size()}}, wall);
             } else if (what == "edits") {  // report (and optionally expect a count of) staged edits
                 json d = panel.edits.packet(*r);
                 bool ok = !s.contains("expect") || s["expect"].get<std::size_t>() == panel.edits.sendable();

@@ -2,6 +2,7 @@
 import bpy
 from mathutils import Matrix, Quaternion, Vector
 from ..properties import world_dir
+from ..services.common import new_uuid
 from ..services.identity import PLACEMENT, ASSET, local_editable
 from ..services.manifest import compile_placement
 from ..services.scene import placement_record, scale_problem
@@ -99,27 +100,49 @@ class BOBBIN_OT_apply_studio_edits(bpy.types.Operator):
             more = f" (+{len(problems) - 3} more, see the console)" if len(problems) > 3 else ""
             self.report({"WARNING"}, "; ".join(problems[:3]) + more)
             return {"CANCELLED"}
-        original = {obj.name: obj.matrix_world.copy() for obj, _ in targets}
+        original = {obj.name: obj.matrix_world.copy() for obj, e in targets if e["op"] == "transform"}
+        moved, copies = [], []
         try:
-            for obj, e in targets:
+            for obj, e in sorted(targets, key=lambda t: t[1]["op"] != "duplicate"):  # copy before anything moves
+                if e["op"] == "delete":
+                    continue
+                if e["op"] == "duplicate":
+                    new = obj.copy()                     # shares the mesh, so the same asset; its own placement
+                    new[PLACEMENT] = new_uuid()
+                    for collection in obj.users_collection:
+                        collection.objects.link(new)
+                    copies.append((new, e))
+                else:
+                    moved.append((obj, e))
+                    new = obj
                 pos, (qx, qy, qz, qw), s = to_authoring(e["after"])
-                obj.matrix_world = Matrix.LocRotScale(Vector(pos), Quaternion((qw, qx, qy, qz)), Vector((s, s, s)))
+                new.matrix_world = Matrix.LocRotScale(Vector(pos), Quaternion((qw, qx, qy, qz)), Vector((s, s, s)))
             context.view_layer.update()
-            wrong = [obj.name for obj, e in targets if not runtime_close(runtime_transform(obj), e["after"])]
+            wrong = [obj.name for obj, e in moved + copies if not runtime_close(runtime_transform(obj), e["after"])]
             if wrong:
                 raise ValueError("transform did not round-trip for " + ", ".join(wrong[:3]))
         except (ValueError, TypeError, RuntimeError) as exc:
-            for obj, _ in targets:
-                obj.matrix_world = original[obj.name]
+            for new, _ in copies:
+                bpy.data.objects.remove(new)
+            for name, matrix in original.items():
+                bpy.data.objects[name].matrix_world = matrix
             self.report({"WARNING"}, f"Studio edits not applied: {exc}")
             return {"CANCELLED"}
         for other in context.selected_objects:
             other.select_set(False)
-        for obj, _ in targets:
+        deleted = 0
+        for obj, e in targets:                           # last: nothing can fail after this (Ctrl+Z restores)
+            if e["op"] == "delete":
+                stone = context.scene.bobbin_world.deletions.add()
+                stone.target, stone.kind, stone.label, stone.approved = e["placement"], "placement", obj.name, True
+                bpy.data.objects.remove(obj)
+                deleted += 1
+        for obj, _ in moved + copies:
             obj.select_set(True)
-        context.view_layer.objects.active = targets[0][0]
-        self.report({"INFO"}, f"{len(targets)} Studio edit(s) applied from revision {packet['revision'][:12]}. "
-                              "Review, then Publish Selected (Delta).")
+        if moved or copies:
+            context.view_layer.objects.active = (moved + copies)[0][0]
+        self.report({"INFO"}, f"Studio edits applied from revision {packet['revision'][:12]}: {len(moved)} moved, "
+                              f"{len(copies)} copied, {deleted} deleted. Review, then Publish Selected (Delta).")
         return {"FINISHED"}
 
 

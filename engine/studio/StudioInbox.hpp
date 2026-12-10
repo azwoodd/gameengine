@@ -48,7 +48,7 @@ struct StudioInbox {
         static const std::set<std::string> allowed = {
             "select", "select_first_instance", "pick_screen", "camera", "frame", "map_cell", "inspect",
             "send_to_blender", "view", "tool", "transform", "undo", "redo", "revert_edits", "edits", "send_edits",
-            "screenshot", "wait_streaming", "wait_revision", "geographic_preview", "status", "drop_to_ground", "window_picture", "select_windows"};
+            "screenshot", "wait_streaming", "wait_revision", "geographic_preview", "status", "drop_to_ground", "window_picture", "select_windows", "stage_delete", "stage_duplicate"};
         if (!steps.is_array() || steps.empty() || steps.size() > kMaxSteps)
             throw std::runtime_error("steps must be an array of 1.." + std::to_string(kMaxSteps));
         json out = json::array();

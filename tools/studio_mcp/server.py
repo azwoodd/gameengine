@@ -156,6 +156,22 @@ def tools_for(bridge, allow_write):
                                   "Saved beside the world at once; nothing is published.",
          schema({"placement_id": UUID, "placement_ids": PLACEMENTS, "picture": S, "mix": B,
                  "windows_on_object": B}), window_picture)
+    def stage_delete(placement_id=None, placement_ids=None):
+        count = len(placement_ids) if placement_ids else 1
+        return st([selecting(placement_id, placement_ids), {"do": "stage_delete", "expect": count, "delay": 0.2},
+                   {"do": "edits", "delay": 0.1}])
+    tool("studio_stage_delete", "Stage (preview only) deleting one placement or a group. WorldBuilder applies and "
+                                "publishes it like any other staged edit.",
+         schema({"placement_id": UUID, "placement_ids": PLACEMENTS}), stage_delete)
+
+    def stage_duplicate(translate, placement_id=None, placement_ids=None):
+        count = len(placement_ids) if placement_ids else 1
+        return st([selecting(placement_id, placement_ids), {"do": "transform", "translate": translate, "delay": 0.2},
+                   {"do": "stage_duplicate", "expect": count, "delay": 0.2}, {"do": "edits", "delay": 0.1}])
+    tool("studio_stage_duplicate", "Stage (preview only) a copy of one placement or a group, offset by translate "
+                                   "[x, up, z] metres; the originals stay.",
+         schema({"translate": VEC3, "placement_id": UUID, "placement_ids": PLACEMENTS}, ("translate",)),
+         stage_duplicate)
     tool("studio_staged_edits", "List the staged (unpublished) Studio edits.", schema(),
          lambda: st([{"do": "edits", "delay": 0.1}]))
     tool("studio_undo", "Undo the last staged Studio edit.", schema(), lambda: st([{"do": "undo", "delay": 0.1}]))

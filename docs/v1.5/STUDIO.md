@@ -52,8 +52,25 @@ Heading ±15 buttons.
 Geometry edits use the isolated session instead: Send selection to Blender > Select Studio entity > Open
 isolated session > Import preview > Apply > Publish Selected (Delta).
 
-Not yet: deleting or adding placements from Studio, non-uniform scale, moving a placement into another owner
-cell's streaming set before publish (previews stream with their published cell).
+### Delete and duplicate (2026-12-10)
+
+- **Delete** (Del, or Inspector > Delete) stages the selection for deletion: it disappears in Studio only. Ctrl+Z
+  brings it back.
+- **Duplicate here** (Ctrl+D): move the object to where the copy should be, then press it. The original returns to
+  its published place and a tinted copy stays where you left it. The copy cannot be picked or moved afterwards and has
+  no collision until published: undo and stage it again to reposition.
+- Both go through Send edits to WorldBuilder like a move. **Apply Studio edits** removes the deleted objects (each
+  recorded as a deletion) and creates the copies with new identities on the same mesh. **Publish Selected (Delta)**
+  includes the deletions applied from Studio; deletions made by hand in Blender still wait for Publish Collection /
+  All, as before.
+- Ctrl+Z in Blender after Apply restores the objects and removes the recorded deletions.
+
+Verified 2026-12-10: `tests/blender_studio_delete_duplicate.py` (14 checks, then 4 on a Studio-written request),
+`tests/studio_delete_duplicate.py` 28/28 on D3D11 and D3D12, both new MCP tools against a live Studio; Phase B 54/54,
+group building 46/46 and selection 36/36 re-run on D3D11. Blender's own Ctrl+Z after Apply was not exercised.
+
+Not yet: adding new assets from Studio, non-uniform scale, moving a placement into another owner cell's streaming set
+before publish (previews stream with their published cell).
 
 ## Everyday additions (2026-12-10)
 

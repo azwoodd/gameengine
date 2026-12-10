@@ -104,6 +104,8 @@ class BobbinTombstone(bpy.types.PropertyGroup):
     target: StringProperty(name="ID")
     kind: StringProperty(name="Kind", default="placement", description="placement or feature:<list>")
     label: StringProperty(name="Name")
+    approved: BoolProperty(name="In Publish Selected", default=False,
+                           description="Reviewed (applied from Studio): Publish Selected includes this deletion")
 
 
 class BobbinWorldSettings(bpy.types.PropertyGroup):

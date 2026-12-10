@@ -899,6 +899,9 @@ struct Panel {
                         try { sync_status=send_selection(*r,store_root); }
                         catch(const std::exception& e) { sync_status=e.what(); }
                     }
+                    if(ImGui::Button("Duplicate here (Ctrl+D)")) duplicate_now(world,*r);
+                    ImGui::SameLine();
+                    if(ImGui::Button("Delete (Del)")) delete_now(world,*r);
                     if(!sync_status.empty()) ImGui::TextWrapped("%s",sync_status.c_str());
                 }
                 window_section(world.window_pictures,*r);
@@ -934,11 +937,34 @@ struct Panel {
         inspector_w=ImGui::GetWindowWidth();
         ImGui::End();
     }
+    std::vector<std::string> chosen_ids() const {
+        if(!selection.empty())return selection;
+        if(selected.empty())return {};
+        return {selected};
+    }
+    std::size_t delete_now(World& world,const Revision& r) {
+        std::size_t n=0;
+        try{
+            n=edits.stage_delete(world,r,chosen_ids());
+            if(n){clear_selection(r,"staged delete");edits.status=std::to_string(n)+" staged for deletion (Ctrl+Z brings back)";}
+        }catch(const std::exception& e){edits.status=e.what();}
+        return n;
+    }
+    std::size_t duplicate_now(World& world,const Revision& r) {
+        std::size_t n=0;
+        try{
+            n=edits.stage_copy(world,r,chosen_ids());
+            edits.status=n?std::to_string(n)+" copy(ies) staged; the original(s) stay where they were"
+                          :"Move it first, then Duplicate here: a copy stays at the new place";
+        }catch(const std::exception& e){edits.status=e.what();}
+        return n;
+    }
+
     void draw_edits(World& world,const Revision& r,const fs::path& store_root) {
         ImGui::SeparatorText("Staged edits");
         ImGui::Text("%zu staged%s",edits.sendable(),edits.edits.size()>edits.sendable()?" (+ conflicts)":"");
         ImGui::SameLine();
-        ImGui::BeginDisabled(edits.edits.empty());
+        ImGui::BeginDisabled(edits.empty());
         if(ImGui::SmallButton("Revert all")) edits.revert_all(world,r);
         ImGui::EndDisabled();
         if(!edits.edits.empty() && ImGui::BeginTable("edits",3,ImGuiTableFlags_RowBg|ImGuiTableFlags_ScrollY|ImGuiTableFlags_SizingStretchProp,
@@ -957,6 +983,8 @@ struct Panel {
             }
             ImGui::EndTable();
         }
+        for(const auto& id:edits.deletions)ImGui::TextColored({1.f,0.5f,0.4f,1.f},"delete  %s",id.substr(0,8).c_str());
+        for(const auto& c:edits.copies)ImGui::TextColored({0.5f,0.85f,1.f,1.f},"copy of %s",c.placement.substr(0,8).c_str());
         ImGui::BeginDisabled(!edits.sendable());
         if(ImGui::Button("Send edits to WorldBuilder",ImVec2(-1,0))) {
             try { edits.status=edits.send(r,store_root); } catch(const std::exception& e) { edits.status=e.what(); }
@@ -980,6 +1008,8 @@ struct Panel {
             if(ImGui::IsKeyPressed(ImGuiKey_L,false)) gizmo.local=!gizmo.local;
             if(ImGui::IsKeyPressed(ImGuiKey_F,false)) frame_now(r,game,cam);
             if(!mouse_captured&&ImGui::IsKeyPressed(ImGuiKey_G,false)) ground_now(world,r);
+            if(!mouse_captured&&gizmo.active==kNoHandle&&ImGui::IsKeyPressed(ImGuiKey_Delete,false)) delete_now(world,r);
+            if(io.KeyCtrl&&gizmo.active==kNoHandle&&ImGui::IsKeyPressed(ImGuiKey_D,false)) duplicate_now(world,r);
             if(!mouse_captured&&gizmo.active==kNoHandle&&ImGui::IsKeyPressed(ImGuiKey_Escape,false)) clear_selection(r,"Escape");
             if(io.KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_Z,false)) { if(io.KeyShift) redo(world,r); else undo(world,r); }
             if(io.KeyCtrl&&ImGui::IsKeyPressed(ImGuiKey_Y,false)) redo(world,r);
@@ -988,7 +1018,7 @@ struct Panel {
                 Vec3 move{};
                 if(ImGui::IsKeyDown(ImGuiKey_W)||ImGui::IsKeyDown(ImGuiKey_UpArrow)) move+=f;
                 if(ImGui::IsKeyDown(ImGuiKey_S)||ImGui::IsKeyDown(ImGuiKey_DownArrow)) move-=f;
-                if(ImGui::IsKeyDown(ImGuiKey_D)||ImGui::IsKeyDown(ImGuiKey_RightArrow)) move+=right;
+                if((ImGui::IsKeyDown(ImGuiKey_D)&&!io.KeyCtrl)||ImGui::IsKeyDown(ImGuiKey_RightArrow)) move+=right;
                 if(ImGui::IsKeyDown(ImGuiKey_A)||ImGui::IsKeyDown(ImGuiKey_LeftArrow)) move-=right;
                 if(ImGui::IsKeyDown(ImGuiKey_E)) move+=Vec3{0,1,0};
                 if(ImGui::IsKeyDown(ImGuiKey_Q)) move-=Vec3{0,1,0};

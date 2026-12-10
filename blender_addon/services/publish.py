@@ -164,7 +164,7 @@ def scope_objects(context, scope, collection):
         return list(context.scene.objects)
     if scope == "SELECTED":  # V1.5: one Studio edit without the scene's other unpublished work
         objects = [o for o in context.selected_objects if o.name in context.scene.objects]
-        if not objects:
+        if not objects and not any(s.approved for s in context.scene.bobbin_world.deletions):
             raise PublishError(["select the objects to publish"])
         return objects
     if collection is None:
@@ -195,11 +195,17 @@ def prepare_publish(context, scope="ALL", collection=None, mode="AUTO"):
     state.save()  # exported-mesh cache entries are valid whatever happens next
     if problems:
         raise PublishError(problems)
-    if scope == "SELECTED" and (snap.deletions or snap.feature_deletions):
-        # Tombstones belong to the whole scene, not to the selection: they wait for Publish Collection / All.
-        gathered["notes"].append(f"{len(snap.deletions) + len(snap.feature_deletions)} pending deletion(s) are not "
-                                 "part of Publish Selected and stay pending")
-        snap.deletions, snap.feature_deletions = [], []
+    if scope == "SELECTED":
+        # Tombstones belong to the whole scene, not to the selection: they wait for Publish Collection / All - except
+        # those applied from Studio, which were chosen object by object.
+        approved = {s.target for s in context.scene.bobbin_world.deletions if s.approved}
+        chosen = [d for d in snap.deletions if d in approved]
+        waiting = len(snap.deletions) - len(chosen) + len(snap.feature_deletions)
+        if chosen:
+            gathered["notes"].append(f"{len(chosen)} deletion(s) applied from Studio are included")
+        if waiting:
+            gathered["notes"].append(f"{waiting} pending deletion(s) are not part of Publish Selected and stay pending")
+        snap.deletions, snap.feature_deletions = chosen, []
     from . import replacements                       # V1.4 brief §27: never publish a building and its replacement
     rdoc = replacements.load(root)
     clash = replacements.conflicts(rdoc, set(snap.placements))

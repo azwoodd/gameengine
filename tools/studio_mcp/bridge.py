@@ -118,7 +118,7 @@ import uuid as _uuid
 
 STUDIO_STEPS = {"select", "select_first_instance", "pick_screen", "camera", "frame", "map_cell", "inspect",
                 "send_to_blender", "view", "tool", "transform", "undo", "redo", "revert_edits", "edits", "send_edits",
-                "screenshot", "wait_streaming", "wait_revision", "geographic_preview", "status", "drop_to_ground", "window_picture", "select_windows"}
+                "screenshot", "wait_streaming", "wait_revision", "geographic_preview", "status", "drop_to_ground", "window_picture", "select_windows", "stage_delete", "stage_duplicate"}
 WB_KINDS = {"apply_studio_edits", "validate", "publish_selected", "rollback", "open_session", "import_session",
             "apply_session"}
 NAME = re.compile(r"[0-9A-Za-z][0-9A-Za-z_-]{0,63}")
