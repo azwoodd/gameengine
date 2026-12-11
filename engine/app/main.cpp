@@ -52,6 +52,8 @@ struct Options {
     int msaa = 4;  // V1.3: --no-vsync wins over the saved setting for this run (not persisted)
     float wetness = 0.0f;       // V1.4: --wetness 0..1 (rain-soaked surfaces and puddles)
     bool shadow_blend = true;   // V1.4: --shadow-blend 0|1 (cascade transition blending; comparison runs)
+    bool clouds = true;         // V1.5 county sky; --clouds 0 disables the volume pass
+    int ao = -1;                // V1.5 ambient occlusion: --ao 0|1; by default on in county worlds
     double virtual_fps = 0, duration = 0, screenshot_at = 3.0;
     fs::path camera_trace;  // V1.3: per-frame camera CSV (motion smoothness, defect E03)
     float lod_pixel_error = 1.0f;
@@ -149,6 +151,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--msaa") o.msaa = std::max(1, std::min(8, std::stoi(next())));  // V1.3: 1 = off
         else if (a == "--wetness") o.wetness = std::max(0.f, std::min(1.f, std::stof(next())));  // V1.4
         else if (a == "--shadow-blend") o.shadow_blend = std::stoi(next()) != 0;               // V1.4
+        else if (a == "--clouds") o.clouds = std::stoi(next()) != 0;
+        else if (a == "--ao") o.ao = std::stoi(next()) != 0 ? 1 : 0;
         else if (a == "--no-vsync") {
             o.vsync = false;
             o.vsync_from_cli = true;
@@ -1068,6 +1072,13 @@ int main(int argc, char** argv) {
             Lighting L = game.lighting();
             game.fill_lights(L, cam.position);
             L.far_terrain = world.has_base_terrain();
+            L.volumetric_clouds = L.far_terrain && opt.clouds;
+            L.ambient_occlusion = opt.ao < 0 ? L.far_terrain : opt.ao == 1;
+            if (L.far_terrain) {
+                const float daylight = 1.f - L.lights_on;
+                L.sky_zenith = lerp(Vec3{0.01f, 0.015f, 0.04f}, Vec3{0.08f, 0.24f, 0.60f}, daylight);
+                L.sky_horizon = lerp(Vec3{0.03f, 0.04f, 0.08f}, Vec3{0.46f, 0.63f, 0.83f}, daylight);
+            }
             L.debug_view = ui_light.debug_view;
             L.fog_density = ui_light.fog_density;
             L.exposure *= ui_light.exposure;

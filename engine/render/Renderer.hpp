@@ -116,6 +116,8 @@ struct Lighting {
     std::vector<PointLight> lights;  // V1.2: up to kMaxPointLights, nearest the camera (Game::fill_lights)
     int debug_view = 0;  // 0 lit, 1 normals, 2 albedo
     bool far_terrain = false;  // V1.5: the world has base terrain; haze thins with distance
+    bool volumetric_clouds = false;  // V1.5 county sky; bounded sky-only volume integration
+    bool ambient_occlusion = false;  // V1.5 county worlds: screen-space occlusion of the opaque scene (needs MSAA)
     float wetness = 0.0f;  // V1.4: 0 dry .. 1 soaked (darker porous materials, glossier surfaces, puddles)
 };
 

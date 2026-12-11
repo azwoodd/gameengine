@@ -175,6 +175,12 @@ struct Renderer::Impl {
     Uint8 samples = 1;                                   // V1.3 MSAA: scene passes render here, then resolve
     RefCntAutoPtr<ITexture> msaa_color, msaa_depth;
     void ensure_msaa_targets();
+    // V1.5 ambient occlusion: half-resolution occlusion from the MSAA depth, multiplied into the opaque scene
+    RefCntAutoPtr<IPipelineState> pso_ao, pso_ao_apply;
+    RefCntAutoPtr<IShaderResourceBinding> srb_ao, srb_ao_apply;
+    RefCntAutoPtr<IBuffer> cb_ao;
+    RefCntAutoPtr<ITexture> ao_target;
+    void ambient_occlusion(ITextureView* rtv, ITextureView* dsv, const Viewport& vp);
 
     RefCntAutoPtr<IPipelineState> pso[3];        // opaque, mask, blend
     RefCntAutoPtr<IPipelineState> pso_shadow, pso_shadow_mask, pso_water, pso_sky, pso_lines, pso_ui;
@@ -433,6 +439,7 @@ bool Renderer::Impl::create_pipelines() {
     cb_frame = dyn_cb("cbFrame", sizeof(FrameCB));
     cb_shadow = dyn_cb("cbShadowPass", 64);
     cb_sky = dyn_cb("cbSky", 64);
+    cb_ao = dyn_cb("cbAO", 176);
     cb_ui = dyn_cb("cbUI", 64);
     {
         BufferDesc bd;
@@ -680,6 +687,58 @@ bool Renderer::Impl::create_pipelines() {
         pso_sky->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbSky")->Set(cb_sky);
         pso_sky->CreateShaderResourceBinding(&srb_sky, true);
     }
+    // V1.5 ambient occlusion (only with MSAA, whose depth target can be read).
+    if (samples > 1) {
+        std::string cb = shaders::kAoCB;
+        auto ps_ao = shader(SHADER_TYPE_PIXEL, "ao PS", cb + shaders::kAoPS);
+        auto ps_apply = shader(SHADER_TYPE_PIXEL, "ao apply PS", cb + shaders::kAoApplyPS);
+        if (ps_ao && ps_apply) {
+            GraphicsPipelineStateCreateInfo ci;
+            base_pipeline(ci, "ambient occlusion");
+            ci.GraphicsPipeline.RTVFormats[0] = TEX_FORMAT_R8_UNORM;
+            ci.GraphicsPipeline.DSVFormat = TEX_FORMAT_UNKNOWN;
+            ci.GraphicsPipeline.SmplDesc.Count = 1;
+            ci.GraphicsPipeline.DepthStencilDesc.DepthEnable = False;
+            ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = False;
+            ci.GraphicsPipeline.RasterizerDesc.CullMode = CULL_MODE_NONE;
+            ci.pVS = vs_sky;
+            ci.pPS = ps_ao;
+            ShaderResourceVariableDesc vars[] = {{SHADER_TYPE_PIXEL, "g_Depth", SHADER_RESOURCE_VARIABLE_TYPE_DYNAMIC}};
+            ci.PSODesc.ResourceLayout.Variables = vars;
+            ci.PSODesc.ResourceLayout.NumVariables = 1;
+            device->CreateGraphicsPipelineState(ci, &pso_ao);
+            GraphicsPipelineStateCreateInfo ca;
+            base_pipeline(ca, "ambient occlusion apply");
+            ca.GraphicsPipeline.DepthStencilDesc.DepthEnable = False;
+            ca.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable = False;
+            ca.GraphicsPipeline.RasterizerDesc.CullMode = CULL_MODE_NONE;
+            auto& rt = ca.GraphicsPipeline.BlendDesc.RenderTargets[0];
+            rt.BlendEnable = True;  // scene * occlusion
+            rt.SrcBlend = BLEND_FACTOR_ZERO;
+            rt.DestBlend = BLEND_FACTOR_SRC_COLOR;
+            rt.SrcBlendAlpha = BLEND_FACTOR_ZERO;
+            rt.DestBlendAlpha = BLEND_FACTOR_ONE;
+            ca.pVS = vs_sky;
+            ca.pPS = ps_apply;
+            ShaderResourceVariableDesc avars[] = {{SHADER_TYPE_PIXEL, "g_AO", SHADER_RESOURCE_VARIABLE_TYPE_DYNAMIC}};
+            ImmutableSamplerDesc asamplers[] = {{SHADER_TYPE_PIXEL, "g_AO", linear_clamp}};
+            ca.PSODesc.ResourceLayout.Variables = avars;
+            ca.PSODesc.ResourceLayout.NumVariables = 1;
+            ca.PSODesc.ResourceLayout.ImmutableSamplers = asamplers;
+            ca.PSODesc.ResourceLayout.NumImmutableSamplers = 1;
+            device->CreateGraphicsPipelineState(ca, &pso_ao_apply);
+            if (pso_ao && pso_ao_apply) {
+                pso_ao->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbAO")->Set(cb_ao);
+                pso_ao_apply->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbAO")->Set(cb_ao);
+                pso_ao->CreateShaderResourceBinding(&srb_ao, true);
+                pso_ao_apply->CreateShaderResourceBinding(&srb_ao_apply, true);
+            } else {
+                pso_ao.Release();
+                pso_ao_apply.Release();
+                BM_INFO("ambient occlusion unavailable on this device");
+            }
+        }
+    }
     // Debug lines.
     {
         GraphicsPipelineStateCreateInfo ci;
@@ -747,10 +806,52 @@ void Renderer::Impl::ensure_msaa_targets() {
     device->CreateTexture(td, nullptr, &msaa_color);
     td.Name = "msaa depth";
     td.Format = depth_format;
-    td.BindFlags = BIND_DEPTH_STENCIL;
+    td.BindFlags = BIND_DEPTH_STENCIL | BIND_SHADER_RESOURCE;  // V1.5: read by ambient occlusion
     td.ClearValue.Format = depth_format;
     td.ClearValue.DepthStencil.Depth = 0.f;
     device->CreateTexture(td, nullptr, &msaa_depth);
+    ao_target.Release();
+    TextureDesc ao;
+    ao.Name = "ambient occlusion";
+    ao.Type = RESOURCE_DIM_TEX_2D;
+    ao.Width = (sd.Width + 1) / 2;
+    ao.Height = (sd.Height + 1) / 2;
+    ao.MipLevels = 1;
+    ao.Format = TEX_FORMAT_R8_UNORM;
+    ao.BindFlags = BIND_RENDER_TARGET | BIND_SHADER_RESOURCE;
+    device->CreateTexture(ao, nullptr, &ao_target);
+}
+
+void Renderer::Impl::ambient_occlusion(ITextureView* rtv, ITextureView* dsv, const Viewport& vp) {
+    if (!pso_ao || !ao_target || !msaa_depth) return;
+    const auto& ad = ao_target->GetDesc();
+    {
+        MapHelper<float> m(ctx, cb_ao, MAP_WRITE, MAP_FLAG_DISCARD);
+        store(m, inverse(camera->view_proj));
+        store(m + 16, camera->view_proj);
+        const Vec3 f = normalize(camera->forward);
+        const float values[12] = {f.x, f.y, f.z, 0.f, 1.3f, 1.8f, 90.f, 260.f,  // radius m, strength, fade m
+                                  vp.Width, vp.Height, float(ad.Width), float(ad.Height)};
+        std::memcpy(m + 32, values, sizeof(values));
+    }
+    auto* target = ao_target->GetDefaultView(TEXTURE_VIEW_RENDER_TARGET);
+    ctx->SetRenderTargets(1, &target, nullptr, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+    Viewport half;
+    half.Width = float(ad.Width);
+    half.Height = float(ad.Height);
+    ctx->SetViewports(1, &half, ad.Width, ad.Height);
+    ctx->SetPipelineState(pso_ao);
+    srb_ao->GetVariableByName(SHADER_TYPE_PIXEL, "g_Depth")->Set(msaa_depth->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+    ctx->CommitShaderResources(srb_ao, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+    DrawAttribs tri;
+    tri.NumVertices = 3;
+    ctx->Draw(tri);
+    ctx->SetRenderTargets(1, &rtv, dsv, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+    ctx->SetViewports(1, &vp, Uint32(vp.Width), Uint32(vp.Height));
+    ctx->SetPipelineState(pso_ao_apply);
+    srb_ao_apply->GetVariableByName(SHADER_TYPE_PIXEL, "g_AO")->Set(ao_target->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+    ctx->CommitShaderResources(srb_ao_apply, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+    ctx->Draw(tri);
 }
 
 void Renderer::resize(int w, int h) {
@@ -1552,7 +1653,7 @@ void Renderer::end_frame() {
         cb->weather[0] = std::max(0.f, std::min(1.f, L.wetness));
         cb->weather[1] = d.settings.shadow_blend ? 0.15f : 0.f;
         cb->weather[2] = L.far_terrain ? 1.f : 0.f;
-        cb->weather[3] = 0.f;
+        cb->weather[3] = L.volumetric_clouds ? 1.f : 0.f;
         cb->params2[0] = L.ambient;
         cb->params2[1] = float(L.debug_view);
         cb->params2[2] = float(std::fmod(d.time_s, 1000.0));
@@ -1634,6 +1735,7 @@ void Renderer::end_frame() {
     });
     d.draw_mesh_pass(Pass::Opaque, per_pass[0]);
     d.draw_mesh_pass(Pass::Mask, per_pass[1]);
+    if (d.lighting.ambient_occlusion && d.samples > 1) d.ambient_occlusion(rtv, dsv, vp);
 
     // Sky fills pixels still at the far plane (reversed Z: depth 0).
     d.ctx->SetPipelineState(d.pso_sky);

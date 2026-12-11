@@ -758,14 +758,167 @@ struct PSIn
     float4 Pos : SV_POSITION;
     float2 NDC : NDC;
 };
+float CloudHash(float3 p)
+{
+    p = frac(p * 0.1031);
+    p += dot(p, p.yzx + 33.33);
+    return frac((p.x + p.y) * p.z);
+}
+float CloudNoise(float3 p)
+{
+    float3 cell = floor(p), f = frac(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return lerp(lerp(lerp(CloudHash(cell), CloudHash(cell + float3(1,0,0)), f.x),
+                     lerp(CloudHash(cell + float3(0,1,0)), CloudHash(cell + float3(1,1,0)), f.x), f.y),
+                lerp(lerp(CloudHash(cell + float3(0,0,1)), CloudHash(cell + float3(1,0,1)), f.x),
+                     lerp(CloudHash(cell + float3(0,1,1)), CloudHash(cell + float3(1,1,1)), f.x), f.y), f.z);
+}
+float CloudDensity(float3 p)
+{
+    float h = (p.y - 1100.0) / 650.0;
+    float shape = smoothstep(0.0, 0.15, h) * (1.0 - smoothstep(0.65, 1.0, h));
+    float3 q = p * 0.0018;
+    float n = CloudNoise(q) * 0.65 + CloudNoise(q * 2.03 + 17.0) * 0.25
+            + CloudNoise(q * 4.07 + 39.0) * 0.10;
+    return saturate((n - 0.55) * 5.0) * shape;  // fair-weather cover: mostly blue sky
+}
+float3 CloudSky(float3 dir)
+{
+    float3 background = SkyColor(dir);
+    // County-world opt-in: legacy Castlefield and V1.4 lighting are unchanged.
+    if (g_Weather.w < 0.5 || dir.y <= 0.025) return background;
+    float start = max(0.0, (1100.0 - g_CameraPos.y) / dir.y);
+    float finish = min(25000.0, (1750.0 - g_CameraPos.y) / dir.y);
+    if (finish <= start) return background;
+    float stepM = (finish - start) / 24.0;
+    float transmission = 1.0;
+    float3 scattered = 0.0;
+    float day = 1.0 - g_SunColor.w;
+    // Bounded, deterministic volume integration; no temporal accumulation or screen noise.
+    [loop] for (int k = 0; k < 24; ++k)
+    {
+        float3 p = g_CameraPos.xyz + dir * (start + (float(k) + 0.5) * stepM);
+        float density = CloudDensity(p);
+        if (density > 0.001)
+        {
+            float sunDensity = CloudDensity(p + g_SunDir.xyz * 180.0);
+            float direct = exp(-sunDensity * 2.5);
+            float3 light = lerp(float3(0.035,0.045,0.075), float3(0.35,0.42,0.53), day)
+                         + g_SunColor.rgb * g_SunDir.w * direct * 0.65;
+            float opacity = 1.0 - exp(-density * stepM * 0.008);
+            scattered += transmission * opacity * light;
+            transmission *= 1.0 - opacity;
+            if (transmission < 0.015) break;
+        }
+    }
+    // Aerial perspective keeps distant cloud banks from becoming a hard horizon strip.
+    float haze = exp(-start / 24000.0) * smoothstep(0.025, 0.12, dir.y);
+    return lerp(background, scattered + transmission * background, haze);
+}
 float4 main(in PSIn i) : SV_TARGET
 {
     float4 far = mul(float4(i.NDC, 0.0001, 1.0), g_InvViewProj);
     float3 dir = normalize(far.xyz / far.w);
-    return float4(Tonemap(SkyColor(dir)), 1.0);
+    return float4(Tonemap(CloudSky(dir)), 1.0);
 }
 )";
 
+// V1.5 screen-space ambient occlusion (county worlds): corners, kerbs, building feet and the ground under things
+// darken a little, as they would under sky light. Occlusion is found at half resolution from the scene's depth by
+// testing points in a hemisphere above each surface (normal-oriented, after Crytek/Mittring 2007 and the range check
+// of Chapman's SSAO tutorial), then multiplied into the opaque scene with a small blur before sky and water.
+inline constexpr const char* kAoCB = R"(
+cbuffer cbAO
+{
+    float4x4 g_AOInvViewProj;
+    float4x4 g_AOViewProj;
+    float4   g_AOForward;   // xyz camera forward
+    float4   g_AOParams;    // x radius m, y strength, z fade start m, w fade end m
+    float4   g_AOSize;      // xy scene size px, zw occlusion size px
+};
+struct PSIn
+{
+    float4 Pos : SV_POSITION;
+    float2 NDC : NDC;
+};
+)";
+inline constexpr const char* kAoPS = R"(
+Texture2DMS<float> g_Depth;
+float LoadDepth(int2 p)
+{
+    p = clamp(p, int2(0, 0), int2(g_AOSize.xy) - 1);
+    return g_Depth.Load(p, 0);
+}
+float3 AoPosition(float2 pixel, float depth)
+{
+    float2 ndc = float2(pixel.x / g_AOSize.x * 2.0 - 1.0, 1.0 - pixel.y / g_AOSize.y * 2.0);
+    float4 p = mul(float4(ndc, depth, 1.0), g_AOInvViewProj);
+    return p.xyz / p.w;
+}
+static const float kBayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+float AoPattern(int2 p) { return (kBayer[(p.y & 3) * 4 + (p.x & 3)] + 0.5) / 16.0; }  // the 4x4 blur cancels it
+float3 Side(float2 full, float centre, int2 at, int2 o)
+{
+    float d = LoadDepth(at + o);
+    return AoPosition(full + float2(o), d > 0.0 ? d : centre);  // sky beside an edge: treat as flat
+}
+float main(in PSIn i) : SV_TARGET
+{
+    float2 full = floor(i.Pos.xy) * (g_AOSize.xy / g_AOSize.zw) + 0.5;
+    int2 at = int2(full);
+    float d = LoadDepth(at);
+    if (d <= 0.0) return 1.0;  // sky (reversed Z)
+    float3 P = AoPosition(full, d);
+    float3 F = g_AOForward.xyz;
+    float viewZ = dot(P, F);
+    if (viewZ > g_AOParams.w) return 1.0;
+    float3 px1 = Side(full, d, at, int2(1, 0)) - P, px0 = P - Side(full, d, at, int2(-1, 0));
+    float3 py1 = Side(full, d, at, int2(0, 1)) - P, py0 = P - Side(full, d, at, int2(0, -1));
+    float3 dx = abs(dot(px1, F)) < abs(dot(px0, F)) ? px1 : px0;  // the nearer side, so edges do not smear
+    float3 dy = abs(dot(py1, F)) < abs(dot(py0, F)) ? py1 : py0;
+    float3 N = normalize(cross(dy, dx));
+    if (dot(N, -P) < 0.0) N = -N;
+    float3 T = normalize(abs(N.y) < 0.99 ? cross(N, float3(0, 1, 0)) : cross(N, float3(1, 0, 0)));
+    float3 B = cross(N, T);
+    float radius = g_AOParams.x;
+    float pattern = AoPattern(int2(i.Pos.xy));
+    float spin = pattern * 6.2831853, jitter = frac(pattern * 5.0 + 0.37);
+    float occlusion = 0.0;
+    [unroll] for (int k = 0; k < 12; ++k)
+    {
+        float t = (float(k) + 0.5) / 12.0;
+        float a = spin + float(k) * 2.39996323;  // golden angle
+        float r = sqrt(t);
+        float3 dir = T * (cos(a) * r) + B * (sin(a) * r) + N * sqrt(saturate(1.0 - t));
+        float reach = lerp(0.15, 1.0, frac(t * 7.31 + jitter));
+        float3 Q = P + dir * (reach * radius);
+        float4 c = mul(float4(Q, 1.0), g_AOViewProj);
+        if (c.w <= 0.0) continue;
+        float2 pix = float2((c.x / c.w * 0.5 + 0.5) * g_AOSize.x, (0.5 - c.y / c.w * 0.5) * g_AOSize.y);
+        if (any(pix < 0.0) || any(pix >= g_AOSize.xy)) continue;
+        float sd = LoadDepth(int2(pix));
+        if (sd <= 0.0) continue;
+        float sceneZ = dot(AoPosition(pix, sd), F);
+        float range = saturate(radius / max(abs(viewZ - sceneZ), 1e-3));
+        occlusion += sceneZ < dot(Q, F) - (0.03 + 0.002 * viewZ) ? range : 0.0;
+    }
+    float ao = pow(saturate(1.0 - occlusion / 12.0), g_AOParams.y);
+    return lerp(ao, 1.0, saturate((viewZ - g_AOParams.z) / max(g_AOParams.w - g_AOParams.z, 1.0)));
+}
+)";
+inline constexpr const char* kAoApplyPS = R"(
+Texture2D g_AO;
+SamplerState g_AO_sampler;
+float4 main(in PSIn i) : SV_TARGET
+{
+    float2 uv = i.Pos.xy / g_AOSize.xy, texel = 1.0 / g_AOSize.zw;
+    float ao = 0.25 * (g_AO.Sample(g_AO_sampler, uv + texel * float2(-1.0, -1.0)).r
+                     + g_AO.Sample(g_AO_sampler, uv + texel * float2( 1.0, -1.0)).r
+                     + g_AO.Sample(g_AO_sampler, uv + texel * float2(-1.0,  1.0)).r
+                     + g_AO.Sample(g_AO_sampler, uv + texel * float2( 1.0,  1.0)).r);
+    return float4(ao.xxx, 1.0);
+}
+)";
 inline constexpr const char* kWaterPS = R"(
 cbuffer cbMaterial
 {
