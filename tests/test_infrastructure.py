@@ -6,7 +6,11 @@ import numpy as np
 import shapely
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'geo_worker'))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import grading
 import infrastructure as infra
+from glb import read_glb
+from test_grading import Terrain2
 
 
 def slope(x, y):
@@ -49,6 +53,75 @@ def area(parts):
         u, v = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
         total += np.abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum() / 2
     return total
+
+
+class GradedGround(unittest.TestCase):
+    def test_every_vertex_follows_the_given_ground(self):
+        height = lambda p: 5 + np.sin(p[:, 0] / 7) + 0.01 * p[:, 1]
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), {'road': shapely.box(0, 40, 100, 47)}, [], height=height)
+        p = vertices(parts)
+        np.testing.assert_allclose(p[:, 2], height(p[:, :2]), atol=1e-9)
+
+    def test_water_stands_at_its_own_level_below_the_bank_walls(self):
+        parts, water = infra.build_region(*grid(0, 0, 100, 100), {}, [canal(-200, 300)],
+                                          height=lambda p: np.full(len(p), 12.0),
+                                          water_height=lambda p: np.full(len(p), 10.0))
+        np.testing.assert_allclose(water[:, :, 2], 10 - infra.FREEBOARD)
+        deep = vertices(parts, 'bed')[:, 2]
+        self.assertAlmostEqual(float(deep.min()), 10 - infra.FREEBOARD - infra.WATER['canal'][1], places=3)
+
+    def test_extra_lines_put_vertices_where_a_neighbouring_square_will_look_for_them(self):
+        rim = shapely.segmentize(shapely.linestrings([[0, 0], [0, 100]]), 3.125)
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), {}, [], height=lambda p: p[:, 1] * 0, extra_lines=[rim])
+        p = vertices(parts)
+        self.assertEqual(len(np.unique(np.round(p[np.abs(p[:, 0]) < 1e-6, 1], 3))), 33)
+
+    def test_parapets_leave_junction_mouths_open(self):
+        mt = infra.MaterialTable()
+        mb = infra.MeshBuilder(mt, [0, 0, 0])
+        line = np.array([[0.0, 0], [10, 0], [20, 0]])
+        infra.deck(mb, line, 8.0, np.zeros(3), 'road', is_open=lambda point, height: point[0] > 10)
+        p = np.concatenate(mb.parts['concrete'][0])
+        walls = p[p[:, 2] > 0.5]
+        self.assertTrue(len(walls))
+        self.assertLessEqual(float(walls[:, 0].max()), 10.0 + 1e-6)
+
+
+class GradedSquare(unittest.TestCase):
+    def test_a_road_lies_in_its_cutting_and_the_bridge_crosses_above_it(self):
+        bounds = (0, 0, 200, 200)
+        tris, normals, kinds = grid(*bounds)
+        tris[:, :, 2] = 0
+        base = infra.BaseSurface(None, {})
+        base.cache['0,0'] = (tris, normals, kinds, shapely.STRtree(shapely.polygons(tris[:, :, :2])))
+
+        def way(points, level=0):
+            props = {'subtype': 'road', 'class': 'primary', 'level_rules': [{'value': level}] if level else None}
+            return shapely.linestrings(points), props
+
+        ways = [way([[20, 100], [180, 100]]), way([[100, 20], [100, 60]]), way([[100, 60], [100, 140]], 1),
+                way([[100, 140], [100, 180]])]
+
+        class Sources:
+            def query(self, dataset, box):
+                return [(str(i), g, p) for i, (g, p) in enumerate(ways)] if dataset == 'transportation/segment' else []
+
+        pieces = [q for _, g, p in Sources().query('transportation/segment', bounds)
+                  for q in infra.transport_pieces(p, shapely.get_coordinates(g))]
+        dip = lambda p: np.where(np.abs(p[:, 1] - 100) < 12, -6.0, 0.0)
+        graded = grading.Grading(Terrain2(dip), base.height, {'0,0': bounds}, pieces)
+        raw, names, _, report = infra.region_glbs(base, Sources(), infra.Water(Sources(), base, [], None), None,
+                                                  '0,0', bounds, graded)
+        meta, primitives = read_glb(raw)
+
+        def heights(name, reach=3):  # near the middle of the square, relative to the old ground
+            p = np.concatenate([q['POSITION'] for n, q in zip(names, primitives) if n.split('#')[0] == name])
+            return p[(np.abs(p[:, 0]) < reach) & (np.abs(p[:, 2]) < reach), 1]
+
+        np.testing.assert_allclose(heights('asphalt'), -6, atol=0.05)
+        top = heights('asphalt~deck', 7)  # the deck is wider than the patch of road below
+        self.assertGreater(float(top.min()), -6 + grading.CLEARANCE['road'] - 0.05)
+        self.assertEqual(report['decks'], 1)
 
 
 class Carving(unittest.TestCase):
@@ -156,6 +229,18 @@ class SourceRules(unittest.TestCase):
         bridge = {'kind': 'road', 'line': np.array([[40.0, 9], [60, 9]]), 'bridge': True}
         np.testing.assert_allclose(infra.nearest_road([road, path, bridge], (50, 10), 100), (50, 0))
         self.assertIsNone(infra.nearest_road([road], (50, 500), 100))
+
+    def test_pieces_say_which_tier_they_are_on(self):
+        props = {'subtype': 'road', 'class': 'primary', 'level_rules': [{'value': 2, 'between': [0.5, 1.0]}]}
+        pieces = infra.transport_pieces(props, np.array([[0.0, 0], [100, 0]]))
+        self.assertEqual([(p['bridge'], p['level']) for p in pieces], [(False, 0), (True, 2)])
+
+    def test_an_underpass_is_a_road_but_a_tunnel_is_not_drawn(self):
+        line = np.array([[0.0, 0], [100, 0]])
+        under = {'subtype': 'road', 'class': 'primary', 'level_rules': [{'value': -1}]}
+        self.assertEqual([(p['kind'], p['bridge']) for p in infra.transport_pieces(under, line)], [('road', False)])
+        tunnel = {**under, 'road_flags': [{'values': ['is_tunnel']}]}
+        self.assertEqual(infra.transport_pieces(tunnel, line), [])
 
     def test_bridges_never_enter_authored_ground(self):
         authored = shapely.box(25, -10, 75, 10)

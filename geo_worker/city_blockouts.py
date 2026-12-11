@@ -6,6 +6,7 @@ per-building source catalogue for later individual authoring. Buildings stand
 on the published terrain. Never Publish All.
 """
 import argparse
+import gc
 import hashlib
 import json
 import math
@@ -83,24 +84,40 @@ def merge(destination, source, material):
 
 
 def run(args):
-    from infrastructure import BaseSurface  # infrastructure imports fork() from here
+    from infrastructure import BaseSurface, Sources, make_grading  # infrastructure imports fork() from here
     start = time.monotonic()
-    info = fork(args.source, args.world)
+    # --regrade works on a world that already has blocks, standing them on its graded ground.
+    info = None if args.regrade else fork(args.source, args.world)
     world = read(args.world/'world.json')
     footprints = read(args.world/'source/playable/authored_ground.json')['footprints']
     exclusion = shapely.union_all([shapely.box(*b) for b in footprints])
     surface = BaseSurface(args.world/'source/playable',
                           read(args.world/'source/playable/generation.json')['regions'])
-    height = Terrain(lambda x,y: surface.height(np.column_stack([np.ravel(x),np.ravel(y)])).reshape(np.shape(x)))
+    ground = surface.height
+    graded = None
+    if args.regrade:
+        roads = read(args.world/'source/urban/generation.json')
+        if not roads.get('graded'): raise ValueError('this world has no graded squares')
+        graded = make_grading(world, surface.regions, surface, Sources(args.cache, world), exclusion,
+                              roads['graded'], args.dtm)
+        ground = lambda xy: np.where(np.isfinite(surface.height(xy)), graded.height(xy), np.nan)
+    height = Terrain(lambda x,y: ground(np.column_stack([np.ravel(x),np.ravel(y)])).reshape(np.shape(x)))
     selection = read(args.cache/'buildings-building-selection.json')
     if not selection.get('complete'): raise ValueError('incomplete city building source')
     folder = args.world/'source/urban-buildings'
     folder.mkdir(exist_ok=True)
     path = folder/'generation.json'
-    inputs = {'source_sha256': selection['source_sha256'], 'baseline': info['baseline'],
-              'city_bounds_bng': selection['bounds_bng'], 'group_m': args.group, 'version': 2}
-    manifest = read(path) if path.exists() else {'inputs': inputs, 'groups': {}}
-    if manifest['inputs'] != inputs: raise ValueError('blockout inputs changed; explicit rebuild required')
+    if args.regrade:
+        manifest = read(path)
+        stamp = sorted(read(args.world/'source/urban/generation.json')['graded'])
+        if manifest.get('graded') != stamp:
+            for record in manifest['groups'].values(): record['sha256'] = None
+            manifest['graded'] = stamp
+    else:
+        inputs = {'source_sha256': selection['source_sha256'], 'baseline': info['baseline'],
+                  'city_bounds_bng': selection['bounds_bng'], 'group_m': args.group, 'version': 2}
+        manifest = read(path) if path.exists() else {'inputs': inputs, 'groups': {}}
+        if manifest['inputs'] != inputs: raise ValueError('blockout inputs changed; explicit rebuild required')
     db = sqlite3.connect(f'file:{(args.cache/"features.sqlite").as_posix()}?mode=ro', uri=True)
     # Only lightweight identifiers are retained globally; geometry is loaded one
     # group at a time, never the entire county or a Blender scene.
@@ -148,6 +165,8 @@ def run(args):
         print(json.dumps({'group':key,'buildings':len(catalogue),'bytes':len(raw)}),flush=True)
     db.close()
     manifest.update({'preserved_footprints': preserved, 'skipped_without_ground': no_ground})
+    graded = ground = height = None  # free the survey before publishing
+    gc.collect()
     if args.publish:
         material = ident('concrete')
         groups = list(manifest['groups'])
@@ -197,4 +216,6 @@ if __name__=='__main__':
     p.add_argument('--group',type=int,default=500)
     p.add_argument('--cancel',type=Path)
     p.add_argument('--publish',action='store_true')
+    p.add_argument('--regrade',action='store_true',help='stand existing blocks on the graded ground')
+    p.add_argument('--dtm',type=Path,default=ROOT/'data/cache/ea-county')
     run(p.parse_args())

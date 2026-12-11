@@ -255,3 +255,9 @@ User now requests waterways/roads/paths/rail across Greater Manchester, building
   downloaded (the question was asked and not answered).
 - Still unverified: Studio on the urban world, a long drive across the county, authoring on top of this world,
   view beyond the 12 km terrain radius.
+
+## 2026-12-11 - Grading trial built for central Manchester (Claude Code)
+- `work\Greater-Manchester-V15-Graded`: see the trial section of `MANCHESTER_INFRASTRUCTURE.md`.
+- Next: the owner's verdict, then the county (adaptive mesh size and publish time need checking at that scale),
+  tunnel entrances or interiors (ask which), road appearance.
+- Publishing 20 heavy squares in one batch tripped the 4 GiB free-memory guard; use `--batch-mib 60`.

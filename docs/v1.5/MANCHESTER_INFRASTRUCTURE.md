@@ -126,3 +126,23 @@ python -B scripts/guard.py --cpu-percent 40 --timeout 3600 -- <python> -B geo_wo
 ```
 Both resume where they stopped. Water and road data: (c) OpenStreetMap contributors, Overture Maps Foundation.
 LiDAR: (c) Environment Agency copyright and/or database right, Open Government Licence v3.0.
+
+## Grading trial: central Manchester (2026-12-11)
+
+World `work\Greater-Manchester-V15-Graded`, a copy of the urban world, which is unchanged. 20 squares
+(local x -1000..4000, y -1000..3000) now use the Environment Agency 1 m terrain (`geo_worker/grading.py`):
+cuttings and embankments as surveyed, roads and rail level across, bridges spanning between their real ends and
+lifted to clear what they cross, with ramps and piers, parapets left open at junctions, canal water below real
+walls, building blocks re-stood. Roads dipping under bridges (mapped below ground, not tunnels) are painted again.
+
+Assumptions, not survey data: clearances (road 5.3 m, rail 5.0 m, path 2.8 m), gradient limits (road 10% on the
+ground, 8% on structures; rail 3.5% and 3%), pier spacing.
+
+Not done: tunnels (in Greater Manchester these are almost all rail and tram); LAG-style road detail; grading
+outside the 20 squares, where a raised line stops at the trial edge. The urban world still lacks the underpass fix.
+
+Evidence: `tests/test_grading.py` and `tests/test_infrastructure.py`; DX11 drop test at three central points 3/3;
+screenshot of the Mancunian Way on piers. Awaiting the owner's look before grading the county.
+
+Rebuild: `infrastructure.py --source <urban world> --world <graded world> --cache data/cache/urban --grade -1000
+-1000 4000 3000 --publish --batch-mib 60`, then `city_blockouts.py ... --regrade --publish`.
