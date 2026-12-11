@@ -174,3 +174,43 @@ Inspect these before designing anything.
    - Which branch or worktree should the environment work use? Also ask for the research brief document.
 4. Catalogue `D:\Downloads\environmentassets` once the owner says their download has finished. Cataloguing is light work and needs no approval.
 5. Keep `CURRENT_STATE.md` and the ledger updated as you go. Commit at checkpoints and fast-forward push at the end of each session.
+
+## 9. Practical lessons (things that cost time before)
+
+**Shell and tools (PowerShell 5.1 is the default shell):**
+- Native programs writing to stderr become `NativeCommandError`, and `$?` goes false even on success. Run builds and tests through `Start-Process -NoNewWindow -Wait -PassThru -RedirectStandardOutput … -RedirectStandardError …`, then read the log files.
+- `&&` does not exist; use `;` or `if ($?) {}`.
+- `[IO.File]` methods resolve relative paths against the process folder, not the PowerShell location: always pass absolute paths.
+- Encodings: `Set-Content` writes ANSI and `Out-File` writes UTF-8 *with* a byte-order mark. A BOM once got into a commit subject. Write commit-message files with `New-Object Text.UTF8Encoding $false`.
+- `git … | Select-Object -First N` can report exit code 255 even when git succeeded; check the result with `git status -sb`.
+- A source file was once briefly locked ("user-mapped section open"), probably by an editor or indexer. Retrying after a second worked.
+
+**Builds:**
+- Restoring a file by copying keeps its old timestamp, and Ninja then **does not rebuild** what depends on it. That once nearly linked objects with mismatched class layouts. After restoring files, touch them.
+- Times: a clean runtime build takes about 500 s; incremental builds take 30–80 s. `forge_tests` takes about 160 s inside CTest.
+- Check free memory first: `Get-CimInstance Win32_OperatingSystem`. The owner often runs Blender (about 1.7 GB). Earlier builds were blocked at 3.9–4.5 GiB free until they closed it.
+- `third_party/checkouts` is a junction into the V1.5 worktree (D-16): read only, never modify. `verify_checkouts.py` checks it.
+- T-18 / P-006: a suspected MSVC 19.51 `/O2` miscompile was investigated (`DECISIONS.md`). Read it before blaming your own code for a release-only failure.
+
+**Engine:**
+- The legacy script runner checks zero-width route steps only on exact ticks, so a frame that advances two ticks skips them silently. Give every route action a time window (WorldForge routes use t1 = t0 + 0.3 s).
+- Never put WorldForge routes in `tests/routes/`: the legacy runner executes everything in that folder. They live in `tests/routes_worldforge/`.
+- A vertical Jolt ray passing exactly through a mesh vertex can miss. Probe a few millimetres off the vertex, as `wf expect_ground` does.
+- The display refreshes at 180 Hz, so frame rates with vsync on are capped. Only `--no-vsync` runs count as performance figures.
+- Don't edit the owner's world `D:\WorldForge\worlds\synthetic-m1b`. Back it up before running anything on it, as was done in `D:\WorldForge\backups\`. Tests use fresh worlds under `D:\WorldForge\tests\`.
+- Engine runs write reports (`--report`), logs (`--log`) and frame traces (`--camera-trace`). Those, plus `wf` route actions such as `expect_*` and `crash_after`, are how WorldForge behaviour is verified; see `engine/app/WorldForgeRuntime.cpp` and `scripts/worldforge/m1b_routes.py`.
+
+**Python:**
+- Always pass `encoding="utf-8"` to `read_text`, `write_text` and `open` in new Python. `test_text_encoding` already fails on 12 known places; any new location is a regression you caused, and this happened once.
+
+**Web and data:**
+- The owner approves each download. Metadata, meaning public bucket listings (`?list-type=2&prefix=…`) and HTTP HEAD requests, is fine for finding sizes.
+- Several government portals are JavaScript apps; their OGC feature services (`…/ogc/features/v1/collections/…/items?f=application%2Fjson&bbox=…&sortby=…`) often give exact file names.
+
+**Working with the owner:**
+- They want evidence, plain reporting and honest limits. They catch overstated claims.
+- Record their observations as theirs, not as controlled measurements.
+- Continue independently within an approved scope; stop for approvals, downloads, protected systems or resource blocks.
+- Don't rewrite the master plan.
+- Propose, don't fix, anything outside the current milestone.
+- They run other work on the same machine (Blender, a ChatGPT workflow for the Asset Factory). Keep heavy jobs single and announce when one needs them to close applications.
