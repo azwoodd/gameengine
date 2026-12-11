@@ -243,6 +243,24 @@ class Frontage(unittest.TestCase):
         self.assertNotIn(infra.KERB_MATERIAL, parts)
 
 
+class GradedOrder(unittest.TestCase):
+    """A graded square pins its edges to its ungraded neighbours, so it is built after them and again when they change."""
+    def test_graded_squares_come_after_the_rest_in_their_order(self):
+        self.assertEqual(infra.generation_order(['0,0', '5,5', '0,1', '6,6'], ['0,0', '0,1']), ['5,5', '6,6', '0,0', '0,1'])
+
+    def test_a_graded_square_records_its_ungraded_neighbours(self):
+        regions = {'-1,0': {'sha256': 'a'}, '0,-1': {'state': 'empty'}, '1,0': {'sha256': 'c'}}
+        self.assertEqual(infra.pins('0,0', ['0,0', '1,0'], regions), {'-1,0': 'a', '0,-1': None, '0,1': None})
+
+    def test_a_neighbour_rebuilt_since_makes_a_graded_square_due_again(self):
+        regions = {'-1,0': {'sha256': 'a'}}
+        record = {'state': 'generated', 'graded': 'g', 'pins': infra.pins('0,0', ['0,0'], regions)}
+        self.assertTrue(infra.pinned_current(record, '0,0', ['0,0'], regions))
+        regions['-1,0'] = {'sha256': 'b'}
+        self.assertFalse(infra.pinned_current(record, '0,0', ['0,0'], regions))
+        self.assertTrue(infra.pinned_current({'state': 'generated'}, '5,5', ['0,0'], regions))  # ungraded: no pins
+
+
 class Markings(unittest.TestCase):
     def test_a_two_way_street_gets_a_dashed_centre_line(self):
         marks = infra.road_markings([street(width=7)], (0, 0, 100, 100))

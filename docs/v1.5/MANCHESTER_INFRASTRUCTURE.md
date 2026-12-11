@@ -168,3 +168,51 @@ after every regenerated square. 25 grading and 23 infrastructure tests pass unde
 
 NOT YET ACCEPTED: regenerated world, publishing, runtime routes, road appearance/LAG authoring, sky changes.
 Do not describe this checkpoint as Castlefield-quality across Manchester. These are targeted continuity fixes.
+
+## Overnight pass: kerbs, markings, frontage, sky (Claude Code, 2026-12-11)
+
+Continues GPT's continuity repair above (commit 1afb03e), in `work\Greater-Manchester-V15-Continuity`. The urban,
+graded and terrain-only worlds and Castlefield are unchanged.
+
+- Roads, recipe 5 (c1842a1): pavements stand a 12 cm kerb above the road with an upright kerb face, falling back
+  to the ground over the 2 m pavement width; tram rails set in a road stay level with it. Road markings are a
+  separate mesh 2.5 cm above the road: dashed centre lines on two-way roads 5.5 m and wider (not service roads,
+  tracks or busways), edge lines on motorway, trunk and primary roads 7 m and wider, cleared at junctions.
+- City frontage, recipe 6 (5d25448): inside the central building data (about 4.5 x 4 km), ground within 12 m of
+  both a road and a building is paved, as the streets are, instead of grass. It is its own category below water,
+  so a canal between a street and buildings stays water (a failing-first test caught the first version paving
+  over one); kerbs form along it; water at a road edge is never lifted into a kerb.
+- Sky (eb832b1): GPT's blue daylight sky and bounded volumetric cloud layer for county worlds, tuned to
+  fair-weather cover. `--clouds 0` turns it off.
+- Ambient occlusion (eb832b1): half-resolution screen-space occlusion from the MSAA depth, 1.3 m radius, faded
+  out by 260 m, multiplied into the opaque scene. It darkens corners, kerb feet, building feet and the ground
+  under things. This is not ray tracing; there is still no bounced light. `--ao 0` turns it off; it needs MSAA.
+- Review fixes: archive tile names are checked before GDAL opens them; `--regrade` refuses a copy that is not a
+  finished copy of the named source, or whose source has published since.
+
+Evidence: tests (test_infrastructure 38, test_grading 26, test_city_blockouts 6, test_county_lidar 2, all pass);
+D3D11 screenshots at Peter Street and Deansgate, about 175 fps at 1600 x 900 with and without occlusion (GPU
+about 5.4 ms); D3D12 142 fps.
+
+County result (2026-12-11 13:25, revision 97c560498dec): all 2,296 squares rebuilt with recipe 6 and published;
+15,882 central buildings re-stood, none without ground. Full check (`verify_infrastructure.py --published`): ground
+never more than a kerb (0.12 m) above the terrain, no cut deeper than 4 m, no water over 1 m above its ground, no
+graded water above its banks; 3 square edges exceed the 2 cm seam tolerance:
+- 2,-2 / 2,-1: 3.4 cm at 2 points where a pavement crosses into a graded square, whose pinned edge is a straight
+  line where its neighbour has extra points. Real, small.
+- -3,-3 / -2,-3 (6 cm) and -22,-7 / -22,-6 (2.4 cm): one sample each at a kerb step on the edge; both sides hold the
+  same points, 1 cm apart, so this is how the check samples a vertical step, not a gap.
+The first county check found 16: graded squares built before their ungraded neighbours had been pinned to the
+neighbours' old, kerb-less edges (12 cm steps). Rebuilding the 14 graded edge squares fixed that; generation now
+builds graded squares last and rebuilds one whenever a neighbour it was pinned to changes (each graded record keeps
+`pins`; records from before this rule have none, so the next run rebuilds the 20 graded squares once).
+
+Screenshots outside the centre (the M60 west of the centre, Newbridge Lane in Stockport, Mouldsworth Avenue, Great Moor Street in Bolton): kerbs, pavements and
+centre lines present, about 175 fps. Not driven. A motorway junction is a wide sheet of tarmac with one centre line:
+no lane lines yet.
+
+Publishing the county in 60 MiB batches took about 5 minutes per batch whatever its size, because each
+transaction re-verifies the store; 200 MiB batches publish about 145 squares per batch, peaking under 1 GiB.
+
+Not done: grading (cuttings, embankments, flyovers) outside the 20 central squares; tunnels; street furniture,
+lamps, crossings and LAG materials; trees; building detail. Castlefield's 23 cm seams are untouched.

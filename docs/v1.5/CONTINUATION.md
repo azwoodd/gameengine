@@ -261,3 +261,11 @@ User now requests waterways/roads/paths/rail across Greater Manchester, building
 - Next: the owner's verdict, then the county (adaptive mesh size and publish time need checking at that scale),
   tunnel entrances or interiors (ask which), road appearance.
 - Publishing 20 heavy squares in one batch tripped the 4 GiB free-memory guard; use `--batch-mib 60`.
+
+## 2026-12-11 - Overnight pass: kerbs, markings, frontage, sky (Claude Code)
+- `work\Greater-Manchester-V15-Continuity` (launcher "Start Greater Manchester Latest.cmd"); see the overnight
+  section of `MANCHESTER_INFRASTRUCTURE.md`.
+- Run long jobs in guarded pieces: the guard caps a job at 3600 s by design; `infrastructure.py` resumes from its
+  manifest (saved every 25 squares) and publishes what is due. Publish county-scale work with `--batch-mib 200`.
+- While a guarded job runs, run nothing else heavy beside it: a probe next to a publish crossed the CPU ceiling.
+- Next: the owner's look at the whole county; then grading beyond the central squares, tunnels, street detail.

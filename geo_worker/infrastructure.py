@@ -751,6 +751,24 @@ def graded_decks(mb, grading, bounds, paint, height):
     return len(own)
 
 
+def generation_order(keys, graded):
+    """Ungraded squares first: a graded square pins its edges to its ungraded neighbours as they are on disk."""
+    graded = set(graded)
+    return [k for k in keys if k not in graded] + [k for k in keys if k in graded]
+
+
+def pins(key, graded, regions):
+    """The ungraded neighbours a graded square's edges were pinned to, and what each was when it was built."""
+    i, j = map(int, key.split(','))
+    return {n: (regions.get(n) or {}).get('sha256') for n in (f'{i-1},{j}', f'{i+1},{j}', f'{i},{j-1}', f'{i},{j+1}')
+            if n not in graded}
+
+
+def pinned_current(record, key, graded, regions):
+    """False when a graded square's ungraded neighbours have been rebuilt since it was."""
+    return key not in graded or record.get('pins') == pins(key, graded, regions)
+
+
 def neighbour_edges(folder, key, bounds, graded):
     """Published coarse edge profiles bordering this graded region; never sample deck tops."""
     i, j = map(int, key.split(','))
@@ -1008,6 +1026,7 @@ def run(args):
                         if r.get('sha256') and x0 <= centre(r)[0] < x1 and y0 <= centre(r)[1] < y1)
     if args.ungrade: graded = []
     manifest['graded'] = graded
+    keys = generation_order(keys, graded)
     stamp = grading_stamp(graded)
     grading = None
     for key in args.redo or []:  # squares a change is known to affect, without rebuilding the county
@@ -1020,7 +1039,8 @@ def run(args):
         record = manifest['regions'].get(key)
         target = folder / f'surface_{i}_{j}.glb'
         wanted = stamp if key in graded else None
-        if record and record.get('graded') == wanted and (record['state'] == 'empty' or (
+        if record and record.get('graded') == wanted and pinned_current(record, key, graded, manifest['regions']) and (
+                record['state'] == 'empty' or (
                 target.exists() and hashlib.sha256(target.read_bytes()).hexdigest() == record.get('sha256'))): continue
         bounds = terrain[key]['bounds_local']
         if wanted and grading is None:
@@ -1037,7 +1057,7 @@ def run(args):
             atomic(target, raw)
             record = {'state': 'generated', 'sha256': hashlib.sha256(raw).hexdigest(), 'materials': names,
                       'bounds_local': bounds, **report}
-            if wanted: record['graded'] = wanted
+            if wanted: record.update(graded=wanted, pins=pins(key, graded, manifest['regions']))
             if water_raw:
                 atomic(folder / f'water_{i}_{j}.glb', water_raw)
                 record['water_sha256'] = hashlib.sha256(water_raw).hexdigest()
