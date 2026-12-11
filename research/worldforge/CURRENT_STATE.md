@@ -3,18 +3,18 @@
 Read this first every session. Do not claim tests passed without evidence.
 
 - Updated: 2026-12-11 (UK time)
-- Owner-approved milestone: **M1b (D-17)** — implemented and passing its acceptance routes on D3D11 and D3D12; awaiting owner review (playable build: [PLAY_M1B.md](PLAY_M1B.md)). Proposed next: [M2_PROPOSAL.md](M2_PROPOSAL.md) (not started)
+- Owner-approved milestone: **M2 (D-19)**, approved 2026-12-11. It is waiting for the owner's dataset approval ([M2_DATA_REQUEST.md](M2_DATA_REQUEST.md)); nothing has been downloaded and implementation has not started. M1b is complete; the owner launched it (D3D12), and the default-launcher defect they found is fixed (`fa62dbb`).
 - Repository / branch: `github.com/azwoodd/gameengine`, branch `worldforge/main`; HEAD = the M1b records commit (see `git log`)
 - Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine`; `third_party/checkouts` is a junction to the V1.5 worktree's checkouts (D-16, read-only use). The V1.5 worktree and the protected V1.4 checkout are untouched.
 - Data: `D:\WorldForge\` — `logs\` (builds, tests, WP0), `baseline\` (legacy synthetic world + benchmark reports and minidumps), `tests\m1b\` and `tests\m1b-perf\` (route and performance runs, deletable), `downloads\` (SQLite zip, Poly Haven material zips), `worlds\` (the launcher's default world is created here on first launch)
 - Latest decisions: D-16, D-17, D-18 and A-12 accepted; T-19…T-22 and the T-08 outcome recorded; proposals P-006 (outcome), P-007, P-008 open ([DECISIONS.md](DECISIONS.md))
-- Next owner gates: review the M1b build; approve or change M2 (region, downloads); P-007 and P-008 (existing-engine defects, separate from WorldForge)
+- Next owner gates: approve downloads 1–9 (and optional O1) in M2_DATA_REQUEST; P-007, P-008, P-009 remain separate and unapproved
 
 ## Next actions (ordered, bounded)
 
-1. Owner plays the build ([PLAY_M1B.md](PLAY_M1B.md)) and reviews [MILESTONE_LEDGER.md](MILESTONE_LEDGER.md) §M1b.
-2. On approval of M2: WP0 of [M2_PROPOSAL.md](M2_PROPOSAL.md) (region decision, licence review, download list for approval). Do not begin M2 implementation before that.
-3. Independently, if the owner wants: P-007 (intermittent legacy crash) and P-008 (per-second hitch) as separate tasks.
+1. The owner approves the dataset request (M2_DATA_REQUEST.md).
+2. Then: scripted, hashed downloads; then WP1 (the `tools/worldforge_bake` skeleton and lattice golden tests) through WP6, following M2_PROPOSAL §4 and §8–§10.
+3. While waiting, lightweight work only: the bake-tool skeleton and the lattice round-trip tests, which need no data.
 
 ## Last completed work
 
