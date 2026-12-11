@@ -325,6 +325,11 @@ std::shared_ptr<Revision> RevisionStore::load(const std::string& digest) const {
         require(it != rev->placement_index.end(), std::string("unknown placement: ") + what);
         return it->second;
     };
+    for (const auto& a : rev->assets) {  // detailed ground may only stand in for base terrain that exists
+        if (a.covers.empty()) continue;
+        const auto under = placement_ref(json(a.covers), "covers");
+        require(rev->assets[rev->placements[under].asset].base_terrain, "covers must name a base-terrain placement");
+    }
 
     if (j.contains("collections")) {
         for (auto& [key, members] : j["collections"].items()) {

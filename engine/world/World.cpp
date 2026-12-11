@@ -49,6 +49,7 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
     terrain_.clear();
     terrain_render_.clear();
     detail_over_.clear();
+    collision_replaced_.clear();
     water_material_.reset();
     pending_bodies_.clear();
     failed_bodies_.clear();
@@ -94,14 +95,17 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
                 cell.max_y = std::max(cell.max_y, float(maxy));
             }
     }
-    // Detailed ground replaces a base-terrain region: it collides in its place and is drawn instead of it while
-    // resident; the base region remains the distant view.
+    // Detailed ground replaces a base-terrain region: it collides in its place (if it has collision of its own) and
+    // is drawn instead of it while resident; the base region remains the distant view.
     std::unordered_map<std::string, std::uint32_t> covered;
     for (std::uint32_t p = 0; p < rev_->placements.size(); ++p)
         if (const auto& a = rev_->assets[rev_->placements[p].asset]; !a.covers.empty()) covered[a.covers] = p;
     if (!covered.empty())
         for (std::uint32_t p = 0; p < rev_->placement_ids.size(); ++p)
-            if (auto it = covered.find(rev_->placement_ids[p]); it != covered.end()) detail_over_[p] = it->second;
+            if (auto it = covered.find(rev_->placement_ids[p]); it != covered.end()) {
+                detail_over_[p] = it->second;
+                if (!rev_->assets[rev_->placements[it->second].asset].collision.empty()) collision_replaced_.insert(p);
+            }
     for (auto p : always_) {
         activate_render(p, 0);
         activate_collision(p, 0);
@@ -130,7 +134,7 @@ void World::activate_collision(std::uint32_t p, float priority) {
     auto& s = state_[p];
     if (s.collision_refs++ > 0) return;
     const auto& asset = rev_->assets[rev_->placements[p].asset];
-    if (asset.collision.empty() || detail_over_.count(p)) return;
+    if (asset.collision.empty() || collision_replaced_.count(p)) return;
     assets_.acquire_collision(asset.collision, priority);
     s.collision_acquired = true;
     pending_bodies_.insert(p);
@@ -298,7 +302,7 @@ bool World::collision_ready(const DVec3& p, float radius) const {
         if (!collision_cells_.count(key)) return false;
         for (auto m : cells_.at(key).members) {
             const auto& asset = rev_->assets[rev_->placements[m].asset];
-            if (asset.collision.empty() || state_[m].body != kNoBody || detail_over_.count(m)) continue;  // not required, or present
+            if (asset.collision.empty() || state_[m].body != kNoBody || collision_replaced_.count(m)) continue;  // not required, or present
             return false;  // pending or Failed: a required collision never counts as ready
         }
     }
@@ -327,7 +331,7 @@ bool World::collision_blocker(const DVec3& p, float radius, CollisionBlocker& ou
         for (auto m : cells_.at(key).members) {
             const auto& pl = rev_->placements[m];
             const auto& asset = rev_->assets[pl.asset];
-            if (asset.collision.empty() || state_[m].body != kNoBody || detail_over_.count(m)) continue;
+            if (asset.collision.empty() || state_[m].body != kNoBody || collision_replaced_.count(m)) continue;
             const auto* e = const_cast<AssetManager&>(assets_).collision(asset.collision);
             CollisionBlocker b;
             b.placement = m;

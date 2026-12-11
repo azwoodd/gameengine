@@ -39,5 +39,25 @@ class Fetch(unittest.TestCase):
         self.assertEqual(Session.calls, 2)
 
 
+class Catalogue(unittest.TestCase):
+    def search(self, label):
+        class Reply:
+            status_code = 200
+            def raise_for_status(self): pass
+            def json(self):
+                return {'results': [{'product': {'id': county_lidar.PRODUCT}, 'resolution': {'id': '1'},
+                                     'year': {'id': county_lidar.YEAR}, 'tile': {'label': label}, 'uri': 'u'}]}
+
+        class Session:
+            def request(self, method, url, **kw): return Reply()
+
+        return county_lidar.catalogue(Session(), {})
+
+    def test_a_tile_name_that_could_leave_the_cache_folder_is_refused(self):
+        self.assertEqual(self.search('SD50ne'), [('SD50ne', 'u')])
+        for label in ('../../evil', 'a/b', 'a' + chr(92) + 'b', 'C:x', ''):
+            with self.assertRaises(ValueError, msg=label): self.search(label)
+
+
 if __name__ == '__main__':
     unittest.main()

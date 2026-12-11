@@ -9,6 +9,7 @@ Contains Environment Agency information (c) Environment Agency and database righ
 import argparse
 import json
 from pathlib import Path
+import re
 import shutil
 import time
 
@@ -40,7 +41,10 @@ def catalogue(s, aoi):
     hits = [x for x in reply.json()['results'] if x['product']['id'] == PRODUCT and x['resolution']['id'] == '1'
             and str(x['year']['id']) == YEAR]
     if not hits: raise ValueError(f'no {PRODUCT} {YEAR} 1 m tiles found')
-    return sorted({x['tile']['label']: x['uri'] for x in hits}.items())
+    tiles = {x['tile']['label']: x['uri'] for x in hits}
+    for label in tiles:  # it becomes part of a file name
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,32}', label): raise ValueError(f'unexpected tile name: {label!r}')
+    return sorted(tiles.items())
 
 
 def size_of(s, url):

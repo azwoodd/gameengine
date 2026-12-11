@@ -138,6 +138,7 @@ private:
     std::vector<std::uint32_t> terrain_;
     std::unordered_set<std::uint32_t> terrain_render_;
     std::unordered_map<std::uint32_t, std::uint32_t> detail_over_;  // base region -> the detailed ground over it
+    std::unordered_set<std::uint32_t> collision_replaced_;          // base regions whose cover has its own collision
     std::shared_ptr<GpuMaterial> water_material_;
     std::unordered_set<std::uint32_t> pending_bodies_;
     std::unordered_set<std::uint32_t> failed_bodies_;  // collision acquired but Failed (still blocking)

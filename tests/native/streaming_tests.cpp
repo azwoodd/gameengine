@@ -587,6 +587,31 @@ static void test_detail_ground() {
     CHECK(world.placement_body(1) != kNoBody);
     CHECK(world.placement_body(2) != kNoBody);
     world.set_revision(nullptr);
+
+    // Covering ground with no collision of its own must not leave a hole to fall through.
+    RevBuilder visual(store, 0x7200);
+    std::string solid = visual.asset(base_mesh, col), look = visual.asset(fine_mesh, {});
+    visual.assets[solid]["base_terrain"] = true;
+    visual.assets[look]["covers"] = visual.place(solid, 0, 0);  // 0
+    visual.place(look, 0, 0);
+    world.set_revision(visual.publish(rs));
+    settle(am, frame, [&] { return world.placement_body(0) != kNoBody; }, 200, [&] { world.update({0, 0, 0}, {}, frame); });
+    CHECK(world.placement_body(0) != kNoBody);
+    world.set_revision(nullptr);
+
+    // "covers" must name a base-terrain placement that exists.
+    auto rejected = [&](std::uint32_t seed, bool terrain, bool exists) {
+        RevBuilder bad(store, seed);
+        std::string under_asset = bad.asset(base_mesh, col), over = bad.asset(fine_mesh, col);
+        if (terrain) bad.assets[under_asset]["base_terrain"] = true;
+        const std::string id = bad.place(under_asset, 0, 0);
+        bad.assets[over]["covers"] = exists ? id : std::string("00000000-0000-4000-8000-0000000000ff");
+        bad.place(over, 0, 0);
+        try { bad.publish(rs); } catch (const std::exception&) { return true; }
+        return false;
+    };
+    CHECK(rejected(0x7300, true, false));
+    CHECK(rejected(0x7400, false, true));
 }
 
 // ---------------------------------------------------------------- B04: textures (headless bookkeeping)
