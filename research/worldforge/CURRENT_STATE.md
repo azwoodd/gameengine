@@ -1,6 +1,8 @@
 # WorldForge — current state
 
-Read this first every session. Do not claim tests passed without evidence.
+Read this first every session. Do not claim tests passed without evidence. **New assistant with no context: read [HANDOFF.md](HANDOFF.md) first.**
+
+- 2026-12-11: owner approved M2 downloads 1–9 and O1; none downloaded yet (HANDOFF §6). A new environment-materials brief is recorded but not started (HANDOFF §7).
 
 - Updated: 2026-12-11 (UK time)
 - Owner-approved milestone: **M2 (D-19)**, approved 2026-12-11. It is waiting for the owner's dataset approval ([M2_DATA_REQUEST.md](M2_DATA_REQUEST.md)); nothing has been downloaded and implementation has not started. M1b is complete; the owner launched it (D3D12), and the default-launcher defect they found is fixed (`fa62dbb`).
