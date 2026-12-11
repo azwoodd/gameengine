@@ -86,6 +86,12 @@ bool meta_get(sqlite3* db, const char* key, std::string& out, std::string& err) 
 // The schema of an opened save must be exactly ours in the parts we rely on: required columns present
 // and NOT NULL, and no triggers or views (which could run code on our writes).
 bool check_schema(sqlite3* db, std::string& err) {
+    std::string quick;
+    if (!query_text(db, "PRAGMA quick_check", quick, err)) return false;
+    if (quick != "ok") {
+        err = "the save is damaged (quick_check: " + quick + ")";
+        return false;
+    }
     int64_t extra = 0;
     if (!query_int(db, "SELECT COUNT(*) FROM sqlite_schema WHERE type IN ('trigger', 'view')", extra, err)) return false;
     if (extra != 0) {
@@ -142,9 +148,13 @@ sqlite3* open_db(const fs::path& path, bool create, std::string& err) {
     // Hardening for files from untrusted sources (SQLite "defense against dark arts").
     sqlite3_db_config(db, SQLITE_DBCONFIG_DEFENSIVE, 1, nullptr);
     sqlite3_db_config(db, SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0, nullptr);
+    // The store uses no triggers, views or foreign keys: switch them off for the connection so that a
+    // crafted file cannot run actions on our writes whatever its schema says.
+    sqlite3_db_config(db, SQLITE_DBCONFIG_ENABLE_TRIGGER, 0, nullptr);
+    sqlite3_db_config(db, SQLITE_DBCONFIG_ENABLE_VIEW, 0, nullptr);
     std::string mode;
     if (!query_text(db, "PRAGMA journal_mode=WAL", mode, err) || mode != "wal" ||
-        !exec(db, "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;", err)) {
+        !exec(db, "PRAGMA synchronous=FULL; PRAGMA foreign_keys=OFF;", err)) {
         if (err.empty()) err = "cannot enable WAL journal (mode '" + mode + "')";
         err = path.string() + ": " + err;
         sqlite3_close(db);
