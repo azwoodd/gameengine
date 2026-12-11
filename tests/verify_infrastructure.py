@@ -57,6 +57,12 @@ def main(args):
     folder = world / 'source/urban'
     failures, deep, high, seams = [], [], [], []
     keys = sorted(manifest, key=lambda k: tuple(map(int, k.split(','))))
+    if args.graded_only:
+        selected = {k for k, r in manifest.items() if r.get('graded')}
+        # Include west/south neighbours so both sides of the trial boundary are checked.
+        keys = [k for k in keys if k in selected or any(
+            f'{int(k.split(",")[0]) + di},{int(k.split(",")[1]) + dj}' in selected
+            for di, dj in ((1, 0), (0, 1)))]
     if args.limit: keys = keys[:args.limit]
     cache = {}
 
@@ -126,7 +132,7 @@ def main(args):
             along = np.union1d(a[0], b[0])
             along = along[(along >= max(a[0][0], b[0][0])) & (along <= min(a[0][-1], b[0][-1]))]
             gap = float(np.abs(np.interp(along, *a) - np.interp(along, *b)).max()) if len(along) else 0.0
-            if gap > 0.15: seams.append((round(gap, 2), key, other))
+            if gap > args.seam_tolerance: seams.append((round(gap, 4), key, other))
         checked += 1
         for old in [k for k in cache if int(k.split(',')[0]) < i - 1]:
             del cache[old]
@@ -157,12 +163,14 @@ def main(args):
                 if not wet or not wet.get('water_surface') or wet['collision']:
                     failures.append(f'{key}: water not published as water')
 
+    failures.extend(f'{a} -> {b}: terrain seam {gap} m exceeds {args.seam_tolerance} m' for gap, a, b in seams)
     print(json.dumps({'regions_checked': checked, 'ground_vertices': vertices,
                       'ground_above_terrain_max_m': round(float(highest), 4),
                       'deepest_cut_m': round(float(lowest), 2),
                       'regions_cut_deeper_than_4m': len(deep), 'worst_cuts': sorted(deep)[:8],
                       'regions_with_water_over_1m_above_ground': len(high), 'worst_water': sorted(high, reverse=True)[:8],
-                      'edges_with_step_over_15cm': len(seams), 'worst_edges': sorted(seams, reverse=True)[:8],
+                      'seam_tolerance_m': args.seam_tolerance,
+                      'edges_exceeding_tolerance': len(seams), 'worst_edges': sorted(seams, reverse=True)[:8],
                       'graded_squares': graded_squares, 'graded_max_rise_m': round(float(rise), 2),
                       'graded_max_fall_m': round(float(fall), 2),
                       'graded_squares_with_water_over_1m_above_bed_banks': len(floating),
@@ -176,4 +184,6 @@ if __name__ == '__main__':
     p.add_argument('--world', type=Path, required=True)
     p.add_argument('--published', action='store_true')
     p.add_argument('--limit', type=int)
+    p.add_argument('--graded-only', action='store_true')
+    p.add_argument('--seam-tolerance', type=float, default=0.02)
     sys.exit(main(p.parse_args()))

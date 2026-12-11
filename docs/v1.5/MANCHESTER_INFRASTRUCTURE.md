@@ -146,3 +146,25 @@ screenshot of the Mancunian Way on piers. Awaiting the owner's look before gradi
 
 Rebuild: `infrastructure.py --source <urban world> --world <graded world> --cache data/cache/urban --grade -1000
 -1000 4000 3000 --publish --batch-mib 60`, then `city_blockouts.py ... --regrade --publish`.
+
+## Continuity repair in progress (GPT, 2026-12-11)
+
+Starting from 413b35a, clean. User rejected superficial roads and discontinuities and requested an overnight
+quality pass, including blue sky and volumetric clouds. Original worlds remain unchanged; regeneration target
+is `work/Greater-Manchester-V15-Continuity`, copied from Graded.
+
+Reproduced two bridge defects with failing-first tests: coincident samples on different levels became a
+junction; clearance omitted the 0.7 m deck thickness. Fixed level-separated graph nodes, explicit endpoint
+approach joins, and underside clearance. Full-width curved deck ports now derive from the complete alignment
+before clipping to regions. Fixed GDAL archive paths containing # in temporary directories.
+
+A stricter read-only check of the EXISTING graded world found three coverage holes (625, 12500, 12500 m2)
+and a 0.1481 m outer seam. BaseSurface.height previously looked only on the positive side of a region edge,
+so authored ground there made valid negative-side terrain disappear during refinement. Boundary-only fallback
+now queries incident regions, without filling authored interiors. Refined outer channel edges are constrained
+to the actual neighbouring coarse mesh. Verifier now fails on seams over 2 cm (previously only reported >15 cm,
+without failing). --graded-only checks graded regions and their bordering neighbours. Source checkpoints saved
+after every regenerated square. 25 grading and 23 infrastructure tests pass under the guard.
+
+NOT YET ACCEPTED: regenerated world, publishing, runtime routes, road appearance/LAG authoring, sky changes.
+Do not describe this checkpoint as Castlefield-quality across Manchester. These are targeted continuity fixes.

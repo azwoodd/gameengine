@@ -56,6 +56,27 @@ def area(parts):
 
 
 class GradedGround(unittest.TestCase):
+    def test_refined_channel_meets_existing_coarse_neighbour_edge(self):
+        # The neighbour represents this bank by a straight span; evaluating the
+        # analytical carve at extra vertices must not pull one side below it.
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), {}, [canal(-200, 300)],
+                                      edge_constraints=[(0, 0, np.array([0, 100]), np.array([20, 21]))])
+        p = vertices(parts)
+        edge = p[np.abs(p[:, 0]) < 1e-6]
+        np.testing.assert_allclose(edge[:, 2], 20 + 0.01 * edge[:, 1], atol=1e-8)
+
+    def test_authored_corner_does_not_erase_adjacent_region_ground(self):
+        class Model(infra.BaseSurface):
+            def __init__(self): pass
+            def region(self, key):
+                if key != '-1,0': return None
+                tris, normals, kinds = grid(-1000, 0, 0, 1000)
+                return tris, normals, kinds, shapely.STRtree(shapely.polygons(tris[:, :, :2]))
+        model = Model()
+        got = model.height([[-1, 200], [0, 200], [0, 1000], [1, 200]])
+        np.testing.assert_allclose(got[:3], [21.98, 22, 30])
+        self.assertTrue(np.isnan(got[3]))  # authored interior is still excluded
+
     def test_every_vertex_follows_the_given_ground(self):
         height = lambda p: 5 + np.sin(p[:, 0] / 7) + 0.01 * p[:, 1]
         parts, _ = infra.build_region(*grid(0, 0, 100, 100), {'road': shapely.box(0, 40, 100, 47)}, [], height=height)

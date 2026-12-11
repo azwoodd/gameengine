@@ -32,6 +32,18 @@ def at(result, x=None, y=None):
 
 
 class Profiles(unittest.TestCase):
+    def test_sampled_crossing_is_not_a_junction_between_levels(self):
+        # Both densified lines contain exactly (150, 0); they do not connect.
+        lines = [road([[0, 0], [300, 0]], True), road([[150, -48], [150, 48]])]
+        out = grading.solve(lines, level_ground(0))
+        self.assertGreaterEqual(at(out[0], x=150), grading.CLEARANCE['road'] + 0.7 - 0.01)
+        np.testing.assert_allclose(out[1][1], 0, atol=0.01)
+
+    def test_clearance_is_to_underside_not_top_of_deck(self):
+        out = grading.solve([road([[0, 0], [300, 0]], True),
+                             road([[150, -49], [150, 49]])], level_ground(0))
+        self.assertGreaterEqual(at(out[0], x=150) - 0.7, grading.CLEARANCE['road'] - 0.01)
+
     def test_a_bridge_in_pieces_runs_straight_between_its_real_ends(self):
         ground = lambda p: np.where(p[:, 0] <= 0, 10.0, np.where(p[:, 0] >= 100, 14.0, 0.0))
         lines = [road([[-30, 0], [0, 0]]), road([[0, 0], [50, 0]], True), road([[50, 0], [100, 0]], True),
@@ -191,6 +203,15 @@ class Together(unittest.TestCase):
 
     def make(self, f, pieces):
         return grading.Grading(Terrain2(f), lambda p: np.zeros(len(p)), self.squares, pieces)
+
+    def test_curved_bridge_has_identical_full_width_ports_across_tiles(self):
+        g = self.make(lambda p: np.zeros(len(p)),
+                      [piece([[50, 70], [200, 100], [350, 170]], True)])
+        (left,), (right,) = g.decks(self.squares['0,0']), g.decks(self.squares['1,0'])
+        for side in (-1, 1):
+            a = left[1][-1] + side * left[0]['deck_offsets'][-1] * 3.5
+            b = right[1][0] + side * right[0]['deck_offsets'][0] * 3.5
+            np.testing.assert_allclose(a, b, atol=1e-8)
 
     def test_a_flyover_is_cut_at_a_square_edge_at_the_same_height_on_both_sides(self):
         g = self.make(lambda p: np.zeros(len(p)), [piece([[40, 100], [60, 100]]), piece([[60, 100], [340, 100]], True),

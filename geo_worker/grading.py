@@ -21,6 +21,7 @@ STEP = 6.0  # spacing of height points along a line
 GROUND_GRADIENT = {'road': 0.10, 'rail': 0.035, 'tram': 0.08}  # footpaths follow the ground as it is
 BRIDGE_GRADIENT = {'road': 0.08, 'rail': 0.03, 'tram': 0.06, 'paved': 0.12, 'soil': 0.12}
 CLEARANCE = {'road': 5.3, 'rail': 5.0, 'tram': 5.0, 'paved': 2.8, 'soil': 2.8}  # headroom over what is crossed
+DECK_THICKNESS = {'road': 0.7, 'rail': 0.7, 'tram': 0.7, 'paved': 0.35, 'soil': 0.35}
 
 
 class Raster:
@@ -58,7 +59,8 @@ class Dtm:
         for archive in sorted(Path(folder).glob('*.zip')):
             with zipfile.ZipFile(archive) as z:
                 name = next(n for n in z.namelist() if n.lower().endswith('.tif'))
-            path = f'zip://{archive.as_posix()}!{name}'
+            # GDAL path syntax avoids URL parsing of '#' in Windows temporary directories.
+            path = f'/vsizip/{{{archive.resolve().as_posix()}}}/{name}'
             with rasterio.open(path) as ds:
                 b = ds.bounds
                 box = (round(b.left - origin[0]), round(b.bottom - origin[1]),
@@ -132,7 +134,24 @@ def solve(lines, ground):
     if not lines: return []
     dense = [shapely.get_coordinates(shapely.segmentize(shapely.linestrings(l['line']), STEP)) for l in lines]
     stacked = np.concatenate(dense)
-    _, first, index = np.unique(np.round(stacked, 2), axis=0, return_index=True, return_inverse=True)
+    # Coincident samples on an overpass and the road beneath are NOT a junction.
+    # Keep levels separate; only explicit line endpoints may connect a bridge to
+    # its ground approach. Interior crossings must retain independent heights.
+    layers = np.concatenate([np.full(len(d), l['level'] if l['bridge'] else 0)
+                             for l, d in zip(lines, dense)])
+    keys = np.column_stack([np.round(stacked, 2), layers])
+    endpoints = {}
+    offset = 0
+    for l, d in zip(lines, dense):
+        for local in (0, len(d) - 1):
+            endpoints.setdefault(tuple(keys[offset + local, :2]), []).append((offset + local, l))
+        offset += len(d)
+    for members in endpoints.values():
+        ground_kinds = {l['kind'] for _, l in members if not l['bridge']}
+        for at, l in members:
+            if l['bridge'] and l['kind'] in ground_kinds:
+                keys[at, 2] = 0
+    _, first, index = np.unique(keys, axis=0, return_index=True, return_inverse=True)
     xy, count = stacked[first], len(first)
     per = np.split(index.ravel(), np.cumsum([len(d) for d in dense])[:-1])
     a = np.concatenate([p[:-1] for p in per])
@@ -239,7 +258,8 @@ def _headroom(z, xy, a, b, bridge, level, kind, rise, terrain, feet, inner):
         points = shapely.centroid(shapely.intersection(segments[mine], segments[other]))
         t = np.clip(shapely.line_locate_point(segments[other], points, normalized=True), 0, 1)
         under = z[a[other]] + (z[b[other]] - z[a[other]]) * t
-        needed = under + np.array([CLEARANCE[k] for k in kind[other]])
+        needed = under + np.array([CLEARANCE[k] for k in kind[other]]) + \
+            np.array([DECK_THICKNESS[k] for k in kind[mine]])
         lift(np.concatenate([a[mine], b[mine]]), np.concatenate([needed, needed]))
 
 
@@ -419,5 +439,12 @@ class Grading:
                 if part.geom_type != 'LineString' or part.length < 0.5: continue
                 points = shapely.get_coordinates(part)
                 at = shapely.line_locate_point(line, shapely.points(points))
-                out.append((self.pieces[self.bridges[number]], points, np.interp(at, along, z)))
+                # Derive lateral directions BEFORE clipping. Recomputing endpoint
+                # tangents in each tile gives different full-width ports at bends.
+                tangent = np.gradient(xy, axis=0)
+                tangent /= np.maximum(np.linalg.norm(tangent, axis=1)[:, None], 1e-9)
+                side = np.column_stack([-tangent[:, 1], tangent[:, 0]])
+                offsets = np.column_stack([np.interp(at, along, side[:, axis]) for axis in (0, 1)])
+                piece = {**self.pieces[self.bridges[number]], 'deck_offsets': offsets}
+                out.append((piece, points, np.interp(at, along, z)))
         return out

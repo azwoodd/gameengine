@@ -33,7 +33,7 @@ import revision
 
 NS = uuid.UUID('7f0c0e52-6a21-4c2e-9d3b-0a6f4f3d9b11')
 RECIPE = 4
-GRADE_RECIPE = 2  # graded squares only; raise it when grading.py changes what they contain
+GRADE_RECIPE = 3  # separated overpass topology and underside clearance
 PAVEMENT = {'primary', 'secondary', 'tertiary', 'residential', 'living_street'}
 PAVEMENT_W = 2.0
 PAVED_PATHS = {'footway', 'cycleway', 'pedestrian', 'steps'}
@@ -164,15 +164,20 @@ class BaseSurface:
         xy = np.asarray(xy, dtype=float).reshape(-1, 2)
         out = np.full(len(xy), np.nan)
         cells = np.floor(xy / 1000).astype(int)
-        for i, j in np.unique(cells, axis=0):
-            data = self.region(f'{i},{j}')
-            if data is None: continue
-            use = np.flatnonzero((cells[:, 0] == i) & (cells[:, 1] == j))
-            tris, tree = data[0], data[3]
-            point, tri = tree.query(shapely.points(xy[use]), predicate='intersects')
-            if not len(point): continue
-            first = np.unique(point, return_index=True)[1]
-            out[use[point[first]]] = plane(tris[tri[first]], xy[use[point[first]]])
+        for dx, dy in ((0, 0), (-1, 0), (0, -1), (-1, -1)):
+            eligible = ~np.isfinite(out)
+            if dx: eligible &= np.abs(xy[:, 0] - cells[:, 0] * 1000) < 1e-7
+            if dy: eligible &= np.abs(xy[:, 1] - cells[:, 1] * 1000) < 1e-7
+            candidates = cells + [dx, dy]
+            for i, j in np.unique(candidates[eligible], axis=0):
+                data = self.region(f'{i},{j}')
+                if data is None: continue
+                use = np.flatnonzero(eligible & (candidates[:, 0] == i) & (candidates[:, 1] == j))
+                tris, tree = data[0], data[3]
+                point, tri = tree.query(shapely.points(xy[use]), predicate='intersects')
+                if not len(point): continue
+                first = np.unique(point, return_index=True)[1]
+                out[use[point[first]]] = plane(tris[tri[first]], xy[use[point[first]]])
         return out
 
 
@@ -246,7 +251,7 @@ def authored_walls(xyz, base, authored):
 
 
 def build_region(tris, normals, kinds, paint, water, authored=None, joins=(), height=None, water_height=None,
-                 extra_lines=()):
+                 extra_lines=(), edge_constraints=()):
     """Cut water into and paint transport onto base triangles.
 
     tris/normals (T,3,3), kinds (T,) base material names; paint {category: geometry};
@@ -328,6 +333,12 @@ def build_region(tris, normals, kinds, paint, water, authored=None, joins=(), he
             # a doubtful level must not dig a pit; next to authored water the depth is what it is
             cut = np.where(joined, cut, np.maximum(cut, reference[use] - (WATER[body['kind']][1] + FREEBOARD + 1.0)))
             level_of[use] = np.minimum(level_of[use], cut)
+    # A refined surface must meet the actual neighbouring mesh, not a new
+    # evaluation of a nonlinear channel between that mesh's coarse vertices.
+    for axis, value, along, heights in edge_constraints:
+        use = (np.abs(flat[:, axis] - value) < 0.002) & \
+            (flat[:, 1-axis] >= along[0]) & (flat[:, 1-axis] <= along[-1])
+        level_of[use] = np.interp(flat[use, 1-axis], along, heights)
     xyz = np.column_stack([flat, level_of]).reshape(-1, 3, 3)
 
     # smooth normals from the base surface; carved ground uses its own facets
@@ -396,14 +407,14 @@ def outside_authored(piece, authored):
     return [{**piece, 'line': shapely.get_coordinates(part)} for part in shapely.get_parts(rest)
             if part.geom_type == 'LineString' and part.length > 0.5]
 
-def deck(mb, line, width, z, kind, is_open=None):
+def deck(mb, line, width, z, kind, is_open=None, offsets=None):
     """A flat deck with parapets along `line` (N,2), top heights z (N,). Water carries on underneath.
     is_open(point, height) marks stretches of edge where another deck joins, which get no parapet."""
     thickness, parapet = (0.35, 0.9) if kind in ('paved', 'soil') else (0.7, 1.0)
     top = {'road': 'asphalt', 'rail': 'ballast', 'tram': 'ballast', 'paved': 'concrete', 'soil': 'concrete'}[kind]
     tangent = np.gradient(line, axis=0)
     tangent /= np.maximum(np.linalg.norm(tangent, axis=1)[:, None], 1e-9)
-    side = np.column_stack([-tangent[:, 1], tangent[:, 0]]) * width / 2
+    side = (np.column_stack([-tangent[:, 1], tangent[:, 0]]) if offsets is None else offsets) * width / 2
     left, right = line + side, line - side
     at = lambda p, h: [p[0], p[1], h]
     along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
@@ -598,7 +609,7 @@ def graded_decks(mb, grading, bounds, paint, height):
 
     for piece, xy, z in own:
         width = deck_width(piece)
-        deck(mb, xy, width, z, piece['kind'], is_open=is_open)
+        deck(mb, xy, width, z, piece['kind'], is_open=is_open, offsets=piece['deck_offsets'])
         if piece['kind'] not in ('road', 'rail', 'tram'): continue
         along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(xy, axis=0), axis=1))])
         for s in np.arange(12.0, along[-1], 24.0):
@@ -611,6 +622,33 @@ def graded_decks(mb, grading, bounds, paint, height):
             for a, b in zip(ring, ring[1:]):
                 mb.wall('concrete', a, b, foot - 1.0, level - 0.7)
     return len(own)
+
+
+def neighbour_edges(folder, key, bounds, graded):
+    """Published coarse edge profiles bordering this graded region; never sample deck tops."""
+    i, j = map(int, key.split(','))
+    out = []
+    for axis, value, ni, nj in ((0, bounds[0], i-1, j), (0, bounds[2], i+1, j),
+                                (1, bounds[1], i, j-1), (1, bounds[3], i, j+1)):
+        if f'{ni},{nj}' in graded: continue
+        path = folder / f'surface_{ni}_{nj}.glb'
+        if not path.exists(): continue
+        meta, primitives = read_glb(path.read_bytes())
+        points = []
+        for material, prim in zip(meta['materials'], primitives):
+            if '~deck' in material['name']: continue
+            p = prim['POSITION'].astype(float)
+            p = np.column_stack([p[:, 0] + ni*1000+500, -p[:, 2] + nj*1000+500, p[:, 1]])
+            points.append(p[np.abs(p[:, axis] - value) < 0.002])
+        if not points: continue
+        p = np.concatenate(points)
+        if len(p) < 2: continue
+        along = np.round(p[:, 1-axis], 3)
+        order = np.lexsort((p[:, 2], along))
+        along, heights = along[order], p[order, 2]
+        first = np.unique(along, return_index=True)[1]
+        out.append((axis, value, along[first], heights[first]))
+    return out
 
 
 def region_glbs(surface_model, sources, water, authored, key, bounds, grading=None):
@@ -630,7 +668,10 @@ def region_glbs(surface_model, sources, water, authored, key, bounds, grading=No
         which[point] = found
         tris, normals, kinds = fine, np.zeros_like(fine), kinds[which]  # ground type stays as mapped before
         rim = shapely.segmentize(shapely.boundary(shapely.box(*bounds)), grade.CELL / 8)  # shared with neighbours
-        options = {'height': height, 'water_height': water_height, 'extra_lines': [rim]}
+        constraints = neighbour_edges(surface_model.folder.parent / 'urban', key, bounds, grading.squares) \
+            if surface_model.folder is not None else []
+        options = {'height': height, 'water_height': water_height, 'extra_lines': [rim],
+                   'edge_constraints': constraints}
     parts, surfaces = build_region(tris, normals, kinds, paint, bodies, authored, water.joins, **options)
     x0, y0, x1, y1 = bounds
     origin = [(x0 + x1) / 2, (y0 + y1) / 2, 0.0]
@@ -840,8 +881,8 @@ def run(args):
                 record['water_parts'] = len(read_glb(water_raw)[1])
             manifest['regions'][key] = record
         made += 1
-        if made % 25 == 0:
-            save(path, manifest)
+        save(path, manifest)  # every heavy graded square is a resumable checkpoint
+        if wanted or made % 25 == 0:
             print(json.dumps({'regions': number + 1, 'of': len(keys), 'seconds': round(time.monotonic() - started)}),
                   flush=True)
     save(path, manifest)
