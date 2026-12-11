@@ -33,6 +33,7 @@ struct JournalStats {
     bool failed = false;
     std::string error;
     double last_commit_ms = 0;  // writer time of the last commit
+    uint64_t committed_hash = 0;  // state hash of the durable state (after `committed`)
 };
 
 class EditJournal {
@@ -48,6 +49,9 @@ public:
     // or 0 when refused (the queue is full or the journal has failed); a refused op changes nothing.
     // `changed` receives the tiles whose rasters changed.
     int64_t submit(const BrushOp& op, std::vector<Tile>* changed = nullptr);
+    // True when submit() would accept an op now (room in the queue, not failed, not closing). Callers use it
+    // for backpressure: hold and coalesce input instead of having ops refused.
+    bool can_accept() const;
     OpState state(int64_t seq) const;
     const EditSet& edits() const { return live_; }  // frame thread only
     uint64_t live_hash() const { return live_hash_; }

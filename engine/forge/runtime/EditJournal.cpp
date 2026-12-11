@@ -37,6 +37,7 @@ struct EditJournal::Impl {
     bool stopping = false, failed = false;
     std::string error;
     int64_t committed = 0, fail_at = 0;
+    uint64_t committed_hash = 0;
     size_t max_queue = 0, max_queued = 0;
     int64_t refused = 0;
     double last_commit_ms = 0;
@@ -57,6 +58,7 @@ struct EditJournal::Impl {
         {
             std::lock_guard<std::mutex> lk(m);
             committed = store->op_count();
+            committed_hash = store->state_hash();
         }
         ready.set_value({std::make_unique<EditSet>(store->edits()), std::string()});
         for (;;) {
@@ -87,6 +89,7 @@ struct EditJournal::Impl {
             } else {
                 queue.pop_front();
                 committed = item.seq;
+                committed_hash = store->state_hash();
                 last_commit_ms = ms_since(t0);
                 durable_ms.push_back(ms_since(item.submitted));
             }
@@ -157,6 +160,11 @@ int64_t EditJournal::submit(const BrushOp& op, std::vector<Tile>* changed) {
     return seq;
 }
 
+bool EditJournal::can_accept() const {
+    std::lock_guard<std::mutex> lk(d_->m);
+    return !d_->failed && !d_->stopping && d_->queue.size() < d_->max_queue;
+}
+
 OpState EditJournal::state(int64_t seq) const {
     if (seq <= 0 || seq >= next_seq_) return OpState::Unknown;
     std::lock_guard<std::mutex> lk(d_->m);
@@ -200,6 +208,7 @@ JournalStats EditJournal::stats() const {
     s.failed = d_->failed;
     s.error = d_->error;
     s.last_commit_ms = d_->last_commit_ms;
+    s.committed_hash = d_->committed_hash;
     return s;
 }
 

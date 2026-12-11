@@ -1,8 +1,10 @@
 // M1b runtime foundation: bounded, prioritised tile streaming with stale-result rejection, and the
 // asynchronous edit journal (ordered durable commits, honest states, bounded queue, surfaced failures,
 // crash recovery). Headless; the engine integration is tested by the in-engine route.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -15,6 +17,7 @@
 
 #include "TestHarness.hpp"
 #include "forge/geo/Geodesy.hpp"
+#include "forge/runtime/BrushStroke.hpp"
 #include "forge/runtime/EditJournal.hpp"
 #include "forge/runtime/TileStreamer.hpp"
 
@@ -340,6 +343,155 @@ FT_TEST(journal_queue_is_bounded_and_refusals_change_nothing) {
     auto s = WorldStore::open(db, journal_config(), err);
     CHECK(s && s->op_count() == accepted && s->state_hash() == live);
     ft::measure("journal.refused_of_200_rapid_queue4", (double)st.refused, "ops");
+}
+
+FT_TEST(stroke_coalescing_preserves_the_held_amount_at_any_frame_rate) {
+    const LocalFrame a = anchor();
+    for (double fps : {30.0, 60.0, 144.0, 500.0}) {
+        StrokeCoalescer c;
+        StrokeInput in;
+        in.held = in.valid = true;
+        in.kind = BrushKind::Raise;
+        in.radius = 8;
+        in.center = a.to_ecef({0, 0, 0});
+        const int frames = int(2.0 * fps);
+        double total = 0;
+        int ops = 0;
+        for (int f = 0; f < frames; ++f)
+            if (auto op = c.update(1.0 / fps, in, true)) total += op->amount, ++ops;
+        in.held = false;
+        if (auto op = c.update(1.0 / fps, in, true)) total += op->amount, ++ops;  // release flushes the remainder
+        const double expect = c.config().rate_m_per_s * frames / fps;
+        CHECK_MSG(std::abs(total - expect) < 1e-9, fps << " fps: total " << total << " vs " << expect);
+        CHECK_MSG(ops >= 19 && ops <= 21, fps << " fps: " << ops << " ops for a 2 s hold");  // ~ one per 100 ms
+        CHECK(!c.active());
+    }
+}
+
+FT_TEST(stroke_spacing_emits_early_on_fast_drags) {
+    const LocalFrame a = anchor();
+    StrokeCoalescer c;
+    StrokeInput in;
+    in.held = in.valid = true;
+    in.kind = BrushKind::Smooth;
+    in.radius = 4;
+    int ops = 0;
+    for (int f = 0; f < 60; ++f) {  // 1 s at 60 fps, dragging 40 m/s: 0.67 m per frame, spacing 2 m
+        in.center = a.to_ecef({f * 0.6667, 0, 0});
+        if (auto op = c.update(1.0 / 60, in, true)) {
+            ++ops;
+            CHECK(op->amount > 0 && op->amount <= 1.0);
+        }
+    }
+    CHECK_MSG(ops >= 18, ops << " ops: a fast drag must leave a continuous trail");
+}
+
+FT_TEST(stroke_backpressure_holds_input_instead_of_refusing) {
+    const LocalFrame a = anchor();
+    StrokeCoalescer c;
+    StrokeInput in;
+    in.held = in.valid = true;
+    in.kind = BrushKind::Lower;
+    in.radius = 8;
+    in.center = a.to_ecef({0, 0, 0});
+    double total = 0;
+    for (int f = 0; f < 60; ++f)  // 1 s with the save queue full: nothing is emitted, nothing is lost
+        if (auto op = c.update(1.0 / 60, in, false)) total += op->amount;
+    CHECK(total == 0 && c.held_frames_blocked() > 0);
+    in.held = false;  // released while still blocked: the remainder waits
+    CHECK(!c.update(1.0 / 60, in, false));
+    CHECK(c.active());
+    auto op = c.update(1.0 / 60, in, true);  // room again: one op covers the whole second
+    CHECK(op && std::abs(op->amount - c.config().rate_m_per_s * 1.0) < 1e-9);
+    CHECK(!c.active());
+    // Flatten keeps the target fixed at the start of the stroke.
+    StrokeCoalescer f;
+    in = {};
+    in.held = in.valid = true;
+    in.kind = BrushKind::Flatten;
+    in.radius = 6;
+    in.center = a.to_ecef({0, 0, 0});
+    in.surface_h = 120.0;
+    double target = -1;
+    for (int k = 0; k < 30; ++k) {
+        in.surface_h = 120.0 + k;  // the surface changes under the brush; the target must not follow it
+        if (auto o = f.update(1.0 / 60, in, true)) target = o->target_h;
+    }
+    CHECK(target == 120.0);
+}
+
+// The 200-op burst test above shows refusal is bounded; this is the realistic case: a player holding the
+// brush for 12 s at 60 fps (moving, switching brushes), with the real store writer. Nothing may be refused.
+FT_TEST(journal_realistic_held_strokes_are_never_refused) {
+    const fs::path db = ft::scratch_dir("journal_strokes") / "world.wfsave";
+    const SyntheticHeight base(kSeed);
+    const LocalFrame a = anchor();
+    std::string err;
+    auto j = EditJournal::open(db, journal_config(), base, 64, err);
+    CHECK_MSG(j != nullptr, err);
+    if (!j) return;
+    StrokeCoalescer c;
+    StrokeInput in;
+    in.valid = true;
+    in.radius = 8;
+    in.surface_h = 140.0;
+    const BrushKind kinds[4] = {BrushKind::Raise, BrushKind::Smooth, BrushKind::Lower, BrushKind::Flatten};
+    double raise_total = 0, lower_total = 0;
+    int raise_frames = 0, lower_frames = 0;  // frames the brush was actually held, per kind
+    int64_t refused = 0, ops = 0;
+    size_t max_q = 0;
+    const auto t0 = Clock::now();
+    for (int f = 0; f < 720; ++f) {
+        const double t = f / 60.0;
+        const int phase = int(t / 3.0);
+        in.kind = kinds[phase % 4];
+        in.held = std::fmod(t, 3.0) < 2.6;  // 2.6 s strokes with short pauses
+        in.center = a.to_ecef({40 * std::cos(t * 0.1), 0, 40 * std::sin(t * 0.1)});  // 4 m/s along a circle
+        if (in.held && in.kind == BrushKind::Raise) ++raise_frames;
+        if (in.held && in.kind == BrushKind::Lower) ++lower_frames;
+        if (auto op = c.update(1.0 / 60, in, j->can_accept())) {
+            const int64_t seq = j->submit(*op);
+            if (!seq) ++refused;
+            else {
+                ++ops;
+                if (op->kind == BrushKind::Raise) raise_total += op->amount;
+                if (op->kind == BrushKind::Lower) lower_total += op->amount;
+            }
+        }
+        max_q = std::max(max_q, j->stats().queued);
+        std::this_thread::sleep_until(t0 + std::chrono::microseconds(int64_t((f + 1) * 1e6 / 60)));
+    }
+    in.held = false;
+    for (int f = 0; f < 600 && c.active(); ++f) {
+        if (auto op = c.update(1.0 / 60, in, j->can_accept())) {
+            if (!j->submit(*op)) ++refused;
+            else ++ops;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    }
+    CHECK_MSG(refused == 0 && j->stats().refused == 0, refused << " ops refused");
+    CHECK(!c.active());
+    // The total applied equals rate x held time exactly, however the ops were cut (about 2.6 s each).
+    const double rate = c.config().rate_m_per_s;
+    CHECK_MSG(std::abs(raise_total - rate * raise_frames / 60.0) < 1e-9, "raise total " << raise_total << " for " << raise_frames << " frames");
+    CHECK_MSG(std::abs(lower_total - rate * lower_frames / 60.0) < 1e-9, "lower total " << lower_total << " for " << lower_frames << " frames");
+    CHECK(raise_frames >= 155 && lower_frames >= 155);
+    CHECK_MSG(j->flush(120, err), err);
+    const auto lat = j->take_durable_latencies();
+    std::vector<double> sorted = lat;
+    std::sort(sorted.begin(), sorted.end());
+    const double p95 = sorted.empty() ? 0 : sorted[size_t(0.95 * (sorted.size() - 1))];
+    const uint64_t live = j->live_hash();
+    const int64_t accepted = j->stats().accepted;
+    j.reset();
+    auto s = WorldStore::open(db, journal_config(), err);
+    CHECK(s && s->op_count() == accepted && s->state_hash() == live);
+    ft::measure("stroke.ops_per_12s_held", double(ops), "ops");
+    ft::measure("stroke.refused", double(refused), "ops");
+    ft::measure("stroke.max_queued", double(max_q), "ops");
+    ft::measure("stroke.blocked_frames", double(c.held_frames_blocked()), "frames");
+    ft::measure("stroke.edit_to_durable_ms.p95", p95, "ms");
+    ft::measure("stroke.edit_to_durable_ms.max", sorted.empty() ? 0 : sorted.back(), "ms");
 }
 
 FT_TEST(journal_write_failure_is_surfaced_not_dropped) {

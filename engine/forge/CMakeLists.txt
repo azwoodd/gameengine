@@ -15,7 +15,7 @@ add_library(bobbin_forge STATIC
   geo/Geodesy.cpp geo/Frames.cpp geo/CubeTile.cpp geo/Hash.cpp
   terrain/SyntheticHeight.cpp terrain/TileMesh.cpp terrain/TerrainEdits.cpp terrain/MeshCache.cpp
   store/Ops.cpp store/WorldStore.cpp
-  runtime/EditJournal.cpp runtime/TileStreamer.cpp
+  runtime/BrushStroke.cpp runtime/EditJournal.cpp runtime/TileStreamer.cpp
 )
 target_include_directories(bobbin_forge PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 find_package(Threads REQUIRED)
