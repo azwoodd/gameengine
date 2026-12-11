@@ -150,3 +150,21 @@ Not measured: GTX 1660 / RTX 3050 class hardware (D-15). RTX 3070 figures only.
 ### Screenshots (actual engine frames)
 
 `research/worldforge/evidence/m1b/`: after the edits (route A) and after a restart (route B), D3D11 and D3D12.
+
+### Owner playtest and launcher correction (2026-12-11)
+
+- **Owner launch (recorded as reported, not a controlled benchmark):** the owner launched M1b and entered the synthetic world. Their observations:
+  - 176 fps, CPU 5.5 ms, GPU 1.8 ms;
+  - 102/102 tiles loaded, none waiting or building;
+  - 115.9 MB terrain GPU memory; seam gap 0.028 mm.
+
+  Their session log (`session-20261211-222253`, D3D12, ~150 s) shows they drove the hatchback and made 0 terrain edits. The owner has not yet manually tested every editing, collision or persistence feature; those remain verified by the automated routes only.
+- **Owner feedback:** the synthetic terrain looks excessively and uniformly bumpy. This is an input to M2's terrain-realism requirements.
+- **Defect:** `run_worldforge.ps1` defaulted to `-TimeoutMinutes 180` (10,800 s), but `scripts/guard.py` only accepts `--timeout` from 1 to 3600 s. The default launch therefore failed on both backends; the owner worked around it with `-TimeoutMinutes 60`. My M1b acceptance runs called the engine through the guard directly rather than through the launcher, so this was never exercised. That was a gap in my verification.
+- **Fix:** default 60 and `[ValidateRange(1, 60)]`, so an out-of-range value is rejected before anything starts. The header now explains that the guard ends a session abruptly at the limit (saved edits kept, pending edits lost) and that `-NoGuard` allows longer sessions. `guard.py` and the legacy launchers are unchanged.
+- **Test:** the real launcher was run with its default parameters (plus `-Backend d3d12` for the second run) on the default world, after backing that world up (`D:\WorldForge\backups\synthetic-m1b-20261211-225810`):
+  - **D3D11:** window opened; player spawned at 1.9 s; normal window close; flush ok; guard exit 0; engine exit 0.
+  - **D3D12:** the same, with spawn at 2.9 s.
+  - Out-of-range check: `-TimeoutMinutes 180` is rejected by validation.
+
+  Screenshots: `evidence/m1b/launcher-default-d3d11.png` and `-d3d12.png`. Logs: `D:\WorldForge\tests\launcher-fix\`.

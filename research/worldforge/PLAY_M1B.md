@@ -16,6 +16,8 @@ cd C:\Users\Work\.codex\worktrees\worldforge\gameengine
 - `-Backend d3d12` uses Direct3D 12 (default `d3d11`).
 - `-NoGuard` runs without the resource guard (the guard caps CPU at 60 % and stops the game if free memory
   falls below 4 GiB; it is on by default).
+- `-TimeoutMinutes N` (1-60, default 60): a guarded session ends after this long. The guard stops the game
+  abruptly, so saved edits are kept and anything still pending is lost. Quit before then, or use `-NoGuard`.
 - `-World D:\path\to\folder` uses another world folder. The default is `D:\WorldForge\worlds\synthetic-m1b`,
   created on first launch. Each folder has its own save, settings and logs; delete the folder to start
   over.
