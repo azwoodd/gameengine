@@ -1,0 +1,36 @@
+# WorldForge foundation (M1a): planet addressing, stable IDs, synthetic terrain tiles, world store.
+# Standalone: no renderer, physics, SDL or fetched dependency. SQLite is vendored (public domain).
+set(WF_REPO "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+
+add_library(forge_sqlite3 STATIC "${WF_REPO}/third_party/sqlite/sqlite3.c")
+target_include_directories(forge_sqlite3 PUBLIC "${WF_REPO}/third_party/sqlite")
+target_compile_definitions(forge_sqlite3 PRIVATE SQLITE_THREADSAFE=1 SQLITE_DQS=0 SQLITE_OMIT_LOAD_EXTENSION)
+if(MSVC)
+  target_compile_options(forge_sqlite3 PRIVATE /W0)
+else()
+  target_compile_options(forge_sqlite3 PRIVATE -w)
+endif()
+
+add_library(bobbin_forge STATIC
+  geo/Geodesy.cpp geo/Frames.cpp geo/CubeTile.cpp geo/Hash.cpp
+)
+target_include_directories(bobbin_forge PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
+target_link_libraries(bobbin_forge PRIVATE forge_sqlite3)
+target_compile_features(bobbin_forge PUBLIC cxx_std_20)
+if(MSVC)
+  target_compile_options(bobbin_forge PRIVATE /W4 /permissive- /utf-8)
+else()
+  target_compile_options(bobbin_forge PRIVATE -Wall -Wextra)
+endif()
+
+add_executable(forge_tests
+  "${WF_REPO}/tests/forge/forge_tests.cpp"
+  "${WF_REPO}/tests/forge/test_geo.cpp"
+  "${WF_REPO}/tests/forge/test_tiles.cpp"
+  "${WF_REPO}/tests/forge/test_store.cpp"
+)
+target_link_libraries(forge_tests PRIVATE bobbin_forge)
+if(MSVC)
+  target_compile_options(forge_tests PRIVATE /W4 /permissive- /utf-8)
+endif()
+add_test(NAME forge_tests COMMAND forge_tests --golden "${WF_REPO}/tests/forge/golden/m1a_golden.txt")

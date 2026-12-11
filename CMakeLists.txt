@@ -28,6 +28,10 @@ add_executable(coordinate_test tests/coordinates.cpp)
 target_compile_features(coordinate_test PRIVATE cxx_std_20)
 add_test(NAME coordinates COMMAND coordinate_test "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/golden/coordinates.tsv")
 
+# WorldForge foundation library and tests. Standalone (no fetched dependencies), so it builds in every
+# preset; see research/worldforge/M1A_PROPOSAL.md.
+add_subdirectory(engine/forge)
+
 if(BOBBIN_RUNTIME)
   include(cmake/Dependencies.cmake)
   add_subdirectory(engine)

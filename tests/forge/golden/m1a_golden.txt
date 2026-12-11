@@ -1,0 +1,11 @@
+# WorldForge M1a golden values. Regenerate only deliberately: forge_tests --write-golden --golden <this file>
+hash_bytes.WorldForge.seed1 = 0x7ecd01a882b523d9
+site_id.f0.L16.0.0.layer1.idx0 = 0x8b8b90b98e458029
+site_id.f5.L16.max.layer3.idx77 = 0x3d14647a1fba19d8
+tile_at.L16.cube_corner = 0x50000fe5e000ff6e
+tile_at.L16.dateline_eq = 0x3000081690008048
+tile_at.L16.loweswater = 0x90000e522000792f
+tile_at.L16.north_pole = 0x9000080000008000
+tile_at.L16.null_island = 0x1000080000008000
+tile_at.L16.south_pole = 0xb000080000008000
+tile_key.f3.L16.1234.4321 = 0x7000004d200010e1
