@@ -20,6 +20,7 @@ class CopyMarker(unittest.TestCase):
         (self.source / 'store').mkdir(parents=True)
         (self.world / 'store/revisions').mkdir(parents=True)
         (self.world / 'store/revisions/abc').write_text('{}')
+        (self.source / 'store/active').write_text('abc\n')
     def tearDown(self): self.tmp.cleanup()
     def mark(self, **info):
         (self.world / 'URBAN_COPY.json').write_text(json.dumps(
@@ -38,6 +39,11 @@ class CopyMarker(unittest.TestCase):
         self.mark(baseline='missing')
         with self.assertRaises(ValueError): copied(self.source, self.world)
         with self.assertRaises(ValueError): copied(self.world, self.world)
+
+    def test_a_source_that_moved_on_since_the_copy_is_refused(self):
+        self.mark()
+        (self.source / 'store/active').write_text('def\n')
+        with self.assertRaises(ValueError): copied(self.source, self.world)
 
 
 class Blockouts(unittest.TestCase):

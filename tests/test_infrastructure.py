@@ -209,6 +209,40 @@ class Kerbs(unittest.TestCase):
         np.testing.assert_allclose(edge(0), edge(100), atol=2e-3)
 
 
+class Frontage(unittest.TestCase):
+    """City streets are paved up to the buildings, as in Castlefield, but never over water."""
+    def test_city_streets_are_paved_up_to_the_buildings(self):
+        building = shapely.box(60, 0, 80, 100)  # its front is 7 m back from the road edge
+        paint = infra.paint_geometry([street()], [building])
+        self.assertTrue(paint['frontage'].buffer(0.01).contains(shapely.box(53, 0, 60, 100)))
+        self.assertFalse(paint['frontage'].contains(shapely.Point(40, 50)))  # no building on the other side
+
+    def test_a_building_far_back_keeps_its_green(self):
+        paint = infra.paint_geometry([street()], [shapely.box(80, 0, 100, 100)])  # 27 m back
+        self.assertNotIn('frontage', paint)  # empty categories are left out
+
+    def test_a_canal_between_street_and_buildings_stays_water(self):
+        cut = {'polygon': shapely.box(56, -50, 62, 150), 'kind': 'canal', 'level': None}
+        paint = infra.paint_geometry([street()], [shapely.box(65, 0, 90, 100)])
+        parts, water = infra.build_region(*grid(0, 0, 100, 100), paint, [cut])
+        self.assertGreater(len(water), 0)
+        flat = water.reshape(-1, 3)
+        self.assertTrue(((flat[:, 0] > 55.9) & (flat[:, 0] < 62.1)).all())
+        self.assertAlmostEqual(below({'b': parts['bed']}).min(), -(infra.FREEBOARD + 1.5), delta=0.02)
+
+    def test_a_frontage_street_gets_its_kerb(self):
+        paint = infra.paint_geometry([street(pavement=False)], [shapely.box(60, 0, 80, 100)])
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), paint, [])
+        p = parts[infra.KERB_MATERIAL][0]
+        np.testing.assert_allclose(p[:, 0], 53, atol=0.01)  # the building side only
+
+    def test_water_at_the_road_edge_is_never_lifted_into_a_kerb(self):
+        cut = {'polygon': shapely.box(53, -50, 59, 150), 'kind': 'canal', 'level': None}
+        paint = infra.paint_geometry([street(pavement=False)], [shapely.box(62, 0, 90, 100)])
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), paint, [cut])
+        self.assertNotIn(infra.KERB_MATERIAL, parts)
+
+
 class Markings(unittest.TestCase):
     def test_a_two_way_street_gets_a_dashed_centre_line(self):
         marks = infra.road_markings([street(width=7)], (0, 0, 100, 100))

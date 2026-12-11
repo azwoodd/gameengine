@@ -74,6 +74,9 @@ def copied(source, target):
     if info.get('source') != str(source.resolve()): raise ValueError('this world was copied from another source')
     if not info.get('complete'): raise ValueError('the copy never finished')
     if not (target/'store/revisions'/info['baseline']).exists(): raise ValueError('the copy lost its baseline')
+    # As fork() refuses: the copy stands for the source as it was, so the source must not have moved on. (The store
+    # itself is re-verified by every revision.change() that publishes into it.)
+    if (source/'store/active').read_text().strip() != info['baseline']: raise ValueError('source changed since the copy')
     return info
 
 

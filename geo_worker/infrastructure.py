@@ -33,10 +33,11 @@ from roads import CLASS_DEFAULTS, _breaks, _cut, _flags_at, _rule_at
 import revision
 
 NS = uuid.UUID('7f0c0e52-6a21-4c2e-9d3b-0a6f4f3d9b11')
-RECIPE = 5  # kerbs, raised pavements and road markings
+RECIPE = 6  # kerbs, raised pavements, road markings; city frontage paved
 GRADE_RECIPE = 3  # separated overpass topology and underside clearance
 PAVEMENT = {'primary', 'secondary', 'tertiary', 'residential', 'living_street'}
 PAVEMENT_W = 2.0
+FRONTAGE = 12.0  # in the city, ground within this of both a road and a building is paved (never over water)
 PAVED_PATHS = {'footway', 'cycleway', 'pedestrian', 'steps'}
 SOIL_PATHS = {'path', 'bridleway', 'track'}
 SKIP_SUBCLASS = {'sidewalk', 'crosswalk', 'cycle_crossing', 'driveway'}  # pavements are drawn beside roads
@@ -47,10 +48,10 @@ AUTHORED_BLEND = 150.0  # water meeting Castlefield eases from its authored leve
 # water kind -> (width given to a mapped centreline, depth, run of the sloping bank)
 WATER = {'canal': (11.0, 1.5, 2.5), 'river': (14.0, 1.5, 3.0), 'stream': (2.8, 0.5, 1.1),
          'ditch': (1.6, 0.35, 0.6), 'still': (8.0, 2.5, 4.0), 'pond': (8.0, 1.2, 2.5)}
-PRIORITY = ['rail', 'road', 'pavement', 'ballast', 'water', 'paved', 'soil']
+PRIORITY = ['rail', 'road', 'pavement', 'ballast', 'water', 'frontage', 'paved', 'soil']  # first wins
 HARD = ['rail', 'road', 'pavement', 'ballast']  # these cross water as causeways where no bridge is mapped
 PAINT_MATERIAL = {'rail': 'rail', 'road': 'asphalt', 'pavement': 'pavement', 'ballast': 'ballast',
-                  'water': 'bed', 'paved': 'concrete', 'soil': 'soil'}
+                  'water': 'bed', 'frontage': 'pavement', 'paved': 'concrete', 'soil': 'soil'}
 FLAT = {'ballast': ('County rail ballast', [.17, .15, .13, 1], 0, 1, 'stone'),
         'rail': ('County rail steel', [.10, .09, .09, 1], .8, .45, 'metal'),
         'bed': ('County water bed', [.09, .08, .06, 1], 0, 1, 'soil'),
@@ -119,9 +120,15 @@ def transport_pieces(props, coords):
     return [p for p in pieces if len(p['line']) >= 2]
 
 
-def paint_geometry(pieces):
-    """Painted areas per category from ground-level pieces."""
+def paint_geometry(pieces, buildings=()):
+    """Painted areas per category from ground-level pieces; building footprints pave the street frontage."""
     out = {k: [] for k in PRIORITY if k != 'water'}
+    if len(buildings):
+        fronts = shapely.union_all([shapely.buffer(b, FRONTAGE, quad_segs=2) for b in buildings])
+        reach = shapely.union_all([shapely.linestrings(p['line']).buffer(p['width'] / 2 + FRONTAGE, quad_segs=2)
+                                   for p in pieces if p['kind'] == 'road' and len(p['line']) >= 2] or [shapely.Polygon()])
+        street = shapely.intersection(fronts, reach)
+        if not street.is_empty: out['frontage'].append(street)
     for piece in pieces:
         line = shapely.simplify(shapely.linestrings(piece['line']), 0.35)
         if line.length < 0.05: continue
@@ -266,8 +273,9 @@ def kerb_lift(paint, xy, category):
     nothing a pavement's width behind it. Roads, and anything lying in a road, stay as they are. A function of
     position alone, so every piece and every region agrees."""
     lift = np.zeros(len(xy))
-    road, walk = paint.get('road'), paint.get('pavement')
-    if road is None or walk is None or road.is_empty or walk.is_empty: return lift
+    road = paint.get('road')
+    walk = shapely.union_all([paint[k] for k in ('pavement', 'frontage') if k in paint] or [shapely.Polygon()])
+    if road is None or road.is_empty or walk.is_empty: return lift
     edge = shapely.intersection(shapely.boundary(road), walk.buffer(0.01), grid_size=0.001)
     pieces = [g for g in shapely.get_parts(edge) if g.geom_type in ('LineString', 'LinearRing') and g.length > 0]
     if not pieces: return lift
@@ -275,7 +283,7 @@ def kerb_lift(paint, xy, category):
     segments = shapely.linestrings(np.concatenate([np.stack([c[:-1], c[1:]], axis=1) for c in coords]))
     zone = shapely.union_all(segments).buffer(PAVEMENT_W)
     shapely.prepare(zone), shapely.prepare(road)
-    use = np.flatnonzero((category != 'road') & shapely.contains_xy(zone, xy[:, 0], xy[:, 1]))
+    use = np.flatnonzero((category != 'road') & (category != 'water') & shapely.contains_xy(zone, xy[:, 0], xy[:, 1]))
     if not len(use): return lift
     use = use[~shapely.contains_xy(road.buffer(-0.002), xy[use, 0], xy[use, 1])]  # rails set into the road
     _, distance = STRtree(segments).query_nearest(shapely.points(xy[use]), return_distance=True, all_matches=False)
@@ -778,7 +786,10 @@ def region_glbs(surface_model, sources, water, authored, key, bounds, grading=No
     data = surface_model.region(key)
     if data is None or not (graded or ground or decks or bodies): return None
     tris, normals, kinds, tree = data
-    paint = paint_geometry(ground)
+    x0, y0, x1, y1 = bounds
+    footprints = [g for _, g, _ in sources.query('buildings/building', [x0 - 40, y0 - 40, x1 + 40, y1 + 40])
+                  if g.geom_type in ('Polygon', 'MultiPolygon') and not g.is_empty]
+    paint = paint_geometry(ground, footprints)
     options = {}
     if graded:
         height, water_height = grading.surfaces(bounds)
