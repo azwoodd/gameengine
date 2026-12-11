@@ -67,3 +67,22 @@ python -B scripts\guard.py --timeout 1800 --memory-mib 1536 -- "$PWD\build\windo
 ### Next
 
 Owner review; native regression when memory allows; then M1b ([M1B_PROPOSAL.md](M1B_PROPOSAL.md)).
+
+## M1b — Playable vertical slice (approved 2026-12-11)
+
+Scope and acceptance criteria: [M1B_PROPOSAL.md](M1B_PROPOSAL.md) and the owner's M1b approval. Environment for every row: Windows 11, Ryzen 7 5800, 16 GB, RTX 3070 (driver in each report), MSVC 19.51.36246, CMake 4.2.3, one build worker, every heavy job under `scripts/guard.py`. Logs under `D:\WorldForge\logs\`.
+
+### WP0 — baseline and prerequisites
+
+| Check | Commit | Result | Evidence |
+|---|---|---|---|
+| Shared dependency junction (D-16) | 1360fe6 | `third_party/checkouts` → V1.5 checkouts; `verify_checkouts`: all 9 present trees digest-match and are clean; DirectX-Headers and DirectXMath absent (Linux-only pins, as documented); Lua pinned but not locked. Integrity holds | `wp0-verify-checkouts-after-build.log` |
+| Guarded `windows-runtime` configure, build, CTest (unmodified engine) | 7efae01 | configure 23 s, build 497 s, CTest 6/6 (`forge_tests` 149 s) | `20261211-163614-wp0-*.log` |
+| P-005 starter materials | — | 5 sets copied read-only from the V1.4 checkout (asphalt, concrete, grass, pavement, soil; 132,535,563 B) and 7 downloaded from `dl.polyhaven.org` (brick, cobble, metal, sandstone, slate, stone, wood; 136,076,859 B); every file's size and MD5 equal its provider record; 0 failures. Gravel and rock have no provider record here and were not needed | `wp0-materials.json` |
+| Native asset tools build (guarded) | 7efae01 | configure 0, build 0 in 17 s | `20261211-200001-wp0-tools-*.log` |
+| Legacy synthetic world: generate, publish, probe | 7efae01 | generate 11.9 s (4,628 placements, 211 assets, 12 materials); publish 210 s, peak commit 960 MB; probe 454 objects, 1 spawn, 1 vehicle, 1 water. Active revision `4f4619d6…58a3f0`, which differs from the `c0936f8b…` quoted in `docs/SYNTHETIC_WORLD.md` (that digest is from another toolchain/material state; not investigated further) | `wp0-synth-gen.log`, `wp0-synth-publish.log`, `wp0-probe.log` |
+| Engine start, legacy benchmark D3D11 | 7efae01 | exit 0; 60.1 s, 20,542 frames; mean 341.9 fps; frame p50 2.66 ms, p95 5.08 ms, p99 5.23 ms; CPU p95 5.08 ms; GPU p50 1.54 ms, p95 4.77 ms; 454 draws, 0.92 M triangles; peak commit 344 MB; GPU local 209 MB; 61 frames > 33 ms (load and revision swap) | `D:\WorldForge\baseline\reports\wp0-legacy-d3d11b.json` |
+| Engine start, legacy benchmark D3D12 | 7efae01 | exit 0; 60.0 s, 20,415 frames; mean 340.1 fps; frame p50 2.80 ms, p95 4.78 ms, p99 4.99 ms; CPU p95 4.78 ms; GPU p50 0.90 ms, p95 1.09 ms; peak commit 506 MB; GPU local 222 MB; 62 frames > 33 ms | `wp0-legacy-d3d12.json` |
+| Legacy benchmark stability | 7efae01 | **2 of 3 D3D11 runs crashed** at ~22 s with an uncaught C++ exception (0xe06d7363); see KNOWN_FAILURES (pre-existing engine defect, recorded, not repaired) | minidumps `D:\WorldForge\baseline\reports\BobbinMill-crash-20261211-200702.dmp`, `-200919.dmp` |
+
+Benchmark settings: 1600×900, `--no-vsync`, route `synthetic_rapid_loop`, warm-up 10 s, `--settings D:\WorldForge\baseline\settings.json` (the user's settings untouched). These are RTX 3070 numbers on the legacy synthetic world; they say nothing about GTX 1660 or RTX 3050 class hardware (D-15).

@@ -27,6 +27,10 @@ The owner's vault register (`D:\Projects\Aarons Brain\01 Registries\Decision Reg
 | D-15 | 2026-12-11 | Working targets: single-player first; GTX 1660 / RTX 3050 class GPU; 1080p 60 fps; 8 GB RAM minimum, 16 GB recommended. Never claimed without measurement | Same |
 | A-10 | 2026-12-11 | Technical architecture T-01…T-12 approved, with "heightfield representation with explicit geometry where required" and "mesh collision first, subject to measurement". The legacy 125 m streaming stays protected; WorldForge tiles are an additional system | Same |
 | A-11 | 2026-12-11 | P-001…P-005 remain separate and unapproved. No repairs to Manchester, Castlefield, WorldBuilder or other working systems in WorldForge milestones | Same |
+| D-17 | 2026-12-11 | **M1b approved** as scoped in [M1B_PROPOSAL.md](M1B_PROPOSAL.md), with `--parallel 1` builds and the WP0 baseline first | Owner M1b approval |
+| D-16 | 2026-12-11 | **Accepted**: the WorldForge worktree uses a directory junction to the V1.5 worktree's `third_party/checkouts` (no download, same pinned versions), verified read-only by `scripts/worldforge/verify_checkouts.py` ([SHARED_DEPENDENCIES.md](SHARED_DEPENDENCIES.md)) | Owner M1b approval |
+| D-18 | 2026-12-11 | **P-005 approved and done**: starter material sets copied read-only from the V1.4 checkout where present, otherwise downloaded from the official Poly Haven URLs in each provider record (CC0); every file verified against the record's size and MD5 (`scripts/worldforge/acquire_materials.py`) | Owner resume instruction |
+| A-12 | 2026-12-11 | The Blender WorldForge Asset Factory (timber species, cuts and yields, future trees, stumps, foliage cards, LODs, GPU wind, the growth → felling → harvesting → processing → crafting → construction lifecycle, custom-dimension materials) is **future product context only**: M1b is not interrupted and does not wait for these assets | Owner resume instruction |
 
 ## Technical architecture (approved by the owner as A-10, 2026-12-11)
 
@@ -56,6 +60,8 @@ Details in [MASTER_PLAN.md](MASTER_PLAN.md) §2.
 | T-15 | 2026-12-11 | Lattice points stored as integer cube coordinates (face-independent) | (face, i, j) with owner canonicalisation | Shared edge/corner samples are identical by construction; owner face still used for keys |
 | T-16 | 2026-12-11 | Saves are treated as untrusted input (schema check, `quick_check`, triggers/views/foreign keys off, defensive mode) | Trust local files | Saves can be shared between players; raised by the automated security review |
 | T-17 | 2026-12-11 | Tests run under `guard.py` with a 1.5 GiB job cap so a runaway test fails on its own limit before the machine-wide 4 GiB floor | Default 6 GiB cap | A miscompiled loop (T-18) consumed memory fast enough to trip the machine floor |
+| T-19 | 2026-12-11 | Brush input is **coalesced, not queued per frame**: a held brush emits one op per 100 ms (earlier on fast drags: moving half the radius), each carrying the amount for the time it covers, so the result is independent of frame rate. When the save queue is full, input keeps accumulating instead of being refused, and is emitted once there is room. Flatten's target is fixed when the stroke starts | Per-frame ops with refusal (the M1b stress test refused 196 of 200); a larger queue (unbounded memory, longer crash loss) | Test `journal_realistic_held_strokes_are_never_refused`: 12 s of held strokes at 60 fps, real SQLite writer, queue 64 → 0 of 107 ops refused, max 5 queued, edit-to-durable p95 155 ms; held totals equal rate × held time to 1e-9 at 30–500 fps |
+| T-20 | 2026-12-11 | WorldForge terrain collision is owned outside the legacy world revision: `World::external_collision_ready` (unset by default, 4 lines) lets the existing spawn, travel and hold logic wait for WorldForge tiles without other changes | Teaching the legacy cell system about canonical tiles | Smallest change that reuses the existing game's safety logic; the default path is unchanged |
 | T-18 | 2026-12-11 | **Suspected MSVC 19.51.36246 /O2 miscompile**: `for (uint32_t i = 0; i < (1u << level); ++i)` nested inside `for (int level …)` never terminated in Release; adding a print or hoisting `1u << level` into a local fixed it. Forge code computes shift-based loop bounds once, outside the loop. Not yet reduced to a minimal reproduction | Ignore | Evidence: logs `D:\WorldForge\logs\*repro*`, `*hoist*`, `dbg-run.log`. Existing engine code may contain the same pattern: separate investigation proposed (P-006) |
 
 ## Open owner decisions (asked one at a time when relevant; recommendation first)
@@ -69,8 +75,8 @@ Details in [MASTER_PLAN.md](MASTER_PLAN.md) §2.
 | D-12 | Proposals P-001…P-005 | Owner has kept them separate and unapproved (A-11) | Any time |
 | D-13 | Working name | No rush | — |
 | D-14 | May agents write to the vault decision register? | Link-only until the owner says otherwise | Any time |
-| D-16 | Runtime dependencies in the WorldForge worktree (needed for M1b): `third_party/checkouts` is git-ignored and hard-coded as the only source | A directory junction to the V1.5 worktree's checkouts (no download, no duplicate disk; same pinned versions) | M1b start |
-| P-006 | Investigate T-18 (reduce to a minimal reproduction; scan engine code for the pattern) as a separate task | Yes, separate from WorldForge milestones; report only, no repairs without approval | Any time |
+| P-006 | T-18 investigated (commit 1360fe6, [P006_MSVC_LOOP_REPORT.md](P006_MSVC_LOOP_REPORT.md)): a minimal reproduction shows /O2 running nested shift-bounded loops 11/12 of the expected iterations; /O1 and /Od are correct; no existing engine code contains the exact pattern. Whether to report it to Microsoft or add a build-time guard is the owner's choice | Report to Microsoft with the minimal reproduction; no engine change | Any time |
+| P-007 | Intermittent legacy crash at the revision-rejection path ([KNOWN_FAILURES.md](KNOWN_FAILURES.md)) | Investigate with symbols, then catch or retry the acknowledgement write; separate task, not in WorldForge milestones | Any time |
 
 ## Superseded
 
