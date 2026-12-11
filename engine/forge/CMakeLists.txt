@@ -13,6 +13,7 @@ endif()
 
 add_library(bobbin_forge STATIC
   geo/Geodesy.cpp geo/Frames.cpp geo/CubeTile.cpp geo/Hash.cpp
+  terrain/SyntheticHeight.cpp terrain/TileMesh.cpp terrain/TerrainEdits.cpp
 )
 target_include_directories(bobbin_forge PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(bobbin_forge PRIVATE forge_sqlite3)
@@ -27,6 +28,7 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/forge_tests.cpp"
   "${WF_REPO}/tests/forge/test_geo.cpp"
   "${WF_REPO}/tests/forge/test_tiles.cpp"
+  "${WF_REPO}/tests/forge/test_terrain.cpp"
   "${WF_REPO}/tests/forge/test_store.cpp"
 )
 target_link_libraries(forge_tests PRIVATE bobbin_forge)

@@ -2,6 +2,9 @@
 hash_bytes.WorldForge.seed1 = 0x7ecd01a882b523d9
 site_id.f0.L16.0.0.layer1.idx0 = 0x8b8b90b98e458029
 site_id.f5.L16.max.layer3.idx77 = 0x3d14647a1fba19d8
+synthetic.cube_corner_mm = 0xfffffffffffec25a
+synthetic.loweswater_tile_heights = 0x82519c35c721938e
+synthetic.north_pole_mm = 0xffffffffffff7af0
 tile_at.L16.cube_corner = 0x50000fe5e000ff6e
 tile_at.L16.dateline_eq = 0x3000081690008048
 tile_at.L16.loweswater = 0x90000e522000792f
