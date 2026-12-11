@@ -53,3 +53,12 @@ Command (run under `scripts/guard.py`, 600 s timeout): `python -B -m unittest di
 2. Six failing and one erroring Python tests (listed above). Each needs owner or Opus review; they were not repaired.
 3. The developer shell prints `'vswhere.exe' is not recognized` at start-up. It does not stop the shell, but `Enter-DevShell.ps1` looks for vswhere on PATH; worth noting in future.
 4. Planned next stage: WorldForge planning, handled by Opus.
+
+## Amendments (2026-12-11, planning session)
+
+This record is kept as written. Corrections from the follow-up investigation, with evidence in [READINESS_AUDIT.md](READINESS_AUDIT.md):
+
+- Test totals: **588 passed**, not 584 (four tests print output before `ok`, so `ok` landed on its own line). 588 + 6 failed + 25 skipped = 619. The set-up error left 9 `SyntheticWorldTest` tests unrun.
+- Guard stops: the 3600 s timeout is ruled out (runs lasted 32 s and 4 s). The cause is available physical memory dropping below the 4 GiB floor during MSVC links.
+- `runtime_tests.exe` is a corrupt partial link output; do not run it until the next build relinks it. `BobbinMill.exe` is intact and runs.
+- Blocker 3 (vswhere message) is cosmetic: the developer shell still opened correctly as x64.
