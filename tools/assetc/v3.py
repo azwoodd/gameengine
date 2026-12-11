@@ -236,6 +236,10 @@ def _compile_asset_record(ctx, root, value, materials, payloads):
               "bounds": [*lo, *hi], "streaming": value.get("streaming", "cell")}
     if value.get("base_terrain", False):
         record["base_terrain"] = True
+    if value.get("water_surface", False):
+        record["water_surface"] = True
+    if value.get("covers"):
+        record["covers"] = value["covers"]
     ctx.emit("asset", id=value["id"], lods=len(info["lod_table"]), cache=report.get("cache"),
              stopped=report.get("stopped"))
     return record
@@ -291,6 +295,9 @@ def validate_index(index):
         require(p["asset"] in index["assets"], "duplicate placement or missing asset")
         require(abs(sum(x*x for x in p["rotation_xyzw"]) - 1) < 1e-5, "invalid rotation")
         require(p["owner_cell"] == cell(p["runtime_m"], index["cell_m"]), "incorrect owner cell")
+    regions = {p["id"] for p in index["placements"] if index["assets"][p["asset"]].get("base_terrain")}
+    for key, asset in index["assets"].items():
+        require("covers" not in asset or asset["covers"] in regions, f"asset {key} covers a missing base-terrain region")
     owned = set()
     for key, members in index["collections"].items():
         claim(key, "collection")

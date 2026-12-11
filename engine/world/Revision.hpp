@@ -50,6 +50,8 @@ struct AssetDef {
     AABB bounds;
     bool always_resident = false;
     bool base_terrain = false; // optional v3 terrain region; ordinary assets retain their existing radii
+    bool water_surface = false;  // drawn with the water shader (county water; no swimming)
+    std::string covers;          // base-terrain placement this detailed ground collides and draws in place of
 };
 
 struct Placement {

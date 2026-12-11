@@ -43,6 +43,7 @@ def verify(world, cache=ROOT / 'data/cache/playable', complete=False):
         if key in based: continue
         x0, y0, x1, y1 = r['bounds_local']
         # footprints sit on the lattice, so every cell centre inside one means covered (overlaps cannot inflate it)
+        assert x1 > x0 and y1 > y0 and all(v % STEP == 0 for v in (x0, y0, x1, y1)), f'region {key} off the lattice'
         cx, cy = np.meshgrid(np.arange(x0, x1, STEP)+STEP/2, np.arange(y0, y1, STEP)+STEP/2)
         assert r['state'] == 'authored' and ground.inside(cx, cy).all(), f'region {key} has no ground'
     assert {p['id'] for p in new['placements']} - old_ids == {ident('placement:'+k) for k in based}, \

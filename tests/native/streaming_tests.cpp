@@ -562,6 +562,33 @@ static void test_base_terrain_reach() {
     world.set_revision(nullptr);
 }
 
+// Detailed ground (roads, water channels) over a base-terrain region collides in its place.
+static void test_detail_ground() {
+    PhysicsWorld phys;
+    phys.init(4096, 1);
+    TestStore store("detail_ground");
+    RevisionStore rs(store.root);
+    RevBuilder rb(store, 0x7100);
+    std::string col = store.put(col1_box({1, 1, 1}));
+    std::string base_mesh = store.put(geo1(1, 7)), fine_mesh = store.put(geo1(2, 8));
+    std::string base = rb.asset(base_mesh, col), fine = rb.asset(fine_mesh, col);
+    rb.assets[base]["base_terrain"] = true;
+    const std::string under = rb.place(base, 0, 0);  // 0
+    rb.assets[fine]["covers"] = under;
+    rb.place(fine, 0, 0);       // 1
+    rb.place(base, 40, 0);      // 2: a base region with nothing over it keeps its collision
+    AssetManager am(rs, nullptr, 2);
+    World world(am, phys);
+    world.set_revision(rb.publish(rs));
+    std::uint64_t frame = 0;
+    settle(am, frame, [&] { return world.collision_ready({0, 0, 0}, 60); }, 200, [&] { world.update({0, 0, 0}, {}, frame); });
+    CHECK(world.collision_ready({0, 0, 0}, 60));
+    CHECK(world.placement_body(0) == kNoBody);
+    CHECK(world.placement_body(1) != kNoBody);
+    CHECK(world.placement_body(2) != kNoBody);
+    world.set_revision(nullptr);
+}
+
 // ---------------------------------------------------------------- B04: textures (headless bookkeeping)
 
 static void test_textures() {
@@ -1267,6 +1294,7 @@ int main(int argc, char** argv) {
                  {"B01 mesh lifecycle", [] { test_lifecycle(mesh_ops()); }},
                  {"B01 world single body per placement", test_world_single_body},
                  {"V1.5 base terrain viewing distance", test_base_terrain_reach},
+                 {"V1.5 detailed ground over base terrain", test_detail_ground},
                  {"B01/B04 texture cache (headless bookkeeping)", test_textures},
                  {"B02 collision failures", test_collision_failures},
                  {"B05 queue limits + collision reserve + cancellation accounting", test_queue_limits},

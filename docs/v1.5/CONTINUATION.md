@@ -242,3 +242,16 @@ rebuilt nothing. Still not tried on real newly authored ground.
 
 ## 2026-12-10 — county infrastructure scope and acquisition
 User now requests waterways/roads/paths/rail across Greater Manchester, building blockouts across city centre (county buildings optional later). County roads and waterways explicitly first. Read MANCHESTER_INFRASTRUCTURE.md and the external BobbinMill_LAG_Blender_Field_Guide.md. Started from clean 2666b08; Claude already finished full terrain. urban_sources.py caches complete water sources (32 files; 14,945 candidates), reuses 15,967 central building footprints, and resumes county transport acquisition in data/cache/urban/features.sqlite. Use the guard and --cancel build/urban-acquire.cancel. Six new tests passed. channels.py only implements/tested conforming bank/bed geometry, NOT yet geographic level planning or publishing. Original/full-county world remains unchanged. Next: finish transport cache, resolve source types/overlaps and water levels, integrate adaptive channels and road-first surfaces in a separate urban checkpoint, then central blockouts and actual DX11/DX12 gameplay tests. Do not call this infrastructure complete.
+
+## 2026-12-11 - County roads, water, rail and central blockouts (Claude Code)
+- Done and in `work\Greater-Manchester-V15-Urban` (revision 60caee5a7ce7): water cut into all 2,296 squares'
+  ground where mapped, roads/paths/rail painted on it, bridge decks over water, 15,882 central building blocks.
+  Terrain-only county and Castlefield unchanged. As-built, limits, evidence and rebuild commands:
+  `docs/v1.5/MANCHESTER_INFRASTRUCTURE.md`.
+- Engine: asset fields `covers` and `water_surface` (compiler, schemas, World, water draw of all submeshes).
+- Next, asked for by the owner: cuttings, embankments, raised junctions and tunnels, central area first, using
+  the Environment Agency 1 m DTM already downloaded to `data/cache/ea-county` (76 tiles, not used yet). Also
+  revisit road appearance (owner expects it to move towards their LAG roads). County-wide buildings are not done: their footprints are not
+  downloaded (the question was asked and not answered).
+- Still unverified: Studio on the urban world, a long drive across the county, authoring on top of this world,
+  view beyond the 12 km terrain radius.

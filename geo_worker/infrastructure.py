@@ -1,0 +1,759 @@
+"""County infrastructure over the finished terrain: water cut into the ground, roads, paths and railways.
+
+Every 1 km region that has any of these gets a detailed surface built on its published base-terrain triangles
+(so edges meet and ground away from water is unchanged), which the engine draws and collides in place of the base
+region nearby, plus a water surface. Blockout quality, stated plainly: roads follow the ground (no cuttings or
+embankments), bridges are drawn only where they cross water, as flat decks; water depths and most widths are
+estimates, not survey data. Run under scripts/guard.py; works in a separate copy of the county world.
+"""
+import argparse
+from collections import OrderedDict
+import hashlib
+import json
+import math
+from pathlib import Path
+import sqlite3
+import time
+import uuid
+
+import numpy as np
+import shapely
+from shapely import STRtree
+
+from city_blockouts import fork
+from common import MaterialTable, MeshBuilder, material_id
+from glb import read_glb
+from playable import ROOT, MATERIALS as BASE_MATERIALS, ident as terrain_ident, read
+from playable_sources import atomic, save
+from roads import CLASS_DEFAULTS, _breaks, _cut, _flags_at, _rule_at
+import revision
+
+NS = uuid.UUID('7f0c0e52-6a21-4c2e-9d3b-0a6f4f3d9b11')
+RECIPE = 4
+PAVEMENT = {'primary', 'secondary', 'tertiary', 'residential', 'living_street'}
+PAVEMENT_W = 2.0
+PAVED_PATHS = {'footway', 'cycleway', 'pedestrian', 'steps'}
+SOIL_PATHS = {'path', 'bridleway', 'track'}
+SKIP_SUBCLASS = {'sidewalk', 'crosswalk', 'cycle_crossing', 'driveway'}  # pavements are drawn beside roads
+SKIP_FLAGS = {'is_tunnel', 'is_indoor', 'is_under_construction', 'is_abandoned', 'is_disused'}
+GAUGE = 1.435
+FREEBOARD = 0.3
+AUTHORED_BLEND = 150.0  # water meeting Castlefield eases from its authored level over this distance
+# water kind -> (width given to a mapped centreline, depth, run of the sloping bank)
+WATER = {'canal': (11.0, 1.5, 2.5), 'river': (14.0, 1.5, 3.0), 'stream': (2.8, 0.5, 1.1),
+         'ditch': (1.6, 0.35, 0.6), 'still': (8.0, 2.5, 4.0), 'pond': (8.0, 1.2, 2.5)}
+PRIORITY = ['rail', 'road', 'pavement', 'ballast', 'water', 'paved', 'soil']
+HARD = ['rail', 'road', 'pavement', 'ballast']  # these cross water as causeways where no bridge is mapped
+PAINT_MATERIAL = {'rail': 'rail', 'road': 'asphalt', 'pavement': 'pavement', 'ballast': 'ballast',
+                  'water': 'bed', 'paved': 'concrete', 'soil': 'soil'}
+FLAT = {'ballast': ('County rail ballast', [.17, .15, .13, 1], 0, 1, 'stone'),
+        'rail': ('County rail steel', [.10, .09, .09, 1], .8, .45, 'metal'),
+        'bed': ('County water bed', [.09, .08, .06, 1], 0, 1, 'soil'),
+        'water': ('County water', [.05, .11, .10, 1], 0, .1, 'default')}
+MAX_VERTICES = 65535
+
+
+def ident(text): return str(uuid.uuid5(NS, text))
+
+
+# ---- what the source data means -------------------------------------------------------------------------
+def water_kind(props, geom_type):
+    """The kind of water a mapped feature is, or None where nothing should be cut (culverts, tanks, points)."""
+    tags = dict(props.get('source_tags') or [])
+    if tags.get('tunnel') not in (None, 'no') or tags.get('location') == 'underground' or tags.get('covered') == 'yes':
+        return None
+    cls, sub = props.get('class'), props.get('subtype')
+    if cls in ('swimming_pool', 'wastewater', 'fountain', 'fish_pass') or 'Point' in geom_type: return None
+    if cls in ('drain', 'ditch'): return 'ditch'
+    if sub in ('canal', 'river', 'stream'): return sub
+    if sub in ('reservoir', 'lake'): return 'still'
+    return 'pond' if 'Polygon' in geom_type else 'stream'
+
+
+def transport_pieces(props, coords):
+    """Split a segment at its bridge/tunnel ranges. Returns [{kind, line, width, pavement, bridge}]."""
+    subtype, cls = props.get('subtype'), props.get('class') or 'unknown'
+    if subtype not in ('road', 'rail') or props.get('subclass') in SKIP_SUBCLASS: return []
+    breaks = _breaks(props)
+    pieces = []
+    for f0, f1 in zip(breaks, breaks[1:]):
+        if f1 - f0 < 1e-9: continue
+        mid = (f0 + f1) / 2
+        flags = _flags_at(props, mid)
+        level = _rule_at(props.get('level_rules'), 'value', mid) or 0
+        if flags & SKIP_FLAGS or level < 0: continue
+        if subtype == 'rail':
+            kind, width = ('tram' if cls in ('tram', 'light_rail') else 'rail'), 4.8
+        elif cls in PAVED_PATHS: kind, width = 'paved', CLASS_DEFAULTS[cls][0]
+        elif cls in SOIL_PATHS: kind, width = 'soil', CLASS_DEFAULTS[cls][0]
+        else: kind, width = 'road', CLASS_DEFAULTS.get(cls, CLASS_DEFAULTS['unknown'])[0]
+        if subtype == 'road':
+            given = _rule_at(props.get('width_rules'), 'value', mid)
+            if given: width = float(np.clip(given, 1.0, 30.0))
+        piece = {'kind': kind, 'width': width, 'pavement': kind == 'road' and cls in PAVEMENT,
+                 'bridge': 'is_bridge' in flags or level > 0, 'span': [f0, f1]}
+        last = pieces[-1] if pieces else None
+        if last and last['span'][1] == f0 and all(last[k] == piece[k] for k in ('kind', 'width', 'pavement', 'bridge')):
+            last['span'][1] = f1
+        else:
+            pieces.append(piece)
+    for piece in pieces:
+        piece['line'] = _cut(coords, *piece.pop('span'))
+    return [p for p in pieces if len(p['line']) >= 2]
+
+
+def paint_geometry(pieces):
+    """Painted areas per category from ground-level pieces."""
+    out = {k: [] for k in PRIORITY if k != 'water'}
+    for piece in pieces:
+        line = shapely.simplify(shapely.linestrings(piece['line']), 0.35)
+        if line.length < 0.05: continue
+        round_ends = dict(quad_segs=2)
+        if piece['kind'] in ('rail', 'tram'):
+            if piece['kind'] == 'rail': out['ballast'].append(line.buffer(2.4, **round_ends))
+            for side in (-GAUGE / 2, GAUGE / 2):
+                steel = shapely.offset_curve(line, side, quad_segs=2)
+                if not steel.is_empty: out['rail'].append(steel.buffer(0.07, cap_style='flat'))
+        elif piece['kind'] == 'road':
+            out['road'].append(line.buffer(piece['width'] / 2, **round_ends))
+            if piece['pavement']: out['pavement'].append(line.buffer(piece['width'] / 2 + PAVEMENT_W, **round_ends))
+        else:
+            out[piece['kind']].append(line.buffer(piece['width'] / 2, **round_ends))
+    return {k: shapely.union_all(v, grid_size=0.001) for k, v in out.items() if v}
+
+
+# ---- the base surface ------------------------------------------------------------------------------------
+class BaseSurface:
+    """The published base terrain as triangles per 1 km region, and as a height function (authoring metres)."""
+    def __init__(self, folder, regions, keep=96):
+        self.folder, self.regions, self.keep = folder, regions, keep
+        self.cache = OrderedDict()
+
+    def region(self, key):
+        if key in self.cache:
+            self.cache.move_to_end(key)
+            return self.cache[key]
+        record = self.regions.get(key)
+        if not record or not record.get('sha256'): return None
+        i, j = map(int, key.split(','))
+        x0, y0, x1, y1 = record['bounds_local']
+        origin = np.array([(x0 + x1) / 2, (y0 + y1) / 2, 0.0])
+        meta, primitives = read_glb((self.folder / f'region_{i}_{j}.glb').read_bytes())
+        tris, normals, names = [], [], []
+        for material, prim in zip(meta['materials'], primitives):
+            back = lambda a: np.column_stack([a[:, 0], -a[:, 2], a[:, 1]]).astype(float)
+            index = prim['INDICES'].reshape(-1, 3).astype(np.int64)
+            tris.append((back(prim['POSITION']) + origin)[index])
+            normals.append(back(prim['NORMAL'])[index])
+            names += [material['name']] * len(index)
+        tris = np.concatenate(tris)
+        value = (tris, np.concatenate(normals), np.array(names),
+                 STRtree(shapely.polygons(tris[:, :, :2])))
+        self.cache[key] = value
+        if len(self.cache) > self.keep: self.cache.popitem(last=False)
+        return value
+
+    def height(self, xy):
+        """Base height at each point; NaN where there is no base terrain (outside, or under authored ground)."""
+        xy = np.asarray(xy, dtype=float).reshape(-1, 2)
+        out = np.full(len(xy), np.nan)
+        cells = np.floor(xy / 1000).astype(int)
+        for i, j in np.unique(cells, axis=0):
+            data = self.region(f'{i},{j}')
+            if data is None: continue
+            use = np.flatnonzero((cells[:, 0] == i) & (cells[:, 1] == j))
+            tris, tree = data[0], data[3]
+            point, tri = tree.query(shapely.points(xy[use]), predicate='intersects')
+            if not len(point): continue
+            first = np.unique(point, return_index=True)[1]
+            out[use[point[first]]] = plane(tris[tri[first]], xy[use[point[first]]])
+        return out
+
+
+def plane(tris, xy):
+    """Height of each triangle's plane at its point."""
+    a, b, c = tris[:, 0], tris[:, 1], tris[:, 2]
+    v0, v1, v2 = b[:, :2] - a[:, :2], c[:, :2] - a[:, :2], xy - a[:, :2]
+    d = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]
+    u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / d
+    v = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / d
+    return a[:, 2] + u * (b[:, 2] - a[:, 2]) + v * (c[:, 2] - a[:, 2])
+
+
+# ---- one region ------------------------------------------------------------------------------------------
+def authored_joins(authored_water, authored):
+    """Where authored water reaches the edge of authored ground: [(stretch of edge, its water level)]."""
+    edge = shapely.boundary(authored)
+    joins = []
+    for shape, level in authored_water:
+        stretch = shapely.intersection(edge, shape.buffer(1.0))
+        if not stretch.is_empty and stretch.length > 0.5: joins.append((stretch, level))
+    return joins
+
+
+def water_levels(xy, base, body, joins):
+    """Water surface, bed target and which points are held by authored water. Flowing water follows the ground,
+    easing from the authored level nearby; the level depends only on position, so overlapping records agree.
+    Still water is flat. Neither is ever above the ground. Depth is an estimate."""
+    depth = WATER[body['kind']][1]
+    joined = np.zeros(len(base), dtype=bool)
+    if body.get('level') is not None:
+        surface = np.minimum(body['level'], base - 0.05)
+    else:
+        surface = base - FREEBOARD
+        if joins:
+            points = shapely.points(xy)
+            distance = np.array([shapely.distance(points, stretch) for stretch, _ in joins])
+            nearest = distance.argmin(axis=0)
+            distance = distance[nearest, np.arange(len(base))]
+            joined = distance < AUTHORED_BLEND
+            w = np.clip(distance / AUTHORED_BLEND, 0, 1)
+            level = np.array([y for _, y in joins])[nearest]
+            surface = np.where(joined, np.minimum(level * (1 - w) + surface * w, base - 0.05), surface)
+    return surface, surface - depth, joined
+
+
+def bank_run(body):
+    """Run of the sloping bank, narrowed for slivers. From the whole body, so every region agrees."""
+    if 'bank' not in body:
+        bank = WATER[body['kind']][2]
+        while bank > 0.2 and body['polygon'].buffer(-bank, quad_segs=2).is_empty:
+            bank /= 2
+        body['bank'] = bank
+    return body['bank']
+
+
+def authored_walls(xyz, base, authored):
+    """Close the step where water was cut right up to authored ground, which keeps its own height."""
+    edge = shapely.boundary(authored)
+    flat = xyz.reshape(-1, 3)
+    on = (shapely.distance(shapely.points(flat[:, :2]), edge) < 0.003).reshape(-1, 3)
+    drop = (base.reshape(-1, 3) - xyz[:, :, 2]) > 0.05
+    walls = []
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        for t in np.flatnonzero(on[:, a] & on[:, b] & (drop[:, a] | drop[:, b])):
+            p, q = xyz[t, a], xyz[t, b]
+            middle = shapely.points((p[:2] + q[:2]) / 2)
+            if shapely.distance(middle, edge) < 0.003:
+                walls.append([p, q, [q[0], q[1], base.reshape(-1, 3)[t, b]], [p[0], p[1], base.reshape(-1, 3)[t, a]]])
+    return walls
+
+
+def build_region(tris, normals, kinds, paint, water, authored=None, joins=()):
+    """Cut water into and paint transport onto base triangles.
+
+    tris/normals (T,3,3), kinds (T,) base material names; paint {category: geometry};
+    water [{polygon, kind, level}]; joins from authored_joins().
+    Returns ({material: (xyz, normal, uv_metres, indices)}, water_triangles (N,3,3)).
+    Every ground height is a function of position alone, so neighbouring pieces and regions meet exactly.
+    """
+    low, high = tris[:, :, :2].reshape(-1, 2).min(axis=0), tris[:, :, :2].reshape(-1, 2).max(axis=0)
+    # Wider than the region: clipping water at the region edge would count that edge as a bank and dam it.
+    box = shapely.box(*(low - 30), *(high + 30))
+    def clipped(g):
+        return shapely.intersection(g, box, grid_size=0.001)
+    paint = {k: clipped(g) for k, g in paint.items()}
+    hard = shapely.union_all([paint[k] for k in HARD if k in paint], grid_size=0.001)
+    bodies = []
+    for body in water:
+        shape = shapely.difference(clipped(body['polygon']), hard, grid_size=0.001)
+        if shape.is_empty or shape.area < 0.5: continue
+        bank = bank_run(body)
+        inner = shape.buffer(-bank, quad_segs=2)
+        bodies.append({**body, 'shape': shape, 'bank': bank, 'inner': inner})
+    all_water = shapely.union_all([b['shape'] for b in bodies], grid_size=0.001)
+    if bodies: paint['water'] = all_water
+
+    edges = np.round(np.concatenate([tris[:, [0, 1], :2], tris[:, [1, 2], :2], tris[:, [2, 0], :2]]), 3)
+    swap = (edges[:, 0, 0] > edges[:, 1, 0]) | ((edges[:, 0, 0] == edges[:, 1, 0]) & (edges[:, 0, 1] > edges[:, 1, 1]))
+    edges[swap] = edges[swap][:, ::-1]
+    edges = np.unique(edges.reshape(len(edges), 4), axis=0).reshape(-1, 2, 2)
+    lines = [shapely.multilinestrings(shapely.linestrings(edges))]
+    lines += [shapely.boundary(g) for g in paint.values() if not g.is_empty]
+    lines += [shapely.boundary(b['inner']) for b in bodies if not b['inner'].is_empty]
+    noded = shapely.union_all(lines, grid_size=0.001)
+    faces = shapely.get_parts(shapely.polygonize(shapely.get_parts(noded)))
+
+    # which base triangle each face lies in (faces over authored ground or outside lie in none)
+    inside = shapely.point_on_surface(faces)
+    face, tri = STRtree(shapely.polygons(tris[:, :, :2])).query(inside, predicate='intersects')
+    first = np.unique(face, return_index=True)[1]
+    face, tri = face[first], tri[first]
+    faces, xy = faces[face], shapely.get_coordinates(inside)[face]
+    category = np.full(len(faces), 'ground', dtype=object)
+    for name in reversed(PRIORITY):
+        if name in paint and not paint[name].is_empty:
+            shapely.prepare(paint[name])
+            category[shapely.contains_xy(paint[name], xy[:, 0], xy[:, 1])] = name
+
+    simple = (shapely.get_num_coordinates(faces) == 4) & (shapely.get_num_interior_rings(faces) == 0)
+    corners = [shapely.get_coordinates(faces[simple]).reshape(-1, 4, 2)[:, :3]]
+    owner = [np.flatnonzero(simple)]
+    if (~simple).any():
+        parts, index = shapely.get_parts(shapely.constrained_delaunay_triangles(faces[~simple]), return_index=True)
+        corners.append(shapely.get_coordinates(parts).reshape(-1, 4, 2)[:, :3])
+        owner.append(np.flatnonzero(~simple)[index])
+    corners, owner = np.concatenate(corners), np.concatenate(owner)
+    u, v = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    area = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]
+    corners[area < 0] = corners[area < 0][:, ::-1]
+    keep = np.abs(area) > 1e-6
+    corners, owner = corners[keep], owner[keep]
+    base_tri = tri[owner]
+    flat = corners.reshape(-1, 2)
+    repeated = np.repeat(base_tri, 3)
+    base = plane(tris[repeated], flat)
+
+    height = base.copy()
+    if bodies:
+        points = shapely.points(flat)
+        distance = shapely.distance(points, shapely.boundary(all_water))
+        for body in bodies:
+            shapely.prepare(body['shape'])
+            use = np.flatnonzero(shapely.contains_xy(body['shape'], flat[:, 0], flat[:, 1]))
+            if not len(use): continue
+            _, bed, joined = water_levels(flat[use], base[use], body, joins)
+            fraction = np.clip(distance[use] / body['bank'], 0, 1)
+            cut = base[use] - fraction * np.maximum(base[use] - bed, 0)
+            # a doubtful level must not dig a pit; next to authored water the depth is what it is
+            cut = np.where(joined, cut, np.maximum(cut, base[use] - (WATER[body['kind']][1] + FREEBOARD + 1.0)))
+            height[use] = np.minimum(height[use], cut)
+    xyz = np.column_stack([flat, height]).reshape(-1, 3, 3)
+
+    # smooth normals from the base surface; carved ground uses its own facets
+    a, b, c = tris[repeated, 0, :2], tris[repeated, 1, :2], tris[repeated, 2, :2]
+    d = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    s = ((flat[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (flat[:, 1] - a[:, 1])) / d
+    t = ((b[:, 0] - a[:, 0]) * (flat[:, 1] - a[:, 1]) - (flat[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])) / d
+    n = normals[repeated]
+    smooth = (n[:, 0] * (1 - s - t)[:, None] + n[:, 1] * s[:, None] + n[:, 2] * t[:, None]).reshape(-1, 3, 3)
+    facet = np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0])
+    facet /= np.maximum(np.linalg.norm(facet, axis=1)[:, None], 1e-12)
+    wet = category[owner] == 'water'
+    smooth[wet] = facet[wet][:, None, :]
+
+    material = np.array([PAINT_MATERIAL.get(c, '') for c in category[owner]], dtype=object)
+    material[material == ''] = kinds[base_tri][material == '']
+    corner_uv = flat.reshape(-1, 3, 2) - np.floor(low / 1000) * 1000
+    parts = {}
+    for name in sorted(set(material)):
+        use = material == name
+        p, nn, uv = xyz[use].reshape(-1, 3), smooth[use].reshape(-1, 3), corner_uv[use].reshape(-1, 2)
+        key = np.round(np.column_stack([p, nn]), 3)
+        _, first_use, index = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        parts[name] = (p[first_use], nn[first_use], uv[first_use], index.reshape(-1))
+    if bodies and authored is not None:
+        walls = authored_walls(xyz, base, authored)
+        if walls:
+            mb = MeshBuilder(MaterialTable(), [0, 0, 0])
+            for a, b, c, d in walls:
+                mb.quad('concrete', a, b, c, d)
+                mb.quad('concrete', b, a, d, c)  # seen from either side
+            pos, nor, uv, index, _ = mb.parts['concrete']
+            joined = [np.concatenate(pos), np.concatenate(nor), np.concatenate(uv), np.concatenate(index)]
+            if 'concrete' in parts:
+                old = parts['concrete']
+                joined = [np.concatenate([old[0], joined[0]]), np.concatenate([old[1], joined[1]]),
+                          np.concatenate([old[2], joined[2]]), np.concatenate([old[3], joined[3] + len(old[0])])]
+            parts['concrete'] = tuple(joined)
+
+    surfaces = []
+    if bodies:
+        wet_index = np.flatnonzero(wet)
+        centre = corners[wet_index].mean(axis=1)
+        done = np.zeros(len(wet_index), dtype=bool)
+        for body in sorted(bodies, key=lambda b: -WATER[b['kind']][1]):
+            use = ~done & shapely.contains_xy(body['shape'], centre[:, 0], centre[:, 1])
+            if not use.any(): continue
+            done |= use
+            ids = wet_index[use]
+            level, _, _ = water_levels(corners[ids].reshape(-1, 2), base.reshape(-1, 3)[ids].ravel(), body, joins)
+            surfaces.append(np.column_stack([corners[ids].reshape(-1, 2), level]).reshape(-1, 3, 3))
+    return parts, (np.concatenate(surfaces) if surfaces else np.zeros((0, 3, 3)))
+
+
+# ---- bridges ---------------------------------------------------------------------------------------------
+def outside_authored(piece, authored):
+    """The parts of a bridge outside authored ground, which already has its own viaducts and bridges."""
+    if authored is None: return [piece]
+    rest = shapely.difference(shapely.linestrings(piece['line']), authored)
+    return [{**piece, 'line': shapely.get_coordinates(part)} for part in shapely.get_parts(rest)
+            if part.geom_type == 'LineString' and part.length > 0.5]
+
+def deck(mb, line, width, z, kind):
+    """A flat deck with parapets along `line` (N,2), top heights z (N,). Water carries on underneath."""
+    thickness, parapet = (0.35, 0.9) if kind in ('paved', 'soil') else (0.7, 1.0)
+    top = {'road': 'asphalt', 'rail': 'ballast', 'tram': 'ballast', 'paved': 'concrete', 'soil': 'concrete'}[kind]
+    tangent = np.gradient(line, axis=0)
+    tangent /= np.maximum(np.linalg.norm(tangent, axis=1)[:, None], 1e-9)
+    side = np.column_stack([-tangent[:, 1], tangent[:, 0]]) * width / 2
+    left, right = line + side, line - side
+    at = lambda p, h: [p[0], p[1], h]
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    for k in range(len(line) - 1):
+        a, b, u, v = z[k], z[k + 1], along[k], along[k + 1]
+        flat = [[u, 0], [v, 0], [v, width], [u, width]]  # texture metres, so nothing is stretched
+        mb.quad(top, at(right[k], a), at(right[k + 1], b), at(left[k + 1], b), at(left[k], a), flat)
+        mb.quad('concrete', at(left[k], a - thickness), at(left[k + 1], b - thickness),
+                at(right[k + 1], b - thickness), at(right[k], a - thickness), flat)
+        h = thickness + parapet
+        for edge in (left, right):
+            p, q = at(edge[k], a - thickness), at(edge[k + 1], b - thickness)
+            r, s = at(edge[k + 1], b + parapet), at(edge[k], a + parapet)
+            mb.quad('concrete', p, q, r, s, [[u, h], [v, h], [v, 0], [u, 0]])
+            mb.quad('concrete', q, p, s, r, [[v, h], [u, h], [u, 0], [v, 0]])
+    if kind in ('rail', 'tram'):
+        for offset in (-GAUGE / 2, GAUGE / 2):
+            steel = line + side / (width / 2) * offset
+            for k in range(len(line) - 1):
+                d = side[k] / (width / 2) * 0.07
+                mb.quad('rail', at(steel[k] - d, z[k] + 0.02), at(steel[k + 1] - d, z[k + 1] + 0.02),
+                        at(steel[k + 1] + d, z[k + 1] + 0.02), at(steel[k] + d, z[k] + 0.02))
+
+
+def deck_profile(surface, line):
+    """Points every 5 m with deck heights: straight between the two ends, never below the ground."""
+    line = shapely.get_coordinates(shapely.segmentize(shapely.linestrings(line), 5.0))
+    ground = surface.height(line)
+    if not np.isfinite(ground).any(): return line, None
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
+    ground = np.interp(s, s[np.isfinite(ground)], ground[np.isfinite(ground)])
+    straight = ground[0] + (ground[-1] - ground[0]) * s / max(s[-1], 1e-9)
+    return line, np.maximum(straight, ground) + 0.05
+
+
+# ---- source queries --------------------------------------------------------------------------------------
+class Sources:
+    def __init__(self, cache, world):
+        self.db = sqlite3.connect(f'file:{(cache / "features.sqlite").as_posix()}?mode=ro', uri=True)
+        self.origin = np.array([world['origin_e'], world['origin_n']], dtype=float)
+
+    def query(self, dataset, box):
+        """(fid, geometry in local authoring metres, properties) whose bounds meet the local box."""
+        e0, n0, e1, n1 = box[0] + self.origin[0], box[1] + self.origin[1], box[2] + self.origin[0], box[3] + self.origin[1]
+        rows = self.db.execute(
+            # CROSS JOIN: search the spatial index first (SQLite otherwise walks every feature of the dataset)
+            'SELECT f.fid, f.geometry, f.properties FROM bounds b CROSS JOIN features f ON f.rowid = b.rowid '
+            'WHERE b.maxx >= ? AND b.minx <= ? AND b.maxy >= ? AND b.miny <= ? AND f.dataset = ? ORDER BY f.fid',
+            (e0, e1, n0, n1, dataset)).fetchall()
+        for fid, raw, props in rows:
+            geometry = shapely.transform(shapely.from_wkb(raw), lambda c: c - self.origin)
+            yield fid, geometry, json.loads(props)
+
+
+def still_level(surface, polygon):
+    """The terrain data over a lake or reservoir already lies at its water surface, so take the middle height
+    inside it. (The shoreline will not do: on a dam it runs along the foot of the dam face.)"""
+    x0, y0, x1, y1 = polygon.bounds
+    step = max(3.0, math.sqrt(polygon.area) / 20)
+    x, y = np.meshgrid(np.arange(x0 + step / 2, x1, step), np.arange(y0 + step / 2, y1, step))
+    inside = shapely.contains_xy(polygon, x.ravel(), y.ravel())
+    heights = surface.height(np.column_stack([x.ravel()[inside], y.ravel()[inside]])) if inside.any() else np.array([])
+    heights = heights[np.isfinite(heights)]
+    if not len(heights):
+        heights = surface.height(shapely.get_coordinates(shapely.segmentize(shapely.boundary(polygon), 10.0)))
+        heights = heights[np.isfinite(heights)]
+    return float(np.median(heights)) - FREEBOARD if len(heights) else None
+
+
+class Water:
+    """Mapped water as areas with levels, computed once per source feature so every region agrees."""
+    def __init__(self, sources, surface, authored_water, authored):
+        self.sources, self.surface = sources, surface
+        self.joins = authored_joins(authored_water, authored) if authored is not None else []
+        self.cache = {}
+
+    def body(self, fid, geometry, props):
+        if fid in self.cache: return self.cache[fid]
+        kind = water_kind(props, geometry.geom_type)
+        value = None
+        if kind and 'Line' in geometry.geom_type:
+            polygon = geometry.buffer(WATER[kind][0] / 2, quad_segs=2)
+        elif kind:
+            polygon = shapely.union_all(shapely.get_parts(shapely.make_valid(geometry))[
+                [p.geom_type.endswith('Polygon') for p in shapely.get_parts(shapely.make_valid(geometry))]])
+        if kind and not polygon.is_empty:
+            level = None
+            if kind in ('still', 'pond') and 'Polygon' in geometry.geom_type:
+                level = still_level(self.surface, polygon)
+            value = {'polygon': polygon, 'kind': kind, 'level': level}
+        self.cache[fid] = value
+        if len(self.cache) > 4000: self.cache.pop(next(iter(self.cache)))
+        return value
+
+    def near(self, box):
+        found = [self.body(*f) for f in self.sources.query('base/water', box)]
+        return [b for b in found if b and b['polygon'].intersects(shapely.box(*box))]
+
+    def crosses(self, line):
+        geometry = shapely.linestrings(line)
+        return any(b['polygon'].intersects(geometry) for b in self.near(geometry.bounds))
+
+
+def region_content(sources, water, bounds):
+    """Ground-level painted pieces, bridge decks owned by this region, and water around it."""
+    x0, y0, x1, y1 = bounds
+    ground, decks = [], []
+    for fid, geometry, props in sources.query('transportation/segment', [x0 - 30, y0 - 30, x1 + 30, y1 + 30]):
+        if geometry.geom_type != 'LineString': continue
+        for piece in transport_pieces(props, shapely.get_coordinates(geometry)):
+            if piece['bridge'] and water.crosses(piece['line']):
+                mid = shapely.linestrings(piece['line']).interpolate(0.5, normalized=True)
+                if x0 <= mid.x < x1 and y0 <= mid.y < y1: decks.append(piece)
+            else:
+                ground.append(piece)  # includes flyovers: drawn as level crossings in this blockout
+    return ground, decks, water.near([x0 - 30, y0 - 30, x1 + 30, y1 + 30])
+
+
+def nearest_road(pieces, point, limit):
+    """The closest point on an open, ground-level road, or None within the limit."""
+    lines = [shapely.linestrings(p['line']) for p in pieces if p['kind'] == 'road' and not p['bridge']]
+    if not lines: return None
+    here = shapely.points(point)
+    line = min(lines, key=here.distance)
+    if here.distance(line) > limit: return None
+    return shapely.get_coordinates(line.interpolate(line.project(here)))[0]
+
+
+def snap_places(world_dir, sources):
+    """Move Travel arrivals onto a road, so arriving does not mean landing on a roof or in a canal."""
+    path = world_dir / 'places.json'
+    document = read(path)
+    for place in document['places']:
+        if 'y' in place or place['name'].lower().startswith('highest'): continue
+        point = (place['x'], -place['z'])
+        pieces = []
+        for _, geometry, props in sources.query('transportation/segment', [point[0] - 600, point[1] - 600,
+                                                                          point[0] + 600, point[1] + 600]):
+            if geometry.geom_type == 'LineString':
+                pieces += transport_pieces(props, shapely.get_coordinates(geometry))
+        found = nearest_road(pieces, point, 600)
+        if found is not None:
+            place['x'], place['z'] = round(float(found[0]), 1), round(float(-found[1]), 1)
+    save(path, document)
+
+
+def split_parts(parts):
+    """Keep each primitive within the 16-bit vertex limit of the mesh profile."""
+    for name, (p, n, uv, index) in sorted(parts.items()):
+        tri = index.reshape(-1, 3)
+        step = MAX_VERTICES // 3
+        if len(p) <= MAX_VERTICES:
+            yield name, p, n, uv, index
+            continue
+        for number, start in enumerate(range(0, len(tri), step)):
+            ids, local = np.unique(tri[start:start + step], return_inverse=True)
+            yield f'{name}#{number}', p[ids], n[ids], uv[ids], local.reshape(-1)
+
+
+def region_glbs(surface_model, sources, water, authored, key, bounds):
+    """(surface glb, material names, water glb or None, report) for one region; None if it has nothing."""
+    ground, decks, bodies = region_content(sources, water, bounds)
+    data = surface_model.region(key)
+    if data is None or not (ground or decks or bodies): return None
+    tris, normals, kinds, _ = data
+    parts, surfaces = build_region(tris, normals, kinds, paint_geometry(ground), bodies, authored, water.joins)
+    x0, y0, x1, y1 = bounds
+    origin = [(x0 + x1) / 2, (y0 + y1) / 2, 0.0]
+    mt = MaterialTable()
+    mb = MeshBuilder(mt, origin)
+    for name, p, n, uv, index in split_parts(parts):
+        mb.add(name, p, n, uv, index)
+    bridge = MeshBuilder(mt, origin)
+    for piece in (part for d in decks for part in outside_authored(d, authored)):
+        line, z = deck_profile(surface_model, piece['line'])
+        if z is None or len(line) < 2: continue
+        width = piece['width'] + (2 * PAVEMENT_W if piece['pavement'] else 0)
+        deck(bridge, line, width, z, piece['kind'])
+    for name, (pos, nor, uv, idx, _) in bridge.parts.items():
+        p, n = np.concatenate(pos) + origin, np.concatenate(nor)
+        uv = np.concatenate(uv) * mt.tile_m(name)  # back to metres; add() divides again
+        for part, pp, nn, tt, ii in split_parts({name: (p, n, uv, np.concatenate(idx))}):
+            mb.add(f'{part}~deck', pp, nn, tt, ii)
+    raw, names = mb.glb()
+    water_raw = None
+    if len(surfaces):
+        wb = MeshBuilder(mt, origin)
+        p = surfaces.reshape(-1, 3)
+        _, first, index = np.unique(np.round(p, 3), axis=0, return_index=True, return_inverse=True)
+        p = p[first]
+        up = np.tile([0.0, 0.0, 1.0], (len(p), 1))
+        for part, pp, nn, tt, ii in split_parts({'water': (p, up, p[:, :2] - origin[:2], index.reshape(-1))}):
+            wb.add(part, pp, nn, tt, ii)
+        water_raw, _ = wb.glb()
+    report = {'pieces': len(ground), 'decks': len(decks), 'water_bodies': len(bodies),
+              'triangles': sum(len(i) for *_, i in parts.values()) // 3}
+    return raw, names, water_raw, report
+
+
+# ---- publishing ------------------------------------------------------------------------------------------
+def material_of(name):
+    base = name.split('~')[0].split('#')[0]
+    if base in BASE_MATERIALS: return terrain_ident(BASE_MATERIALS[base][0])
+    if base in FLAT: return ident('material:' + base)
+    return material_id(base)  # textured materials already in the world from Castlefield
+
+
+def flat_material(key):
+    name, colour, metallic, roughness, surface = FLAT[key]
+    return {'id': ident('material:' + key), 'name': name, 'base_color': colour, 'metallic': metallic,
+            'roughness': roughness, 'alpha': 'opaque', 'alpha_cutoff': .5, 'surface': surface, 'max_size': 1024,
+            'textures': {k: None for k in ('base', 'normal', 'orm', 'ao', 'roughness', 'metallic')}}
+
+
+def content(record):
+    return record['sha256'] + record.get('water_sha256', '')
+
+
+def batches(keys, sizes, count, limit):
+    """Group keys by number and by source bytes: each transaction re-verifies the store, but holds its meshes."""
+    batch, total = [], 0
+    for key in keys:
+        if batch and (len(batch) >= count or total + sizes[key] > limit):
+            yield batch
+            batch, total = [], 0
+        batch.append(key)
+        total += sizes[key]
+    if batch: yield batch
+
+
+def publish(args, world, path, manifest, keys):
+    def due(key):
+        record = manifest['regions'].get(key)
+        return record and record.get('state') != 'empty' and record.get('published') != content(record)
+    keys = [k for k in keys if due(k)]
+    folder = path.parent
+    sizes = {}
+    for key in keys:
+        i, j = key.split(',')
+        sizes[key] = (folder / f'surface_{i}_{j}.glb').stat().st_size
+    sent = 0
+    for batch in batches(keys, sizes, args.batch, args.batch_mib << 20):
+        if args.cancel and args.cancel.exists(): raise InterruptedError('cancelled; published batches are kept')
+        current = (args.world / 'store/active').read_text().strip()
+        index = read(args.world / 'store/revisions' / current)
+        placed = {p['id'] for p in index['placements']}
+        operations, done = [], []
+        for key in batch:
+            record = manifest['regions'][key]
+            i, j = map(int, key.split(','))
+            x0, y0, x1, y1 = record['bounds_local']
+            place = {'position_m': [(x0 + x1) / 2, (y0 + y1) / 2, 0], 'rotation_xyzw': [0, 0, 0, 1], 'scale': 1}
+            asset = ident('surface:' + key)
+            operations += [
+                {'kind': 'asset', 'value': {'id': asset, 'glb': f'urban/surface_{i}_{j}.glb',
+                    'materials': [material_of(n) for n in record['materials']], 'collision': 'mesh', 'lod': None,
+                    'cast_shadow': True, 'covers': terrain_ident('placement:' + key)}},
+                {'kind': 'placement', 'value': {'id': ident('place-surface:' + key), 'asset': asset, **place}}]
+            if record.get('water_sha256'):
+                wet = ident('water:' + key)
+                operations += [
+                    {'kind': 'asset', 'value': {'id': wet, 'glb': f'urban/water_{i}_{j}.glb',
+                        'materials': [ident('material:water')] * record['water_parts'], 'collision': 'none',
+                        'lod': None, 'cast_shadow': False, 'water_surface': True}},
+                    {'kind': 'placement', 'value': {'id': ident('place-water:' + key), 'asset': wet, **place}}]
+            elif ident('place-water:' + key) in placed:  # regenerated without water
+                operations += [{'kind': 'delete', 'type': 'placement', 'id': ident('place-water:' + key)},
+                               {'kind': 'delete', 'type': 'asset', 'id': ident('water:' + key)}]
+            done.append(key)
+        missing = [{'kind': 'material', 'value': flat_material(k)} for k in FLAT
+                   if ident('material:' + k) not in index['materials']]
+        packet = args.world / 'source/urban.delta.json'
+        save(packet, {'version': 2, 'world': world['id'], 'kind': 'transaction', 'operations': missing + operations})
+        digest = revision.change(args.world / 'store', current, delta=packet, tools=args.tools,
+                                 cancel=args.cancel, cache=ROOT / 'build/assetc-cache')
+        for key in done:
+            manifest['regions'][key]['published'] = content(manifest['regions'][key])
+        save(path, manifest)
+        sent += len(done)
+        print(json.dumps({'published_regions': sent, 'of': len(keys), 'revision': digest}), flush=True)
+
+
+def run(args):
+    started = time.monotonic()
+    fork(args.source, args.world)
+    world = read(args.world / 'world.json')
+    terrain = read(args.world / 'source/playable/generation.json')['regions']
+    surface = BaseSurface(args.world / 'source/playable', terrain)
+    active = (args.world / 'store/active').read_text().strip()
+    index = read(args.world / 'store/revisions' / active)
+    authored_water = [(shapely.polygons(np.array(w['polygon_m'], dtype=float) * [1, -1]), float(w['surface_y_m']))
+                      for w in index['features']['water']]
+    footprints = read(args.world / 'source/playable/authored_ground.json')['footprints']
+    authored = shapely.union_all([shapely.box(*b) for b in footprints])
+    sources = Sources(args.cache, world)
+    water = Water(sources, surface, authored_water, authored)
+
+    folder = args.world / 'source/urban'
+    folder.mkdir(exist_ok=True)
+    path = folder / 'generation.json'
+    inputs = {'database_sha256': read(args.cache / 'acquisition-report.json')['database_sha256'], 'recipe': RECIPE}
+    manifest = read(path) if path.exists() else {'inputs': inputs, 'regions': {}}
+    if manifest['inputs'] != inputs:
+        if not args.regenerate: raise ValueError('source or recipe changed; pass --regenerate')
+        manifest = {'inputs': inputs, 'regions': {}}
+
+    keys = sorted((k for k, r in terrain.items() if r.get('sha256')),
+                  key=lambda k: math.dist((250, 250), centre(terrain[k])))  # Castlefield outwards
+    if args.extent:
+        keys = [k for k in keys if max(abs(a - 250) for a in centre(terrain[k])) <= args.extent / 2]
+    for key in args.redo or []:  # squares a change is known to affect, without rebuilding the county
+        manifest['regions'].pop(key, None)
+        manifest.setdefault('redone', []).append(key)
+    made = 0
+    for number, key in enumerate(keys):
+        if args.cancel and args.cancel.exists(): raise InterruptedError('cancelled; completed regions are kept')
+        i, j = map(int, key.split(','))
+        record = manifest['regions'].get(key)
+        target = folder / f'surface_{i}_{j}.glb'
+        if record and (record['state'] == 'empty' or (target.exists() and
+                       hashlib.sha256(target.read_bytes()).hexdigest() == record.get('sha256'))): continue
+        bounds = terrain[key]['bounds_local']
+        try:
+            result = region_glbs(surface, sources, water, authored, key, bounds)
+        except Exception as error:
+            raise RuntimeError(f'region {key}: {type(error).__name__}: {error}') from error
+        if result is None:
+            manifest['regions'][key] = {'state': 'empty'}
+        else:
+            raw, names, water_raw, report = result
+            atomic(target, raw)
+            record = {'state': 'generated', 'sha256': hashlib.sha256(raw).hexdigest(), 'materials': names,
+                      'bounds_local': bounds, **report}
+            if water_raw:
+                atomic(folder / f'water_{i}_{j}.glb', water_raw)
+                record['water_sha256'] = hashlib.sha256(water_raw).hexdigest()
+                record['water_parts'] = len(read_glb(water_raw)[1])
+            manifest['regions'][key] = record
+        made += 1
+        if made % 25 == 0:
+            save(path, manifest)
+            print(json.dumps({'regions': number + 1, 'of': len(keys), 'seconds': round(time.monotonic() - started)}),
+                  flush=True)
+    save(path, manifest)
+    print(json.dumps({'generated': made, 'seconds': round(time.monotonic() - started),
+                      'bytes': sum(f.stat().st_size for f in folder.glob('*.glb'))}), flush=True)
+    if args.publish:
+        publish(args, world, path, manifest, keys)
+        snap_places(args.world, sources)
+
+
+def centre(record):
+    x0, y0, x1, y1 = record['bounds_local']
+    return (x0 + x1) / 2, (y0 + y1) / 2
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--source', type=Path, required=True, help='finished terrain county world')
+    p.add_argument('--world', type=Path, required=True, help='separate urban world (created as a copy)')
+    p.add_argument('--cache', type=Path, required=True, help='data/cache/urban')
+    p.add_argument('--extent', type=int, help='only regions within this square (m) around Castlefield')
+    p.add_argument('--publish', action='store_true')
+    p.add_argument('--redo', action='append', help='square "i,j" to generate again (repeatable)')
+    p.add_argument('--regenerate', action='store_true')
+    p.add_argument('--batch', type=int, default=256, help='most regions per publish')
+    p.add_argument('--batch-mib', type=int, default=220, help='most source mesh MiB per publish')
+    p.add_argument('--tools', type=Path, default=ROOT / 'build/tools')
+    p.add_argument('--cancel', type=Path)
+    run(p.parse_args())

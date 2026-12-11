@@ -54,6 +54,8 @@
             "type": "boolean"
           },
           "base_terrain": { "type": "boolean" },
+          "water_surface": { "type": "boolean" },
+          "covers": { "type": "string" },
           "bounds": {
             "type": "array",
             "minItems": 6,

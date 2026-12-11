@@ -62,3 +62,67 @@ https://docs.overturemaps.org/attribution/ for each theme.
 All 32 water-source file footers checked: 14,945 bounding-box candidates cached. Actual geometry clipping/filtering remains required. Reused 15,967 city-centre building footprints inside BNG [382000,396500,386500,400500] (18 km2 broad development envelope, not an administrative city-centre boundary). Import took 3.61 s with zero network bytes; guarded peak commit 564,301,824 bytes. County transport acquisition is still running/resumable.
 Four channel topology tests pass (narrow canal depth, shared seams and longitudinal fall, dry island, overlap/width refusal); two cache transaction/statistics tests pass. channels.py is a tested low-level geometry primitive, not a completed river/canal level planner and not yet published. No runtime/launcher changes in this milestone. Existing full-county gameplay remains unchanged.
 
+
+## As built (2026-12-11)
+
+World: `work\Greater-Manchester-V15-Urban`, a verified copy of the terrain county (`a728b3d84ef3`, left unchanged).
+Active revision `60caee5a7ce7`. Castlefield and every source-county asset and placement are unchanged in it.
+
+**Content (generated, recipe 4, from the cached November 2026 Overture release)**
+- All 2,296 one-kilometre squares have a detailed ground surface; 2,115 also have a water surface.
+- Water cut into the ground; roads with pavements, paths, tracks, rail and tram painted on it; flat bridge decks
+  only where a mapped bridge crosses water. 39,053,176 surface triangles.
+- 15,882 flat-topped building blocks in 97 groups of 500 m inside BNG [382000,396500,386500,400500]. Height from a
+  height tag for 2,749, from floor count for 3,193, and a 10 m default for 9,940. 85 footprints over authored
+  Castlefield ground were left out.
+
+**How it works**
+- `geo_worker/infrastructure.py` builds each surface on the published base-terrain triangles. Away from water it
+  lies exactly on them. Assets marked `covers` collide in place of that base square and are drawn instead of it
+  while resident; the base square remains the distant view. Assets marked `water_surface` use the water shader.
+- `geo_worker/city_blockouts.py` stands the blocks on the published terrain.
+- `geo_worker/county_lidar.py` fetched 76 Environment Agency 1 m DTM archives (5.38 GB, 2022 composite) into
+  `data/cache/ea-county`. **Not used yet**: it is for the road and rail grading pass.
+
+**Estimates, not survey data:** water depths (canal and river 1.5 m, stream 0.5 m, ditch 0.35 m, lake or
+reservoir 2.5 m, pond 1.2 m), line widths for water mapped as a centreline, most road widths (class defaults) and
+every height marked default above. Lake and reservoir levels are the median terrain height inside them. Within
+150 m of authored water, flowing water eases from the authored level; the level depends only on position, so
+overlapping records agree. The data's "sea" and "ocean" outlines are kept: they supply the tidal Mersey at the
+western edge of the rectangle.
+
+**Limitations**
+- Roads are plain textured asphalt and pavement: no kerbs, markings or LAG-authored road detail. The owner noted
+  this on 2026-12-11; revisit with the grading pass.
+- Roads follow the ground: no cuttings, embankments or raised junctions. Flyovers not over water meet at ground
+  level. Tunnels are left out.
+- Where a road or railway crosses water without a mapped bridge it stays up as a causeway.
+- No swimming in county water (no water features in the revision, limit 4,096): the character walks the bed.
+- Canals follow the terrain; there are no level pounds or locks.
+- Detail streams with the ordinary radius, so only plain terrain is visible further away.
+- Startup validates 14,015 objects: about 36 s on this machine (terrain county about 8 s).
+- Developing an area in Blender on this world has not been tried. Surfaces and blocks would need regenerating
+  around newly authored ground.
+
+**Verification**
+- The four squares round Castlefield were generated again after a fix for water jumping by up to 2 m where
+  overlapping canal records took different authored levels (`--redo`; 17 sampled squares elsewhere regenerate
+  byte for byte identical, so the other squares were not rebuilt).
+- Castlefield routes on this world, DX11: walk/run/jump 10/10, drive 6/6. Swim (2/6) and interior (4/9) fail
+  identically on the untouched Castlefield test copy and with the 2026-12-09 engine: that copy has no interiors
+  or doors and its routes have failed for data reasons before.
+- `tests/verify_infrastructure.py --published` PASS: 2,296 squares, 39,633,422 ground vertices, ground at most
+  0.3 mm above terrain, no edge step over 15 cm, no water more than 1 m above ground, no failures. Deepest cut
+  7.66 m; the only four squares cut deeper than 4 m surround Castlefield, where water meets authored levels.
+- `tests/routes/greater_manchester_urban.json` DX11 and DX12: 14/14 checks each (bridge over the Irwell, a drive
+  on a real street, standing on a river bed, travel to Bolton, Oldham, Wigan and back, a city-centre street).
+  180 / 171 fps, 464 / 483 MiB local GPU memory. This is selected spots, not a drive of the county.
+- Publishing the county: 10 transactions, 49 minutes, peak job commit 1.29 GB, sampled system CPU peak 63.6%.
+
+**Rebuild**
+```
+python -B scripts/guard.py --cpu-percent 40 --timeout 3600 -- <python> -B geo_worker/infrastructure.py --source <terrain county> --world <urban world> --cache data/cache/urban [--publish] [--regenerate] [--extent 4000]
+python -B scripts/guard.py --cpu-percent 40 --timeout 3600 -- <python> -B geo_worker/city_blockouts.py --source <terrain county> --world <urban world> --cache data/cache/urban --publish
+```
+Both resume where they stopped. Water and road data: (c) OpenStreetMap contributors, Overture Maps Foundation.
+LiDAR: (c) Environment Agency copyright and/or database right, Open Government Licence v3.0.

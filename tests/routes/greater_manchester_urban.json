@@ -1,0 +1,127 @@
+{
+ "description": "Urban county: bridge over the Irwell, drive a real street, stand on a river bed, travel to boroughs and back.",
+ "steps": [
+  {
+   "t0": 3,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 4,
+   "action": "teleport 368.6 7 -737"
+  },
+  {
+   "t0": 10,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 10.1,
+   "action": "expect near 368.6 6.5 -737 8"
+  },
+  {
+   "t0": 11,
+   "action": "teleport 761.2 15.0 -556.0"
+  },
+  {
+   "t0": 14,
+   "action": "place_vehicle 757.2 14.5 -556.0 79.0"
+  },
+  {
+   "t0": 17,
+   "action": "to_vehicle"
+  },
+  {
+   "t0": 18,
+   "interact": true
+  },
+  {
+   "t0": 18.5,
+   "action": "expect possession driving"
+  },
+  {
+   "t0": 19,
+   "action": "mark drive"
+  },
+  {
+   "t0": 19,
+   "t1": 25,
+   "throttle": 1
+  },
+  {
+   "t0": 23,
+   "action": "expect speed_gt 3"
+  },
+  {
+   "t0": 25,
+   "action": "expect moved_from_mark_gt 20"
+  },
+  {
+   "t0": 25.1,
+   "t1": 29,
+   "brake": 1
+  },
+  {
+   "t0": 29.5,
+   "interact": true
+  },
+  {
+   "t0": 31,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 32,
+   "action": "teleport -565.6 6.2 -2544.3"
+  },
+  {
+   "t0": 38,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 38.1,
+   "action": "expect near -565.6 4.2 -2544.3 6"
+  },
+  {
+   "t0": 40,
+   "action": "travel -14396.4 -12351.7"
+  },
+  {
+   "t0": 51,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 52,
+   "action": "travel 13803.7 -9222.1"
+  },
+  {
+   "t0": 63,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 64,
+   "action": "travel -24058.3 -6543.7"
+  },
+  {
+   "t0": 75,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 76,
+   "action": "travel 379.5 -299.5 11.9"
+  },
+  {
+   "t0": 87,
+   "action": "expect grounded"
+  },
+  {
+   "t0": 88,
+   "action": "teleport 1478.9 26.2 -676.1"
+  },
+  {
+   "t0": 89,
+   "action": "yaw -131.4"
+  },
+  {
+   "t0": 100,
+   "action": "expect grounded"
+  }
+ ]
+}

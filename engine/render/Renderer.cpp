@@ -1658,14 +1658,16 @@ void Renderer::end_frame() {
                 Uint64 offs[] = {0, 0};
                 d.ctx->SetVertexBuffers(0, 2, vbs, offs, RESOURCE_STATE_TRANSITION_MODE_TRANSITION, SET_VERTEX_BUFFERS_FLAG_RESET);
                 d.ctx->SetIndexBuffer(w.mesh->impl->ib, 0, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
-                DrawIndexedAttribs da;
-                da.IndexType = VT_UINT32;
-                da.NumIndices = w.mesh->lods[0].submeshes[0].count;
-                da.FirstIndexLocation = w.mesh->lods[0].submeshes[0].first;
-                da.NumInstances = 1;
-                da.FirstInstanceLocation = Uint32(k);
-                d.ctx->DrawIndexed(da);
-                d.stats.draw_calls++;
+                for (const auto& range : w.mesh->lods[0].submeshes) {  // large county water has several parts
+                    DrawIndexedAttribs da;
+                    da.IndexType = VT_UINT32;
+                    da.NumIndices = range.count;
+                    da.FirstIndexLocation = range.first;
+                    da.NumInstances = 1;
+                    da.FirstInstanceLocation = Uint32(k);
+                    d.ctx->DrawIndexed(da);
+                    d.stats.draw_calls++;
+                }
             }
         }
     }

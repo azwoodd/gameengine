@@ -48,6 +48,8 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
     always_.clear();
     terrain_.clear();
     terrain_render_.clear();
+    detail_over_.clear();
+    water_material_.reset();
     pending_bodies_.clear();
     failed_bodies_.clear();
     materials_cache_.clear();
@@ -92,6 +94,14 @@ void World::set_revision(std::shared_ptr<const Revision> rev) {
                 cell.max_y = std::max(cell.max_y, float(maxy));
             }
     }
+    // Detailed ground replaces a base-terrain region: it collides in its place and is drawn instead of it while
+    // resident; the base region remains the distant view.
+    std::unordered_map<std::string, std::uint32_t> covered;
+    for (std::uint32_t p = 0; p < rev_->placements.size(); ++p)
+        if (const auto& a = rev_->assets[rev_->placements[p].asset]; !a.covers.empty()) covered[a.covers] = p;
+    if (!covered.empty())
+        for (std::uint32_t p = 0; p < rev_->placement_ids.size(); ++p)
+            if (auto it = covered.find(rev_->placement_ids[p]); it != covered.end()) detail_over_[p] = it->second;
     for (auto p : always_) {
         activate_render(p, 0);
         activate_collision(p, 0);
@@ -120,7 +130,7 @@ void World::activate_collision(std::uint32_t p, float priority) {
     auto& s = state_[p];
     if (s.collision_refs++ > 0) return;
     const auto& asset = rev_->assets[rev_->placements[p].asset];
-    if (asset.collision.empty()) return;
+    if (asset.collision.empty() || detail_over_.count(p)) return;
     assets_.acquire_collision(asset.collision, priority);
     s.collision_acquired = true;
     pending_bodies_.insert(p);
@@ -288,7 +298,7 @@ bool World::collision_ready(const DVec3& p, float radius) const {
         if (!collision_cells_.count(key)) return false;
         for (auto m : cells_.at(key).members) {
             const auto& asset = rev_->assets[rev_->placements[m].asset];
-            if (asset.collision.empty() || state_[m].body != kNoBody) continue;  // not required, or present
+            if (asset.collision.empty() || state_[m].body != kNoBody || detail_over_.count(m)) continue;  // not required, or present
             return false;  // pending or Failed: a required collision never counts as ready
         }
     }
@@ -317,7 +327,7 @@ bool World::collision_blocker(const DVec3& p, float radius, CollisionBlocker& ou
         for (auto m : cells_.at(key).members) {
             const auto& pl = rev_->placements[m];
             const auto& asset = rev_->assets[pl.asset];
-            if (asset.collision.empty() || state_[m].body != kNoBody) continue;
+            if (asset.collision.empty() || state_[m].body != kNoBody || detail_over_.count(m)) continue;
             const auto* e = const_cast<AssetManager&>(assets_).collision(asset.collision);
             CollisionBlocker b;
             b.placement = m;
@@ -401,6 +411,20 @@ void World::render(Renderer& r, const Camera& cam) {
     if (materials_cache.size() != rev_->assets.size()) materials_cache.assign(rev_->assets.size(), {});
     double c = cell_size();
     const float hyst = cfg_.lod_hysteresis;
+    // The base region is hidden only while its detailed ground is certainly being drawn: otherwise there is a hole.
+    auto detail_drawn = [&](std::uint32_t d) {
+        const auto& a = rev_->assets[rev_->placements[d].asset];
+        auto* me = assets_.mesh(a.mesh);
+        if (!state_[d].render_refs || !me || me->state != LoadState::Ready || !me->gpu) return false;
+        for (auto m : a.materials)
+            if (!assets_.material(m)) return false;
+        DVec3 pos;
+        Quat rot;
+        float scale;
+        transform_of(d, pos, rot, scale);
+        const Vec3 center = Vec3(pos - cam.position) + rot.rotate(me->gpu->bounds.center() * scale);
+        return length(center) - me->gpu->radius * scale <= cfg_.max_draw_distance;
+    };
     auto draw_placement = [&](std::uint32_t p) {
         auto& s = state_[p];
         if (s.seen == frame_stamp_) return;
@@ -426,6 +450,21 @@ void World::render(Renderer& r, const Camera& cam) {
         bool visible = cam.frustum.sphere_visible(center, radius);
         bool shadow = asset.cast_shadow && dist < cfg_.shadow_distance;
         if (!visible && !shadow) { ++telemetry_.culled; return; }
+        if (!detail_over_.empty())
+            if (auto d = detail_over_.find(p); d != detail_over_.end() && detail_drawn(d->second)) { ++telemetry_.culled; return; }
+        if (asset.water_surface) {
+            if (!visible) { ++telemetry_.culled; return; }
+            if (!water_material_) {
+                const float colour[4] = {0.05f, 0.11f, 0.10f, 0.82f};  // the canal colour used for authored water
+                water_material_ = r.create_water_material(colour);
+            }
+            float rows[12];
+            make_rows(pos, rot, scale, cam.position, rows);
+            const float extra[4] = {float(std::fmod(cam.position.x, 1024.0)), float(std::fmod(cam.position.z, 1024.0)), 0, 0};
+            r.submit_water(mesh, water_material_.get(), rows, extra);
+            ++telemetry_.visible_instances;
+            return;
+        }
         // LOD: coarsest level whose projected error stays below the pixel threshold, with hysteresis.
         std::uint32_t target = 0;
         for (std::uint32_t l = 1; l < mesh->lods.size(); ++l)
