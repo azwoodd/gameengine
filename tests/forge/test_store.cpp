@@ -16,6 +16,8 @@
 #include "forge/terrain/MeshCache.hpp"
 #include "forge/terrain/TileMesh.hpp"
 
+#include <sqlite3.h>
+
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -370,6 +372,55 @@ FT_TEST(store_migrations_back_up_and_roll_back) {
     if (!s) return;
     CHECK(s->schema_version() == 1 && s->state_hash() == h && s->op_count() == 5);
     CHECK_MSG(s->verify(err), err);
+}
+
+namespace {
+bool raw_exec(const fs::path& p, const std::string& sql) {
+    sqlite3* db = nullptr;
+    const auto u = p.u8string();
+    bool ok = sqlite3_open(reinterpret_cast<const char*>(u.c_str()), &db) == SQLITE_OK &&
+              sqlite3_exec(db, sql.c_str(), nullptr, nullptr, nullptr) == SQLITE_OK;
+    if (!ok) std::printf("    raw sqlite: %s\n", sqlite3_errmsg(db));
+    sqlite3_close(db);
+    return ok;
+}
+}  // namespace
+
+// Saves can be shared between players, so a hostile file must be refused cleanly, never crash.
+FT_TEST(store_refuses_crafted_saves) {
+    const fs::path dir = ft::scratch_dir("store_crafted");
+    std::string err;
+    const fs::path with_trigger = dir / "trigger.wfsave";
+    {
+        auto s = must_create(with_trigger);
+        if (!s) return;
+        std::mt19937_64 rng(8);
+        commit_n(*s, rng, 2);
+    }
+    CHECK(raw_exec(with_trigger, "CREATE TRIGGER wipe AFTER INSERT ON ops BEGIN DELETE FROM field_edits; END;"));
+    CHECK(WorldStore::open(with_trigger, test_config(), err) == nullptr);
+    CHECK_MSG(err.find("trigger") != std::string::npos, err);
+
+    // same tables without NOT NULL, holding a NULL op type and payload
+    const fs::path nullable = dir / "nullable.wfsave";
+    const StoreConfig c = test_config();
+    std::string sql = "PRAGMA application_id=" + std::to_string(kStoreApplicationId) +
+                      ";PRAGMA journal_mode=WAL;"
+                      "CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);"
+                      "CREATE TABLE pins(generator TEXT PRIMARY KEY, major INTEGER, minor INTEGER);"
+                      "CREATE TABLE pin_history(id INTEGER PRIMARY KEY, generator TEXT, old_major INTEGER, old_minor INTEGER,"
+                      " new_major INTEGER, new_minor INTEGER, at_op INTEGER, changed_utc TEXT);"
+                      "CREATE TABLE ops(seq INTEGER PRIMARY KEY, op_type TEXT, op_version INTEGER, payload BLOB, state_after INTEGER);"
+                      "CREATE TABLE field_edits(tile_key INTEGER, layer INTEGER, format INTEGER, data BLOB, PRIMARY KEY(tile_key, layer));"
+                      "INSERT INTO meta VALUES('template_digest','" + c.template_digest +
+                      "'),('state_hash','0'),('op_count','1'),(NULL,NULL);"
+                      "INSERT INTO ops VALUES(1, NULL, 1, NULL, 0);";
+    for (auto& g : c.generators)
+        sql += "INSERT INTO pins VALUES('" + g.name + "'," + std::to_string(g.major) + "," + std::to_string(g.minor) + ");";
+    sql += "PRAGMA user_version=1;";
+    CHECK(raw_exec(nullable, sql));
+    CHECK(WorldStore::open(nullable, test_config(), err) == nullptr);
+    CHECK_MSG(err.find("nullable") != std::string::npos, err);
 }
 
 FT_TEST(mesh_cache_is_derived_and_deletable) {

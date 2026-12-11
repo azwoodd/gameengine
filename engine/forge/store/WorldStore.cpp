@@ -23,6 +23,12 @@ struct Stmt {
     ~Stmt() { sqlite3_finalize(s); }
 };
 
+// Saves may come from elsewhere: never assume a text column is non-NULL.
+std::string col_text(sqlite3_stmt* s, int i) {
+    const unsigned char* t = sqlite3_column_text(s, i);
+    return t ? reinterpret_cast<const char*>(t) : std::string();
+}
+
 std::string utf8(const fs::path& p) {
     const auto u = p.u8string();
     return std::string(reinterpret_cast<const char*>(u.data()), u.size());
@@ -73,7 +79,42 @@ bool meta_get(sqlite3* db, const char* key, std::string& out, std::string& err) 
         err = std::string("store has no meta '") + key + "'";
         return false;
     }
-    out = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 0));
+    out = col_text(st.s, 0);
+    return true;
+}
+
+// The schema of an opened save must be exactly ours in the parts we rely on: required columns present
+// and NOT NULL, and no triggers or views (which could run code on our writes).
+bool check_schema(sqlite3* db, std::string& err) {
+    int64_t extra = 0;
+    if (!query_int(db, "SELECT COUNT(*) FROM sqlite_schema WHERE type IN ('trigger', 'view')", extra, err)) return false;
+    if (extra != 0) {
+        err = "unexpected triggers or views in the save; refusing to open it";
+        return false;
+    }
+    struct Required {
+        const char* table;
+        std::vector<const char*> columns;
+    };
+    const Required required[] = {{"meta", {"key", "value"}},
+                                 {"pins", {"generator", "major", "minor"}},
+                                 {"pin_history", {"generator", "new_major", "new_minor", "at_op"}},
+                                 {"ops", {"op_type", "op_version", "payload", "state_after"}},
+                                 {"field_edits", {"tile_key", "layer", "format", "data"}}};
+    for (const Required& r : required) {
+        Stmt st;
+        if (!prepare(db, "SELECT name, \"notnull\" FROM pragma_table_info(?)", st, err)) return false;
+        sqlite3_bind_text(st.s, 1, r.table, -1, SQLITE_STATIC);
+        std::map<std::string, int> cols;
+        while (sqlite3_step(st.s) == SQLITE_ROW) cols[col_text(st.s, 0)] = sqlite3_column_int(st.s, 1);
+        for (const char* c : r.columns) {
+            auto it = cols.find(c);
+            if (it == cols.end() || it->second != 1) {
+                err = std::string("save schema differs from WorldForge's: ") + r.table + "." + c + " missing or nullable";
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -98,6 +139,9 @@ sqlite3* open_db(const fs::path& path, bool create, std::string& err) {
         return nullptr;
     }
     sqlite3_busy_timeout(db, 5000);
+    // Hardening for files from untrusted sources (SQLite "defense against dark arts").
+    sqlite3_db_config(db, SQLITE_DBCONFIG_DEFENSIVE, 1, nullptr);
+    sqlite3_db_config(db, SQLITE_DBCONFIG_TRUSTED_SCHEMA, 0, nullptr);
     std::string mode;
     if (!query_text(db, "PRAGMA journal_mode=WAL", mode, err) || mode != "wal" ||
         !exec(db, "PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;", err)) {
@@ -297,7 +341,7 @@ WorldStore::~WorldStore() { sqlite3_close(db_); }
 
 bool WorldStore::load(const StoreConfig& cfg, std::string& err) {
     int64_t version = 0;
-    if (!query_int(db_, "PRAGMA user_version", version, err)) return false;
+    if (!query_int(db_, "PRAGMA user_version", version, err) || !check_schema(db_, err)) return false;
     schema_version_ = (int)version;
 
     std::string digest;
@@ -453,10 +497,10 @@ bool WorldStore::read_ops(std::vector<StoredOp>& out, std::string& err) const {
     while ((rc = sqlite3_step(st.s)) == SQLITE_ROW) {
         StoredOp o;
         o.seq = sqlite3_column_int64(st.s, 0);
-        o.type = reinterpret_cast<const char*>(sqlite3_column_text(st.s, 1));
+        o.type = col_text(st.s, 1);
         o.version = sqlite3_column_int(st.s, 2);
         const auto* p = static_cast<const uint8_t*>(sqlite3_column_blob(st.s, 3));
-        o.payload.assign(p, p + sqlite3_column_bytes(st.s, 3));
+        if (p) o.payload.assign(p, p + sqlite3_column_bytes(st.s, 3));
         o.state_after = (uint64_t)sqlite3_column_int64(st.s, 4);
         out.push_back(std::move(o));
     }
@@ -472,7 +516,7 @@ bool WorldStore::read_pins(std::vector<GeneratorPin>& out, std::string& err) con
     if (!prepare(db_, "SELECT generator, major, minor FROM pins ORDER BY generator", st, err)) return false;
     out.clear();
     while (sqlite3_step(st.s) == SQLITE_ROW)
-        out.push_back({reinterpret_cast<const char*>(sqlite3_column_text(st.s, 0)), sqlite3_column_int(st.s, 1), sqlite3_column_int(st.s, 2)});
+        out.push_back({col_text(st.s, 0), sqlite3_column_int(st.s, 1), sqlite3_column_int(st.s, 2)});
     return true;
 }
 

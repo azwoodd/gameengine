@@ -32,7 +32,7 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_terrain.cpp"
   "${WF_REPO}/tests/forge/test_store.cpp"
 )
-target_link_libraries(forge_tests PRIVATE bobbin_forge)
+target_link_libraries(forge_tests PRIVATE bobbin_forge forge_sqlite3)  # tests craft hostile save files
 if(MSVC)
   target_compile_options(forge_tests PRIVATE /W4 /permissive- /utf-8)
 endif()
