@@ -131,8 +131,8 @@ class GradedSquare(unittest.TestCase):
                   for q in infra.transport_pieces(p, shapely.get_coordinates(g))]
         dip = lambda p: np.where(np.abs(p[:, 1] - 100) < 12, -6.0, 0.0)
         graded = grading.Grading(Terrain2(dip), base.height, {'0,0': bounds}, pieces)
-        raw, names, _, report = infra.region_glbs(base, Sources(), infra.Water(Sources(), base, [], None), None,
-                                                  '0,0', bounds, graded)
+        raw, names, _, marks, report = infra.region_glbs(base, Sources(), infra.Water(Sources(), base, [], None),
+                                                         None, '0,0', bounds, graded)
         meta, primitives = read_glb(raw)
 
         def heights(name, reach=3):  # near the middle of the square, relative to the old ground
@@ -143,6 +143,109 @@ class GradedSquare(unittest.TestCase):
         top = heights('asphalt~deck', 7)  # the deck is wider than the patch of road below
         self.assertGreater(float(top.min()), -6 + grading.CLEARANCE['road'] - 0.05)
         self.assertEqual(report['decks'], 1)
+        # the road's painted lines lie just above it, down in the cutting, and never on the bridge
+        painted = np.concatenate([q['POSITION'] for q in read_glb(marks)[1]])
+        in_cutting = (np.abs(painted[:, 2]) < 1) & (np.abs(painted[:, 0]) > 15) & (np.abs(painted[:, 0]) < 50)
+        self.assertTrue(in_cutting.any())
+        np.testing.assert_allclose(painted[in_cutting, 1], -6 + infra.MARK_Z, atol=0.05)
+        on_bridge = (np.abs(painted[:, 0]) < 1) & (np.abs(painted[:, 2]) > 15) & (np.abs(painted[:, 2]) < 38)
+        self.assertFalse(on_bridge.any())
+
+
+def street(x=50.0, width=6.0, pavement=True, cls='residential', y0=-20.0, y1=120.0):
+    return {'kind': 'road', 'line': np.array([[x, y0], [x, y1]]), 'width': width, 'pavement': pavement,
+            'bridge': False, 'level': 0, 'cls': cls}
+
+
+class Kerbs(unittest.TestCase):
+    """Like the LAG streets: a pavement stands a kerb above the road and falls back to the ground behind it."""
+    def test_pavement_steps_up_at_the_road_edge_and_back_down_at_its_back(self):
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), infra.paint_geometry([street()]), [])
+        p = vertices(parts, 'pavement')
+        lift = p[:, 2] - slope(p[:, 0], p[:, 1])
+        at_road = np.isclose(np.abs(p[:, 0] - 50), 3, atol=0.01)
+        at_back = np.isclose(np.abs(p[:, 0] - 50), 3 + infra.PAVEMENT_W, atol=0.01)
+        self.assertTrue(at_road.any() and at_back.any())
+        np.testing.assert_allclose(lift[at_road], infra.KERB, atol=2e-3)
+        np.testing.assert_allclose(lift[at_back], 0, atol=2e-3)
+        np.testing.assert_allclose(below({'g': parts['grass']}), 0, atol=2e-3)  # the ground behind is untouched
+        np.testing.assert_allclose(below({'a': parts['asphalt']}), 0, atol=2e-3)
+
+    def test_a_kerb_face_closes_the_step_and_faces_the_road(self):
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), infra.paint_geometry([street()]), [])
+        p, n, _, index = parts[infra.KERB_MATERIAL]
+        lift = p[:, 2] - slope(p[:, 0], p[:, 1])
+        np.testing.assert_allclose(np.abs(p[:, 0] - 50), 3, atol=0.01)  # only along the road edges
+        self.assertAlmostEqual(lift.min(), 0, delta=2e-3)
+        self.assertAlmostEqual(lift.max(), infra.KERB, delta=2e-3)
+        tri = p[index.reshape(-1, 3)]
+        facing = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])[:, 0]
+        towards_road = np.sign(50 - tri[:, :, 0].mean(axis=1))
+        self.assertTrue((np.sign(facing) == towards_road).all())
+        # the face spans the whole kerb line inside the region, on both sides
+        for side in (47, 53):
+            y = p[np.isclose(p[:, 0], side, atol=0.01), 1]
+            self.assertAlmostEqual(y.min(), 0, delta=0.01)
+            self.assertAlmostEqual(y.max(), 100, delta=0.01)
+
+    def test_a_road_without_a_pavement_has_no_kerb(self):
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), infra.paint_geometry([street(pavement=False)]), [])
+        self.assertNotIn(infra.KERB_MATERIAL, parts)
+        np.testing.assert_allclose(below(parts), 0, atol=2e-3)
+
+    def test_rails_in_the_road_stay_level_with_it(self):
+        tram = {'kind': 'tram', 'line': np.array([[50.0, -20], [50, 120]]), 'width': 4.8, 'pavement': False,
+                'bridge': False, 'level': 0, 'cls': 'tram'}
+        parts, _ = infra.build_region(*grid(0, 0, 100, 100), infra.paint_geometry([street(width=10), tram]), [])
+        np.testing.assert_allclose(below({'r': parts['rail']}), 0, atol=2e-3)
+
+    def test_kerbs_meet_across_a_region_edge(self):
+        road = [{**street(), 'line': np.array([[-50.0, 50], [250, 50]])}]
+        def edge(x0):
+            parts, _ = infra.build_region(*grid(x0, 0, x0 + 100, 100), infra.paint_geometry(road), [])
+            p = np.concatenate([parts[k][0] for k in ('pavement', 'grass', 'asphalt')])
+            p = p[np.abs(p[:, 0] - 100) < 1e-6]
+            return np.unique(np.round(p, 3), axis=0)
+        np.testing.assert_allclose(edge(0), edge(100), atol=2e-3)
+
+
+class Markings(unittest.TestCase):
+    def test_a_two_way_street_gets_a_dashed_centre_line(self):
+        marks = infra.road_markings([street(width=7)], (0, 0, 100, 100))
+        self.assertFalse(marks.is_empty)
+        c = shapely.get_coordinates(marks)
+        np.testing.assert_allclose(c[:, 0], 50, atol=infra.LINE_W / 2 + 1e-6)
+        self.assertLess(marks.area, 100 * infra.LINE_W * 0.6)  # dashed, not solid
+        self.assertGreater(marks.area, 100 * infra.LINE_W * 0.2)
+
+    def test_narrow_lanes_and_paths_get_none(self):
+        self.assertTrue(infra.road_markings([street(width=4.5)], (0, 0, 100, 100)).is_empty)
+        self.assertTrue(infra.road_markings([{**street(width=8), 'kind': 'paved'}], (0, 0, 100, 100)).is_empty)
+
+    def test_main_roads_also_get_edge_lines(self):
+        marks = infra.road_markings([street(width=10, cls='primary')], (0, 0, 100, 100))
+        x = shapely.get_coordinates(marks)[:, 0]
+        self.assertTrue((np.abs(x - (50 - 5 + infra.EDGE_IN)) < 0.2).any())
+        self.assertTrue((np.abs(x - (50 + 5 - infra.EDGE_IN)) < 0.2).any())
+
+    def test_lines_stop_short_of_a_junction(self):
+        cross = {**street(width=7), 'line': np.array([[-20.0, 50], [50, 50]])}
+        main = [{**street(width=7), 'line': np.array([[50.0, -20], [50, 50]])},
+                {**street(width=7), 'line': np.array([[50.0, 50], [50, 120]])}]
+        marks = infra.road_markings(main + [cross], (0, 0, 100, 100))
+        clear = shapely.Point(50, 50).buffer(3.5 + 1.0)
+        self.assertFalse(marks.intersects(clear))
+        # a road carrying on through a two-way join keeps its line
+        through = infra.road_markings(main, (0, 0, 100, 100))
+        self.assertTrue(through.intersects(shapely.box(49, 45, 51, 55)))
+
+    def test_marks_are_cut_at_the_region_edge_and_follow_one_pattern_either_side(self):
+        road = [{**street(width=7), 'line': np.array([[-200.0, 50], [400, 50]])}]
+        left = infra.road_markings(road, (0, 0, 100, 100))
+        right = infra.road_markings(road, (100, 0, 200, 100))
+        whole = infra.road_markings(road, (0, 0, 200, 100))
+        self.assertAlmostEqual(left.area + right.area, whole.area, places=4)
+        self.assertLessEqual(shapely.bounds(left)[2], 100 + 1e-9)
 
 
 class Carving(unittest.TestCase):

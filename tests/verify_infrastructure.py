@@ -1,7 +1,7 @@
 """Read-only checks of generated (and, with --published, published) county infrastructure.
 
 Every square with infrastructure must cover all of its base ground (no holes to fall through), never rise
-above it, meet its neighbours at shared edges, and keep its water at or below ground level. Graded squares
+above it (bar a pavement's kerb), meet its neighbours at shared edges, and keep its water at or below ground level. Graded squares
 rise and fall with the survey by design, so they are checked for cover, edges and water standing over its own
 bed's banks instead, and their range is reported. Outliers are listed rather than hidden.
 """
@@ -11,8 +11,10 @@ from pathlib import Path
 import sys
 
 import numpy as np
+import shapely
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'geo_worker'))
+import acquire
 import city_blockouts
 import infrastructure as infra
 from glb import read_glb
@@ -27,6 +29,39 @@ def load(path, origin):
         out.append((material['name'], np.column_stack([p[:, 0], -p[:, 2], p[:, 1]]) + [*origin, 0],
                     prim['INDICES'].reshape(-1, 3).astype(np.int64)))
     return out
+
+
+def interpolate(tris, tree, xy):
+    """Highest ground at each point, NaN where none."""
+    out = np.full(len(xy), np.nan)
+    pi, ti = tree.query(shapely.points(xy), predicate='intersects')
+    if not len(pi): return out
+    t = tris[ti]; a, b, c = t[:, 0], t[:, 1], t[:, 2]; p = xy[pi]
+    v0, v1, v2 = b[:, :2] - a[:, :2], c[:, :2] - a[:, :2], p - a[:, :2]
+    den = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]
+    ok = np.abs(den) > 1e-9; den = np.where(ok, den, 1)
+    s = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / den; u = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / den
+    z = np.where(ok, a[:, 2] + s * (b[:, 2] - a[:, 2]) + u * (c[:, 2] - a[:, 2]), -np.inf)
+    top = np.full(len(xy), -np.inf); np.maximum.at(top, pi, z)
+    out[np.isfinite(top)] = top[np.isfinite(top)]
+    return out
+
+def spill(ground, water, bounds, reach=2.0):
+    """Water heights minus the ground `reach` metres outside the water's edge, for edge points away from the square's sides."""
+    wt = np.concatenate([p[t] for _, p, t in water])
+    area = shapely.union_all(shapely.polygons(wt[:, :, :2])).buffer(0.01)
+    ring = shapely.segmentize(shapely.boundary(area.buffer(reach)), 4.0)
+    pts = shapely.get_coordinates(ring)
+    keep = shapely.contains_xy(shapely.box(*bounds).buffer(-reach - 0.5), pts[:, 0], pts[:, 1])
+    pts = pts[keep]
+    if not len(pts): return np.array([]), 0
+    gt = np.concatenate([p[t] for _, p, t in ground])
+    bank = interpolate(gt, shapely.STRtree(shapely.polygons(gt[:, :, :2])), pts)
+    wtree = shapely.STRtree(shapely.points(np.concatenate([p for _, p, _ in water])[:, :2]))
+    wz = np.concatenate([p for _, p, _ in water])[:, 2]
+    near = wtree.nearest(shapely.points(pts))
+    over = wz[near] - bank
+    return over[np.isfinite(over)], int(np.isnan(bank).sum())
 
 
 def plan_area(parts):
@@ -76,7 +111,7 @@ def main(args):
             else:
                 b = record['bounds_local']
                 origin = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
-                cache[key] = [x for x in load(source, origin) if '~deck' not in x[0]]
+                cache[key] = [x for x in load(source, origin) if '~deck' not in x[0] and x[0].split('#')[0] != infra.KERB_MATERIAL]
         return cache[key]
 
     lowest, highest, vertices, checked = 0.0, 0.0, 0, 0
@@ -104,21 +139,18 @@ def main(args):
             if np.abs(offset).max() > 40: failures.append(f'{key}: ground {np.abs(offset).max():.0f} m from the old terrain')
         else:
             lowest, highest = min(lowest, offset.min()), max(highest, offset.max())
-            if offset.max() > 0.02: failures.append(f'{key}: ground rises {offset.max():.2f} m above the terrain')
+            if offset.max() > infra.KERB + 0.02:  # pavements stand a kerb above it, nothing else does
+                failures.append(f'{key}: ground rises {offset.max():.2f} m above the terrain')
             if offset.min() < -4.0: deep.append((round(float(offset.min()), 1), key))
         if record.get('water_sha256'):
             b = record['bounds_local']
             water = np.concatenate([p for _, p, _ in load(folder / f'water_{i}_{j}.glb',
                                                           ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2))])
-            if record.get('graded'):  # against the ground built under the same points
-                bed = {}
-                for x, y, z in ground:
-                    spot = (round(float(x), 2), round(float(y), 2))
-                    bed[spot] = max(bed.get(spot, -1e9), z)
-                over = np.array([z - bed[spot] for x, y, z in water
-                                 if (spot := (round(float(x), 2), round(float(y), 2))) in bed])
-                if len(over) and (over > 1.0).any():
-                    floating.append((int((over > 1.0).sum()), round(float(over.max()), 1), key))
+            if record.get('graded'):  # water against the built ground just outside its edge
+                over, _ = spill(parts, load(folder / f'water_{i}_{j}.glb', ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)), b)
+                if not len(over): failures.append(f'{key}: no bank found beside its water')
+                elif (over > 0.3).any():
+                    floating.append((int((over > 0.3).sum()), round(float(over.max()), 2), key))
             else:
                 above = water[:, 2] - surface.height(water[:, :2])
                 above = above[np.isfinite(above)]
@@ -143,21 +175,48 @@ def main(args):
         marker = infra.read(world / 'URBAN_COPY.json')
         baseline = infra.read(world / 'store/revisions' / marker['baseline'])
         current = {p['id']: p for p in index['placements']}
-        redone = [k for k, r in manifest.items() if r.get('graded')]
-        allowed = {infra.ident(f'{kind}:{k}') for k in redone for kind in ('surface', 'water')}
-        gone = {infra.ident('place-water:' + k) for k in redone}
-        if redone:  # graded worlds are copied from the county with buildings, whose blocks are re-stood too
-            groups = infra.read(world / 'source/urban-buildings/generation.json')['groups']
-            allowed |= {city_blockouts.ident('asset:' + g) for g in groups}
+        # A copy may republish the squares this world regenerated and re-stand its building blocks, nothing else;
+        # each rebuilt asset must match its regenerated file and change only in its geometry.
+        redone = sorted(k for k, r in manifest.items() if r.get('graded'))
+        rebuilt, gone = {}, set()
+        for k, r in manifest.items():
+            if not r.get('sha256') or r.get('published') != infra.content(r): continue
+            i, j = k.split(',')
+            for kind, field, free in (('surface', 'sha256', ('bounds', 'collision', 'mesh', 'materials')),
+                                      ('water', 'water_sha256', ('bounds', 'mesh', 'materials')),
+                                      ('marks', 'marks_sha256', ('bounds', 'mesh', 'materials'))):
+                if r.get(field):
+                    if acquire.sha256_file(folder / f'{kind}_{i}_{j}.glb') != r[field]:
+                        failures.append(f'{k}: {kind} file differs from its record')
+                    rebuilt[infra.ident(f'{kind}:{k}')] = free
+                elif kind != 'surface':
+                    gone |= {infra.ident(f'place-{kind}:{k}'), infra.ident(f'{kind}:{k}')}
+        if redone:
+            blocks = infra.read(world / 'source/urban-buildings/generation.json')
+            if blocks.get('graded') != redone: failures.append('building blocks were not re-stood on the graded ground')
+            for g, rec in blocks['groups'].items():
+                i, j = g.split(',')
+                if rec.get('published_sha256') == rec['sha256'] and rec.get('revision') != marker['baseline'] and \
+                        acquire.sha256_file(world / f'source/urban-buildings/buildings_{i}_{j}.glb') == rec['sha256']:
+                    rebuilt[city_blockouts.ident('asset:' + g)] = ('bounds', 'collision', 'mesh')
         if any(current.get(p['id']) != p and p['id'] not in gone for p in baseline['placements']):
             failures.append('a placement of the source county changed or disappeared')
-        if any(index['assets'].get(k) != a and k not in allowed for k, a in baseline['assets'].items()):
-            failures.append('an asset of the source county changed or disappeared')
+        for k, a in baseline['assets'].items():
+            now = index['assets'].get(k)
+            if now == a or (now is None and k in gone): continue
+            free = rebuilt.get(k)
+            if now is None or free is None or {f: v for f, v in now.items() if f not in free} != \
+                    {f: v for f, v in a.items() if f not in free}:
+                failures.append('an asset of the source county changed or disappeared')
+                break
         for key in keys:
             if not manifest[key].get('sha256'): continue
             asset = index['assets'].get(infra.ident('surface:' + key))
             if not asset or asset.get('covers') != infra.terrain_ident('placement:' + key) or not asset['collision']:
                 failures.append(f'{key}: surface not published over its terrain')
+            if manifest[key].get('marks_sha256'):
+                paint = index['assets'].get(infra.ident('marks:' + key))
+                if not paint or paint['collision']: failures.append(f'{key}: road markings not published as paint')
             if manifest[key].get('water_sha256'):
                 wet = index['assets'].get(infra.ident('water:' + key))
                 if not wet or not wet.get('water_surface') or wet['collision']:
@@ -173,7 +232,7 @@ def main(args):
                       'edges_exceeding_tolerance': len(seams), 'worst_edges': sorted(seams, reverse=True)[:8],
                       'graded_squares': graded_squares, 'graded_max_rise_m': round(float(rise), 2),
                       'graded_max_fall_m': round(float(fall), 2),
-                      'graded_squares_with_water_over_1m_above_bed_banks': len(floating),
+                      'graded_squares_with_water_over_30cm_above_bank': len(floating),
                       'worst_floating': sorted(floating, reverse=True)[:6],
                       'failures': len(failures), 'first_failures': failures[:10]}, indent=1))
     return 1 if failures else 0

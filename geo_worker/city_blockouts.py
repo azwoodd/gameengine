@@ -64,6 +64,19 @@ def fork(source, target):
     return info
 
 
+def copied(source, target):
+    """The finished copy of `source` at `target`, checked without copying anything."""
+    if source.resolve() == target.resolve() or target.resolve().is_relative_to(source.resolve()):
+        raise ValueError('a separate urban world folder is required')
+    marker = target/'URBAN_COPY.json'
+    if not marker.exists(): raise ValueError('not an urban copy: no URBAN_COPY.json')
+    info = read(marker)
+    if info.get('source') != str(source.resolve()): raise ValueError('this world was copied from another source')
+    if not info.get('complete'): raise ValueError('the copy never finished')
+    if not (target/'store/revisions'/info['baseline']).exists(): raise ValueError('the copy lost its baseline')
+    return info
+
+
 class Terrain:
     def __init__(self, heights): self.heights = heights
     def bilinear(self, x, y):
@@ -87,7 +100,7 @@ def run(args):
     from infrastructure import BaseSurface, Sources, make_grading  # infrastructure imports fork() from here
     start = time.monotonic()
     # --regrade works on a world that already has blocks, standing them on its graded ground.
-    info = None if args.regrade else fork(args.source, args.world)
+    info = copied(args.source, args.world) if args.regrade else fork(args.source, args.world)
     world = read(args.world/'world.json')
     footprints = read(args.world/'source/playable/authored_ground.json')['footprints']
     exclusion = shapely.union_all([shapely.box(*b) for b in footprints])
@@ -107,15 +120,17 @@ def run(args):
     folder = args.world/'source/urban-buildings'
     folder.mkdir(exist_ok=True)
     path = folder/'generation.json'
+    inputs = {'source_sha256': selection['source_sha256'], 'baseline': info['baseline'],
+              'city_bounds_bng': selection['bounds_bng'], 'group_m': args.group, 'version': 2}
     if args.regrade:
         manifest = read(path)
+        same = lambda a: {k: v for k, v in a.items() if k != 'baseline'}  # the copy has its own baseline
+        if same(manifest['inputs']) != same(inputs): raise ValueError('blockout inputs changed; explicit rebuild required')
         stamp = sorted(read(args.world/'source/urban/generation.json')['graded'])
         if manifest.get('graded') != stamp:
             for record in manifest['groups'].values(): record['sha256'] = None
             manifest['graded'] = stamp
     else:
-        inputs = {'source_sha256': selection['source_sha256'], 'baseline': info['baseline'],
-                  'city_bounds_bng': selection['bounds_bng'], 'group_m': args.group, 'version': 2}
         manifest = read(path) if path.exists() else {'inputs': inputs, 'groups': {}}
         if manifest['inputs'] != inputs: raise ValueError('blockout inputs changed; explicit rebuild required')
     db = sqlite3.connect(f'file:{(args.cache/"features.sqlite").as_posix()}?mode=ro', uri=True)

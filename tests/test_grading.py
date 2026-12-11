@@ -139,6 +139,12 @@ class Terrain(unittest.TestCase):
         np.testing.assert_allclose(got[:4], [-5, 4, 895, -1.5], atol=1e-4)
         self.assertTrue(np.isnan(got[4:]).all())  # a hole in the survey, and outside it
 
+    def test_an_archive_naming_its_tile_outside_a_plain_path_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ('../t.tif', 'a!b.tif', '/t.tif', 'C:/t.tif', 'x/../../t.tif'):
+                with zipfile.ZipFile(Path(folder) / 'tile.zip', 'w') as z: z.writestr(name, b'not a tif')
+                with self.assertRaises(ValueError, msg=name): grading.Dtm(folder, (0, 0), 0.0)
+
 
 class Surface(unittest.TestCase):
     def test_a_road_is_level_across_and_the_ground_returns_beside_it(self):

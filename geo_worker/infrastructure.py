@@ -20,6 +20,7 @@ import uuid
 
 import numpy as np
 import shapely
+import shapely.ops
 from shapely import STRtree
 
 from city_blockouts import fork
@@ -32,7 +33,7 @@ from roads import CLASS_DEFAULTS, _breaks, _cut, _flags_at, _rule_at
 import revision
 
 NS = uuid.UUID('7f0c0e52-6a21-4c2e-9d3b-0a6f4f3d9b11')
-RECIPE = 4
+RECIPE = 5  # kerbs, raised pavements and road markings
 GRADE_RECIPE = 3  # separated overpass topology and underside clearance
 PAVEMENT = {'primary', 'secondary', 'tertiary', 'residential', 'living_street'}
 PAVEMENT_W = 2.0
@@ -53,8 +54,18 @@ PAINT_MATERIAL = {'rail': 'rail', 'road': 'asphalt', 'pavement': 'pavement', 'ba
 FLAT = {'ballast': ('County rail ballast', [.17, .15, .13, 1], 0, 1, 'stone'),
         'rail': ('County rail steel', [.10, .09, .09, 1], .8, .45, 'metal'),
         'bed': ('County water bed', [.09, .08, .06, 1], 0, 1, 'soil'),
-        'water': ('County water', [.05, .11, .10, 1], 0, .1, 'default')}
+        'water': ('County water', [.05, .11, .10, 1], 0, .1, 'default'),
+        'kerb': ('County kerb', [.50, .50, .48, 1], 0, .85, 'concrete'),
+        'paint': ('County road paint', [.82, .82, .78, 1], 0, .55, 'default')}
 MAX_VERTICES = 65535
+KERB = 0.12  # a pavement stands this far above its road at the kerb and returns to the ground behind
+KERB_MATERIAL = 'kerb'
+LINE_W, EDGE_IN, MARK_Z = 0.10, 0.30, 0.025  # painted line width, edge line inset, height above the road
+CENTRE_MIN_W = 5.5  # narrower roads are single-track: no centre line
+DASHES = {'motorway': (2.0, 7.0), 'trunk': (2.0, 7.0)}  # mark and gap, metres; others below
+DASH = (3.0, 6.0)
+EDGE_LINES = {'motorway', 'trunk', 'primary'}
+NO_CENTRE = {'service', 'track', 'parking_aisle', 'alley', 'driveway', 'busway', 'unknown'}
 
 
 def ident(text): return str(uuid.uuid5(NS, text))
@@ -95,7 +106,7 @@ def transport_pieces(props, coords):
             given = _rule_at(props.get('width_rules'), 'value', mid)
             if given: width = float(np.clip(given, 1.0, 30.0))
         bridge = 'is_bridge' in flags or level > 0
-        piece = {'kind': kind, 'width': width, 'pavement': kind == 'road' and cls in PAVEMENT,
+        piece = {'kind': kind, 'width': width, 'pavement': kind == 'road' and cls in PAVEMENT, 'cls': cls,
                  'bridge': bridge, 'level': max(int(level), 1) if bridge else 0, 'span': [f0, f1]}
         last = pieces[-1] if pieces else None
         if last and last['span'][1] == f0 and all(last[k] == piece[k] for k in ('kind', 'width', 'pavement', 'bridge')):
@@ -250,6 +261,111 @@ def authored_walls(xyz, base, authored):
     return walls
 
 
+def kerb_lift(paint, xy, category):
+    """How far each vertex stands above the ground: a kerb's height at a road edge that has a pavement, falling to
+    nothing a pavement's width behind it. Roads, and anything lying in a road, stay as they are. A function of
+    position alone, so every piece and every region agrees."""
+    lift = np.zeros(len(xy))
+    road, walk = paint.get('road'), paint.get('pavement')
+    if road is None or walk is None or road.is_empty or walk.is_empty: return lift
+    edge = shapely.intersection(shapely.boundary(road), walk.buffer(0.01), grid_size=0.001)
+    pieces = [g for g in shapely.get_parts(edge) if g.geom_type in ('LineString', 'LinearRing') and g.length > 0]
+    if not pieces: return lift
+    coords = [shapely.get_coordinates(g) for g in pieces]
+    segments = shapely.linestrings(np.concatenate([np.stack([c[:-1], c[1:]], axis=1) for c in coords]))
+    zone = shapely.union_all(segments).buffer(PAVEMENT_W)
+    shapely.prepare(zone), shapely.prepare(road)
+    use = np.flatnonzero((category != 'road') & shapely.contains_xy(zone, xy[:, 0], xy[:, 1]))
+    if not len(use): return lift
+    use = use[~shapely.contains_xy(road.buffer(-0.002), xy[use, 0], xy[use, 1])]  # rails set into the road
+    _, distance = STRtree(segments).query_nearest(shapely.points(xy[use]), return_distance=True, all_matches=False)
+    lift[use] = KERB * np.clip(1 - distance / PAVEMENT_W, 0, 1)
+    return lift
+
+
+def kerb_faces(xyz, category):
+    """Upright faces where raised ground meets a road edge, facing the road: (xyz, normals, uv_metres, indices)."""
+    road = category == 'road'
+    if not road.any() or road.all(): return None
+    def edges(tris):
+        e = np.concatenate([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]])
+        key = np.round(e[:, :, :2] * 1000).astype(np.int64)
+        swap = (key[:, 0, 0] > key[:, 1, 0]) | ((key[:, 0, 0] == key[:, 1, 0]) & (key[:, 0, 1] > key[:, 1, 1]))
+        key[swap] = key[swap][:, ::-1]
+        return e, key.reshape(len(e), 4)
+    road_e, road_key = edges(xyz[road])
+    other = xyz[~road]
+    own_e, own_key = edges(other)
+    third = np.concatenate([other[:, 2], other[:, 0], other[:, 1]])  # the corner opposite each edge
+    as_void = lambda k: np.ascontiguousarray(k).view(np.dtype((np.void, k.dtype.itemsize * 4))).ravel()
+    found = np.isin(as_void(own_key), as_void(road_key))
+    if not found.any(): return None
+    corners = xyz[road].reshape(-1, 3)
+    low = dict(zip(map(tuple, np.round(corners[:, :2] * 1000).astype(np.int64)), corners[:, 2]))
+    quads = []
+    for (a, b), opposite in zip(own_e[found], third[found]):
+        za = low.get(tuple(np.round(a[:2] * 1000).astype(np.int64)), a[2])
+        zb = low.get(tuple(np.round(b[:2] * 1000).astype(np.int64)), b[2])
+        if max(a[2] - za, b[2] - zb) < 0.005: continue
+        side = np.array([b[1] - a[1], a[0] - b[0], 0.0])
+        side /= max(np.linalg.norm(side), 1e-12)
+        if np.dot(side[:2], opposite[:2] - a[:2]) > 0: side = -side  # away from the raised ground, into the road
+        quad = np.array([[a[0], a[1], za], [b[0], b[1], zb], [b[0], b[1], b[2]], [a[0], a[1], a[2]]])
+        if np.dot(np.cross(quad[1] - quad[0], quad[2] - quad[0]), side) < 0: quad = quad[[1, 0, 3, 2]]
+        quads.append((quad, side))
+    if not quads: return None
+    p = np.concatenate([q for q, _ in quads])
+    n = np.repeat(np.array([s for _, s in quads]), 4, axis=0)
+    along = np.tile([0.0, 1.0, 1.0, 0.0], len(quads)) * np.repeat([np.linalg.norm(q[1, :2] - q[0, :2]) for q, _ in quads], 4)
+    uv = np.column_stack([along, p[:, 2] - np.repeat([q[0, 2] for q, _ in quads], 4)])
+    index = (np.arange(len(quads))[:, None] * 4 + [0, 1, 2, 0, 2, 3]).ravel()
+    return p, n, uv, index
+
+
+def road_markings(pieces, bounds):
+    """White lines painted on ground-level roads inside bounds: a dashed centre line on two-way roads, edge lines on
+    main roads, both stopping short of junctions. Patterns run from each segment's own start, so neighbouring
+    regions cut the same dashes."""
+    roads = [p for p in pieces if p['kind'] == 'road' and not p['bridge'] and len(p['line']) >= 2]
+    box = shapely.box(*bounds)
+    if not roads: return shapely.MultiPolygon()
+    ends = {}
+    for k, p in enumerate(roads):
+        for e in (p['line'][0], p['line'][-1]): ends.setdefault(tuple(np.round(e, 1)), []).append(k)
+    surfaces = [shapely.linestrings(p['line']).buffer(p['width'] / 2 + 0.5) for p in roads]
+    tree = STRtree(surfaces)
+    clear = []
+    for at, owners in ends.items():
+        meeting = set(owners)
+        if len(owners) < 3:  # a road ending on the middle of another is a junction too
+            hits = set(tree.query(shapely.Point(at), predicate='intersects').tolist()) - meeting
+            if not hits and len(owners) == 2: continue
+            meeting |= hits
+            if len(meeting) < 2: continue
+        clear.append(shapely.Point(at).buffer(max(roads[k]['width'] for k in meeting) / 2 + 1.5, quad_segs=4))
+    clear = shapely.union_all(clear) if clear else None
+    reach = box.buffer(10)
+    shapely.prepare(reach)
+    marks = []
+    for p in roads:
+        line = shapely.linestrings(p['line'])
+        if not line.intersects(reach) or p['width'] < CENTRE_MIN_W: continue
+        if p.get('cls') not in NO_CENTRE:
+            mark, gap = DASHES.get(p.get('cls'), DASH)
+            starts = np.arange(0.0, line.length, mark + gap)
+            for s in starts:
+                dash = shapely.ops.substring(line, s, min(s + mark, line.length))
+                if dash.length > 0.2 and dash.intersects(reach): marks.append(dash.buffer(LINE_W / 2, cap_style='flat'))
+        if p.get('cls') in EDGE_LINES and p['width'] >= 7:
+            for side in (1, -1):
+                edge = shapely.offset_curve(line, side * (p['width'] / 2 - EDGE_IN), quad_segs=2)
+                if not edge.is_empty: marks.append(edge.buffer(LINE_W / 2, cap_style='flat'))
+    if not marks: return shapely.MultiPolygon()
+    out = shapely.union_all(marks)
+    if clear is not None: out = shapely.difference(out, clear)
+    return shapely.intersection(out, box)
+
+
 def build_region(tris, normals, kinds, paint, water, authored=None, joins=(), height=None, water_height=None,
                  extra_lines=(), edge_constraints=()):
     """Cut water into and paint transport onto base triangles.
@@ -333,6 +449,7 @@ def build_region(tris, normals, kinds, paint, water, authored=None, joins=(), he
             # a doubtful level must not dig a pit; next to authored water the depth is what it is
             cut = np.where(joined, cut, np.maximum(cut, reference[use] - (WATER[body['kind']][1] + FREEBOARD + 1.0)))
             level_of[use] = np.minimum(level_of[use], cut)
+    level_of += kerb_lift(paint, flat, np.repeat(category[owner], 3))
     # A refined surface must meet the actual neighbouring mesh, not a new
     # evaluation of a nonlinear channel between that mesh's coarse vertices.
     for axis, value, along, heights in edge_constraints:
@@ -359,6 +476,7 @@ def build_region(tris, normals, kinds, paint, water, authored=None, joins=(), he
     wet = category[owner] == 'water'
     smooth[wet] = facet[wet][:, None, :]
 
+    kerbs = kerb_faces(xyz, category[owner])
     material = np.array([PAINT_MATERIAL.get(c, '') for c in category[owner]], dtype=object)
     material[material == ''] = kinds[base_tri][material == '']
     corner_uv = flat.reshape(-1, 3, 2) - np.floor(low / 1000) * 1000
@@ -369,6 +487,7 @@ def build_region(tris, normals, kinds, paint, water, authored=None, joins=(), he
         key = np.round(np.column_stack([p, nn]), 3)
         _, first_use, index = np.unique(key, axis=0, return_index=True, return_inverse=True)
         parts[name] = (p[first_use], nn[first_use], uv[first_use], index.reshape(-1))
+    if kerbs is not None: parts[KERB_MATERIAL] = kerbs
     if bodies and authored is not None:
         walls = authored_walls(xyz, base, authored)
         if walls:
@@ -652,7 +771,8 @@ def neighbour_edges(folder, key, bounds, graded):
 
 
 def region_glbs(surface_model, sources, water, authored, key, bounds, grading=None):
-    """(surface glb, material names, water glb or None, report) for one region; None if it has nothing."""
+    """(surface glb, material names, water glb or None, markings glb or None, report) for one region; None if it
+    has nothing."""
     graded = grading is not None and key in grading.squares
     ground, decks, bodies = region_content(sources, water, bounds, graded)
     data = surface_model.region(key)
@@ -703,9 +823,31 @@ def region_glbs(surface_model, sources, water, authored, key, bounds, grading=No
         for part, pp, nn, tt, ii in split_parts({'water': (p, up, p[:, :2] - origin[:2], index.reshape(-1))}):
             wb.add(part, pp, nn, tt, ii)
         water_raw, _ = wb.glb()
-    report = {'pieces': len(ground), 'decks': drawn, 'water_bodies': len(bodies),
+    marks_raw, painted = None, 0
+    marks = road_markings(ground, bounds)
+    if authored is not None and not marks.is_empty: marks = shapely.difference(marks, authored)
+    if not marks.is_empty:
+        ground_at = (lambda p: height(p)) if graded else surface_model.height
+        tri = shapely.get_parts(shapely.constrained_delaunay_triangles(shapely.segmentize(marks, 1.0)))
+        corners = shapely.get_coordinates(tri).reshape(-1, 4, 2)[:, :3]
+        u, v = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+        flip = u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0] < 0
+        corners[flip] = corners[flip][:, ::-1]
+        z = np.asarray(ground_at(corners.reshape(-1, 2)), dtype=float).reshape(-1, 3)
+        keep = np.isfinite(z).all(axis=1)
+        if keep.any():
+            p = np.column_stack([corners[keep].reshape(-1, 2), z[keep].reshape(-1) + MARK_Z])
+            _, first, index = np.unique(np.round(p, 3), axis=0, return_index=True, return_inverse=True)
+            p = p[first]
+            up = np.tile([0.0, 0.0, 1.0], (len(p), 1))
+            mbm = MeshBuilder(mt, origin)
+            for part, pp, nn, tt, ii in split_parts({'paint': (p, up, p[:, :2] - origin[:2], index.reshape(-1))}):
+                mbm.add(part, pp, nn, tt, ii)
+            marks_raw, _ = mbm.glb()
+            painted = int(keep.sum())
+    report = {'pieces': len(ground), 'decks': drawn, 'water_bodies': len(bodies), 'marks': painted,
               'triangles': sum(len(i) for *_, i in parts.values()) // 3}
-    return raw, names, water_raw, report
+    return raw, names, water_raw, marks_raw, report
 
 
 # ---- grading ---------------------------------------------------------------------------------------------
@@ -743,7 +885,7 @@ def flat_material(key):
 
 
 def content(record):
-    return record['sha256'] + record.get('water_sha256', '')
+    return record['sha256'] + record.get('water_sha256', '') + record.get('marks_sha256', '')
 
 
 def batches(keys, sizes, count, limit):
@@ -796,6 +938,16 @@ def publish(args, world, path, manifest, keys):
             elif ident('place-water:' + key) in placed:  # regenerated without water
                 operations += [{'kind': 'delete', 'type': 'placement', 'id': ident('place-water:' + key)},
                                {'kind': 'delete', 'type': 'asset', 'id': ident('water:' + key)}]
+            if record.get('marks_sha256'):  # painted lines: seen, never collided with, casting no shadow
+                paint = ident('marks:' + key)
+                operations += [
+                    {'kind': 'asset', 'value': {'id': paint, 'glb': f'urban/marks_{i}_{j}.glb',
+                        'materials': [ident('material:paint')] * record['marks_parts'], 'collision': 'none',
+                        'lod': None, 'cast_shadow': False}},
+                    {'kind': 'placement', 'value': {'id': ident('place-marks:' + key), 'asset': paint, **place}}]
+            elif ident('place-marks:' + key) in placed:
+                operations += [{'kind': 'delete', 'type': 'placement', 'id': ident('place-marks:' + key)},
+                               {'kind': 'delete', 'type': 'asset', 'id': ident('marks:' + key)}]
             done.append(key)
         missing = [{'kind': 'material', 'value': flat_material(k)} for k in FLAT
                    if ident('material:' + k) not in index['materials']]
@@ -870,7 +1022,7 @@ def run(args):
         if result is None:
             manifest['regions'][key] = {'state': 'empty'}
         else:
-            raw, names, water_raw, report = result
+            raw, names, water_raw, marks_raw, report = result
             atomic(target, raw)
             record = {'state': 'generated', 'sha256': hashlib.sha256(raw).hexdigest(), 'materials': names,
                       'bounds_local': bounds, **report}
@@ -879,10 +1031,14 @@ def run(args):
                 atomic(folder / f'water_{i}_{j}.glb', water_raw)
                 record['water_sha256'] = hashlib.sha256(water_raw).hexdigest()
                 record['water_parts'] = len(read_glb(water_raw)[1])
+            if marks_raw:
+                atomic(folder / f'marks_{i}_{j}.glb', marks_raw)
+                record['marks_sha256'] = hashlib.sha256(marks_raw).hexdigest()
+                record['marks_parts'] = len(read_glb(marks_raw)[1])
             manifest['regions'][key] = record
         made += 1
-        save(path, manifest)  # every heavy graded square is a resumable checkpoint
-        if wanted or made % 25 == 0:
+        if wanted or made % 25 == 0:  # every heavy graded square is a resumable checkpoint
+            save(path, manifest)
             print(json.dumps({'regions': number + 1, 'of': len(keys), 'seconds': round(time.monotonic() - started)}),
                   flush=True)
     save(path, manifest)

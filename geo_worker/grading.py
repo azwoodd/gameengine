@@ -7,6 +7,7 @@ limits are blockout assumptions, not surveyed values.
 """
 from collections import OrderedDict
 from pathlib import Path
+import re
 import zipfile
 
 import numpy as np
@@ -59,6 +60,9 @@ class Dtm:
         for archive in sorted(Path(folder).glob('*.zip')):
             with zipfile.ZipFile(archive) as z:
                 name = next(n for n in z.namelist() if n.lower().endswith('.tif'))
+            # The name goes into a GDAL path: a plain relative path only.
+            if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_./-]*', name) or '..' in name.split('/'):
+                raise ValueError(f'{archive.name}: unexpected tile name {name!r}')
             # GDAL path syntax avoids URL parsing of '#' in Windows temporary directories.
             path = f'/vsizip/{{{archive.resolve().as_posix()}}}/{name}'
             with rasterio.open(path) as ds:

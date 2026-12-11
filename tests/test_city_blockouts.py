@@ -4,11 +4,40 @@ import unittest
 import numpy as np
 import shapely
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'geo_worker'))
-from city_blockouts import Terrain, merge
+from city_blockouts import Terrain, merge, copied
+import json, tempfile
 from common import MeshBuilder, MaterialTable
 from sources import Feature
 from buildings import plan, blockout_mesh
 from glb import read_glb
+
+
+class CopyMarker(unittest.TestCase):
+    """--regrade never copies, so it must still find a finished copy of the named source."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.source, self.world = Path(self.tmp.name) / 'county', Path(self.tmp.name) / 'copy'
+        (self.source / 'store').mkdir(parents=True)
+        (self.world / 'store/revisions').mkdir(parents=True)
+        (self.world / 'store/revisions/abc').write_text('{}')
+    def tearDown(self): self.tmp.cleanup()
+    def mark(self, **info):
+        (self.world / 'URBAN_COPY.json').write_text(json.dumps(
+            {'source': str(self.source.resolve()), 'baseline': 'abc', 'complete': True, **info}))
+
+    def test_a_finished_copy_of_the_named_source_is_accepted(self):
+        self.mark()
+        self.assertEqual(copied(self.source, self.world)['baseline'], 'abc')
+
+    def test_no_marker_unfinished_copy_other_source_or_same_folder_are_refused(self):
+        with self.assertRaises(ValueError): copied(self.source, self.world)
+        self.mark(complete=False)
+        with self.assertRaises(ValueError): copied(self.source, self.world)
+        self.mark(source=str(Path(self.tmp.name) / 'elsewhere'))
+        with self.assertRaises(ValueError): copied(self.source, self.world)
+        self.mark(baseline='missing')
+        with self.assertRaises(ValueError): copied(self.source, self.world)
+        with self.assertRaises(ValueError): copied(self.world, self.world)
 
 
 class Blockouts(unittest.TestCase):
