@@ -15,3 +15,7 @@ Any failure **not** on this list is a regression. Remove an entry only when it p
 Expected totals with these only: 619 run, 588 passed, 6 failed, 25 skipped, 1 error (environment-dependent skips may vary).
 
 **Caution for new `geo_worker` code:** `test_no_locale_dependent_text_io` is already red, so it cannot flag a new violation. Until P-004 lands, check its output list: any entry outside the 12 listed files/lines is a regression.
+
+## In the WorldForge worktree (M1a check, 2026-12-11)
+
+The same suite in `C:\Users\Work\.codex\worktrees\worldforge\gameengine` gives 619 run, 4 failed, 1 error, 56 skipped. All failures are on the list above. The differences are environmental: that worktree has no native tool builds (`build/tools`, `bobbin_texc`), so 31 more tests skip, including the two `test_textures` tests that fail in the V1.5 worktree. The encoding guard lists exactly the same 12 locations (no new violation). Log: `D:\WorldForge\logs\m1a-python-suite.log`.

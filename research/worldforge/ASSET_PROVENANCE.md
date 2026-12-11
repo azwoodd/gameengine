@@ -20,7 +20,7 @@ Columns: asset ID · source URL / version · author · licence · allowed use (c
 
 | ID | Source | Licence | Status |
 |---|---|---|---|
-| LIB-SQLITE | sqlite.org amalgamation | Public domain | Proposed for M1a (D-03) |
+| LIB-SQLITE | `https://www.sqlite.org/2026/sqlite-amalgamation-3550000.zip`, version 3.55.0 (source ID 2026-12-07 c63252be…), 3,076,745 bytes, SHA3-256 `d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214` (matches sqlite.org) | Public domain ("The author disclaims copyright"); commercial use and redistribution allowed, no attribution required | **Approved** (owner D-03, 2026-12-11). Vendored unmodified in `third_party/sqlite/` (sqlite3.c, sqlite3.h; hashes in its README). Download kept at `D:\WorldForge\downloads\sqlite\` |
 | LIB-LAG | Blender road add-on (Castlefield) | Personal Edition, non-commercial | **Excluded** from runtime code and game content |
 
 ## Art assets

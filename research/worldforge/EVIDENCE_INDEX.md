@@ -13,3 +13,20 @@ Exact measured values only. Heavy logs stay local (path + SHA-256); compact summ
 | Engine binary smoke | b3b4384 | same | guarded `BobbinMill.exe --help` | 2026-12-11 (Opus) | exit 0 | exit 0, usage printed | PASS | this row |
 | Binary integrity | b3b4384 | same | PE section check (PowerShell) | 2026-12-11 (Opus) | complete PE | `BobbinMill.exe`, `bobbin_probe.exe`, `streaming_tests.exe` complete; `runtime_tests.exe` 2 MiB zero-filled, no PE header | PARTIAL | READINESS_AUDIT §4 |
 | Native CTest | — | — | — | — | — | — | NOT RUN | build incomplete |
+
+## M1a (branch `worldforge/main`, 2026-12-11)
+
+Logs are under `D:\WorldForge\logs\` (SHA-256 prefix in brackets). Environment: Windows 11, Ryzen 7 5800, 16 GB; MSVC 19.51.36246 via BuildTools 18; CMake 4.2.3; preset `windows` (Release) unless stated; every build and test ran under `scripts/guard.py`.
+
+| Test / check | Commit | Command | Expected | Actual | Result | Artifact |
+|---|---|---|---|---|---|---|
+| SQLite download verification | — | SHA3-256 of `sqlite-amalgamation-3550000.zip` | matches sqlite.org | `d1ae05ff…b824214`, 3,076,745 bytes | PASS | `third_party/sqlite/README.md` |
+| Clean rebuild, all `windows` targets | af58a63 | `cmake --build build\windows --clean-first` | exit 0, 0 warnings | exit 0, 0 warning lines | PASS | `20261211-155324-clean-build.log` [18ba6b84] |
+| CTest `windows` | af58a63 | `ctest --test-dir build\windows` | 3/3 | `mesh_fixture`, `coordinates`, `forge_tests` passed (100%) | PASS | `20261211-155324-ctest.log` [f7de1c3d] |
+| Golden values, Debug build | af58a63 | Debug `forge_tests --filter golden` | equal to Release goldens | 3/3 golden tests pass | PASS | `20261211-155324-debug-golden.log` [d8a30e3c] |
+| forge_tests full | c10af48 | `forge_tests --golden … --tmp D:\WorldForge\tests\m1a` | 40/40 | 40 passed, 0 failed; build 0 warnings | PASS | `20261211-155832-hardening2-tests.log` [9ccb835a] |
+| Python suite in WorldForge worktree | 1f21a99 | `python -B -m unittest discover -s tests -v` | no failure outside KNOWN_FAILURES | 619 run: 4 fail, 1 error, 56 skip; all on the known list; encoding guard lists the same 12 locations | PASS (no regression) | `m1a-python-suite.log` [a21fbe2c] |
+| Native runtime build + runtime CTest | — | — | — | not run: 6.1–6.6 GiB available (Chrome open); WorldForge worktree has no `third_party/checkouts` | BLOCKED | CURRENT_STATE |
+| Loop miscompile reproduction (T-18) | working tree | `forge_tests --filter tile_keys_globally` under a 512 MiB cap | pass | original loop: job cap hit, exit 0xC0000409; hoisted bound: pass, 2.4 MB | FINDING | `repro-run.log` [ca8d2453], `hoist-run.log` [0a04dc16] |
+
+Key measurements (`MEASURE` lines in the forge_tests log): geodesy round trip 3.2 nm; re-anchoring 2.8 nm; 1,000-frame drift 0.47 nm; level-16 tile edges 107.92–152.87 m (mean 142.04 m); seams exact (heights and double positions) on all 24 face edges and 8 corners, float gap < 0.1 mm; 1,000-op store commit mean 34.6 ms, p95 44.2 ms; store file 2.51 MB; replay 42.5 s; naive WAL-less copy kept 20 of 23 ops.

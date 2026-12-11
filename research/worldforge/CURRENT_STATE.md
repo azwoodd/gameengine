@@ -3,47 +3,46 @@
 Read this first every session. Do not claim tests passed without evidence.
 
 - Updated: 2026-12-11 (UK time)
-- Owner-approved milestone/scope: **NONE — planning only until approval** (M1a proposed: [M1A_PROPOSAL.md](M1A_PROPOSAL.md))
-- Repository / branch / HEAD: `github.com/azwoodd/gameengine`, `bobbinmill/v1.5`; planning docs committed locally on top of `b3b4384` (see `git log`)
-- Base SHA / protected reference: `b3b4384` (remote tip at session start); research baseline `4baa5db`
-- Worktree status: clean after the planning commit
-- Active WorldForge world / cache / save / build paths: none yet (proposed `D:\WorldForge\`, D-02)
-- Latest approved decisions: A-01…A-09 ([DECISIONS.md](DECISIONS.md))
-- Next owner gate: **D-01 approve M1a** (with D-02, D-03)
+- Owner-approved milestone: **M1a (D-01)** — implemented; awaiting owner review. Proposed next: [M1B_PROPOSAL.md](M1B_PROPOSAL.md)
+- Repository / branch: `github.com/azwoodd/gameengine`, branch `worldforge/main` (from `74dc89a`); HEAD = the M1a records commit (see `git log`)
+- Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine` (clean after the records commit). The V1.5 worktree is untouched.
+- Data: `D:\WorldForge\` — `logs\` (all build and test logs), `tests\m1a\` (test scratch, deletable), `downloads\sqlite\` (verified SQLite 3.55.0 zip); `worlds\`, `caches\`, `saves\` empty
+- Latest decisions: D-01…D-04, D-07, D-08, D-11, D-15, A-10, A-11 accepted; technical T-13…T-18 recorded ([DECISIONS.md](DECISIONS.md))
+- Next owner gates: review M1a; approve M1b; D-16 (dependency junction); P-006 (miscompile investigation)
 
 ## Next actions (ordered, bounded)
 
-1. Owner answers D-01 (then D-02, D-03, D-04, one at a time).
-2. On approval: create branch `worldforge/main` and its worktree; record HEAD; copy KNOWN_FAILURES into the test notes.
-3. With ≥ 7 GiB available memory: one guarded full runtime build + CTest + Python suite to re-establish the regression baseline (READINESS_AUDIT §7).
-4. Implement M1a work packages WP1–WP7 in order (MASTER_PLAN §10).
+1. Owner reviews M1a ([MILESTONE_LEDGER.md](MILESTONE_LEDGER.md)).
+2. Resolve D-16, then (with ≥ 7 GiB available, heavy apps closed) one guarded `windows-runtime` build + runtime CTest + benchmark route on `worldforge/main`: the regression baseline still owed from M1a.
+3. On M1b approval: work packages in [M1B_PROPOSAL.md](M1B_PROPOSAL.md), starting with the read-only engine study.
 
 ## Last completed work
 
 | Task | Result | Evidence |
 |---|---|---|
-| Read handover, CLAUDE.md, engine core (World, Renderer, Physics, Save, AssetManager, Math), Jolt heightfield header | PASS | This session's notes in READINESS_AUDIT and system plans |
-| Guard exit-125 investigation | PASS (cause: available memory < 4 GiB during links; timeout ruled out) | [READINESS_AUDIT.md](READINESS_AUDIT.md) §3 |
-| Test failure analysis and totals | PASS (588 passed, 6 failed, 25 skipped, 1 class error with 9 tests not run; causes classified) | READINESS_AUDIT §5 |
-| Binary check | `BobbinMill.exe` usable; `runtime_tests.exe` corrupt (partial link) | READINESS_AUDIT §4 |
-| Master plan, 18 system plans, decisions, M1a proposal | PASS (documents) | [MASTER_PLAN.md](MASTER_PLAN.md), [systems/](systems/) |
+| M1a forge library: geodesy, frames, cube tiles, IDs, synthetic terrain, tile meshes, edits, world store, mesh cache | PASS — 40/40 `forge_tests`, 0 build warnings | `D:\WorldForge\logs\20261211-155832-hardening2-tests.log` |
+| Clean rebuild + CTest, `windows` preset | PASS — 3/3 (`mesh_fixture`, `coordinates`, `forge_tests`) | `20261211-155324-ctest.log` |
+| Golden values in a Debug build | PASS — equal to Release | `20261211-155324-debug-golden.log` |
+| Python suite in this worktree | No new failures (619 run, 4 F, 1 E, 56 skipped; all known) | `m1a-python-suite.log`, [KNOWN_FAILURES.md](KNOWN_FAILURES.md) |
+| Native runtime build + runtime CTest | **NOT RUN — blocked** (memory 6.1–6.6 GiB; no `third_party/checkouts` here) | MILESTONE_LEDGER M1a |
 
 ## Verification
 
-- Environment: Windows 11, Ryzen 7 5800, 16 GB, RTX 3070; toolchain in [handover/TOOLCHAIN.md](handover/TOOLCHAIN.md)
-- Guard: self-test and audit passed 2026-12-11; builds need ~7 GiB available
-- Regression: Python 588/6/25 (+1 set-up error) — see [KNOWN_FAILURES.md](KNOWN_FAILURES.md); native CTest NOT RUN (build incomplete)
-- Frame / RAM / VRAM: NOT RUN
-- Visual review: none yet
-- Known failures: 7 Python results, all pre-existing (KNOWN_FAILURES.md)
+- Environment: Windows 11, Ryzen 7 5800, 16 GB, RTX 3070; MSVC 19.51.36246, CMake 4.2.3, Ninja; every job under `scripts/guard.py` (test jobs capped at 1.5 GiB, T-17)
+- Measurements: [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md) M1a, S18 tile table, S6 store table
+- Frame / RAM / VRAM in the game: NOT RUN (M1b)
+- Visual review: none (M1a is headless)
+- Known failures: 7 Python results, all pre-existing
 
 ## Resume and rollback
 
-- Resume: read this file, then MASTER_PLAN §2 and §4, then the system plan for the active work.
-- Last accepted checkpoint: none (planning)
+- Resume: read this file, then MILESTONE_LEDGER M1a, then M1B_PROPOSAL.
+- Build/test commands: MILESTONE_LEDGER M1a "Reproduce".
+- Last accepted checkpoint: `c10af48` (code) plus the records commit; pushed to `origin/worldforge/main`.
+- Rollback: WorldForge is additive (root `CMakeLists.txt` has one `add_subdirectory(engine/forge)` line); removing that line and the new folders restores the previous build exactly.
 - Running jobs: none
-- Do not modify: protected V1.4 checkout, Manchester/Castlefield worlds and launchers, uncommitted user content, unrelated working systems; do not run `runtime_tests.exe` until it is relinked.
+- Do not modify: protected V1.4 checkout, Manchester/Castlefield worlds and launchers, uncommitted user content, unrelated working systems; do not run `runtime_tests.exe` in the V1.5 worktree until it is relinked.
 
 ## Links
 
-[MASTER_PLAN.md](MASTER_PLAN.md) · [DECISIONS.md](DECISIONS.md) · [MILESTONE_LEDGER.md](MILESTONE_LEDGER.md) · [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md) · [ASSET_PROVENANCE.md](ASSET_PROVENANCE.md) · [READINESS_AUDIT.md](READINESS_AUDIT.md) · [systems/](systems/)
+[MASTER_PLAN.md](MASTER_PLAN.md) · [DECISIONS.md](DECISIONS.md) · [MILESTONE_LEDGER.md](MILESTONE_LEDGER.md) · [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md) · [ASSET_PROVENANCE.md](ASSET_PROVENANCE.md) · [KNOWN_FAILURES.md](KNOWN_FAILURES.md) · [M1B_PROPOSAL.md](M1B_PROPOSAL.md) · [systems/](systems/)

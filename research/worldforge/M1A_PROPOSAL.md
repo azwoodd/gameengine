@@ -1,6 +1,6 @@
 # Proposed first implementation milestone — M1a "Contracts"
 
-Status: **Proposed — awaiting owner approval (D-01).** No code is written until it is approved.
+Status: **Approved (D-01, 2026-12-11) and implemented** on `worldforge/main`; results in [MILESTONE_LEDGER.md](MILESTONE_LEDGER.md). Where the implementation differs from this proposal, the ledger says so.
 
 ## Objective
 

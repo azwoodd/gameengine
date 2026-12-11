@@ -81,6 +81,26 @@ S18 (keys, anchors). Used by S2, S3, S7, S9, S10 and everything that edits.
 - Save growth from heavy terraforming → per-tile rasters are bounded (129 × 129 × 2 bytes before compression), so growth is bounded by touched tiles.
 - Uncommitted gameplay state at a crash → autosave interval is a tunable; document what can be lost (at most one interval).
 
+## M1a implementation notes and measurements (2026-12-11)
+
+Implemented subset (`engine/forge/store/`, commits `af58a63`, `1f21a99`, `c10af48`): one SQLite file per save, schema v1 = `meta`, `pins`, `pin_history`, `ops`, `field_edits`. Not yet: `template.db`, entity tables, `entity_tiles` (they arrive with the first entity types, M4+, as migrations).
+
+- One transaction per op (WAL, `synchronous=FULL`): op row, changed rasters, state hash and op count commit together.
+- Op payloads: versioned binary (`terrain.brush` v1), doubles stored as exact bytes.
+- State hash: sum of per-raster hashes mod 2^64 (order-independent, updated incrementally); checked against the rasters on every open.
+- Migrations: `PRAGMA user_version`; each step in its own transaction after a `.pre-vN.bak` backup made with the SQLite backup API; a failed step rolls back and leaves the store at its old version; newer stores are refused.
+- Generator pins: major mismatch, older minor or missing generator refused; newer minor accepted and recorded in `pin_history`. Unknown edit layers/formats are refused, never skipped.
+- Backup/restore: backup API (consistent, includes WAL commits). Restore deletes the target's `-wal`/`-shm` before replacing the file.
+- Hostile saves: `quick_check`, triggers/views/foreign keys disabled per connection, `DEFENSIVE` and `trusted_schema=OFF`, required columns must exist and be NOT NULL, text columns read null-safely.
+- **Replay scope (decision T-14):** replay is bit-exact within one build. Brush weights use `tan`/`sqrt`, so another compiler could round a rare sample differently; the materialised rasters, not replay, are the truth that loads a save.
+
+| Measurement (1,000 random brush ops, radius 4–40 m, 3 hotspots incl. a face edge and a cube corner) | Value |
+|---|---|
+| Commit latency mean / p95 / max | 34.6 / 44.2 / 226 ms (brush computation + fsync; not yet profiled) |
+| Store file after close | 2,514,944 bytes (71 edited tiles, uncompressed int16 rasters) |
+| Replay of 1,000 ops into an empty store | 42.5 s |
+| Naive copy of the main file with 3 commits in the WAL | 20 of 23 ops recovered (backup API: 23 of 23) |
+
 ## Explicitly out of scope
 
 Multiplayer, cloud saves, NPC simulation state, compaction tooling (until saves grow), save editing tools.
