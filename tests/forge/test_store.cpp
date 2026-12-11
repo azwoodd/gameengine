@@ -69,11 +69,9 @@ fs::path wal_of(const fs::path& p) { return fs::path(p.string() + "-wal"); }
 
 // Runs this executable as a crash child: it opens the store, commits nops random ops and terminates the
 // process abruptly at fault_point during the last op.
-int run_crash_child(const fs::path& db, int fault_point, uint64_t seed, int nops) {
-    const std::string args = "\"" + db.string() + "\" " + std::to_string(fault_point) + " " + std::to_string(seed) + " " +
-                             std::to_string(nops);
+int run_self(const char* flag, const std::string& args) {
 #ifdef _WIN32
-    std::wstring cmd = L"\"" + ft::ctx().exe.wstring() + L"\" --crash-child " + fs::path(args).wstring();
+    std::wstring cmd = L"\"" + ft::ctx().exe.wstring() + L"\" " + fs::path(flag).wstring() + L" " + fs::path(args).wstring();
     STARTUPINFOW si{};
     si.cb = sizeof si;
     PROCESS_INFORMATION pi{};
@@ -86,12 +84,23 @@ int run_crash_child(const fs::path& db, int fault_point, uint64_t seed, int nops
     CloseHandle(pi.hProcess);
     return (int)code;
 #else
-    const int rc = std::system(("\"" + ft::ctx().exe.string() + "\" --crash-child " + args).c_str());
+    const int rc = std::system(("\"" + ft::ctx().exe.string() + "\" " + flag + " " + args).c_str());
     return WIFEXITED(rc) ? WEXITSTATUS(rc) : -1;
 #endif
 }
 
+int run_crash_child(const fs::path& db, int fault_point, uint64_t seed, int nops) {
+    return run_self("--crash-child", "\"" + db.string() + "\" " + std::to_string(fault_point) + " " + std::to_string(seed) +
+                                         " " + std::to_string(nops));
+}
+
 }  // namespace
+
+// Runs this executable as an edit-journal crash child (test_runtime.cpp).
+int forge_run_journal_child(const fs::path& db, uint64_t seed, int nops, int wait_for) {
+    return run_self("--journal-child", "\"" + db.string() + "\" " + std::to_string(seed) + " " + std::to_string(nops) + " " +
+                                           std::to_string(wait_for));
+}
 
 int forge_crash_child(int argc, char** argv) {
     if (argc != 4) return 2;

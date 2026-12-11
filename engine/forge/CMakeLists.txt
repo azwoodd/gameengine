@@ -15,9 +15,11 @@ add_library(bobbin_forge STATIC
   geo/Geodesy.cpp geo/Frames.cpp geo/CubeTile.cpp geo/Hash.cpp
   terrain/SyntheticHeight.cpp terrain/TileMesh.cpp terrain/TerrainEdits.cpp terrain/MeshCache.cpp
   store/Ops.cpp store/WorldStore.cpp
+  runtime/EditJournal.cpp runtime/TileStreamer.cpp
 )
 target_include_directories(bobbin_forge PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")
-target_link_libraries(bobbin_forge PRIVATE forge_sqlite3)
+find_package(Threads REQUIRED)
+target_link_libraries(bobbin_forge PRIVATE forge_sqlite3 PUBLIC Threads::Threads)
 target_compile_features(bobbin_forge PUBLIC cxx_std_20)
 if(MSVC)
   target_compile_options(bobbin_forge PRIVATE /W4 /permissive- /utf-8)
@@ -31,6 +33,7 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_tiles.cpp"
   "${WF_REPO}/tests/forge/test_terrain.cpp"
   "${WF_REPO}/tests/forge/test_store.cpp"
+  "${WF_REPO}/tests/forge/test_runtime.cpp"
 )
 target_link_libraries(forge_tests PRIVATE bobbin_forge forge_sqlite3)  # tests craft hostile save files
 if(MSVC)
