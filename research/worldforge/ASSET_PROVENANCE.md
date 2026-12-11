@@ -25,4 +25,6 @@ Columns: asset ID · source URL / version · author · licence · allowed use (c
 
 ## Art assets
 
-None yet.
+| ID | Source | Licence | Allowed use | Status |
+|---|---|---|---|---|
+| MAT-STARTER (12 sets) | Poly Haven (polyhaven.com), via each set's `provider_record.json` in the repository: Brick Wall 001, Sandstone Blocks 04, Roof Slates 03, Cobblestone Pavement, Asphalt 01, Concrete Pavement, Precast Stone Paving, Rusty Metal 02, Sparse Grass, Brown Mud 02, Wood Floor Worn, Mossy Sandstone (3 maps each) | CC0-1.0 | Commercial use, redistribution and derivatives; no attribution required | **Approved** (owner P-005, 2026-12-11). Asphalt, concrete, pavement, grass and soil copied read-only from the V1.4 checkout; the other 7 downloaded from the recorded `dl.polyhaven.org` URLs into `D:\WorldForge\downloads\materials\`. Every file's size and MD5 equal the provider record (`D:\WorldForge\logs\wp0-materials.json`). Used by the legacy synthetic world baseline only; WorldForge M1b terrain uses no textures. Gravel and rock: no provider record in this worktree, not acquired |

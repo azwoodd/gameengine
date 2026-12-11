@@ -217,6 +217,26 @@ FT_TEST(streamer_drops_stale_and_unloaded_results) {
     CHECK(!unloaded.empty());
 }
 
+FT_TEST(streamer_exact_invalidation_rebuilds_only_the_given_tiles) {
+    const SyntheticHeight base(kSeed);
+    const LocalFrame a = anchor();
+    StreamConfig cfg;
+    cfg.load_radius = 300;
+    cfg.workers = 1;
+    TileStreamer s(base, a, cfg);
+    EditSet edits;
+    pump(s, {0, 0, 0}, edits, 120);
+    const Tile t = tile_at(a.to_ecef({0, 0, 0}), kChunkLevel);
+    Tile n;
+    CHECK(tile_neighbor(t, 1, 0, n));
+    const uint64_t vt = s.version(tile_key(t)), vn = s.version(tile_key(n));
+    s.invalidate({t}, edits, false);
+    CHECK(s.version(tile_key(t)) == vt + 1);
+    CHECK(s.version(tile_key(n)) == vn);  // neighbour untouched
+    s.invalidate({t}, edits);              // default: neighbours too
+    CHECK(s.version(tile_key(n)) == vn + 1);
+}
+
 FT_TEST(streamer_edit_snapshots_match_live_edits_across_the_face_edge) {
     const SyntheticHeight base(kSeed);
     const LocalFrame a = anchor();
@@ -503,11 +523,19 @@ FT_TEST(journal_write_failure_is_surfaced_not_dropped) {
     CHECK_MSG(j != nullptr, err);
     if (!j) return;
     j->fail_at(3);
-    for (int k = 0; k < 5; ++k) CHECK(j->submit(op_at(a, 10.0 * k, 0, BrushKind::Raise, 6, 0.5)) == k + 1);
+    // Ops 1-3 are always accepted (the failure happens when the writer reaches op 3). Ops 4-5 are accepted
+    // or, if the writer already failed, refused: which one depends on thread timing, not on correctness.
+    int64_t accepted = 0;
+    for (int k = 0; k < 5; ++k) {
+        const int64_t seq = j->submit(op_at(a, 10.0 * k, 0, BrushKind::Raise, 6, 0.5));
+        if (k < 3) CHECK(seq == k + 1);
+        CHECK(seq == 0 || seq == accepted + 1);  // sequence numbers stay consecutive
+        if (seq) accepted = seq;
+    }
     CHECK(!j->flush(60, err));
     CHECK_MSG(err.find("not saved") != std::string::npos, err);
     CHECK(j->state(1) == OpState::Committed && j->state(2) == OpState::Committed);
-    for (int64_t q = 3; q <= 5; ++q) CHECK(j->state(q) == OpState::Failed);
+    for (int64_t q = 3; q <= accepted; ++q) CHECK(j->state(q) == OpState::Failed);  // surfaced, not dropped
     CHECK(j->stats().failed);
     CHECK(j->submit(op_at(a, 0, 0, BrushKind::Raise, 6, 0.5)) == 0);  // refused once failed
     j.reset();

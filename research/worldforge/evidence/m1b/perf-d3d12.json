@@ -1,0 +1,188 @@
+{
+ "A": {
+  "exit": 0,
+  "seconds": 134,
+  "cpu_cap_percent": 60,
+  "frames": 46680,
+  "frame_ms": {
+   "p50": 3.136,
+   "p95": 5.061999999999999,
+   "p99": 5.309,
+   "max": 28.745
+  },
+  "frames_over_33ms": 0,
+  "frames_over_50ms": 0,
+  "average_fps": 359.14355355134575,
+  "cpu_frame_ms_p95": 5.0592,
+  "gpu_frame_ms_p95": 1.1141300201416016,
+  "peak_private_commit_mb": 554.66015625,
+  "peak_working_set_mb": 350.28125,
+  "gpu_local_mb": 236.53125,
+  "adapter": "NVIDIA GeForce RTX 3070",
+  "script_failed": false,
+  "worldforge_timing_ms": {
+   "body_add": {
+    "max": 0.0112,
+    "mean": 0.00250990291262137,
+    "n": 515,
+    "p50": 0.0025,
+    "p95": 0.0038
+   },
+   "edit_to_collision": {
+    "max": 84.516,
+    "mean": 58.36408701298699,
+    "n": 77,
+    "p50": 42.6497,
+    "p95": 83.7643
+   },
+   "edit_to_durable": {
+    "max": 51.4792,
+    "mean": 30.443251685393268,
+    "n": 89,
+    "p50": 29.9326,
+    "p95": 37.9585
+   },
+   "edit_to_visible": {
+    "max": 84.516,
+    "mean": 58.36408701298699,
+    "n": 77,
+    "p50": 42.6497,
+    "p95": 83.7643
+   },
+   "gpu_upload": {
+    "max": 8.5738,
+    "mean": 1.5513737864077681,
+    "n": 515,
+    "p50": 1.5256,
+    "p95": 1.8447
+   },
+   "tile_mesh_build": {
+    "max": 13.5548,
+    "mean": 9.107757864077678,
+    "n": 515,
+    "p50": 9.0053,
+    "p95": 9.6805
+   },
+   "tile_render_and_shape_build": {
+    "max": 30.9958,
+    "mean": 24.98649631067962,
+    "n": 515,
+    "p50": 24.7473,
+    "p95": 27.1013
+   },
+   "worldforge_frame": {
+    "max": 11.0964,
+    "mean": 0.09042564910026253,
+    "n": 46680,
+    "p50": 0.0657,
+    "p95": 0.0722
+   }
+  },
+  "tiles": {
+   "built": 517,
+   "dropped_stale": 2,
+   "edit_groups": 76,
+   "forced_groups": 0,
+   "gpu_bytes": 108470544,
+   "loaded": 91,
+   "max_gpu_bytes": 122774352,
+   "max_loaded": 103,
+   "max_results": 1,
+   "max_waiting": 85,
+   "replaced": 195,
+   "seam_max_gap_m": 2.9206289747479378e-05,
+   "seam_pairs": 158716,
+   "seam_transient_max_gap_m": 0.0,
+   "unloaded": 229,
+   "uploads": 515
+  },
+  "max_journal_queue": 1
+ },
+ "E": {
+  "exit": 0,
+  "seconds": 304,
+  "cpu_cap_percent": 60,
+  "frames": 107815,
+  "frame_ms": {
+   "p50": 2.883,
+   "p95": 5.054,
+   "p99": 5.2700000000000005,
+   "max": 27.067999999999998
+  },
+  "frames_over_33ms": 0,
+  "frames_over_50ms": 0,
+  "average_fps": 359.28484455249225,
+  "cpu_frame_ms_p95": 5.0502,
+  "gpu_frame_ms_p95": 1.1038780212402344,
+  "peak_private_commit_mb": 546.62890625,
+  "peak_working_set_mb": 357.5,
+  "gpu_local_mb": 235.34375,
+  "adapter": "NVIDIA GeForce RTX 3070",
+  "script_failed": false,
+  "worldforge_timing_ms": {
+   "body_add": {
+    "max": 0.0114,
+    "mean": 0.002340738603577618,
+    "n": 1733,
+    "p50": 0.0023,
+    "p95": 0.0032
+   },
+   "edit_to_collision": {
+    "n": 0
+   },
+   "edit_to_durable": {
+    "n": 0
+   },
+   "edit_to_visible": {
+    "n": 0
+   },
+   "gpu_upload": {
+    "max": 5.522,
+    "mean": 1.5355151182919813,
+    "n": 1733,
+    "p50": 1.526,
+    "p95": 1.792
+   },
+   "tile_mesh_build": {
+    "max": 13.9083,
+    "mean": 8.929363704558572,
+    "n": 1733,
+    "p50": 8.8565,
+    "p95": 9.2738
+   },
+   "tile_render_and_shape_build": {
+    "max": 28.457,
+    "mean": 24.49245435660706,
+    "n": 1733,
+    "p50": 24.3712,
+    "p95": 25.5209
+   },
+   "worldforge_frame": {
+    "max": 6.8636,
+    "mean": 0.09275509159208661,
+    "n": 107815,
+    "p50": 0.0662,
+    "p95": 0.0717
+   }
+  },
+  "tiles": {
+   "built": 1733,
+   "dropped_stale": 0,
+   "edit_groups": 0,
+   "forced_groups": 0,
+   "gpu_bytes": 115622448,
+   "loaded": 97,
+   "max_gpu_bytes": 121582368,
+   "max_loaded": 102,
+   "max_results": 1,
+   "max_waiting": 84,
+   "replaced": 0,
+   "seam_max_gap_m": 2.9206289747479378e-05,
+   "seam_pairs": 418903,
+   "seam_transient_max_gap_m": 0.0,
+   "unloaded": 1636,
+   "uploads": 1733
+  },
+  "max_journal_queue": 0
+ }
+}

@@ -4,6 +4,7 @@
 //              [--screenshot OUT.png --screenshot-at S] [--report STEM] [--log FILE] [--validation]
 #include "app/Benchmark.hpp"
 #include "app/Diagnostics.hpp"
+#include "app/WorldForgeRuntime.hpp"
 #include "studio/Panel.hpp"
 #include "studio/Automation.hpp"
 #include "studio/StudioInbox.hpp"
@@ -74,6 +75,7 @@ struct Options {
     bool studio_inbox = false;               // V1.5: accept MCP bridge requests (store/studio_inbox, whitelisted steps)
     bool studio_inbox_allow_quit = false;    // tests only: the inbox may close Studio
     fs::path geo_preview; // optional derived geography, Studio only
+    fs::path worldforge_dir;  // WorldForge M1b (opt-in): canonical planet terrain world folder; unset = unchanged
 };
 
 // Timed camera waypoints for repeatable benchmarks (benchmarks/routes/*.json).
@@ -134,6 +136,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--studio-inbox-allow-quit") o.studio_inbox_allow_quit = true;
         else if (a == "--geo-preview") o.geo_preview = next();
         else if (a == "--world") o.world_dir = next();
+        else if (a == "--worldforge") o.worldforge_dir = next();
         else if (a == "--data") o.data_dir = next();
         else if (a == "--settings") o.settings_path = next();
         else if (a == "--reset-settings") o.reset_settings = true;
@@ -189,7 +192,8 @@ bool parse_args(int argc, char** argv, Options& o) {
                         "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE] [--msaa 1|2|4|8]\n"
                         "           [--camera-trace OUT.csv]  (per-frame camera position/direction/boom for smoothness analysis)\n"
                         "           [--traffic N] [--traffic-seed S] [--pedestrians N]\n"
-                        "           [--wetness 0..1] [--shadow-blend 0|1]  (V1.4: wet surfaces; shadow cascade blending)\n");
+                        "           [--wetness 0..1] [--shadow-blend 0|1]  (V1.4: wet surfaces; shadow cascade blending)\n"
+                        "           [--worldforge DIR]  (WorldForge M1b: synthetic planet terrain world folder; not with --world/--studio)\n");
             return false;
         } else {
             throw std::runtime_error("unknown argument " + a);
@@ -201,6 +205,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         throw std::runtime_error("--studio-script requires --studio and --studio-results");
     if (!o.geo_preview.empty() && !o.studio) throw std::runtime_error("--geo-preview requires --studio");
     if ((o.studio_inbox || o.studio_inbox_allow_quit) && !o.studio) throw std::runtime_error("--studio-inbox requires --studio");
+    if (!o.worldforge_dir.empty() && (!o.world_dir.empty() || o.studio))
+        throw std::runtime_error("--worldforge cannot be combined with --world or --studio");
     return true;
 }
 
@@ -211,6 +217,8 @@ struct ScriptRunner {
     json results = json::array();
     bool failed = false;
     std::string last_label;
+    // WorldForge (opt-in): handles "wf ..." actions; unset outside WorldForge mode.
+    std::function<bool(const std::string&, double, json&, bool&)> extra;
 
     void load(const fs::path& p) {
         steps = load_script(p.string());
@@ -281,6 +289,7 @@ struct ScriptRunner {
     }
     void act(const std::string& action, double t, Game& game, PhysicsWorld& physics, AssetManager& assets, World& world,
              const fs::path& save_dir) {
+        if (extra && extra(action, t, results, failed)) return;
         std::istringstream ss(action);
         std::string cmd;
         ss >> cmd;
@@ -515,6 +524,10 @@ int main(int argc, char** argv) {
         // Settings precedence: defaults < settings file < command line. Pre-scan for the settings path.
         for (int i = 1; i + 1 < argc; ++i)
             if (std::string(argv[i]) == "--settings") opt.settings_path = argv[i + 1];
+        // WorldForge keeps its own settings in its world folder (config/), never the shared user settings.
+        for (int i = 1; i + 1 < argc; ++i)
+            if (std::string(argv[i]) == "--worldforge" && opt.settings_path.empty())
+                opt.settings_path = fs::path(argv[i + 1]) / "config" / "settings.json";
         for (int i = 1; i < argc; ++i)
             if (std::string(argv[i]) == "--reset-settings") opt.reset_settings = true;
         if (opt.settings_path.empty()) {
@@ -545,6 +558,7 @@ int main(int argc, char** argv) {
     // Crash dumps next to the log (WorldBuilder: the world folder), else under the executable's folder.
     install_crash_handler(!opt.log.empty() ? fs::absolute(opt.log).parent_path() : exe / "crashdumps");
     if (opt.data_dir.empty()) opt.data_dir = find_dir(exe, "data");
+    if (!opt.worldforge_dir.empty()) opt.world_dir = fs::absolute(opt.worldforge_dir);  // saves, characters, logs live there
     if (opt.world_dir.empty()) {
         fs::path worlds = find_dir(exe, "worlds");
         for (const char* w : {"castlefield", "synthetic", "fixture"}) {
@@ -699,18 +713,38 @@ int main(int argc, char** argv) {
     // acknowledged only once the runtime has collision for the player's surroundings.
     ValidationCache validation_cache;
     std::string initial_digest;
-    try {
-        initial_digest = store.active().value_or("");
-    } catch (const std::exception& e) {
-        BM_ERROR("cannot read active revision pointer: %s", e.what());
-        return 6;
+    // WorldForge M1b (opt-in): terrain comes from canonical planet tiles, not from a revision store.
+    std::unique_ptr<WorldForgeRuntime> wf;
+    if (!opt.worldforge_dir.empty()) {
+        std::string err;
+        wf = WorldForgeRuntime::open(opt.world_dir, renderer.get(), physics, err);
+        if (!wf) {
+            BM_ERROR("worldforge: cannot open %s: %s", opt.world_dir.string().c_str(), err.c_str());
+            return 6;
+        }
     }
-    if (initial_digest.empty()) {
-        BM_ERROR("cannot activate world: store has no active revision");
-        return 6;
+    if (!wf) {
+        try {
+            initial_digest = store.active().value_or("");
+        } catch (const std::exception& e) {
+            BM_ERROR("cannot read active revision pointer: %s", e.what());
+            return 6;
+        }
+        if (initial_digest.empty()) {
+            BM_ERROR("cannot activate world: store has no active revision");
+            return 6;
+        }
     }
     std::shared_ptr<const Revision> active_rev, previous_rev;
-    {
+    if (wf) {
+        auto rev = wf->make_revision();
+        world.external_collision_ready = [w = wf.get()](const DVec3& p, float r) { return w->collision_ready(p, r); };
+        game.set_traffic(0, opt.traffic_seed);
+        game.set_pedestrians(0, opt.traffic_seed);
+        game.activate(rev);
+        active_rev = rev;
+        initial_digest = rev->digest;
+    } else {
         std::atomic<bool> no_cancel{false};
         auto first = store.load(initial_digest);  // spawn position for collision preparation
         DVec3 focus = first->spawns.empty() ? (first->placements.empty() ? DVec3{} : first->placements[0].position) : first->spawns[0].position;
@@ -727,7 +761,7 @@ int main(int argc, char** argv) {
         game.activate(c.revision);
         active_rev = c.revision;
     }
-    std::string current = initial_digest, rejected, activating = initial_digest;
+    std::string current = initial_digest, rejected, activating = wf ? std::string() : initial_digest;
     double activating_since = 0;
     ui.revision_status = "activating " + current.substr(0, 12);
     std::future<CandidateResult> pending;
@@ -743,6 +777,9 @@ int main(int argc, char** argv) {
     };
 
     ScriptRunner script;
+    if (wf) script.extra = [w = wf.get()](const std::string& a, double t, json& results, bool& failed) {
+        return w->script_action(a, t, results, failed);
+    };
     if (!opt.script.empty()) {
         try {
             script.load(opt.script);
@@ -932,7 +969,7 @@ int main(int argc, char** argv) {
 
         // Revision watching: validate candidates in the background; the newest candidate wins and an
         // older preparation is cancelled. Swap only at this frame boundary.
-        if (wall >= next_poll) {
+        if (!wf && wall >= next_poll) {  // WorldForge has no revision store to watch
             next_poll = wall + 0.5;
             try {
                 auto latest = store.active();
@@ -1005,7 +1042,9 @@ int main(int argc, char** argv) {
         }
 
         // Live runtime status for tools and tests (once per second, atomic write next to the store).
-        if (wall >= next_status) {
+        // WorldForge mode has no revision store for tools to watch and keeps its own report; the status file's
+        // flushed write (FlushFileBuffers on this thread) stalls a frame for 50-85 ms each second, so it is skipped.
+        if (!wf && wall >= next_status) {
             next_status = wall + 1.0;
             try {
                 json st = json::parse(runtime_telemetry());
@@ -1068,6 +1107,16 @@ int main(int argc, char** argv) {
             cam.position = {opt.cam_x, opt.cam_y, opt.cam_z};
             cam.forward = {-std::sin(yaw) * std::cos(pitch), std::sin(pitch), -std::cos(yaw) * std::cos(pitch)};
         }
+        if (wf) {
+            std::optional<DVec3> feet;
+            if (game.spawned() && !game.travelling() && game.possession() == Possession::OnFoot) feet = game.character().position();
+            wf->update(stream_focus, cam, frame_dt, input.mouse_captured() || !script.steps.empty(),
+                       ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse, feet);
+            if (const auto y = wf->take_player_lift()) {  // an edit raised the ground under the player
+                const DVec3 p = game.character().position();
+                game.character().teleport({p.x, *y, p.z});
+            }
+        }
         if (renderer) {
             Lighting L = game.lighting();
             game.fill_lights(L, cam.position);
@@ -1102,6 +1151,7 @@ int main(int argc, char** argv) {
             if (inspecting && world.revision())
                 studio_panel.geography.render(*renderer,cam,*world.revision(),store.root().parent_path());
             world.render(*renderer, cam);
+            if (wf) wf->render(*renderer, cam);
             game.render(*renderer, cam, alpha);
             if (ui.physics_debug)
                 physics.debug_draw(inspecting ? cam.position : game.focus(), 60.f,  // Studio: around the inspection camera
@@ -1114,6 +1164,7 @@ int main(int argc, char** argv) {
             ImGui::NewFrame();
             // Studio's status bar replaces the HUD line (the F1 diagnostics window still opens).
             if (!opt.studio || ui.visible) draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
+            if (wf) wf->draw_ui();
             studio_panel.gpu_ms = renderer->stats().gpu_frame_ms;
             if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured(), store.root());
             ImGui::Render();
@@ -1229,6 +1280,7 @@ int main(int argc, char** argv) {
         for (const auto& e : game.events()) ev.push_back({{"t", e.t}, {"text", e.text}});
         meta["events"] = ev;
         DVec3 f = game.focus();
+        if (wf) meta["worldforge"] = wf->report();
         meta["final"] = {{"position", {f.x, f.y, f.z}},
                          {"state", move_state_name(game.character().state())},
                          {"possession", game.possession() == Possession::Driving ? "driving" : "on_foot"}};
@@ -1276,6 +1328,12 @@ int main(int argc, char** argv) {
     int code = script.failed || (automation.failed && !automation.inbox) ||
                (!opt.studio_script.empty() && !automation.inbox && !automation.finished) ? 10 : 0;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
+    if (wf) {  // flush terrain edits to disk, then release tile bodies and GPU meshes
+        world.external_collision_ready = nullptr;
+        script.extra = nullptr;
+        wf->shutdown();
+        wf.reset();
+    }
     studio_panel.geography.clear();
     game_ptr.reset();
     world_ptr.reset();

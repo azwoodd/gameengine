@@ -230,12 +230,13 @@ void TileStreamer::update(const DVec3& focus, const EditSet& edits) {
     d_->dispatch(edits);
 }
 
-void TileStreamer::invalidate(const std::vector<Tile>& changed, const EditSet& edits) {
+void TileStreamer::invalidate(const std::vector<Tile>& changed, const EditSet& edits, bool with_neighbours) {
     const auto now = Clock::now();
     std::unordered_set<uint64_t> done;
+    const int span = with_neighbours ? 1 : 0;
     for (const Tile& t : changed)
-        for (int dj = -1; dj <= 1; ++dj)
-            for (int di = -1; di <= 1; ++di) {
+        for (int dj = -span; dj <= span; ++dj)
+            for (int di = -span; di <= span; ++di) {
                 Tile n = t;
                 if ((di || dj) && !tile_neighbor(t, di, dj, n)) continue;
                 const uint64_t k = tile_key(n);

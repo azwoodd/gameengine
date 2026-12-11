@@ -65,8 +65,9 @@ public:
     // thread's live edit set; jobs copy the rasters they need when they are queued.
     void update(const DVec3& focus_local, const EditSet& edits);
     // Frame thread: these tiles' rasters changed. The tiles and their 8 neighbours (normals read one sample
-    // across tile edges) get new versions and are rebuilt first.
-    void invalidate(const std::vector<Tile>& changed, const EditSet& edits);
+    // across tile edges) get new versions and are rebuilt first. With with_neighbours = false only the
+    // given tiles are rebuilt: the caller has already chosen every tile the edit reaches (halo included).
+    void invalidate(const std::vector<Tile>& changed, const EditSet& edits, bool with_neighbours = true);
     std::vector<TileResult> take_results(size_t max);
     std::vector<uint64_t> take_unloads();
     // Horizontal distance (m) from the focus to the nearest point of the tile (approximate: centre distance

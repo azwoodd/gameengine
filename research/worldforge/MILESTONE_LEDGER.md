@@ -86,3 +86,67 @@ Scope and acceptance criteria: [M1B_PROPOSAL.md](M1B_PROPOSAL.md) and the owner'
 | Legacy benchmark stability | 7efae01 | **2 of 3 D3D11 runs crashed** at ~22 s with an uncaught C++ exception (0xe06d7363); see KNOWN_FAILURES (pre-existing engine defect, recorded, not repaired) | minidumps `D:\WorldForge\baseline\reports\BobbinMill-crash-20261211-200702.dmp`, `-200919.dmp` |
 
 Benchmark settings: 1600×900, `--no-vsync`, route `synthetic_rapid_loop`, warm-up 10 s, `--settings D:\WorldForge\baseline\settings.json` (the user's settings untouched). These are RTX 3070 numbers on the legacy synthetic world; they say nothing about GTX 1660 or RTX 3050 class hardware (D-15).
+
+### Runtime integration (WP1–WP5)
+
+- `--worldforge DIR` opt-in mode in `BobbinMill.exe` (`engine/app/WorldForgeRuntime.*`, ~80 lines in `main.cpp`, 4 lines in `World`): canonical cube-sphere tiles streamed around the player (600 m load, 220 m collision priority, 2 workers, bounded queues), drawn with the existing renderer, one static Jolt MeshShape per tile in the existing PhysicsWorld, the existing character, camera and car. Without the option the engine runs exactly the old code path (legacy CTest and benchmark unchanged).
+- World folder: `world.json`, `saves/world.wfsave` (SQLite journal), `config/settings.json` (own settings), `cache/`, `logs/` (`journal.log`, session logs and reports).
+- Brushes: B toggles; 1 Raise, 2 Lower, 3 Flatten, 4 Smooth; `[` `]` radius; hold the left mouse button. Coalesced strokes (T-19), saved in the background.
+- Launcher: `scripts/worldforge/run_worldforge.ps1` (new; existing launchers untouched).
+
+### Defects found by the routes and fixed (all in WorldForge code)
+
+| Defect (evidence) | Fix |
+|---|---|
+| Edits took 0.8–3.1 s to appear: every edit rebuilt the 3×3 block around each changed tile (`A-d3d11.json` before) | Rebuild only the tiles the brush disc reaches plus a one-sample halo (`TileStreamer::invalidate(…, false)`; test `streamer_exact_invalidation_rebuilds_only_the_given_tiles`) |
+| 3 m seam cracks while an edit's tiles were rebuilt at different moments | Edit rebuilds of loaded tiles are staged and swapped together (render and collision in one frame); forced after 250 ms if rebuilds cannot keep up (counted) |
+| Raising ground under the player left the feet 0.58 m inside it for 14 s | Feet lifted onto raised ground on the frame the new tiles apply |
+| A collision check across the face edge missed | Not a gap: a vertical ray exactly through a mesh vertex can miss in Jolt (1.5 % of exact-vertex rays in the collision bench); checks now probe 7 mm from the vertex and still report the exact-vertex ray |
+| Route steps silently skipped | Existing script runner checks zero-width steps only on exact ticks; WorldForge routes give every action a 0.3 s window |
+| One 50–85 ms frame per second | Existing `runtime_status.json` flushed write on the frame thread (pre-existing, P-008); skipped in WorldForge mode only |
+| Test `journal_write_failure_is_surfaced_not_dropped` timing-dependent | Accepts either thread timing, still checks that no accepted op is dropped |
+| Stale objects after restoring the World hook (copy kept old timestamps; layout mismatch between `main.cpp` and `bobbin_runtime`) | Caught before any run; files touched, full dependent rebuild |
+
+### Acceptance results (final build, 2026-12-11)
+
+Routes: `tests/routes_worldforge/` run by `python -B scripts/worldforge/m1b_routes.py --out D:\WorldForge\tests\m1b --backend <b>` (each run guarded: 60 % CPU, 4 GiB job cap, one engine at a time, fresh world). Results: `D:\WorldForge\tests\m1b\<backend>\summary.json` and per-run reports and logs.
+
+| Criterion | D3D11 | D3D12 | Result |
+|---|---|---|---|
+| Opt-in mode; engine unchanged otherwise | runtime CTest 6/6; legacy path code unchanged except the hook (unset by default) | same binary | PASS |
+| Spawn on streamed terrain; collision before the player is released | spawn 0.1 s after activation with the tile's body present | same | PASS |
+| Route checks (A edit/walk/face edge/unload, B restart, D after crash, E soak) | 57/57 | 57/57 | PASS |
+| Edit kinds: single, repeated on one spot, rapid strokes, 4-tile corner, under the player, straddling the face edge, pending while its tiles unload | collision equals canonical heights at every checked point (≤ 1.7 mm) | same | PASS |
+| Terrain never missing under the player | 0 holes, 0 frames with feet below ground in ~23,000 samples per A run; 1 lift (the edit under the player) | same | PASS |
+| Seams (render positions of shared samples, up-to-date tiles) | max 0.029 mm (float32 at ~600 m), 0 transient gaps during edits, 0 forced groups | same | PASS |
+| Real cube-face boundary (face 0 → 2 at lon 45°) | walked across; edits straddling it; collision checked on both sides | same | PASS |
+| Restart without loss | B reopened A's 88 ops with the identical state hash (`e74bba9b…`), open 2.4 ms | 88 ops, `34114263…`, 2.3 ms | PASS |
+| Crash recovery | abrupt exit (77) with op 104 pending; reopened at op 103 with the hash recorded when 103 was accepted (`d2cdb6d9…`); pending op never reported saved; new edits saved after | op 103, `11635bad…` | PASS |
+| Memory stabilises in extended travel (24 × 1.2 km jumps) | loops 2 and 3 identical: 97 tiles, 115.6 MB terrain GPU, 98 bodies; max 102 / 121.6 MB / 103 | same | PASS |
+| No stale result overwrites a newer edit | streamer drops superseded versions (`dropped_stale`); staged groups apply only current versions unless forced (0 forced) | same | PASS |
+
+Note: held strokes are cut by real frame timing, so two runs of the same route produce different op lists (hashes differ between the D3D11 and D3D12 runs); each run's save, restart and recovery are exact.
+
+### Performance (RTX 3070, 1600×900, no vsync, guarded; `scripts/worldforge/m1b_perf.py`)
+
+| | D3D11 A | D3D11 E | D3D12 A | D3D12 E |
+|---|---|---|---|---|
+| Average fps | 360 | 360 | 359 | 359 |
+| Frame p50 / p95 / p99 / max (ms) | 2.48 / 5.31 / 5.35 / 16.4 | 2.46 / 5.33 / 5.54 / 16.5 | 3.14 / 5.06 / 5.31 / 28.8 | 2.88 / 5.05 / 5.27 / 27.1 |
+| Frames > 33 ms | 0 | 0 | 0 | 0 |
+| CPU frame p95 / GPU frame p95 (ms) | 5.31 / 4.57 | 5.32 / 4.58 | 5.06 / 1.11 | 5.05 / 1.10 |
+| Peak commit / working set / GPU local (MB) | 409 / 170 / 224 | 413 / 174 / 223 | 555 / 350 / 237 | 547 / 358 / 235 |
+| Edit to visible = edit to collision (p50 / p95 / max ms) | 45.8 / 81.8 / 87.3 | — | 42.6 / 83.8 / 84.5 | — |
+| Edit to durable (p50 / p95 / max ms) | 29.3 / 37.3 / 43.0 | — | 29.9 / 38.0 / 51.5 | — |
+| Tile mesh build p50 / render + Jolt shape p50 (worker, ms) | 9.1 / 24.9 | 8.8 / 24.3 | 9.0 / 24.7 | 8.9 / 24.4 |
+| GPU upload p50 / p95 / max (frame thread, ms) | 0.44 / 1.01 / 2.69 | 0.33 / 0.86 / 5.44 | 1.53 / 1.84 / 8.57 | 1.53 / 1.79 / 5.52 |
+| WorldForge frame work p95 / max (ms) | 0.073 / 8.1 | 0.070 / 6.8 | 0.072 / 11.1 | 0.072 / 6.9 |
+| Max save queue | 1 | 0 | 1 | 0 |
+
+Collision comparison (`worldforge_collision_bench.exe`, one tile, 16,641 samples): mesh build 24 ms, 515–536 KB, ray 364–390 ns, error ≤ 0.6 mm; heightfield 0.57 ms, 44–47 KB, ray ~450 ns, error 42–65 mm, overlapping neighbours by 66 %. Mesh kept (T-08 outcome). Report `D:\WorldForge\tests\m1b-perf\collision_bench.json`.
+
+Not measured: GTX 1660 / RTX 3050 class hardware (D-15). RTX 3070 figures only.
+
+### Screenshots (actual engine frames)
+
+`research/worldforge/evidence/m1b/`: after the edits (route A) and after a restart (route B), D3D11 and D3D12.

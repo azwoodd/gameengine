@@ -1,0 +1,3401 @@
+{
+ "backend": "d3d11",
+ "runs": {
+  "A": {
+   "exit": 0,
+   "worldforge": {
+    "anchor": {
+     "lat_deg": 20.0,
+     "lon_deg": 44.995
+    },
+    "ground_under_player": {
+     "below_ground": 0,
+     "first_hole": null,
+     "holes": 0,
+     "lifts": 1,
+     "max_penetration_m": 0.0,
+     "samples": 23356
+    },
+    "save": {
+     "accepted": 88,
+     "committed": 88,
+     "committed_hash": "e74bba9bf17cca8f",
+     "error": "",
+     "failed": false,
+     "live_hash": "e74bba9bf17cca8f",
+     "max_queued": 2,
+     "open_ms": 270.312,
+     "opened_hash": "0000000000000000",
+     "opened_ops": 0,
+     "queued": 0,
+     "refused": 0
+    },
+    "stroke": {
+     "blocked_frames": 0,
+     "ops": 73
+    },
+    "tiles": {
+     "built": 518,
+     "dropped_stale": 2,
+     "edit_groups": 76,
+     "forced_groups": 0,
+     "gpu_bytes": 108470544,
+     "loaded": 91,
+     "max_gpu_bytes": 122774352,
+     "max_loaded": 103,
+     "max_results": 1,
+     "max_waiting": 85,
+     "replaced": 196,
+     "seam_max_gap_m": 2.9206289747479378e-05,
+     "seam_pairs": 158984,
+     "seam_transient_max_gap_m": 0.0,
+     "unloaded": 229,
+     "uploads": 516
+    },
+    "timing_ms": {
+     "body_add": {
+      "max": 0.0613,
+      "mean": 0.0027682170542635714,
+      "n": 516,
+      "p50": 0.0024,
+      "p95": 0.0039
+     },
+     "edit_to_collision": {
+      "max": 82.5825,
+      "mean": 56.94106103896104,
+      "n": 77,
+      "p50": 46.0541,
+      "p95": 80.8585
+     },
+     "edit_to_durable": {
+      "max": 410.0219,
+      "mean": 36.42587386363637,
+      "n": 88,
+      "p50": 30.2963,
+      "p95": 43.9595
+     },
+     "edit_to_visible": {
+      "max": 82.5825,
+      "mean": 56.94106103896104,
+      "n": 77,
+      "p50": 46.0541,
+      "p95": 80.8585
+     },
+     "gpu_upload": {
+      "max": 1.7743,
+      "mean": 0.4411536821705427,
+      "n": 516,
+      "p50": 0.3448,
+      "p95": 0.8891
+     },
+     "tile_mesh_build": {
+      "max": 13.76,
+      "mean": 9.06580639534885,
+      "n": 516,
+      "p50": 9.0077,
+      "p95": 9.4795
+     },
+     "tile_render_and_shape_build": {
+      "max": 28.9424,
+      "mean": 24.96396937984498,
+      "n": 516,
+      "p50": 24.8864,
+      "p95": 26.2947
+     },
+     "worldforge_frame": {
+      "max": 8.3639,
+      "mean": 0.09553936388508931,
+      "n": 23392,
+      "p50": 0.0661,
+      "p95": 0.083
+     }
+    },
+    "track": [
+     {
+      "bodies": 0,
+      "focus": [
+       0.0,
+       166.118,
+       0.0
+      ],
+      "gpu_bytes": 0,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 6,
+      "results": 0,
+      "t": 1e-07,
+      "tiles": 0,
+      "waiting": 84,
+      "wanted": 92
+     },
+     {
+      "bodies": 57,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 66751104,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 1.0012707,
+      "tiles": 56,
+      "waiting": 26,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 2.0070752,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 3.0123055,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 4.0178669000000005,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 5.023389400000001,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 6.0289203,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 7.0344541000000005,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 8.039995600000001,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 1,
+      "queued": 0,
+      "results": 0,
+      "t": 9.0455579,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 10.051086900000001,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 11.056611400000001,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 1,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 12.0566217,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 13.062137,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 2,
+      "journal_queued": 1,
+      "queued": 1,
+      "results": 0,
+      "t": 14.067693400000001,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 15.073206500000001,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 16.078825199999997,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 1,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 17.0843238,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 18.0843308,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.17057397000679,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 19.0905953,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.75276037693212,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 20.095368,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.75276037693212,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 21.1008756,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.75276037693212,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 22.1064431,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.75276037693212,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 23.111965599999998,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0006598949548788369,
+       165.75276037693212,
+       -0.000982019235379994
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 24.1428241,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 68,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 79862928,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 25.145289,
+      "tiles": 67,
+      "waiting": 25,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 26.1507915,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 27.1563406,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 28.156348899999998,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 29.1618732,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 30.1674048,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 31.1674053,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 32.1729325,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 33.1729769,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 34.178474699999995,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 35.1839911,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 36.1895309,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 37.1950657,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 38.2006083,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 39.2061602,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 40.2116624,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 41.2116644,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       470.0,
+       119.44907255396247,
+       0.0
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 42.2172111,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2054247008855,
+       119.25625367784684,
+       -0.03186244750395417
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 43.222737,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.20646039551684,
+       119.24235049536853,
+       -0.11128654455387732
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 44.228270099999996,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2090657915587,
+       119.22894206303371,
+       -0.18790050865936792
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 45.2338445,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2118045492757,
+       119.21556571859489,
+       -0.2627649828136782
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 46.2393612,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2141074354472,
+       119.20198356701725,
+       -0.33638643546873936
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 47.2448979,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2160150984396,
+       119.18870908681733,
+       -0.409096991919796
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 48.2504486,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2151067731711,
+       119.17311411639955,
+       -0.4796207461404265
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 49.2559738,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.21769666695764,
+       119.1587290573591,
+       -0.5492752850113902
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 50.2615165,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2195165256562,
+       119.14476571827528,
+       -0.6172179485220113
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 51.2615438,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2205846558736,
+       119.13139134927037,
+       -0.6842238522440311
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 52.267220099999996,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.22241153318987,
+       119.1182022750399,
+       -0.7484019313124008
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 53.2725739,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.223932746798,
+       119.1050246276579,
+       -0.8128692189638969
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 54.272636999999996,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.22603302400785,
+       119.09167125920733,
+       -0.8768215374257124
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 55.278102,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       471.2280959242963,
+       119.0789649973422,
+       -0.941079812731914
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 56.2839926,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 102,
+      "focus": [
+       474.017033876533,
+       118.61240390975854,
+       -1.508095499328192
+      ],
+      "gpu_bytes": 120390384,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 57.284138999999996,
+      "tiles": 101,
+      "waiting": 0,
+      "wanted": 101
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       479.4167819634623,
+       117.75212638926587,
+       -1.4558889271829685
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 58.2891633,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 102,
+      "focus": [
+       484.81653005039163,
+       116.4333707458236,
+       -1.4036823550377449
+      ],
+      "gpu_bytes": 120390384,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 59.289309599999996,
+      "tiles": 101,
+      "waiting": 0,
+      "wanted": 101
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       490.3062739387698,
+       115.68452124026498,
+       -1.3506056733567675
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 60.2948654,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 104,
+      "focus": [
+       495.7060220256991,
+       115.41028527830622,
+       -1.298399101211544
+      ],
+      "gpu_bytes": 122774352,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 61.3003187,
+      "tiles": 103,
+      "waiting": 0,
+      "wanted": 103
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       501.0905754134602,
+       115.57723318037006,
+       -1.2846867838197795
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 62.3058614,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 103,
+      "focus": [
+       506.5704802737183,
+       115.72358795172022,
+       -1.263103714249155
+      ],
+      "gpu_bytes": 121582368,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 63.3113976,
+      "tiles": 102,
+      "waiting": 0,
+      "wanted": 102
+     },
+     {
+      "bodies": 101,
+      "focus": [
+       511.9701979622788,
+       115.33190609221765,
+       -1.2078462376157404
+      ],
+      "gpu_bytes": 119198400,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 64.31693379999999,
+      "tiles": 100,
+      "waiting": 0,
+      "wanted": 100
+     },
+     {
+      "bodies": 102,
+      "focus": [
+       517.3560448453374,
+       115.33541976542165,
+       -1.1864562398041016
+      ],
+      "gpu_bytes": 120390384,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 65.3169358,
+      "tiles": 101,
+      "waiting": 0,
+      "wanted": 101
+     },
+     {
+      "bodies": 102,
+      "focus": [
+       522.682270304913,
+       115.75541715252166,
+       -1.2471244483240298
+      ],
+      "gpu_bytes": 120390384,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 66.32234689999999,
+      "tiles": 101,
+      "waiting": 0,
+      "wanted": 101
+     },
+     {
+      "bodies": 100,
+      "focus": [
+       528.1597897649355,
+       115.63171998368762,
+       -1.2293711970523873
+      ],
+      "gpu_bytes": 118006416,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 67.3278941,
+      "tiles": 99,
+      "waiting": 0,
+      "wanted": 99
+     },
+     {
+      "bodies": 100,
+      "focus": [
+       533.4929498598523,
+       115.9668917907793,
+       -1.2890854879187827
+      ],
+      "gpu_bytes": 118006416,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 68.33342619999999,
+      "tiles": 99,
+      "waiting": 0,
+      "wanted": 99
+     },
+     {
+      "bodies": 100,
+      "focus": [
+       538.6127271444149,
+       117.12480690334178,
+       -1.5330869740246271
+      ],
+      "gpu_bytes": 118006416,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 69.3334266,
+      "tiles": 99,
+      "waiting": 0,
+      "wanted": 99
+     },
+     {
+      "bodies": 101,
+      "focus": [
+       543.870111511702,
+       117.96852513872273,
+       -1.5952748814197548
+      ],
+      "gpu_bytes": 119198400,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 70.3389574,
+      "tiles": 100,
+      "waiting": 0,
+      "wanted": 100
+     },
+     {
+      "bodies": 101,
+      "focus": [
+       549.3121472612567,
+       118.47174178160913,
+       -1.586635987572663
+      ],
+      "gpu_bytes": 119198400,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 71.3444964,
+      "tiles": 100,
+      "waiting": 0,
+      "wanted": 100
+     },
+     {
+      "bodies": 101,
+      "focus": [
+       554.5476429328866,
+       119.34942542486078,
+       -1.6577378655420034
+      ],
+      "gpu_bytes": 119198400,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 72.35000899999999,
+      "tiles": 100,
+      "waiting": 0,
+      "wanted": 100
+     },
+     {
+      "bodies": 100,
+      "focus": [
+       559.8330587611146,
+       119.99678362828399,
+       -1.669579228728253
+      ],
+      "gpu_bytes": 118006416,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 73.3555677,
+      "tiles": 99,
+      "waiting": 0,
+      "wanted": 99
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       565.3213056564874,
+       119.69008798057166,
+       -1.541089119265962
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 74.3611,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       570.7197738826818,
+       119.02821560388384,
+       -1.4124606706827763
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 75.36665509999999,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       576.1182421088762,
+       117.74126154368696,
+       -1.2838322220995906
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 76.37217659999999,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 100,
+      "focus": [
+       581.6066848055071,
+       117.41843290508677,
+       -1.1530599660400185
+      ],
+      "gpu_bytes": 118006416,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 77.37771109999998,
+      "tiles": 99,
+      "waiting": 0,
+      "wanted": 99
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       586.3717897251792,
+       117.14489270836475,
+       -1.0433060361174284
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 78.38326269999999,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       586.4650149755103,
+       117.14786724142596,
+       -1.042235712196998
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 79.38879179999999,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       586.4650149755103,
+       117.14786724142596,
+       -1.042235712196998
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 80.38879829999999,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       586.4650149755103,
+       117.14786724142596,
+       -1.042235712196998
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 2,
+      "journal_queued": 1,
+      "queued": 2,
+      "results": 0,
+      "t": 81.3943281,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       586.4650149755103,
+       117.14786724142596,
+       -1.042235712196998
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 82.39986599999999,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 99,
+      "focus": [
+       586.4650149755103,
+       117.14786724142596,
+       -1.042235712196998
+      ],
+      "gpu_bytes": 116814432,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 83.40538439999999,
+      "tiles": 98,
+      "waiting": 0,
+      "wanted": 98
+     },
+     {
+      "bodies": 21,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 23839680,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 84.4109223,
+      "tiles": 20,
+      "waiting": 65,
+      "wanted": 95
+     },
+     {
+      "bodies": 81,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 95358720,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 85.4164878,
+      "tiles": 80,
+      "waiting": 5,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 86.4220046,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 87.4275438,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 88.43309179999999,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 89.4386304,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 90.43864269999999,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 91.44414719999999,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 92.44995479999999,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 93.4552985,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 94.46075649999999,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 95.4662975,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 96.47183779999999,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 97.47736579999999,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 98.4829171,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 99.48845719999998,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 100.4939783,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 101.4995228,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 102.5050546,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 103.5105955,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 96,
+      "focus": [
+       -900.0,
+       103.50376584678888,
+       0.0
+      ],
+      "gpu_bytes": 113238480,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 104.5161467,
+      "tiles": 95,
+      "waiting": 0,
+      "wanted": 95
+     },
+     {
+      "bodies": 31,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 35759520,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 105.5216753,
+      "tiles": 30,
+      "waiting": 51,
+      "wanted": 91
+     },
+     {
+      "bodies": 91,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 107278560,
+      "in_flight": 1,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 106.5272205,
+      "tiles": 90,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 107.5327488,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 108.53276299999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 109.53829309999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 110.5438102,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 111.5493319,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 112.54933609999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 113.55486409999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 114.560391,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 115.56594809999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 116.57147559999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 117.577023,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 118.58255949999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 119.58809969999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 120.59365369999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 121.5991777,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 122.6047038,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 123.61024649999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 124.61615199999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 125.62131919999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 126.6269007,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 127.63242269999999,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 128.63792639999997,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     },
+     {
+      "bodies": 92,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 108470544,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 129.63798329999997,
+      "tiles": 91,
+      "waiting": 0,
+      "wanted": 91
+     }
+    ],
+    "world": "synthetic-m1b"
+   }
+  },
+  "B": {
+   "exit": 0,
+   "worldforge": {
+    "anchor": {
+     "lat_deg": 20.0,
+     "lon_deg": 44.995
+    },
+    "ground_under_player": {
+     "below_ground": 0,
+     "first_hole": null,
+     "holes": 0,
+     "lifts": 0,
+     "max_penetration_m": 0.0,
+     "samples": 6100
+    },
+    "save": {
+     "accepted": 88,
+     "committed": 88,
+     "committed_hash": "e74bba9bf17cca8f",
+     "error": "",
+     "failed": false,
+     "live_hash": "e74bba9bf17cca8f",
+     "max_queued": 0,
+     "open_ms": 2.3527,
+     "opened_hash": "e74bba9bf17cca8f",
+     "opened_ops": 88,
+     "queued": 0,
+     "refused": 0
+    },
+    "stroke": {
+     "blocked_frames": 0,
+     "ops": 0
+    },
+    "tiles": {
+     "built": 138,
+     "dropped_stale": 0,
+     "edit_groups": 0,
+     "forced_groups": 0,
+     "gpu_bytes": 115622448,
+     "loaded": 97,
+     "max_gpu_bytes": 115622448,
+     "max_loaded": 97,
+     "max_results": 1,
+     "max_waiting": 84,
+     "replaced": 0,
+     "seam_max_gap_m": 2.9206289747479378e-05,
+     "seam_pairs": 32220,
+     "seam_transient_max_gap_m": 0.0,
+     "unloaded": 41,
+     "uploads": 138
+    },
+    "timing_ms": {
+     "body_add": {
+      "max": 0.0107,
+      "mean": 0.0025971014492753622,
+      "n": 138,
+      "p50": 0.0024,
+      "p95": 0.0034
+     },
+     "edit_to_collision": {
+      "n": 0
+     },
+     "edit_to_durable": {
+      "n": 0
+     },
+     "edit_to_visible": {
+      "n": 0
+     },
+     "gpu_upload": {
+      "max": 1.3532,
+      "mean": 0.3613956521739131,
+      "n": 138,
+      "p50": 0.3138,
+      "p95": 0.6519
+     },
+     "tile_mesh_build": {
+      "max": 10.7555,
+      "mean": 9.060540579710143,
+      "n": 138,
+      "p50": 8.999,
+      "p95": 9.5411
+     },
+     "tile_render_and_shape_build": {
+      "max": 27.1183,
+      "mean": 24.735536956521745,
+      "n": 138,
+      "p50": 24.6549,
+      "p95": 25.6005
+     },
+     "worldforge_frame": {
+      "max": 3.9757,
+      "mean": 0.07763930966792021,
+      "n": 6113,
+      "p50": 0.0644,
+      "p95": 0.0724
+     }
+    },
+    "track": [
+     {
+      "bodies": 0,
+      "focus": [
+       0.0,
+       166.628,
+       0.0
+      ],
+      "gpu_bytes": 0,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 6,
+      "results": 0,
+      "t": 1e-07,
+      "tiles": 0,
+      "waiting": 84,
+      "wanted": 92
+     },
+     {
+      "bodies": 59,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 69135072,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 1.0046037,
+      "tiles": 58,
+      "waiting": 24,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 2.0104619,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 3.0156825,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 4.021207899999999,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 5.026733,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 6.0267553,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 7.0322844,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 8.037799999999999,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 9.1281881,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 56,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 65559120,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 10.132215399999998,
+      "tiles": 55,
+      "waiting": 32,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 11.137759099999998,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 12.143284399999999,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 13.1488363,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 14.1543692,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 15.159903499999999,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 16.165443099999997,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 17.171006,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 18.176522,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 19.1820702,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 20.1875838,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 21.1931257,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 22.198666,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 23.204211599999997,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 24.2097364,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 25.215277699999998,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 26.2208141,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 27.2263447,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 28.2318842,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 29.237430699999997,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 30.2429569,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 31.2485017,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 32.2540326,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     },
+     {
+      "bodies": 98,
+      "focus": [
+       600.0,
+       122.90537035763263,
+       10.0
+      ],
+      "gpu_bytes": 115622448,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 33.2540392,
+      "tiles": 97,
+      "waiting": 0,
+      "wanted": 97
+     }
+    ],
+    "world": "synthetic-m1b"
+   }
+  },
+  "C": {
+   "exit": 77,
+   "report_written": false,
+   "accepted_before": 88
+  },
+  "D": {
+   "exit": 0,
+   "worldforge": {
+    "anchor": {
+     "lat_deg": 20.0,
+     "lon_deg": 44.995
+    },
+    "ground_under_player": {
+     "below_ground": 0,
+     "first_hole": null,
+     "holes": 0,
+     "lifts": 0,
+     "max_penetration_m": 0.0,
+     "samples": 2150
+    },
+    "save": {
+     "accepted": 104,
+     "committed": 104,
+     "committed_hash": "c9f333735d32f483",
+     "error": "",
+     "failed": false,
+     "live_hash": "c9f333735d32f483",
+     "max_queued": 1,
+     "open_ms": 10.5316,
+     "opened_hash": "d2cdb6d97a6324e1",
+     "opened_ops": 103,
+     "queued": 0,
+     "refused": 0
+    },
+    "stroke": {
+     "blocked_frames": 0,
+     "ops": 0
+    },
+    "tiles": {
+     "built": 95,
+     "dropped_stale": 0,
+     "edit_groups": 1,
+     "forced_groups": 0,
+     "gpu_bytes": 109662528,
+     "loaded": 92,
+     "max_gpu_bytes": 109662528,
+     "max_loaded": 92,
+     "max_results": 1,
+     "max_waiting": 84,
+     "replaced": 3,
+     "seam_max_gap_m": 2.79252220379402e-05,
+     "seam_pairs": 22210,
+     "seam_transient_max_gap_m": 0.0,
+     "unloaded": 0,
+     "uploads": 95
+    },
+    "timing_ms": {
+     "body_add": {
+      "max": 0.0088,
+      "mean": 0.002595789473684211,
+      "n": 95,
+      "p50": 0.0025,
+      "p95": 0.0039
+     },
+     "edit_to_collision": {
+      "max": 80.6027,
+      "mean": 80.6027,
+      "n": 1,
+      "p50": 80.6027,
+      "p95": 80.6027
+     },
+     "edit_to_durable": {
+      "max": 59.5956,
+      "mean": 59.5956,
+      "n": 1,
+      "p50": 59.5956,
+      "p95": 59.5956
+     },
+     "edit_to_visible": {
+      "max": 80.6027,
+      "mean": 80.6027,
+      "n": 1,
+      "p50": 80.6027,
+      "p95": 80.6027
+     },
+     "gpu_upload": {
+      "max": 1.0012,
+      "mean": 0.36315052631578953,
+      "n": 95,
+      "p50": 0.3247,
+      "p95": 0.6186
+     },
+     "tile_mesh_build": {
+      "max": 10.0077,
+      "mean": 9.081390526315785,
+      "n": 95,
+      "p50": 9.0221,
+      "p95": 9.5022
+     },
+     "tile_render_and_shape_build": {
+      "max": 26.7897,
+      "mean": 24.95165473684209,
+      "n": 95,
+      "p50": 24.8624,
+      "p95": 25.97
+     },
+     "worldforge_frame": {
+      "max": 3.7123,
+      "mean": 0.09318020351526372,
+      "n": 2162,
+      "p50": 0.067,
+      "p95": 0.0845
+     }
+    },
+    "track": [
+     {
+      "bodies": 0,
+      "focus": [
+       0.0,
+       166.628,
+       0.0
+      ],
+      "gpu_bytes": 0,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 6,
+      "results": 0,
+      "t": 1e-07,
+      "tiles": 0,
+      "waiting": 84,
+      "wanted": 92
+     },
+     {
+      "bodies": 59,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 69135072,
+      "in_flight": 2,
+      "journal_queued": 0,
+      "queued": 8,
+      "results": 0,
+      "t": 1.0003947,
+      "tiles": 58,
+      "waiting": 24,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 2.0055693,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 3.0111002,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 4.0111012,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 5.0166329,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 6.0221631,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 7.0276883,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 8.0332404,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 2,
+      "journal_queued": 1,
+      "queued": 1,
+      "results": 0,
+      "t": 9.0387923,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 10.0443162,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     },
+     {
+      "bodies": 93,
+      "focus": [
+       -0.0012635254533961415,
+       165.75268773727305,
+       -0.0008766650571487844
+      ],
+      "gpu_bytes": 109662528,
+      "in_flight": 0,
+      "journal_queued": 0,
+      "queued": 0,
+      "results": 0,
+      "t": 11.0498503,
+      "tiles": 92,
+      "waiting": 0,
+      "wanted": 92
+     }
+    ],
+    "world": "synthetic-m1b"
+   }
+  },
+  "E": {
+   "exit": 0,
+   "tiles": {
+    "built": 1733,
+    "dropped_stale": 0,
+    "edit_groups": 0,
+    "forced_groups": 0,
+    "gpu_bytes": 115622448,
+    "loaded": 97,
+    "max_gpu_bytes": 121582368,
+    "max_loaded": 102,
+    "max_results": 1,
+    "max_waiting": 84,
+    "replaced": 0,
+    "seam_max_gap_m": 2.9206289747479378e-05,
+    "seam_pairs": 418909,
+    "seam_transient_max_gap_m": 0.0,
+    "unloaded": 1636,
+    "uploads": 1733
+   }
+  }
+ },
+ "restart_identical": true,
+ "crash_recovery": {
+  "opened_ops": 103,
+  "opened_hash": "d2cdb6d97a6324e1",
+  "hash_when_accepted": "d2cdb6d97a6324e1",
+  "ops_accepted_before_crash": 104
+ },
+ "soak": {
+  "loop2": {
+   "bodies": 98,
+   "focus": [
+    0.0,
+    165.75294873416425,
+    0.0
+   ],
+   "gpu_bytes": 115622448,
+   "in_flight": 0,
+   "journal_queued": 0,
+   "queued": 0,
+   "results": 0,
+   "t": 193.9846458,
+   "tiles": 97,
+   "waiting": 0,
+   "wanted": 97
+  },
+  "loop3": {
+   "bodies": 98,
+   "focus": [
+    0.0,
+    165.75294873416425,
+    0.0
+   ],
+   "gpu_bytes": 115622448,
+   "in_flight": 0,
+   "journal_queued": 0,
+   "queued": 0,
+   "results": 0,
+   "t": 290.4772939,
+   "tiles": 97,
+   "waiting": 0,
+   "wanted": 97
+  },
+  "max_tiles": 102,
+  "max_gpu_bytes": 121582368,
+  "max_bodies": 103
+ },
+ "problems": [],
+ "result": "PASS"
+}

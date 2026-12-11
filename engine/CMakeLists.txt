@@ -40,8 +40,8 @@ if(TARGET volk::volk_headers)
   target_link_libraries(bobbin_runtime PRIVATE volk::volk_headers)  # Vulkan memory-budget/driver queries
 endif()
 
-add_executable(BobbinMill app/main.cpp)
-target_link_libraries(BobbinMill PRIVATE bobbin_runtime)
+add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp)  # WorldForge: opt-in (--worldforge)
+target_link_libraries(BobbinMill PRIVATE bobbin_runtime bobbin_forge)
 # the six built-in window rooms, next to the executable
 add_custom_command(TARGET BobbinMill POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../blender_addon/textures/window"
@@ -75,3 +75,7 @@ add_test(NAME studio_catalogue_tests COMMAND studio_catalogue_tests)
 add_executable(BobbinMillExplorer studio/explorer_main.cpp)
 target_link_libraries(BobbinMillExplorer PRIVATE bobbin_runtime)
 target_include_directories(BobbinMillExplorer PRIVATE "${BOBBIN_TP}/stb")  # V1.5: --screenshot evidence
+
+# WorldForge M1b measurement (not a test): terrain collision, mesh versus heightfield. Physics is unchanged.
+add_executable(worldforge_collision_bench ../tests/native/worldforge_collision_bench.cpp)
+target_link_libraries(worldforge_collision_bench PRIVATE bobbin_runtime bobbin_forge)

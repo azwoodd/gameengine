@@ -296,6 +296,7 @@ void World::update(const DVec3& focus, const Vec3& velocity, std::uint64_t frame
 
 bool World::collision_ready(const DVec3& p, float radius) const {
     if (!rev_) return false;
+    if (external_collision_ready && !external_collision_ready(p, radius)) return false;
     std::vector<std::uint64_t> cells;
     cells_in_radius(p.x, p.z, radius, cells);
     for (auto key : cells) {

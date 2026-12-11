@@ -81,6 +81,9 @@ public:
     bool has_preview(std::uint32_t placement) const { return placement < state_.size() && state_[placement].has_preview; }
     std::uint32_t placement_body(std::uint32_t placement) const;
     std::function<bool(std::uint32_t placement)> visibility_filter;  // false = do not draw (portals)
+    // WorldForge (M1b, opt-in): collision owned outside the revision (canonical terrain tiles). When set,
+    // collision near p is ready only if this also returns true. Unset (the default) changes nothing.
+    std::function<bool(const DVec3& p, float radius)> external_collision_ready;
     std::uint32_t highlight = 0xffffffffu;
     WindowPictures window_pictures;  // V1.5: pictures chosen per window in the engine
     // V1.5 Studio: staged copies, drawn (tinted) as extra instances of a placement; not pickable, no collision.

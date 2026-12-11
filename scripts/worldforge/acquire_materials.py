@@ -55,7 +55,7 @@ def main():
     ap.add_argument("--report", type=Path, required=True)
     a = ap.parse_args()
 
-    starter = json.loads((ROOT / "assets/starter_materials.json").read_text())["materials"]
+    starter = json.loads((ROOT / "assets/starter_materials.json").read_text(encoding="utf-8"))["materials"]
     report = {"materials": [], "downloaded_bytes": 0, "copied_bytes": 0, "failures": []}
     for m in starter:
         files = [f for f in (m.get("files") or {}).values() if f]
@@ -68,7 +68,7 @@ def main():
         if not rec_path.is_file():
             entry["status"] = "no provider record in this worktree: skipped (not verifiable)"
             continue
-        record = json.loads(rec_path.read_text())
+        record = json.loads(rec_path.read_text(encoding="utf-8"))
         entry["asset"] = record.get("info", {}).get("name")
         exp = expected_files(record)
         for rel in files:
@@ -117,7 +117,7 @@ def main():
                 item["status"] = "OK"
         print(f"{name}: " + ", ".join(i.get("source", i.get("status", "?")).split(" from ")[0] for i in entry["files"]))
     a.report.parent.mkdir(parents=True, exist_ok=True)
-    a.report.write_text(json.dumps(report, indent=1))
+    a.report.write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(f"copied {report['copied_bytes']} B, downloaded {report['downloaded_bytes']} B, failures {len(report['failures'])}")
     return 1 if report["failures"] else 0
 

@@ -1,0 +1,8 @@
+{"description": "WorldForge M1b route C (crash): continuous brush strokes; the process exits abruptly (code 77, no flush, no destructors) once 15 more ops are durable, with later ops still pending.",
+ "note": "Action steps have a 0.3 s window (t1): the engine checks steps once per rendered frame against simulation time, so a zero-width step is skipped when a frame advances two ticks.",
+ "steps": [
+  {"t0": 8.0, "action": "wf crash_after 15", "t1": 8.3},
+  {"t0": 8.1, "action": "wf stroke raise -40 20 40 20 6 6", "t1": 8.4},
+  {"t0": 14.5, "action": "wf stroke lower -40 30 40 30 6 6", "t1": 14.8},
+  {"t0": 21.0, "action": "wf stroke smooth -40 25 40 25 6 9", "t1": 21.3}
+ ]}

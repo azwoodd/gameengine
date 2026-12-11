@@ -1,0 +1,16 @@
+{"description": "WorldForge M1b route B (restart after route A): the saved edits load, collision equals the canonical heights at the edited places near the spawn, across the face edge and at the edit that was pending while its tiles unloaded.",
+ "note": "Action steps have a 0.3 s window (t1): the engine checks steps once per rendered frame against simulation time, so a zero-width step is skipped when a frame advances two ticks.",
+ "steps": [
+  {"t0": 8.0, "action": "wf expect_consistent", "t1": 8.3},
+  {"t0": 8.2, "action": "wf expect_ops_ge 1", "t1": 8.5},
+  {"t0": 8.4, "action": "wf expect_player_on_ground 0.3", "t1": 8.7},
+  {"t0": 9.0, "action": "wf expect_ground xz:14,-14 0.02", "t1": 9.3},
+  {"t0": 9.2, "action": "wf expect_ground corner:70,-70 0.02", "t1": 9.5},
+  {"t0": 9.4, "action": "wf expect_ground xz:0,-30 0.02", "t1": 9.7},
+  {"t0": 10.0, "action": "travel 600 10", "t1": 10.3},
+  {"t0": 30.0, "action": "expect arrived 600 10 4", "t1": 30.3},
+  {"t0": 30.5, "action": "wf expect_ground xz:600,30 0.02", "t1": 30.8},
+  {"t0": 30.7, "action": "wf expect_ground geo:20,45 0.02", "t1": 31.0},
+  {"t0": 31.0, "action": "wf expect_consistent", "t1": 31.3},
+  {"t0": 32.0, "action": "wf expect_saved", "t1": 32.3}
+ ]}
