@@ -2,6 +2,14 @@
 
 Exact measured values only. Heavy logs stay local (path + SHA-256); compact summaries here.
 
+## M2 offline development, 2026-12-12
+
+[Integrated checks](M2_OFFLINE_CHECKS.md#integrated-checks) passed after the earlier standalone stage below.
+
+Base 42d5dd0. Guarded standalone checks on proposed changes passed (6 lattice, 4 elevation, 7 acquisition and inventory). See [offline evidence](M2_OFFLINE_CHECKS.md). Pending integrated build, live data, production bake, runtime integration and acceptance. M2 remains open.
+
+## Historical readiness checks
+
 | Test / check | Commit | Environment | Command | Timestamp | Expected | Actual | Result | Artifact |
 |---|---|---|---|---|---|---|---|---|
 | Guard self-test | b3b4384 | Win 11, dev shell | `python -B scripts/guard_selftest.py` | 2026-12-11 14:58 | PASS | PASS | PASS | Haiku session log (not kept) |

@@ -1,6 +1,6 @@
-# S1 — Region data pipeline (`geo_worker` extension)
+# S1 — Region data pipeline (`tools/worldforge_bake`)
 
-Status: Proposed. Detailed now; implemented in M2. No downloads before owner approval of each request (file, source, size, licence).
+Status: M2 in progress. D-19 and D-20 govern scope. Historical design suggestions below defer to M2_PROPOSAL and M2_DATA_REQUEST.
 
 ## Purpose and what the player experiences
 
@@ -32,7 +32,7 @@ Real Earth landforms (valleys, fells, lakes, becks) under a world with no modern
 
 ## Integration points
 
-- New subpackage `geo_worker/forge/` (bake), reusing `provenance.py`, `deps.py` style and manifest patterns. Existing modules are not modified.
+- Separate tool `tools/worldforge_bake/` (D-19), reusing `provenance.py`, `deps.py` style and manifest patterns. Existing modules are not modified.
 - `forge_cli` (C++ tool from `engine/forge/`) for sample coordinates and tile keys.
 - Output to the WorldForge data directory (D-02), never under the Manchester work folders.
 - Python dependencies: prefer the standard library + NumPy (if already present; to verify in M2). GDAL/rasterio are not required by this design. Any new dependency needs a licence review.

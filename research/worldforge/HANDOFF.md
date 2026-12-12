@@ -104,9 +104,9 @@ python -B scripts\guard.py --timeout 3000 --memory-mib 4096 -- "<python.exe>" -B
   - The owner finds the synthetic terrain too uniformly bumpy; M2 addresses this.
 - **M2** (real Loweswater terrain): **approved (D-19)**. Read `M2_PROPOSAL.md`, including §8 terrain realism, §9 water data and §10 playability. Then read `M2_DATA_REQUEST.md`.
   - **Download approval:** the owner **approved downloads 1–9 and optional O1** on 2026-12-11.
-  - **Nothing has been downloaded yet.**
+  - Acquisition is underway. Check the manifest and [current state](CURRENT_STATE.md) before resuming. WP1 fixture checks have passed on the integrated bridge.
 
-## 6. Next steps for M2 (in order)
+## 6. M2 acquisition and implementation reference (original sequence, see CURRENT_STATE for progress)
 
 1. **Download the approved data, one file at a time:**
    - Write `scripts/worldforge/fetch_m2_data.py`. It downloads into `D:\WorldForge\downloads\m2\<dataset>\`, enforces the size caps listed in `M2_DATA_REQUEST.md`, and records URL, date, size and SHA-256 in `D:\WorldForge\downloads\m2\manifest.json`.
@@ -126,18 +126,18 @@ python -B scripts\guard.py --timeout 3000 --memory-mib 4096 -- "<python.exe>" -B
 3. **WP1:** a `tools/worldforge_bake/` skeleton (a new, separate offline Python tool; **do not** touch `geo_worker`). It enumerates the canonical lattice, writes pack format v1 and its manifest, and has Python ↔ C++ golden tests against the `engine/forge` sample keys.
 4. **WP2–WP6** per `M2_PROPOSAL.md` §4 and §8–§10: geoid correction and smooth resampling; hydrology; canopy de-bias; context-sensitive detail with the three-layer rule (no geometry detail shorter than about 4 m); the runtime `BakedHeight` generator with region blending and pack pinning; a Loweswater world and launch option (the synthetic world stays independently playable); validation against LiDAR; comparison screenshots of smooth, rolling and steep sites; performance against M1b; and the M3 and distant-terrain LOD proposals.
 
-## 7. New owner brief: data-driven environment materials (NOT STARTED)
+## 7. Environment materials and M2
 
-On 2026-12-11 the owner asked for a comprehensive, data-driven terrain and environment material system. This is separate from M2, and **no work has started**.
+D-20 to D-27 apply. Complete M2 alongside read-only inventory and shared field design.
 
 **Inputs:**
-- *BobbinMill Environment Research and Implementation Brief.* The owner said it was attached, but it never reached the previous assistant. **Ask the owner for it**, and read the entire document before changing anything.
+- Master handoff Appendix A supplies the research proposal. Appendix B covers the separate tree prototype.
 - The asset library at `D:\Downloads\environmentassets`, with its catalogue, manifest and coverage report.
 - **Task for you:** catalogue that library yourself (you have the same machine access). Inspect the catalogue, manifest and coverage report, check them against the actual files, and list any missing material categories. Check licences and provenance for every asset family before use. Commercial-safe only.
 
 **Owner requirements:**
 - **Integration:** integrate with the existing engine architecture, world streaming, terrain, the DDS compiler, collision, Studio, Explorer and WorldBuilder. Reuse working systems; do not rewrite them. The research document's algorithms and parameters are proposals to validate, not instructions to replace the architecture.
-- **Separate streams:** provide interfaces for the separately developed Timber Workshop (Blender Asset Factory V0.2.1) and vegetation systems, without interfering with them.
+- **Separate streams:** provide interfaces for the separately developed Timber Workshop (Blender Asset Factory V0.3.0 prototype) and vegetation systems, without interfering with them.
 - **Start with an audit:** audit the repository and establish a clean baseline, then follow the brief's phases and acceptance criteria. Use a separate worktree where necessary.
 - **First demonstration:** a controlled terrain test containing:
   - flat grassland and meadow;
@@ -150,12 +150,10 @@ On 2026-12-11 the owner asked for a comprehensive, data-driven terrain and envir
   - several adjacent streamed tiles.
 
   Show natural transitions, height-based blending, triplanar projection, macro variation and reduced repetition.
-- **Greater Manchester testing:** only after that validation, test against the existing Greater Manchester world, **without overwriting or damaging Castlefield's authored content**.
+- Manchester and Castlefield originals remain protected. Any later test copy and target branch require owner approval.
 - **Measurement:** keep DX11 and DX12 working, and keep the resource guards. At each milestone, record visual results, GPU timings, RAM, VRAM and regression results.
 
-**Questions for the owner before starting:**
-- **Which branch or worktree?** This work touches the shared engine and the Manchester and Castlefield world, not only WorldForge. Earlier WorldForge rules said not to use Manchester or Castlefield as a test environment; this brief explicitly allows testing against Greater Manchester after validation. Ask which base branch and worktree to use (for example a new worktree from `claude/bobbin-v1.4`, or from `worldforge/main`).
-- **Order:** should this run before, after or alongside M2? Both are heavy GPU and build work, and only one heavy job may run at a time.
+**Integration:** Use the existing WorldForge checkout. Shared environment implementation branch and scope require a later owner decision.
 - **Overlap:** M2 §8 already plans terrain classes (grassland, valley floor, steep, rock and scree, woodland, channels and banks, wet ground). These are a natural source of material weights for this system. Keep the two compatible: classes and masks from the bake, materials in this system.
 
 **Existing material work to reuse:**
@@ -169,10 +167,8 @@ Inspect these before designing anything.
 
 1. `cd C:\Users\Work\.codex\worktrees\worldforge\gameengine`, then `git status -sb` and `git log --oneline -5`. Confirm HEAD matches `origin/worldforge/main` and the tree is clean.
 2. Read `CURRENT_STATE.md`, this handoff, `M2_PROPOSAL.md` and `M2_DATA_REQUEST.md`.
-3. Ask the owner two questions:
-   - Should M2 downloads and the environment brief run in order, and which comes first?
-   - Which branch or worktree should the environment work use? Also ask for the research brief document.
-4. Catalogue `D:\Downloads\environmentassets` once the owner says their download has finished. Cataloguing is light work and needs no approval.
+3. Read D-20 through D-27 and M2_OFFLINE_CHECKS. Continue the first incomplete approved M2 task.
+4. Recheck the provisional material inventory when downloads finish.
 5. Keep `CURRENT_STATE.md` and the ledger updated as you go. Commit at checkpoints and fast-forward push at the end of each session.
 
 ## 9. Practical lessons (things that cost time before)

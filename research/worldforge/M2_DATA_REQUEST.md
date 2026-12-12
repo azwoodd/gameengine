@@ -1,6 +1,6 @@
 # M2 — consolidated dataset download approval request (M2-D2)
 
-**Status: awaiting owner approval. Nothing listed here has been downloaded.** The research used only web pages, public bucket listings and HTTP HEAD requests (metadata only), on 2026-12-11. This is a licence summary for the owner's decision, not legal advice.
+**Approved 2026-12-11 for 1-9 plus O1, subject to the listed limits. See D-20.** The research used only web pages, public bucket listings and HTTP HEAD requests (metadata only), on 2026-12-11. This is a licence summary for the owner's decision, not legal advice.
 
 ## Region and extents (M2-D1, approved: Loweswater 2 × 2 km)
 
@@ -22,7 +22,7 @@ Coordinates are in British National Grid (EPSG:27700), with WGS84 converted by p
 | 1 | **Copernicus DEM GLO-30** (Copernicus WorldDEM-30, 2021 release as distributed on AWS; tile objects dated 2022-05-09) | ESA / Copernicus, distributed on the Registry of Open Data on AWS, `s3://copernicus-dem-30m` (no account) | Folder `Copernicus_DSM_COG_10_N54_00_W004_00_DEM/`: `…_DEM.tif` 15 250 864 B; `AUXFILES/…_WBM.tif` (water body mask) 101 862 B; `…_EDM.tif` 146 759 B; `…_FLM.tif` 144 770 B; `…_HEM.tif` (height error) 15 896 861 B; `Copernicus_DSM_10_N54_00_W004_00.xml` 44 711 B; `INFO/eula_F.pdf` 117 522 B (no previews) | **31.7 MB** (listed sizes) | **P**: large-scale landform, lake mask |
 | 2 | **EGM2008 geoid**, 2.5′ grid (NGA), PROJ packaging | `https://cdn.proj.org/us_nga_egm08_25.tif` | That file | **80.6 MB** (80 585 622 B, HEAD) | **P**: converts GLO-30 heights (EGM2008) to WGS84 ellipsoid heights |
 | 3 | **ESA WorldCover 10 m 2021 v200** | ESA, `s3://esa-worldcover` (no account) | `v200/2021/map/ESA_WorldCover_10m_2021_v200_N54W006_Map.tif` | **39.1 MB** (39 101 570 B, listing) | **P**: land-cover mask for canopy correction, water, wetland, bare rock |
-| 4 | **Meta / WRI High Resolution Canopy Height Maps v1** (global, `alsgedi_global_v6_float`) | Meta Data for Good + WRI, `s3://dataforgood-fb-data` (no account) | `forests/v1/alsgedi_global_v6_float/chm/031311031.tif` (quadkey covering the window) 164 740 478 B; cloud mask `…/msk/031311031.tif.msk` 6 126 889 B; imagery-date polygons `…/metadata/031311031.geojson` 38 629 966 B | **209.5 MB** (listing) | **P**: canopy height for removing tree canopy from the surface model |
+| 4 | **Meta / WRI High Resolution Canopy Height Maps v1** (global, `alsgedi_global_v6_float`) | Meta Data for Good + WRI, `s3://dataforgood-fb-data` (no account) | `forests/v1/alsgedi_global_v6_float/chm/031311031.tif` (quadkey selected for the window, southern coverage requires verification) 164 740 478 B; cloud mask `…/msk/031311031.tif.msk` 6 126 889 B; imagery-date polygons `…/metadata/031311031.geojson` 38 629 966 B | **209.5 MB** (listing) | **P**: canopy height for removing tree canopy from the surface model |
 | 5 | **EA LIDAR Composite DTM 1 m, 2022** | Environment Agency, Defra Survey Data Download (`environment.data.gov.uk/survey`) | 5 km tiles NY1020 (= NY12SW: the region and lake) and NY1015 (= NY11NW: steep fell sides and scree to the south) | Not published. Bound: 5 000 × 5 000 × 4 B = 95 MiB per tile uncompressed; **cap 2 × 110 MB** | **V**: height accuracy, roughness statistics, lake and stream checks |
 | 6 | **EA LIDAR Composite first-return DSM 1 m, 2022** | Same portal | Same two tiles | Same bound; **cap 2 × 110 MB** | **V**: measured canopy height (DSM − DTM) to check the canopy correction under Holme Wood |
 | 7 | **OSGM15** geoid (ODN heights) | Ordnance Survey via PROJ, `https://cdn.proj.org/uk_os_OSGM15_GB.tif` | That file | **1.5 MB** (1 540 925 B, HEAD) | **V**: put the LiDAR (ODN) on the same ellipsoid as the bake |
@@ -75,6 +75,6 @@ The landscape we measure is shaped by people. The pipeline uses the data for lan
 | OS Open Rivers | Includes modified and straightened watercourses and drains | Compared with derived streams, with any mismatch explained rather than forced to fit |
 | Lake levels | Loweswater's level is close to natural, but outflow channels in the area are managed; to be checked rather than assumed | The lake level is taken from the measured data, not from records of control structures |
 
-## Decision requested
+## Owner decision
 
-Approve downloads 1–9, and say whether to include optional O1. A partial approval is fine: production items 1–4 are enough to start the bake. Validation items 5–9 are needed before any accuracy or realism claim.
+Items 1-9 and O1 approved. No other canopy key is included. Check M2_OFFLINE_CHECKS.md before relying on the coverage of item 4. Validation items 5–9 are needed before any accuracy or realism claim.

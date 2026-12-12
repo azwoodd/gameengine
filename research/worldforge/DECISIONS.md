@@ -32,6 +32,21 @@ The owner's vault register (`D:\Projects\Aarons Brain\01 Registries\Decision Reg
 | D-18 | 2026-12-11 | **P-005 approved and done**: starter material sets copied read-only from the V1.4 checkout where present, otherwise downloaded from the official Poly Haven URLs in each provider record (CC0); every file verified against the record's size and MD5 (`scripts/worldforge/acquire_materials.py`) | Owner resume instruction |
 | A-12 | 2026-12-11 | The Blender WorldForge Asset Factory (timber species, cuts and yields, future trees, stumps, foliage cards, LODs, GPU wind, the growth → felling → harvesting → processing → crafting → construction lifecycle, custom-dimension materials) is **future product context only**: M1b is not interrupted and does not wait for these assets | Owner resume instruction |
 
+## Owner decisions on 2026-12-12
+
+These decisions supersede conflicting instructions in earlier plans. Source for all entries is Aaron Wood's development authorisation, following the 11 December master handoff.
+
+| ID | Decision | Scope and consequences |
+|---|---|---|
+| D-20 | M2-D2 approved on 2026-12-11 and reaffirmed. Items 1-9 plus O1 under M2_DATA_REQUEST only. D-19 settled D-06. | Retain source, size, licence and attribution limits. Items 1-4 are production inputs. Keep 5-9 and O1 separate for validation. No additional tile or alternative provider without approval. |
+| D-21 | Codex takes engineering ownership from Claude Code. Maintain one authoritative WorldForge checkout on worldforge/main. | Independently research, implement, fix new regressions, measure, document and checkpoint approved scope. Owner gates remain for architecture, design, new downloads or dependencies, cost, protected systems, destructive changes, scope and visual/gameplay sign-off. Guard and Git rules stand. Coordinate with the active downloader and Blender work. |
+| D-22 | Option A. Finish Loweswater M2 alongside a read-only asset catalogue and shared environmental analysis design. | Use tools/worldforge_bake and existing forge geometry. Keep geo_worker, legacy worlds and dependency junction untouched. Refine the environment proposal after M2 before shared renderer work. A separate implementation branch or Manchester test copy still needs explicit approval. |
+| D-23 | Natural reconstruction B with artistic flexibility C. | Use real physical geography and plausible ecosystems with documented uncertainty. Modern crops and fields are evidence of present use. Infer woodland, meadow or wetland from conditions. Players introduce civilisation. |
+| D-24 | Scalable graphics with identical gameplay on every setting. | Stable harvestable sites, physical dimensions, collision, simulation and persistent state are independent of visual quality. Scale representation, cosmetic density, draw distances, lighting, shadows, material detail, atmosphere and water. Benchmark before mapping presets to hardware. D-15 targets remain, RTX 3070 proxy only. |
+| D-25 | A dense, varied forest must support permanent settlement development. | Stable tree identity from seed through sapling, young and mature tree, felling, debranching, processing, stump and root removal, reclamation and recovery. Track dimensions, stock, waste and provenance for custom construction. Extend later to stone and brick. Blender Asset Factory V0.3.0 remains a separate unapproved prototype. |
+| D-26 | Player changes survive streaming, restarts and generator updates. | Future local change records affect catchment drainage, soil, farming, ecology, construction, roads and recovery. Rebuild dependent caches without discarding unrelated edits. Full lifecycle and settlement simulation remain outside M2. |
+| D-27 | Visual references guide evaluation only. | Red Dead Redemption 2 for atmosphere and movement, Kingdom Come Deliverance II for European terrain and settlement fit, Sons of the Forest for interaction, Medieval Dynasty for inhabiting a settlement, Manor Lords for organic development, Flight Simulator for distant continuity. Evaluate geographic character, repetition, motion and ground-level detail with the owner. |
+
 ## Technical architecture (approved by the owner as A-10, 2026-12-11)
 
 Details in [MASTER_PLAN.md](MASTER_PLAN.md) §2.
@@ -72,10 +87,9 @@ Details in [MASTER_PLAN.md](MASTER_PLAN.md) §2.
 | ID | Question | Recommendation | Needed by |
 |---|---|---|---|
 | D-05 | PvE scope and animal sourcing | Wildlife only; decide sourcing at M7; allow "no animals" in the first slice if assets are not ready | M7 |
-| D-06 | First real region and extent | Loweswater, 2 × 2 km near NY 122 212; Ennerdale as alternative | M2 |
 | D-09 | Lore and ruin era | Defer to M5; working assumption: early-industrial remnants (~1890–1930) reclaimed by nature | M5 |
 | D-10 | Reference look: 5–10 photos or places | Owner's own Lake District photos if possible | M3 |
-| D-12 | Proposals P-001…P-005 | Owner has kept them separate and unapproved (A-11) | Any time |
+| D-12 | Proposals P-001 through P-004 | Owner has kept them separate and unapproved (A-11) | Any time |
 | D-13 | Working name | No rush | — |
 | D-14 | May agents write to the vault decision register? | Link-only until the owner says otherwise | Any time |
 | P-006 | T-18 investigated (commit 1360fe6, [P006_MSVC_LOOP_REPORT.md](P006_MSVC_LOOP_REPORT.md)): a minimal reproduction shows /O2 running nested shift-bounded loops 11/12 of the expected iterations; /O1 and /Od are correct; no existing engine code contains the exact pattern. Whether to report it to Microsoft or add a build-time guard is the owner's choice | Report to Microsoft with the minimal reproduction; no engine change | Any time |
@@ -85,4 +99,4 @@ Details in [MASTER_PLAN.md](MASTER_PLAN.md) §2.
 
 ## Superseded
 
-None yet.
+D-19 resolves D-06. D-18 supersedes A-11 for P-005 only. D-20 resolves the M2-D2 approval request.

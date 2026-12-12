@@ -1,6 +1,6 @@
 # M2 proposal — real ground (refined after M1b)
 
-**Status: APPROVED by the owner on 2026-12-11 (D-19), subject to the dataset approval M2-D2 ([M2_DATA_REQUEST.md](M2_DATA_REQUEST.md)). No data has been downloaded. §8–§10 add the owner's terrain-realism, water and playability requirements.** It refines the M2 row of [MASTER_PLAN.md](MASTER_PLAN.md) §4 and §10 using what M1b built and measured ([MILESTONE_LEDGER.md](MILESTONE_LEDGER.md) §M1b).
+**Status: APPROVED by the owner on 2026-12-11 (D-19), with dataset approval M2-D2 recorded in D-20 ([M2_DATA_REQUEST.md](M2_DATA_REQUEST.md)). Check the acquisition manifest before transfers. §8–§10 add the owner's terrain-realism, water and playability requirements.** It refines the M2 row of [MASTER_PLAN.md](MASTER_PLAN.md) §4 and §10 using what M1b built and measured ([MILESTONE_LEDGER.md](MILESTONE_LEDGER.md) §M1b).
 
 ## 1. Goal
 
@@ -13,7 +13,7 @@ The owner sees: launch the WorldForge launcher on a new world, walk real valley 
 | M1b piece | Used by M2 as |
 |---|---|
 | Canonical lattice (level-23 samples, level-16 chunk tiles), exact seams and face edges | The target grid of the bake; no regional grid, no clipping |
-| `BaseHeight` interface and the world's `terrain.generator` field in `world.json` | A second generator `terrain.baked` beside `terrain.synthetic` |
+| `HeightSource` interface and the world's `terrain.generator` field in `world.json` | A second generator `terrain.baked` beside `terrain.synthetic` |
 | Records vs caches (T-04): edits stored as ops on canonical anchors | Edits survive a re-bake; a world pins its bake version (T-06) |
 | TileStreamer, render and collision adapter, brush, journal, launcher | Unchanged |
 | Route harness (`scripts/worldforge/m1b_routes.py`) | Same checks on the real region, plus bake checks |
@@ -22,7 +22,7 @@ The owner sees: launch the WorldForge launcher on a new world, walk real valley 
 
 **In:**
 
-1. **Region.** One region, recommended Loweswater, 2 × 2 km near NY 122 212 (D-06; Ennerdale as the alternative). Owner decision before WP0.
+1. **Region.** One approved region, Loweswater, 2 × 2 km near NY 122 212 (D-19).
 2. **Offline bake in a new tool,** `tools/worldforge_bake/` (Python, offline only, T-07). It does **not** extend the existing `geo_worker`, which carries Manchester modules and a known encoding defect (P-004); keeping it separate avoids touching protected tooling. It produces a versioned baked-height pack:
    - samples on the canonical level-23 lattice, millimetre integers, as the synthetic generator produces;
    - a manifest with dataset versions, hashes, bake parameters and the licence notice;
@@ -35,7 +35,7 @@ The owner sees: launch the WorldForge launcher on a new world, walk real valley 
 
    No FABDEM and no OSM, as already recorded.
 4. **Hydrology** (flow direction and accumulation, stream carving within a bounded depth) and **canopy de-bias** (GLO-30 is a surface model: forest canopy raises it) using the WorldCover mask, plus deterministic procedural detail below 30 m.
-5. **Runtime:** a C++ `BakedHeight` that reads the pack and implements `BaseHeight`. The region boundary blends into the synthetic generator over a fixed band, deterministically. A world records `terrain.baked` plus the pack's version and hash, and refuses a mismatched pack rather than silently loading different ground.
+5. **Runtime:** a C++ `BakedHeight` that reads the pack and implements `HeightSource`. The region boundary blends into the synthetic generator over a fixed band, deterministically. A world records `terrain.baked` plus the pack's version and hash, and refuses a mismatched pack rather than silently loading different ground.
 6. **Validation and measurements:**
    - 60 m low-pass height RMSE against EA LiDAR (target ≤ 4 m, reported);
    - stream network against OS rivers (target ≥ 90 % of length within 30 m, reported);
@@ -72,7 +72,7 @@ The owner sees: launch the WorldForge launcher on a new world, walk real valley 
 | A 600 m view radius looks wrong in a real valley | Decision M2-D3; measure before proposing |
 | Bake determinism across machines | Integer outputs; floating-point steps confined to the bake and pinned by hashes (T-14) |
 
-## 6. Owner decisions needed (recommendation first)
+## 6. Decisions (D-19, D-20 supersede the original questions)
 
 | ID | Question | Recommendation |
 |---|---|---|

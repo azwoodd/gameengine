@@ -12,7 +12,7 @@ The product test for every system: **can a generated world be changed during pla
 
 **Confirmed owner direction** (from the handover): extend BobbinMill V1.5, no new engine; Manchester and Castlefield protected and out of scope; real Earth geography with fictional history; full-scale globe as a long-term contract; player construction is fundamental; owner signs off visual quality.
 
-**Not yet decided:** era, lore, final art style, game name, PvE scope, first region, asset sourcing and budget, commercial intent. Section 9 says when each is needed.
+**Not yet decided** are era, lore, final art style, game name, PvE scope, asset sourcing and budget. D-19 selects Loweswater. D-07 requires commercial-safe inputs.
 
 ## 2. Architecture contracts (decide early)
 
@@ -26,7 +26,7 @@ These shape every ID and file written from M1 on. Changing them later means migr
 | A4 | Records vs caches | Saves hold records (entities, operation log, field edits, instance edits). Meshes, collision, masks, instance buffers and navigation are deletable caches keyed by inputs and versions | S6 |
 | A5 | Stable identity | Natural sites: `hash64(world seed, layer, species group, generator major, tile key, site index)`. Owned entities: UUIDv7. No `std::hash`, `rand` or iteration-order dependence | S3, S6 |
 | A6 | Version pinning | Each generator has major.minor versions. Majors are pinned per world (later per region) in the store. Upgrades are explicit, reported and reversible from a backup | S6 |
-| A7 | Generators in C++ once | Runtime generators live in a new `engine/forge/` library; offline tools call the same code. Python `geo_worker` keeps download, reprojection, hydrology and ecology-field baking | S1, S2 |
+| A7 | Generators in C++ once | Runtime generators live in a new `engine/forge/` library; offline tools call the same code. Python `tools/worldforge_bake` handles offline WorldForge processing under D-19 | S1, S2 |
 | A8 | Terrain | Heightfield on the canonical tile lattice, rendered from CPU meshes; explicit meshes for bridges, tunnels and overhangs later. No voxels | S2 |
 | A9 | Save store | SQLite (public domain, single C file, WAL, R-tree), behind a small store interface | S6 |
 | A10 | Eras and kits as data | Era = data bundle (materials, kits, recipes, technology rules). One era implemented | S9 |
@@ -49,7 +49,7 @@ Unchanged from [baseline/ARCHITECTURE.md](baseline/ARCHITECTURE.md) §2, with A2
 | Layer | Content | Truth | Regenerated? |
 |---|---|---|---|
 | L0 | Dataset extracts (DEM, hydrology, climate, soil) | Cached extracts + provenance | Never |
-| L1 | Baked region fields (conditioned DEM, flow, wetness, ecotope) | `geo_worker` bake, tiled on canonical tiles | Only on explicit version change |
+| L1 | Baked region fields (conditioned DEM, flow, wetness, ecotope) | WorldForge offline bake, tiled on canonical tiles | Only on explicit version change |
 | L2 | Runtime natural detail (amplified height, materials, vegetation, rocks) | Pure function of L1, seed, pinned versions, field edits | On demand per tile, cached |
 | L3 | Initial civilisation (ruins, tracks, camps, start area) | Entities in the world template | Generated once, then owned |
 | L4 | Player and NPC changes | Operation log + snapshots | Never |
@@ -186,7 +186,7 @@ Full list with recommendations: [DECISIONS.md](DECISIONS.md) §Open. Asked one a
 
 1. **Approve M1a** (now). Includes the branch/worktree name, data-folder location and SQLite vendoring.
 2. Push policy for the WorldForge branch (before the first M1a commit is pushed).
-3. First region and download approval (before M2).
+3. Loweswater and bounded downloads approved under D-19 and D-20. Further inputs need separate approval.
 4. Commercial intent and asset budget (before M3 assets).
 5. Tree approach (procedural generator vs packs) and reference photos (before M3).
 6. Lore and ruin era (before M5 kit modelling).
@@ -201,7 +201,7 @@ Usage limits are unknown, so this lists bounded work packages rather than sessio
 |---|---|
 | M1a | WP1 forge library skeleton + CTest target; WP2 geodesy + tests; WP3 cube-sphere tiles + neighbours + tests; WP4 hashing/IDs + golden tests; WP5 synthetic height + tile mesh + seam tests; WP6 store v0 (SQLite) + op log + replay + crash tests; WP7 measurements, ledger, handoff |
 | M1b | WP1 tile streaming layer + job queue; WP2 render integration; WP3 collision (MeshShape, heightfield comparison); WP4 opt-in mode + synthetic world dir; WP5 terrain brush + persistence; WP6 route tests, measurements, screenshots |
-| M2 | WP1 region bake skeleton in `geo_worker`; WP2 GLO-30 extract + geoid + reprojection to tiles; WP3 hydrology; WP4 canopy de-bias + amplification; WP5 LiDAR/stream validation; WP6 runtime integration + measurements |
+| M2 | WP1 region bake skeleton in `tools/worldforge_bake`; WP2 GLO-30 extract + geoid + reprojection to tiles; WP3 hydrology; WP4 canopy de-bias + amplification; WP5 LiDAR/stream validation; WP6 runtime integration + measurements |
 | M3+ | Planned in detail when M2 closes |
 
 ## 11. Out of scope until approved

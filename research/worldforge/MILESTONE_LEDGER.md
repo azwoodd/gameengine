@@ -2,6 +2,12 @@
 
 One section per milestone: scope, approved acceptance tests, changes, commit IDs, blockers, next steps, reproducible commands and evidence.
 
+## M2 offline development, 2026-12-12
+
+Recovered and verified the WP1 fixture bridge in the authoritative worktree. See [integrated checks](M2_OFFLINE_CHECKS.md#integrated-checks) for commands, caps and results. The following paragraph describes the earlier standalone stage.
+
+Base 42d5dd0. Guarded standalone checks on proposed changes passed (6 lattice, 4 elevation, 7 acquisition and inventory). See [offline evidence](M2_OFFLINE_CHECKS.md). Pending integrated build, live data, production bake, runtime integration and acceptance. M2 remains open.
+
 ## M0 — Plan
 
 - **Scope:** readiness audit, master plan, 18 system plans, contracts, decisions, first-milestone proposal. Documentation only, inside `research/worldforge/` (A-07).

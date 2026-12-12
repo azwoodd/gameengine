@@ -27,6 +27,15 @@ else()
   target_compile_options(bobbin_forge PRIVATE -Wall -Wextra)
 endif()
 
+# M2 offline bridge. Opt in explicitly, without changing the engine or default builds.
+add_executable(worldforge_lattice EXCLUDE_FROM_ALL
+  "${WF_REPO}/tools/worldforge_bake/lattice.cpp")
+target_link_libraries(worldforge_lattice PRIVATE bobbin_forge)
+target_compile_features(worldforge_lattice PRIVATE cxx_std_20)
+if(MSVC)
+  target_compile_options(worldforge_lattice PRIVATE /W4 /permissive- /utf-8)
+endif()
+
 add_executable(forge_tests
   "${WF_REPO}/tests/forge/forge_tests.cpp"
   "${WF_REPO}/tests/forge/test_geo.cpp"
