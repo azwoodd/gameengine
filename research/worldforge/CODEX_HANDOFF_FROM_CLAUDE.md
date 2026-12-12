@@ -40,7 +40,7 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
    ```
    python -B scripts\guard.py --timeout 1800 --memory-mib 2048 --cpu-percent 50 -- PYTHON -I -B tools\worldforge_bake\bake_ground.py --exe <abs>\build\windows\engine\forge\worldforge_lattice.exe --out D:\WorldForge\tests\m2-ground-south-A --south
    ```
-   - The mosaic exists (`d2aa44f` onwards; see the commit table). Each point is read from the one tile that holds it, and overlap is refused.
+   - The mosaic exists (`b981ec7`). Each point is read from the one tile that holds it, and overlap is refused.
    - First inspect the southern mask the same way as the northern one, adding the 031311033 keys to `inspect_canopy.py`. Confirm that its values follow the same 0-is-valid pattern before trusting `MASK_VALID` for it.
    - Then re-run the streams, worlds and views on the new pack, which will have a new digest.
    - Until then, southern woody cells are explicit UNKNOWN and keep the DSM.
@@ -78,7 +78,7 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
 | `3c08045` | `bake_ground.py` starts under `python -I`. The documented command had failed at import before writing anything | check_bake_ground 17/17 |
 | `7338d60` | Docs: real bake, worlds, views, streams; handoff | — |
 | `d2aa44f` | Docs: O1 transfer stalls; D-28 loop started, official footprint recorded | — |
-| this commit | Two-tile canopy mosaic: `verified_inputs(south=True)`, `canopy_samples(extra=…)` with overlap refusal, `bake_ground.py --south` | check_bake_ground 20/20, check_loweswater 9/9; default bake re-run byte-identical to A; `--south` refuses while the objects are absent |
+| `b981ec7` | Two-tile canopy mosaic: `verified_inputs(south=True)`, `canopy_samples(extra=…)` with overlap refusal, `bake_ground.py --south` | check_bake_ground 20/20, check_loweswater 9/9; default bake re-run byte-identical to A; `--south` refuses while the objects are absent |
 
 ## Findings that need a decision
 
