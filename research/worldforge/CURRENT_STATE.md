@@ -2,7 +2,7 @@
 
 **Play the new expedition** using [play_survival.cmd](../../scripts/worldforge/play_survival.cmd). Read [controls, scope, save decision and verification](EXPEDITION.md). [Claude's tree results](CLAUDE_TREE_RESULTS.md) have been integrated into this opt-in mode. M2 accuracy and owner visual review remain open. Codex owns the character, art and gameplay integration. The earlier nature pilot below is still available.
 
-Start with the [ground comparison](EA_GROUND_VALIDATION.md) and [Loweswater visual plan](LOWESWATER_VISUAL_PLAN.md). [Claude's report](CODEX_HANDOFF_FROM_CLAUDE.md) describes the earlier two-tile bake. D-29 and D-30 cover the parallel visual pilot and EA acquisition.
+Claude's next [nonvisual expedition assignment](CLAUDE_EXPEDITION_HANDOFF.md) covers save recovery, continuity between landings and timber accounting. For M2 start with the [ground comparison](EA_GROUND_VALIDATION.md) and [Loweswater visual plan](LOWESWATER_VISUAL_PLAN.md). [Claude's report](CODEX_HANDOFF_FROM_CLAUDE.md) describes the earlier two-tile bake. D-29 and D-30 cover the parallel visual pilot and EA acquisition.
 
 **Play the opt-in nature pilot** using [play_loweswater.cmd](../../scripts/worldforge/play_loweswater.cmd). The local world is `D:\WorldForge\worlds\loweswater-nature`. Version 2 of the visual package is pinned at `67e75d57…8388` over the existing M2 pack. Both backends passed spawn and four camera views. The test copy passed the three new refusals and a cross-backend terrain edit restart. See [evidence](EVIDENCE_INDEX.md) for paths. Trees, ground cover and water are visual. The player can edit the ground but cannot harvest or clear vegetation yet.
 
