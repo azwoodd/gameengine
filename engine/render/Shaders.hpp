@@ -59,6 +59,17 @@ float3 ApplyFog(float3 color, float3 wpos)
     f = max(f, 0.8 * (1.0 - exp(-beyond / 14000.0)));
     return lerp(color, SkyColor(float3(dir.x, max(dir.y, 0.02), dir.z)), saturate(f));
 }
+
+// WorldForge's local pilot uses ellipsoid elevations. Fade its last streaming ring
+// into the sky independently of absolute height. Other draws keep their normal fog.
+float3 LandscapeFog(float3 color, float3 wpos)
+{
+    float distanceM = length(wpos);
+    float3 dir = wpos / max(distanceM, 1e-3);
+    float f = 1.0 - exp(-distanceM * 0.00165);
+    f = lerp(f, 1.0, smoothstep(320.0, 565.0, distanceM));
+    return lerp(color, SkyColor(dir), f);
+}
 )";
 
 inline constexpr const char* kMeshVS = R"(
@@ -328,6 +339,12 @@ float4 Shade(PSIn i, bool frontFace)
     TERRAIN_LAYER(2, g_L2Base, g_L2Normal, g_L2ORM)
     TERRAIN_LAYER(3, g_L3Base, g_L3Normal, g_L3ORM)
     base.rgb = albedoSum;
+    if (i.Extra.w < -0.5) {
+        float patch = VarFbm(wuv * 0.033, 427u);
+        float dapple = VarNoise(wuv * 0.49, 319u);
+        base.rgb *= lerp(float3(0.52,0.70,0.64), float3(1.34,1.12,0.76), patch)
+                  * (0.82 + 0.36 * dapple);
+    }
     float ao = ormSum.r;
     float rough = clamp(ormSum.g, 0.045, 1.0);
     float metal = saturate(ormSum.b);
@@ -353,7 +370,10 @@ float4 Shade(PSIn i, bool frontFace)
     float2 nxy = g_Normal.Sample(g_Normal_sampler, UVX(g_UVNormal, i.UV)).rg * 2.0 - 1.0;
     float3 nt = float3(nxy, sqrt(saturate(1.0 - dot(nxy, nxy))));
     float3 N = normalize(i.Nrm);
-    if (!frontFace)
+    // A leaf or blade is lit through both sides. Keep the authored growth normal.
+    // Extra.w is interpolated, so use ranges even for a constant per-instance tag.
+    bool foliage = i.Extra.w < -1.5;
+    if (!frontFace && !foliage)
         N = -N;
     float3 T = normalize(i.Tan.xyz - N * dot(N, i.Tan.xyz));
     // Contract (ASSET_CONTRACT_V1 1.1): B = w * cross(N, T) points towards image-up (decreasing v),
@@ -411,9 +431,18 @@ float4 Shade(PSIn i, bool frontFace)
     float3 Fa = f0 + (max((1.0 - rough).xxx, f0) - f0) * pow(1.0 - NoV, 5.0);
     float3 ambient = ((1.0 - Fa) * (1.0 - metal) * albedo * irradiance + Fa * envSpec * (1.0 - rough * 0.7)) * ao * g_Params2.x;
     color += ambient;
+#if ALPHA_MASK
+    if (foliage) {
+        float sunThrough = saturate(dot(-V,L));
+        float3 transmitted = albedo * g_SunColor.rgb * g_SunDir.w * (0.06 + 0.12 * sunThrough * sunThrough);
+        color += transmitted;
+        if (i.Extra.w < -2.5)
+            color *= lerp(float3(0.38,0.42,0.31), float3(1.32,1.18,0.97), saturate(1.0-i.UV.y));
+    }
+#endif
     color += albedo * g_Material.w * g_SunColor.w;  // emissive (street lamps, lit windows): on at night
     color += i.Extra.rgb;  // editor/debug highlight
-    color = ApplyFog(color, i.WPos);
+    color = i.Extra.w < -0.5 ? LandscapeFog(color, i.WPos) : ApplyFog(color, i.WPos);
     if (g_Params2.y == 1.0)
         return float4(N * 0.5 + 0.5, 1.0);
     if (g_Params2.y == 2.0)
@@ -961,7 +990,7 @@ float4 main(in PSIn i) : SV_TARGET
     float spec = pow(saturate(dot(N, H)), 400.0) * 6.0 * g_SunDir.w;
     float3 deep = g_BaseColor.rgb;
     float3 color = lerp(deep * (0.3 + 0.7 * saturate(g_SunDir.y)), refl, fres) + g_SunColor.rgb * spec;
-    color = ApplyFog(color, i.WPos);
+    color = i.Extra.w < -0.5 ? LandscapeFog(color, i.WPos) : ApplyFog(color, i.WPos);
     return float4(Tonemap(color), lerp(g_BaseColor.a, 1.0, fres));
 }
 )";

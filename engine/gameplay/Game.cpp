@@ -369,7 +369,8 @@ void Game::activate(std::shared_ptr<const Revision> rev) {
     struct Source { std::string id, text; DVec3 pos; float yaw; };
     std::vector<Source> sources;
     for (const auto& vs : rev->vehicles) sources.push_back({vs.id, vs.definition_json, vs.position, vs.yaw_deg * kPi / 180.f});
-    if (sources.empty())
+    // The opt-in wilderness revision starts on foot, without a debug car following travel.
+    if (sources.empty() && rev->digest != "worldforge-loweswater-nature")
         sources.push_back({"", read_text(data_dir_ / "vehicles" / "hatchback.json", 1 << 20), spawn_point_ + DVec3{4.0, 0, -3.0}, spawn_yaw_});
     for (const auto& src : sources) {
         auto slot = std::make_unique<VehicleSlot>();

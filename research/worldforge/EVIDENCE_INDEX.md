@@ -2,6 +2,48 @@
 
 Exact measured values only. Heavy logs stay local (path + SHA-256); compact summaries here.
 
+## Loweswater validation and nature pilot, 2026-12-12
+
+Use `D:\WorldForge\logs\loweswater-pilot-1212` for the logs below unless otherwise stated. Bracketed values are SHA-256 prefixes. See [validation](EA_GROUND_VALIDATION.md) and [visual plan](LOWESWATER_VISUAL_PLAN.md) for interpretation and reproduction.
+
+| Check | Result | File and SHA-256 prefix |
+|---|---|---|
+| EA acquisition under D-30 | Four direct deliveries verified | ea_run1.log [8889cc3ed3240319] |
+| Tests | 13 acquisition and 6 EA tests passed | acqtest.log [0e8233ac850220df], ea_tests3.log [29902e26256b4adf] |
+| Paired EA validation | 3,464,061 samples, 3.0913 m RMSE at 60 m. Walkability and spectral ratios outside band. | ea_validation_b1.log [74ae58edc6974f1c] |
+| D3D11 L-E at 1cb3a28 | 300 s, 379,500 seam pairs, max 0.0105414 mm, frame p95 5.281 ms, 0 frames over 33.3 ms | tests/m2-seam-1212/d3d11/L-E-d3d11.guard.log [10d875b8f295eec9] |
+| D3D12 L-E at 1cb3a28 | 300 s, 379,490 seam pairs, max 0.0105414 mm, frame p95 5.067 ms, 1 frame over 33.3 ms | tests/m2-seam-1212/d3d12/L-E-d3d12.guard.log [ba5c20533a08ab81] |
+| Incremental runtime build | 1 worker, peak job commit 1,131,454,464 bytes, executable [38033d4d43d79097] | pilot-build-4.log [28fe9ab4dee38762] |
+| Nature v2 | Reproduced identical manifest under tests/nature-v2, tests/nature-check-a and worlds/loweswater-nature | prep_loweswater-nature.log [0d2ad1fa2c97d955] |
+| Wrong nature pin, wrong anchor, changed leaf texture | All refused with exit 6 | pilotcheck_a.log [6f6902384291b450] |
+| D3D11 raise at (14, −14), D3D12 restart | 1 op and hash 25ab197474aac1be retained. Collision error 0.000705719 m before and after restart. | tests/nature-check-a/edit.json [f5a9a94825b3670f], restart.json [78ea653b92b217f3] |
+| Existing guarded launcher with new world | D3D11, exit 0, no edits | worlds/loweswater-nature/logs/session-20261212-142352.json [6b83366ef4029e2a] |
+
+The first incremental build stopped under guard memory pressure. A later single-worker link succeeded after free RAM recovered. No limits changed. The existing optional diagnostics warning about missing h0 persists. The WorldForge report confirms the expected pack and nature manifest.
+
+### Final visual runs
+
+The packaged terrain manifest is `c11b4e53095d02b6ddc0a379f0ee4a8e685e0b81ed10b6c4f7fd91f5cd5c73bd`. The nature manifest is `67e75d57c01419b0d956449d8169a43496f51be1bac4470c184c883df4f28388`. The reference world lives in `D:\WorldForge\tests\nature-v2`. All final reports and screenshots are under `D:\WorldForge\tests\pilot-frames-1212`, named `<view>-<backend>-c.json` and `.png`. Use only suffix c for the final build. The older frames use earlier geometry and shading.
+
+The following are guarded 1600 × 900 runs on the RTX 3070 with vsync. The spawn run took 9 simulation seconds, captured at 7.8 s. For each other view the existing route `tests/m2-views-south-C-d3d11/d3d11/routes/view_<view>.json` ran for 21 simulation seconds with capture at 19.5 s. Each run used 1,460 MiB, 47% CPU and 180 s timeout limits. There were no holes or penetrations. Every route passed its landing and consistency checks. Maximum player gap was 0.00624514 m. Peak seam gap was 0.00879189 mm. Short runs include 1–2 frames over 33.3 ms each. They do not establish sustained performance.
+
+| View | Backend | CPU p95 ms | GPU p95 ms | GPU local MiB | Peak private MiB | PNG SHA-256 prefix |
+|---|---|---:|---:|---:|---:|---|
+| Spawn | D3D11 | 5.62 | 5.92 | 236.9 | 470.1 | 5576c7d53064 |
+| Shore | D3D11 | 5.62 | 5.87 | 241.9 | 486.3 | 800c2aa1f395 |
+| Smooth | D3D11 | 5.61 | 5.85 | 243.1 | 496.6 | b805c87537f7 |
+| Rolling | D3D11 | 5.60 | 5.89 | 246.7 | 494.0 | 4fd97ac66533 |
+| Steep | D3D11 | 5.63 | 5.90 | 239.5 | 480.5 | 6abac5d867ea |
+| Spawn | D3D12 | 5.96 | 3.14 | 248.9 | 653.8 | 460879313065 |
+| Shore | D3D12 | 5.62 | 3.41 | 253.7 | 659.6 | aa0ff0e3bbb3 |
+| Smooth | D3D12 | 5.63 | 3.27 | 254.9 | 661.0 | a3b554b6c2ec |
+| Rolling | D3D12 | 5.64 | 3.13 | 258.4 | 668.4 | 8655557bb483 |
+| Steep | D3D12 | 5.63 | 3.07 | 251.3 | 650.0 | 41aacfa23c5b |
+
+Additional D3D11 inspection frames use `--camera X Y Z YAW PITCH` and the spawn duration. Edge (92.8 186.8 148 65 −4) [674337f87706], grove (−5 178.95 −56 42 0) [09754811483c], water (−12 178.7 −110 47 −6) [35ccab83c85d]. Fresh synthetic controls retained the hatchback and lacked nature content, D3D11 [edc7bfb2db49] and D3D12 [83b4599c9c88]. The launcher frame is `launcher.png` [e49985cba6f46cc8].
+
+The renderer uses per-instance Extra.w ranges for the local landscape, foliage and blade lighting. The first frames showed speckling from exact comparison with an interpolated value, dark grass backs and the travel car. The final pass uses range comparisons, two-sided foliage normals and a nature-only default vehicle exclusion. Current visible limits include regular crown forms, an abrupt reduction in small vegetation at distance, streaking in the clouds near the horizon and a shallow-looking lake without a distant shore. Visual acceptance remains with the owner.
+
 ## M2 southern canopy tile (031311033) by Claude Code, 2026-12-12 afternoon
 
 Same rules and hash convention as below. The mask evidence is in `CANOPY_MASK_EVIDENCE.md` under "Southern tile".

@@ -40,7 +40,7 @@ if(TARGET volk::volk_headers)
   target_link_libraries(bobbin_runtime PRIVATE volk::volk_headers)  # Vulkan memory-budget/driver queries
 endif()
 
-add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp app/WorldForgePack.cpp)  # WorldForge: opt-in (--worldforge)
+add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp app/WorldForgePack.cpp app/WorldForgeNature.cpp)  # WorldForge: opt-in (--worldforge)
 target_link_libraries(BobbinMill PRIVATE bobbin_runtime bobbin_forge)
 # the six built-in window rooms, next to the executable
 add_custom_command(TARGET BobbinMill POST_BUILD

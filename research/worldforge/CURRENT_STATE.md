@@ -1,9 +1,11 @@
 # WorldForge — current state
 
-**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` (2026-12-12, overnight to afternoon) and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
+Start with the [ground comparison](EA_GROUND_VALIDATION.md) and [Loweswater visual plan](LOWESWATER_VISUAL_PLAN.md). [Claude's report](CODEX_HANDOFF_FROM_CLAUDE.md) describes the earlier two-tile bake. D-29 and D-30 cover the parallel visual pilot and EA acquisition.
+
+**Play the opt-in nature pilot** using [play_loweswater.cmd](../../scripts/worldforge/play_loweswater.cmd). The local world is `D:\WorldForge\worlds\loweswater-nature`. Version 2 of the visual package is pinned at `67e75d57…8388` over the existing M2 pack. Both backends passed spawn and four camera views. The test copy passed the three new refusals and a cross-backend terrain edit restart. See [evidence](EVIDENCE_INDEX.md) for paths. Trees, ground cover and water are visual. The player can edit the ground but cannot harvest or clear vegetation yet.
 
 - Updated 2026-12-12 afternoon. M2 remains open.
-  - Items 1–4 (both canopy tiles) and 7–9 are verified.
+  - Items 1–9 and O1 are verified. Only items 1–4 supply production inputs.
   - **Current ground pack: `c11b4e53…73bd`** (`D:\WorldForge\tests\m2-ground-south-C`, baked twice, byte-identical, 644 tiles). It uses both canopy tiles: 031311031 and the D-28 southern tile 031311033.
     - Against the northern-only pack, UNKNOWN cells fall from 3,171 to 278 (built-up only).
     - α moves from 0.504 to 0.532.
@@ -12,11 +14,10 @@
   - Relief classes evaluated on the real bake ([RELIEF_VALIDATION.md](RELIEF_VALIDATION.md)):
     - classes and blend weights PASS: transitions at least 96.7 m wide, against ≥ 60 m required;
     - the baked ground has no sub-30 m geometry (reconstruction is off), so no class relief was added;
-    - EA RMSE, the §8.4 ratios and canopy bias are BLOCKED until items 5 and 6.
+    - 60 m RMSE passes at 3.0913 m. Local slope changes and spectral slopes fail their bands. Some small classes have no clean spectral patches.
   - Performance against matched M1b settings ([M2_PERFORMANCE.md](M2_PERFORMANCE.md)), RTX 3070:
     - frame times equal to the synthetic world on both backends;
-    - Loweswater's soak fails the engine's seam-consistency limit (0.116 mm against 0.1 mm; float32 tile vertices);
-    - the same on the current pack (re-run 13:01–13:31; the seam gap is identical);
+    - both 300 s Loweswater soaks pass at 0.01054 mm after `1cb3a28`, against the original 0.1 mm limit;
     - the durable-save tail is intermittent and appears in both worlds (one synthetic D3D12 run reached 207 ms).
   - The environment material library has been verified read-only ([MATERIAL_LIBRARY_INVENTORY.md](MATERIAL_LIBRARY_INVENTORY.md)):
     - files match their listings, 0 problems;
@@ -26,27 +27,20 @@
   - The four views pass on both backends. Aaron has not yet reviewed the visuals.
   - Holme Wood is confirmed by WorldCover and canopy coverage. Spawn candidate 1 is the world anchor.
   - Canopy mask reading settled for both tiles: 0 is valid, by WorldCover evidence, checked tile by tile, and approved by the owner for this dataset only ([CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md), `tools/worldforge_bake/canopy_mask.json`). GDAL's general convention is unchanged.
-  - Still provisional: α = 0.532 (EA items 5 and 6 unresolved).
+  - The pinned pack uses α = 0.532. A validation-only candidate at the upper bound of 1.0 improved the eastern Holme Wood holdout. See the comparison before deciding whether to rebake.
   - The stream target fails on the current bake (25.5 % against ≥ 90 %).
   - O1 acquired and inspected (validation only). It includes a superficial layer: 25 ha of peat in the play square, where the relief classes find almost no wet ground.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.
 - Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine`; `third_party/checkouts` is a junction to the V1.5 worktree's checkouts (D-16, read-only use). The V1.5 worktree and the protected V1.4 checkout are untouched.
 - Data: `D:\WorldForge\` — `logs\` (builds, tests, WP0), `baseline\` (legacy synthetic world + benchmark reports and minidumps), `tests\m1b\` and `tests\m1b-perf\` (route and performance runs, deletable), `downloads\` (SQLite zip, Poly Haven material zips), `worlds\` (the launcher's default world is created here on first launch)
-- Decisions D-20 through D-27 record the owner's current direction. Environment catalogue provisional. No shared renderer implementation approval. P-007, P-008 and P-009 remain separate.
+- Decisions D-20 through D-30 record the owner's current direction. Limited rendering changes apply to the opt-in nature pilot. P-007, P-008 and P-009 remain separate.
 - See [M2 offline evidence](M2_OFFLINE_CHECKS.md) for guarded fixture checks and outstanding gaps.
 
 ## Next actions
 
-1. Owner decisions, listed in the handoff's "Findings":
-   - the stream target;
-   - a cap-only download class for EA items 5 and 6;
-   - the seam-gap fix (an engine change);
-   - visual sign-off of the eight view frames of the current pack (`D:\WorldForge\tests\m2-views-south-C-d3d11\d3d11` and `…-d3d12\d3d12`).
-2. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md):
-   - a rocky/steep/wet cross-check against O1 bedrock and superficial layers (validation only);
-   - once items 5 and 6 exist, the EA comparisons.
-
-   Keep the synthetic world intact.
+1. Review the pilot from spawn, shore, smooth, rolling and steep viewpoints with the owner. Keep the unmodified M2 views as controls.
+2. Check the canopy candidate on a separate bake. Investigate drainage independently of the OS reference and test bounded zero-mean relief. Preserve the failed targets and retain the unchanged synthetic world.
+3. Require explicit approval before expanding the pilot into resource gameplay, wider terrain or additional datasets.
 
 ## Last completed work
 

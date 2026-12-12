@@ -1,5 +1,6 @@
 #include "app/WorldForgeRuntime.hpp"
 #include "app/WorldForgePack.hpp"
+#include "app/WorldForgeNature.hpp"
 
 #include "core/Core.hpp"
 #include "forge/geo/Geodesy.hpp"
@@ -64,6 +65,7 @@ bool parse_kind(const std::string& s, forge::BrushKind& k) {
 // tile (offset = tile centre in the anchor frame), plus the tile's border samples for the seam check.
 struct TilePayload {
     MeshData mesh;
+    NatureTile nature;
     ShapeRef shape;
     DVec3 offset;
     double shape_ms = 0;
@@ -86,6 +88,7 @@ struct WorldForgeRuntime::Impl {
     std::size_t pack_tiles = 0;
     std::vector<std::string> notices;           // provider attribution carried by the pack
     std::unique_ptr<forge::EditJournal> journal;
+    std::unique_ptr<WorldForgeNature> nature;
     std::unique_ptr<forge::TileStreamer> streamer;
     forge::StreamConfig stream_cfg;
     std::shared_ptr<GpuMaterial> material;
@@ -96,6 +99,7 @@ struct WorldForgeRuntime::Impl {
         forge::Tile tile;
         std::uint64_t version = 0;
         std::shared_ptr<GpuMesh> mesh;
+        NatureTile nature;
         std::uint32_t body = 0xffffffffu;
         DVec3 offset;
         std::uint32_t slot = 0;
@@ -304,6 +308,7 @@ std::shared_ptr<void> WorldForgeRuntime::Impl::build_payload(const forge::TileMe
     md.material_slots = {0};
     md.lods = {MeshLod{0.f, {IndexRange{0, std::uint32_t(m.indices.size())}}}};
     md.radius = std::sqrt(r2);
+    if (nature) nature->scatter(out->nature, md, out->offset, forge::tile_key(m.tile));
     cd.indices = m.indices;
     cd.bounds = md.bounds;
     const auto t0 = Clock::now();
@@ -364,6 +369,7 @@ void WorldForgeRuntime::Impl::apply_result(forge::TileResult& r) {
     nt.tile = r.tile;
     nt.version = r.version;
     nt.offset = p->offset;
+    nt.nature = std::move(p->nature);
     auto t0 = Clock::now();
     if (renderer) {
         nt.mesh = renderer->create_mesh(p->mesh, format("wf_tile_%llx", (unsigned long long)r.key));
@@ -538,6 +544,11 @@ std::unique_ptr<WorldForgeRuntime> WorldForgeRuntime::open(const fs::path& dir, 
         sc.generators = std::move(terrain.generators);
         d.lat_deg = d.world_json.at("anchor").at("lat_deg").get<double>();
         d.lon_deg = d.world_json.at("anchor").at("lon_deg").get<double>();
+        if (d.world_json.contains("nature")) {
+            d.nature = std::make_unique<WorldForgeNature>(renderer,dir,d.world_json.at("nature").get<std::string>(),
+                                                         d.pack_sha256,d.lat_deg,d.lon_deg);
+            BM_INFO("worldforge: Loweswater nature pilot enabled, CC0 surfaces from Poly Haven");
+        }
     } catch (const std::exception& e) {
         err = "world.json: " + std::string(e.what());
         return nullptr;
@@ -574,7 +585,10 @@ std::unique_ptr<WorldForgeRuntime> WorldForgeRuntime::open(const fs::path& dir, 
     Impl* self = &d;
     d.streamer = std::make_unique<forge::TileStreamer>(*d.base, d.anchor, d.stream_cfg,
                                                        [self](const forge::TileMesh& m) { return self->build_payload(m); });
-    if (renderer) {
+    if (renderer && d.nature) {
+        d.material = d.nature->terrain;
+        d.materials = {d.material.get()};
+    } else if (renderer) {
         MaterialDef def;
         def.name = "worldforge_terrain";
         def.base_color[0] = 0.36f; def.base_color[1] = 0.42f; def.base_color[2] = 0.25f; def.base_color[3] = 1.f;
@@ -594,11 +608,11 @@ WorldForgeRuntime::~WorldForgeRuntime() { shutdown(); }
 
 std::shared_ptr<Revision> WorldForgeRuntime::make_revision() const {
     auto r = std::make_shared<Revision>();
-    r->digest = "worldforge-" + d_->world_json.value("name", std::string("world"));
+    r->digest = d_->nature ? "worldforge-loweswater-nature" : "worldforge-" + d_->world_json.value("name", std::string("world"));
     r->version = 2;
     r->world = r->digest;
     const double h = d_->height_at_local(0, 0);
-    r->spawns.push_back({"worldforge_spawn", DVec3{0, h + 1.0, 0}, 90.f});
+    r->spawns.push_back({"worldforge_spawn", DVec3{0, h + 1.0, 0}, d_->nature ? 32.f : 90.f});
     // A second, unreachable reference point lowers Game's kill plane (lowest spawn - 100 m) well below any
     // terrain in the M1b area, which spans several hundred metres of relief.
     r->spawns.push_back({"worldforge_kill_plane_reference", DVec3{0, h - 2000.0, 0}, 0.f});
@@ -704,6 +718,9 @@ void WorldForgeRuntime::update(const DVec3& focus, const Camera& cam, double fra
 
 std::optional<double> WorldForgeRuntime::take_player_lift() { return std::exchange(d_->lift_y, std::nullopt); }
 
+bool WorldForgeRuntime::nature_active() const { return d_->nature != nullptr; }
+bool WorldForgeRuntime::brush_active() const { return d_->brush_mode; }
+
 void WorldForgeRuntime::render(Renderer& r, const Camera& cam) {
     auto& d = *d_;
     for (auto& [key, t] : d.tiles) {
@@ -711,6 +728,7 @@ void WorldForgeRuntime::render(Renderer& r, const Camera& cam) {
         DrawInstance di;
         di.mesh = t.mesh.get();
         di.materials = &d.materials;
+        if (d.nature) di.extra[3] = -1.f;  // local landscape atmosphere
         const DVec3 rel = t.offset - cam.position;
         const float rows[12] = {1, 0, 0, float(rel.x), 0, 1, 0, float(rel.y), 0, 0, 1, float(rel.z)};
         std::copy(rows, rows + 12, di.rows);
@@ -719,7 +737,9 @@ void WorldForgeRuntime::render(Renderer& r, const Camera& cam) {
         di.cast_shadow = true;
         di.visible = cam.frustum.sphere_visible(di.center, di.radius);
         r.submit(di);
+        if (d.nature) d.nature->draw(t.nature, r, cam, t.offset);
     }
+    if (d.nature) d.nature->lake(r, cam);
     if (d.brush_mode && d.have_hit) {  // brush outline, following the ground
         const std::uint32_t col = d.kind == forge::BrushKind::Raise ? 0xff40ff40u : d.kind == forge::BrushKind::Lower ? 0xff4040ffu
                                 : d.kind == forge::BrushKind::Flatten ? 0xffffc040u : 0xffffffffu;
@@ -742,7 +762,8 @@ void WorldForgeRuntime::draw_ui() {
     const auto st = d.streamer->stats();
     ImGui::SetNextWindowPos({12, 44}, ImGuiCond_FirstUseEver);  // below the HUD line
     ImGui::SetNextWindowBgAlpha(0.78f);
-    if (ImGui::Begin("WorldForge (M1b)", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    const char* title = d.nature ? "Loweswater | Nature pilot" : d.pack_sha256.empty() ? "WorldForge (M1b)" : "WorldForge (M2)";
+    if (ImGui::Begin(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::Checkbox("Terrain brush  [B]", &d.brush_mode);
         int k = int(d.kind) - 1;
         ImGui::RadioButton("Raise [1]", &k, 0); ImGui::SameLine();
@@ -890,6 +911,7 @@ json WorldForgeRuntime::report() const {
     const auto js = d.journal->stats();
     const auto st = d.streamer->stats();
     return json{{"world", d.world_json.value("name", std::string())},
+                {"nature_manifest_sha256", d.world_json.value("nature", std::string())},
                 {"anchor", {{"lat_deg", d.lat_deg}, {"lon_deg", d.lon_deg}}},
                 {"terrain", {{"template", d.template_digest}, {"pack_manifest_sha256", d.pack_sha256},
                              {"pack_tiles", d.pack_tiles}, {"notices", d.notices}}},
@@ -933,6 +955,7 @@ void WorldForgeRuntime::shutdown() {
     for (auto k : keys) d.release(k, false);
     d.materials.clear();
     d.material.reset();
+    d.nature.reset();
     d.journal.reset();
     if (d.journal_log) std::fclose(d.journal_log);
     d.journal_log = nullptr;

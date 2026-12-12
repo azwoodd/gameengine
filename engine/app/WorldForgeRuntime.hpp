@@ -44,6 +44,8 @@ public:
     // move the player to (once).
     std::optional<double> take_player_lift();
     void render(Renderer& r, const Camera& cam);
+    bool nature_active() const;
+    bool brush_active() const;
     void draw_ui();  // ImGui window (inside NewFrame/Render)
     // Route actions starting with "wf". Returns false if the action is not a WorldForge action.
     bool script_action(const std::string& action, double t, nlohmann::json& results, bool& failed);

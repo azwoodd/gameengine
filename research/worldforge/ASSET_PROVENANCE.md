@@ -1,5 +1,20 @@
 # WorldForge asset and data provenance
 
+## Loweswater visual pilot, 2026-12-12
+
+The local CC0 library at `D:\Downloads\environmentassets` was verified in [the inventory](MATERIAL_LIBRARY_INVENTORY.md). The pilot selects Poly Haven 2K albedo, OpenGL normal and ARM maps. Each is resized to 512 px and mipmapped for the pilot. The derived world's `nature/manifest.json` records source and output hashes. The library remains read-only.
+
+| ID | Provider asset and licence | Use |
+|---|---|---|
+| PH-leafy-grass | [Poly Haven, leafy_grass](https://polyhaven.com/a/leafy_grass), CC0 1.0 | Meadow |
+| PH-forest-floor | [Poly Haven, forest_floor](https://polyhaven.com/a/forest_floor), CC0 1.0 | Leaf litter |
+| PH-mossy-rock | [Poly Haven, mossy_rock](https://polyhaven.com/a/mossy_rock), CC0 1.0 | Outcrop and boulder |
+| ACG-bark | [ambientCG, Bark001](https://ambientcg.com/a/Bark001), CC0 1.0 | Colour and OpenGL normal maps for trunks, roots and branches |
+| PH-river-small-rocks | [Poly Haven, river_small_rocks](https://polyhaven.com/a/river_small_rocks), CC0 1.0 | Wet margin |
+| WF-nature-v2 | Original code in `WorldForgeNature.cpp` and `prepare_nature.py` | Procedural models, leaf sprays and field weights |
+
+The four EA Survey 2022 deliveries under D-30 are validation-only and carry the acquisition URLs, hashes and sizes in the local M2 manifest. Contains Environment Agency information © Environment Agency and/or database right. Contains OS data © Crown copyright and database right 2026. The UK grids and comparison data are excluded from the nature world.
+
 Every asset or dataset used by WorldForge is listed **before** it is used. Unknown or non-commercial items are quarantined: they may be used for validation but never enter game outputs, including derived data. Never publish unlicensed assets.
 
 Columns: asset ID · source URL / version · author · licence · allowed use (commercial / redistribution / derivatives) · modifications · attribution text · approval (who, date) · storage location · status.

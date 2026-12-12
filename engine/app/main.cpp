@@ -1132,6 +1132,18 @@ int main(int argc, char** argv) {
             L.fog_density = ui_light.fog_density;
             L.exposure *= ui_light.exposure;
             L.wetness = ui_light.wetness;
+            if (wf && wf->nature_active()) {
+                float day = 1.f - L.lights_on;
+                L.volumetric_clouds = opt.clouds;
+                L.ambient_occlusion = opt.ao != 0;
+                L.sky_zenith = lerp(L.sky_zenith, Vec3{.048f,.18f,.49f}, day);
+                L.sky_horizon = lerp(L.sky_horizon, Vec3{.59f,.72f,.86f}, day);
+                L.ground = lerp(L.ground, Vec3{.12f,.135f,.08f}, day);
+                L.sun_color = lerp(L.sun_color, Vec3{1.f,.88f,.67f}, day);
+                L.sun_intensity *= 1.f + day*.38f;
+                L.ambient *= 1.f - day*.06f;
+                L.exposure *= 1.f - day*.08f;
+            }
             if (opt.studio) {
                 if (const auto* r = world.revision()) {
                     studio_panel.refresh(*r, world);
@@ -1163,8 +1175,10 @@ int main(int argc, char** argv) {
             if (opt.studio) automation.inject(ImGui::GetIO());  // after the backend, so injected input wins
             ImGui::NewFrame();
             // Studio's status bar replaces the HUD line (the F1 diagnostics window still opens).
-            if (!opt.studio || ui.visible) draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
-            if (wf) wf->draw_ui();
+            const bool landscape = wf && wf->nature_active();
+            if ((!opt.studio && !landscape) || ui.visible)
+                draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
+            if (wf && (!landscape || ui.visible || wf->brush_active())) wf->draw_ui();
             studio_panel.gpu_ms = renderer->stats().gpu_frame_ms;
             if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured(), store.root());
             ImGui::Render();
