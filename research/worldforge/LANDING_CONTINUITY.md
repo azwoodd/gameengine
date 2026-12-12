@@ -41,7 +41,7 @@ Signed bias never exceeded 2.3 mm. By slope, pooled RMSE:
 
 **Water.** 52 of 9,127 wet points (0.6 %) were wet in one landing only, all from the 4 m habitat texels. The Swiss window has no water.
 
-**h = H + N.** Six pins on an exact post of both rasters match direct reads within 0.44 mm, which is the rounding to whole millimetres. All 789,507 nodes of three landings match a second reader, with PROJ's geoid, within 0.5 mm.
+**h = H + N.** Six pins on an exact post of both rasters match direct reads within 0.44 mm, which is the rounding to whole millimetres. All 789,507 nodes of three landings match a second reader, with PROJ's geoid, within 0.51 mm.
 
 ## Beside Holme Wood
 
