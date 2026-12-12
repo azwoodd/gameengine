@@ -1,8 +1,13 @@
 # WorldForge — current state
 
-**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
+**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` (overnight, up to `5f52fc9` and the docs commit) and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
 
-- Updated 2026-12-12. M2 remains open. The live surface and drainage previews reproduced at `82b3ed4`. Eight objects for items 1 and 2 verified. Item 3 has an 8 MiB interrupted prefix. No active acquisition. Item 4's southern extension requires evidence per D-28.
+- Updated 2026-12-12 morning. M2 remains open.
+  - Items 1–3 and 7–9 are verified.
+  - Item 4 (Meta/WRI canopy) is transferring in guarded slices. No real canopy-corrected bake exists yet.
+  - The pack reader, terrain pin, bake driver, hydrology, stream validation and world and view runners are committed. They are proven on a dry-run pack and on smoke bakes (synthetic canopy).
+  - The stream target fails on smoke ground (15.3 % against ≥ 90 %). α is provisional (items 5 and 6 unresolved).
+  - The D-28 southern objects are pinned and await the footprint check.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.
 - Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine`; `third_party/checkouts` is a junction to the V1.5 worktree's checkouts (D-16, read-only use). The V1.5 worktree and the protected V1.4 checkout are untouched.
 - Data: `D:\WorldForge\` — `logs\` (builds, tests, WP0), `baseline\` (legacy synthetic world + benchmark reports and minidumps), `tests\m1b\` and `tests\m1b-perf\` (route and performance runs, deletable), `downloads\` (SQLite zip, Poly Haven material zips), `worlds\` (the launcher's default world is created here on first launch)
@@ -11,13 +16,21 @@
 
 ## Next actions
 
-1. Use the WorldCover recovery command in [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md). Then check actual canopy coverage, resolve remaining validation sources and measure corrections.
-2. Use the shifted BNG centre (312300, 521450). Finish WP3–WP6 against M2_PROPOSAL. Production ground, loader, save pinning and both backends remain open. Keep the synthetic world intact.
+1. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md), in order:
+   1. finish item 4;
+   2. inspect it, then set `MASK_VALID` and `DATE_KEY`;
+   3. run the D-28 footprint check;
+   4. bake twice and compare;
+   5. validate;
+   6. choose the spawn;
+   7. run the world and views on both backends.
+2. Decide on the stream target finding and resolve items 5, 6 and O1. Keep the synthetic world intact.
 
 ## Last completed work
 
 | Task | Result | Evidence |
 |---|---|---|
+| M2 overnight (Claude Code): pack reader and terrain pin, canopy pipeline, bake driver, lake-outlet hydrology, stream validation, world and view runners, items 7–9 | Dry-run world PASS on D3D11 and D3D12; smoke bakes byte-identical; streams 15.3 % (FAIL, reported) | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-overnight-work-by-claude-code-e6d29255f52fc9-2026-12-12) |
 | M2 WP1 recovered on the original checkout, Python and freshly linked C++ bridge | 17/17 checks passed on fixtures. Live acquisition started separately | [Integrated checks](M2_OFFLINE_CHECKS.md#integrated-checks) |
 | WP0 baseline: dependency integrity, runtime build + CTest, materials (P-005), legacy world publish, D3D11/D3D12 benchmarks | PASS (legacy D3D11 crash 2 of 3 runs: pre-existing, P-007) | MILESTONE_LEDGER §M1b WP0 |
 | Brush coalescing and backpressure | 0 of 107 held-stroke ops refused (was 196 of 200 refused in the stress test) | forge_tests, T-19 |

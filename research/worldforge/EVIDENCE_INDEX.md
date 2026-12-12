@@ -2,6 +2,30 @@
 
 Exact measured values only. Heavy logs stay local (path + SHA-256); compact summaries here.
 
+## M2 overnight work by Claude Code, `e6d2925`..`5f52fc9`, 2026-12-12
+
+Same machine. Every job ran under `scripts/guard.py` with one heavy job at a time. Logs are in `D:\WorldForge\logs`; each hash below is the SHA-256 of the `.log` followed by its `.log.err`. **Smoke** means real items 1–3 with synthetic canopy stand-ins for item 4 (scratch `smoke_bake.py`, not committed). Smoke outputs check scripts and determinism only. They are not evidence of ground quality, and their packs must not be published.
+
+| Check | Commit | Result | Log [SHA-256 prefix] |
+|---|---|---|---|
+| Synthetic M1b regression, D3D11 and D3D12 (`D:\WorldForge\tests\m2-synthetic-regression`) | `e6d2925` | PASS A–E on both; C exit 77 as designed; restart identical; template unchanged `worldforge:synthetic-m1b:seed=0x57414c4b53454544:v1` | `m2-synthetic-d3d11` [9e019211], `m2-synthetic-d3d12` [015f1dd6] |
+| Items 7 and 8 (validation) | — | OSGM15 1,540,925 B, sha256 `bf0ac81f…`; OSTN15 3,035,814 B, `5d6ed64d…`; published | `m2-acquire-7-8` [9e343268] |
+| Item 9, OS Open Rivers 2026-10 (validation) | `2d43d0b` | `9/oprvrs_gpkg_gb.zip` 52,461,242 B, sha256 `abc676f979424772a9f52525b6acb30e1ae8ff6baa178e89c72a8a17e4f80678`, provider MD5 matched. Exactly one reviewed redirect to the pinned Azure host and path. No signed query in the manifest or logs | `m2-acquire-9b` [0f3f1210] |
+| Dry-run pack (zero correction, labelled DRY RUN) `D:\WorldForge\tests\m2-dryrun-ground` | `9a4e347` | 644 tiles, manifest `ff9c51cacd1699e025d77799cf9c704abc9648fecbdae47b4278c56d7b4df1e3`, 17 s, peak 131 MB | `m2-dryrun-ground2` [0e742048] |
+| Dry-run world, anchor 54.5778033, −3.3489327 (`m2_loweswater_runs.py`) | `9a4e347` | PASS on both. 4/4 refusals (pin, corrupt, missing, purpose). Route A: D3D11 60 ops, D3D12 59 ops; holes 0, penetration 0, seam 7.7e-5 m, GPU 105–108 MB. B restart identical. Substituted pack refused; the original still opens | `m2-dryrun-world-d3d11` [b4ae4351], `-d3d12` [425f50b2] |
+| Smoke bake twice (before the outlet change) | `709ab1e` | exit 0, 18 s, peak 173 MB, 644 tiles; 1,321 files, 77,994,040 B, byte-identical. WorldCover Holme Wood cluster: 610 cells, 54.9 ha | `m2-smoke-bake` [5ada70fe], `-B` [fdd7dd7b], `m2-smoke-compare` [79a5ce5e] |
+| D-28 objects, HEAD only (no transfer) | `709ab1e` | 031311033 tif 215,758,038 B ETag `…-26`; msk 6,215,877 B ETag (= MD5) `dc127580…`; geojson 35,802,591 B ETag `…-5`; total 257,776,506 B = D-28 cap | `m2-probe-south` [c981fb32] |
+| Acquisition tests | `709ab1e` | 13/13 | `m2-green-south-pins` [8bb06b58] |
+| OS Open Rivers layout | — | `Data/oprvrs_gb.gpkg`; `watercourse_link` LINESTRING EPSG:27700, 193,722 links; forms inlandRiver, lake, tidalRiver, canal | `m2-inspect-rivers` [9710444a] |
+| Stream measure fixtures | `5f52fc9` | 5/5 | `m2-green-streams` [d20ccecd] |
+| Lake basin flooding (smoke diagnostic) | — | Edge-only outlets: one filled flat of 1,184 play cells; 137 of 274 play stream cells on fill (121 deeper than 1 m); straight 45° channels along both shores | scratch `diag_flats.py`, `diag_streams.py` |
+| Mapped water as outlets | `b5b11d8` | check_drainage 4/4 and check_bake_ground 13/13 (each new test seen failing first). WP3 default re-run reproduces manifest `545f9699…75bb` | `…check_drainage` [4d2d41cd], `…check_bake_ground` [1a1943a2], `m2-wp3-default-regression` [84b17ca9] |
+| Smoke bake twice (with outlets) | `b5b11d8` | 1,321 files, 77,994,079 B, byte-identical. Filled play cells 11; stream cells on fill 5 | `-C` [729dd8d1], `-D` [cf3b40cf], `m2-smoke-compare-CD` [723c7967] |
+| Streams vs OS (smoke ground) | `5f52fc9` | **FAIL**: 15.3 % of 6,617 m model length within 30 m of OS (target ≥ 90 %); 34.3 % of 2,641 m OS within 30 m of the model; 32 % for catchments ≥ 1 km². Not tuned | `m2-smoke-streams-C` [9961ce67] |
+| Four-view runner on the smoke pack, D3D11 | `5f52fc9` | 4/4 screenshots; landed error ≤ 0.01 m; 0 holes. No water rendering yet, so the shore view shows flat ground. The car travels with the player | `m2-smoke-views-d3d11` [8f690b93] |
+
+Item 4 (031311031: tif 164,740,478 B, msk 6,126,889 B, geojson 38,629,966 B) was still transferring in guarded 1,200 s slices at handoff. See CODEX_HANDOFF_FROM_CLAUDE.md.
+
 ## M2 live diagnostics at `82b3ed4`, 2026-12-12
 
 Windows 11, Python 3.14.5, MSVC x64. All commands below were run from the WorldForge worktree under `scripts/guard.py` at 18% CPU. Use absolute executable paths. Set `PROJ_NETWORK=OFF`, one OpenBLAS, GDAL and OMP thread. Logs and the independent comparison script live in `D:\WorldForge\logs\m2-20261212`. Use fresh output paths.
