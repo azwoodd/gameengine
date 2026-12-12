@@ -13,7 +13,7 @@ endif()
 
 add_library(bobbin_forge STATIC
   geo/Geodesy.cpp geo/Frames.cpp geo/CubeTile.cpp geo/Hash.cpp
-  terrain/SyntheticHeight.cpp terrain/TileMesh.cpp terrain/TerrainEdits.cpp terrain/MeshCache.cpp
+  terrain/SyntheticHeight.cpp terrain/BakedHeight.cpp terrain/TileMesh.cpp terrain/TerrainEdits.cpp terrain/MeshCache.cpp
   store/Ops.cpp store/WorldStore.cpp
   runtime/BrushStroke.cpp runtime/EditJournal.cpp runtime/TileStreamer.cpp
 )

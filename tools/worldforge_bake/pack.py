@@ -48,8 +48,8 @@ def rectangle(corner_keys, halo=1):
             for j in range(min(jj)-halo, max(jj)+halo+1)]
 
 
-def lattice(exe, keys):
-    """Yield complete canonical tiles in caller order. At most eight per subprocess."""
+def lattice_blocks(exe, keys):
+    """Yield packed canonical samples in caller order. At most eight tiles per subprocess."""
     for start in range(0, len(keys), 8):
         group = keys[start:start+8]
         for key in group:
@@ -62,7 +62,12 @@ def lattice(exe, keys):
             pos = stride*offset
             if KEY.unpack_from(block, pos)[0] != key:
                 raise ValueError("bridge tile order mismatch")
-            yield key, SAMPLE.iter_unpack(memoryview(block)[pos+KEY.size:pos+stride])
+            yield key, memoryview(block)[pos+KEY.size:pos+stride]
+
+
+def lattice(exe, keys):
+    for key, data in lattice_blocks(exe, keys):
+        yield key, SAMPLE.iter_unpack(data)
 
 
 def digest(data):
@@ -73,17 +78,16 @@ def encode(obj):
     return (json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
 
 
-def write_fixture(directory, exe, keys, sample_mm, recipe):
-    """Publish one immutable test pack. A partial directory has no completed manifest.
-
-    Editor, runtime and production data acquisition must never select a fixture as real ground.
-    """
+def write_tiles(directory, exe, keys, evaluate, recipe, *, purpose):
+    """Publish immutable tiles, checking shared samples before committing the manifest."""
+    if purpose not in ("fixture", "surface-preview"):
+        raise ValueError("unsupported bake purpose")
     keys = sorted(keys)
     if not keys or len(keys) > 8192 or len(set(keys)) != len(keys):
         raise ValueError("expected a bounded nonempty set of distinct tiles")
     directory = Path(directory)
     directory.mkdir(exist_ok=False)
-    manifest = {"format": "worldforge-height", "version": 1, "purpose": "fixture",
+    manifest = {"format": "worldforge-height", "version": 1, "purpose": purpose,
                 "tile_level": 16, "sample_level": 23, "side": SIDE, "source": recipe,
                 "layout": "j-major,i-fastest", "datum": "WGS84 ellipsoid",
                 "fields": {"height": {"type": "int32-le", "unit": "mm", "nodata": None}},
@@ -91,30 +95,53 @@ def write_fixture(directory, exe, keys, sample_mm, recipe):
     # Only shared border identities are retained, not full geometry or interior rasters.
     # Visit each shared address once per incident tile. No coordinate rounding for joins.
     borders = {}
-    for key, points in lattice(exe, keys):
-        heights = []
-        for index, (sk, x, y, z) in enumerate(points):
-            if not all(map(math.isfinite, (x, y, z))):
-                raise ValueError("invalid ECEF")
-            h = sample_mm(sk, x, y, z)
-            if type(h) is not int or not -(2**31) <= h < 2**31:
-                raise ValueError("height must be signed int32 mm")
-            j, i = divmod(index, SIDE)
-            if i in (0, SIDE-1) or j in (0, SIDE-1):
-                if borders.setdefault(sk, h) != h:
-                    raise ValueError("inconsistent shared height")
-            heights.append(h)
-        payload = HEIGHTS.pack(*heights)
+    if purpose == "surface-preview":
+        manifest["fields"]["blend"] = {"type": "uint16-le", "unit": "1/65535", "nodata": None}
+    for key, data in lattice_blocks(exe, keys):
+        payload, blend = evaluate(data)
+        if len(payload) != HEIGHTS.size or ((blend is None) != (purpose == "fixture")):
+            raise ValueError("invalid tile fields")
+        if blend is not None and len(blend) != COUNT*2:
+            raise ValueError("invalid blend field")
+        for j in range(SIDE):
+            for i in (range(SIDE) if j in (0, SIDE-1) else (0, SIDE-1)):
+                n = j*SIDE + i
+                sk = KEY.unpack_from(data, n*SAMPLE.size)[0]
+                value = (struct.unpack_from("<i", payload, n*4)[0],
+                         None if blend is None else struct.unpack_from("<H", blend, n*2)[0])
+                if borders.setdefault(sk, value) != value:
+                    raise ValueError("inconsistent shared height or blend")
         name = f"{key:016x}"
         with (directory / (name + ".i32")).open("xb") as f:
             f.write(payload)
-        manifest["tiles"][name] = digest(payload)
+        if blend is None:
+            manifest["tiles"][name] = digest(payload)
+        else:
+            with (directory / (name + ".u16")).open("xb") as f:
+                f.write(blend)
+            manifest["tiles"][name] = {"height": digest(payload), "blend": digest(blend)}
     blob = encode(manifest)
     temp = directory / "manifest.tmp"
     with temp.open("xb") as f:
         f.write(blob)
     temp.rename(directory / "manifest.json")
     return digest(blob)
+
+
+def write_fixture(directory, exe, keys, sample_mm, recipe):
+    """Keep fixture inputs and manifest distinct from acquired surfaces."""
+    def evaluate(data):
+        heights = []
+        for sk, x, y, z in SAMPLE.iter_unpack(data):
+            if not all(map(math.isfinite, (x, y, z))):
+                raise ValueError("invalid ECEF")
+            h = sample_mm(sk, x, y, z)
+            if type(h) is not int or not -(2**31) <= h < 2**31:
+                raise ValueError("height must be signed int32 mm")
+            heights.append(h)
+        return HEIGHTS.pack(*heights), None
+
+    return write_tiles(directory, exe, keys, evaluate, recipe, purpose="fixture")
 
 
 def read_fixture(directory, expected):

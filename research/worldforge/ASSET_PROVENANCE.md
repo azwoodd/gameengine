@@ -8,13 +8,28 @@ Columns: asset ID · source URL / version · author · licence · allowed use (c
 
 | ID | Source | Licence | Allowed use | Status |
 |---|---|---|---|---|
-| DATA-COPDEM-GLO30 | Copernicus DEM GLO-30 (AWS `copernicus-dem-30m` COGs) | Copernicus WorldDEM-30 licence | Reproduction free; source notice and modified-data notice required; commercial wording to verify (D-07) | Proposed for M2; not downloaded |
-| DATA-GEOID | Geoid grid (EGM2008 or equivalent) | To confirm | To confirm | Proposed for M2 |
-| DATA-WORLDCOVER | ESA WorldCover 10 m | CC BY 4.0 (to re-check) | Mask only | Proposed for M2 |
-| DATA-EA-LIDAR | Environment Agency LiDAR DTM 1 m | OGL | **Validation only** | Proposed for M2 |
-| DATA-OS-RIVERS | OS Open Rivers | OGL | **Validation only** | Proposed for M2 |
+| DATA-COPDEM-GLO30 | [Copernicus DEM 2021](https://registry.opendata.aws/copernicus-dem/) N54 W004 | [WorldDEM-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM) | M2 surface, mask and quality, mandatory notices | D-20 #1 |
+| DATA-GEOID | NGA EGM2008 2.5′ via [PROJ grids](https://github.com/OSGeo/PROJ-data/blob/master/copyright_and_licenses.csv) | Public domain | Add undulation once, metres | D-20 #2 |
+| DATA-WORLDCOVER | [ESA WorldCover 2021 v200](https://esa-worldcover.org/en/data-access) N54W006 | CC BY 4.0 | Mask only | D-20 #3 |
+| DATA-CANOPY | [Meta / World Resources Institute v1](https://registry.opendata.aws/dataforgood-fb-forests/) 031311031 | CC BY 4.0 | Canopy correction only | D-20 #4. D-28 conditionally covers 031311033 |
+| DATA-EA-LIDAR | Environment Agency [DTM](https://environment.data.gov.uk/dataset/13787b9a-26a4-4775-8523-806d13af58fc) and [first return DSM](https://environment.data.gov.uk/dataset/df4e3ec3-315e-48aa-aaaf-b5ae74d7b2bb), 2022 1 m | Both provider pages state OGL, checked 2026-12-12 | **Validation only** | D-20 #5–6 |
+| DATA-OS-GRIDS | [OSGM15 and OSTN15](https://github.com/OSGeo/PROJ-data/blob/master/copyright_and_licenses.csv) | BSD-2-Clause | **Validation only** | D-20 #7–8 |
+| DATA-OS-RIVERS | [OS Open Rivers GB GeoPackage](https://api.os.uk/downloads/v1/products/OpenRivers/downloads) | OGL | **Validation only** | D-20 #9 |
+| DATA-BGS | [BGS Geology 625K](https://www.bgs.ac.uk/datasets/bgs-geology-625k/) | OGL | **Validation only** | D-20 O1 |
 | DATA-FABDEM | FABDEM | CC BY-NC-SA 4.0 | **Never in the game pipeline** | Excluded |
 | DATA-OSM | OpenStreetMap | ODbL | **Never for infrastructure** | Excluded |
+
+### M2 notices and acquisition records
+
+The owner approved the bounded [data request](M2_DATA_REQUEST.md) on 2026-12-11, with the D-28 condition added 2026-12-12. The approval table is separate from actual receipt. Each completed object has a URL, UTC time, length, role and SHA-256 in `D:\WorldForge\downloads\m2\manifest.json`. Verify the local file against that record. Keep the XML, EULA and masks with their sources. No raw data in Git. No validation inputs in game files.
+
+Carry these notices with the modified terrain, in documentation and credits where used. Include the [CC BY 4.0 licence](https://creativecommons.org/licenses/by/4.0/), credits, links and modifications. See M2_DATA_REQUEST for redistribution conditions and validation acknowledgements.
+
+- produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+- The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30
+- EGM2008, NGA. GLO-30 elevations resampled and converted to ellipsoid heights.
+- © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. [Zanaga et al. 2022](https://doi.org/10.5281/zenodo.7254221). Reclassified for masking.
+- Meta and World Resources Institute (WRI), 2024. High Resolution Canopy Height Maps. Source imagery for CHM © 2016 Maxar. Tolan et al. 2024, Remote Sensing of Environment. Aggregate for canopy bias estimation and record imagery dates from the provider metadata before use.
 
 ## Code and libraries
 

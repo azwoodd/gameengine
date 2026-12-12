@@ -77,4 +77,12 @@ The landscape we measure is shaped by people. The pipeline uses the data for lan
 
 ## Owner decision
 
-Items 1-9 and O1 approved. No other canopy key is included. Check M2_OFFLINE_CHECKS.md before relying on the coverage of item 4. Validation items 5–9 are needed before any accuracy or realism claim.
+Items 1-9 and O1 approved. Validation items 5–9 are needed before any accuracy or realism claim.
+
+On 2026-12-12 the owner approved a conditional exception (D-28). Only if verified raster 031311031 shows a southern gap, item 4 may also include the following exact keys under the same AWS prefix, CC BY 4.0 and canopy-correction purpose. The cap is 257,776,506 bytes in total.
+
+| Additional key | Bytes |
+|---|---:|
+| chm/031311033.tif | 215,758,038 |
+| msk/031311033.tif.msk | 6,215,877 |
+| metadata/031311033.geojson | 35,802,591 |

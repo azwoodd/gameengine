@@ -5,11 +5,13 @@
 #include <map>
 #include <random>
 #include <set>
+#include <stdexcept>
 
 #include "TestHarness.hpp"
 #include "forge/geo/CubeTile.hpp"
 #include "forge/geo/Geodesy.hpp"
 #include "forge/geo/Hash.hpp"
+#include "forge/terrain/BakedHeight.hpp"
 #include "forge/terrain/HeightSource.hpp"
 #include "forge/terrain/TerrainEdits.hpp"
 #include "forge/terrain/TileMesh.hpp"
@@ -94,6 +96,71 @@ std::vector<DVec3> forge_test_hotspots() {
     return {geodetic_to_ecef({deg2rad(54.58), deg2rad(-3.35), 0.0}), lattice_ecef(edge, 0.0), lattice_ecef(corner, 0.0)};
 }
 BrushOp forge_test_random_op(std::mt19937_64& rng) { return random_op(rng, forge_test_hotspots()); }
+
+FT_TEST(baked_height_integer_blend_and_seams) {
+    constexpr int K = kChunkIntervals, S = kChunkSamples;
+    const Tile a = loweswater_tile();
+    Tile b, outside;
+    CHECK(tile_neighbor(a, 1, 0, b));
+    CHECK(tile_neighbor(a, -1, 0, outside));
+    BakedHeight::Region region;
+    for (Tile tile : {a, b}) {
+        auto& c = region[tile_key(tile)];
+        c.millimetres.assign(S*S, -17000);
+        c.blend.assign(S*S, 0);
+        for (int y = 1; y < K; ++y)
+            for (int x = 0; x <= K; ++x) {
+                const int d = tile == a ? x : K-x;
+                c.blend[y*S+x] = uint16_t((65535*d+K/2)/K);
+            }
+    }
+    BakedHeight baked(kSeed, region);
+    SyntheticHeight synthetic(kSeed);
+    auto point = [&](int x, int level) {
+        CubeInt p;
+        const int64_t scale = int64_t{1} << (level-kSampleLevel);
+        CHECK(lattice_point(a.face, level, a.i*K*scale+x, (a.j*K+64)*scale, p));
+        return p;
+    };
+    const auto middle = point(K/2, kSampleLevel);
+    CHECK(baked.height_mm(point(K, kSampleLevel)) == -17000);
+    CHECK(baked.height_mm(point(K*2, kSampleLevel+1)) == -17000);
+    CHECK(baked.height_mm(point(-1, kSampleLevel)) == synthetic.height_mm(point(-1, kSampleLevel)));
+    CHECK(baked.height_mm(middle) == std::llround((32767.*synthetic.height_mm(middle)-32768.*17000)/65535.));
+    const auto m = build_tile_mesh(a, baked);
+    check_seam(m, build_tile_mesh(b, baked), S, "baked interior");
+    check_seam(m, build_tile_mesh(outside, baked), S, "baked boundary");
+    CHECK(m.heights_mm[64*S+K] == -17000);
+    CHECK(m.heights_mm[64*S] == synthetic.height_mm(point(0, kSampleLevel)));
+    for (int defect = 0; defect < 5; ++defect) {
+        auto bad = region;
+        auto& c = bad.at(tile_key(b));
+        if (defect == 0) c.millimetres[64*S]++;
+        if (defect == 1) c.blend[64*S]--;
+        if (defect == 2) c.blend[K] = 1;
+        if (defect == 3) c.blend.pop_back();
+        if (defect == 4) c.millimetres[64*S+1] = INT32_MAX;
+        bool refused = false;
+        try { BakedHeight invalid(kSeed, std::move(bad)); }
+        catch (const std::invalid_argument&) { refused = true; }
+        CHECK(refused);
+    }
+}
+
+FT_TEST(baked_height_face_boundary_is_synthetic) {
+    constexpr int S = kChunkSamples;
+    const Tile t{4, kChunkLevel, 65535, 30000};
+    BakedHeight::Chunk c;
+    c.millimetres.assign(S*S, 150000);
+    c.blend.assign(S*S, 0);
+    c.blend[64*S+64] = 65535;
+    BakedHeight h(kSeed, {{tile_key(t), std::move(c)}});
+    Tile across;
+    CHECK(tile_neighbor(t, 1, 0, across));
+    CHECK(across.face != t.face);
+    check_seam(build_tile_mesh(t, h), build_tile_mesh(across, h), S, "baked cube edge");
+    CHECK(build_tile_mesh(across, h).heights_mm == build_tile_mesh(across, SyntheticHeight(kSeed)).heights_mm);
+}
 
 FT_TEST(synthetic_height_deterministic_continuous_and_golden) {
     const SyntheticHeight h1(kSeed), h2(kSeed), other(kSeed + 1);

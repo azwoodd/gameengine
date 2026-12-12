@@ -80,6 +80,57 @@ class Acquisition(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "redirect"):
             fetch.DirectOnly().redirect_request(None, None, 302, "", {}, "https://example.invalid/other")
 
+    def test_resume_checks_complete_multipart_object(self):
+        path = self.root/"source.partial"
+        path.write_bytes(self.data)
+        etag = fetch.multipart_tag(path)
+        calls = []
+        def read(spec, start, tag):
+            self.assertEqual(tag, etag)
+            calls.append(start)
+            return Response(self.data[start:])
+        with patch.dict(fetch.MULTIPART, {self.spec.key: etag}):
+            path.write_bytes(self.data[:4])
+            self.assertIsNone(fetch.resume_part(self.spec, path, 0, read))
+            self.assertEqual(path.read_bytes(), self.data[:4])
+            self.assertEqual(fetch.resume_part(self.spec, path, float("inf"), read),
+                             hashlib.sha256(self.data).hexdigest())
+            self.assertEqual(calls, [4, 4])
+            path.write_bytes(b"xxxx")
+            with self.assertRaisesRegex(ValueError, "multipart digest"):
+                fetch.resume_part(self.spec, path, float("inf"), read)
+
+    def test_range_rejects_changed_or_ignored_response(self):
+        n = len(self.data)
+        for status, tag, offset in [(200, '"abc"', 4), (206, '"def"', 4), (206, '"abc"', 0)]:
+            r = Response(self.data[4:], n-4)
+            r.headers.update({"ETag": tag, "Content-Range": f"bytes {offset}-{n-1}/{n}"})
+            r.status = status
+            r.geturl = lambda: self.spec.url
+            with patch.object(fetch, "build_opener") as mocked:
+                mocked.return_value.open.return_value = r
+                with self.assertRaisesRegex(ValueError, "range"):
+                    fetch.read_range(self.spec, 4, "abc")
+                self.assertTrue(r.closed)
+
+    def test_conditional_plan_never_downloads_on_missing_evidence(self):
+        quiet = patch("builtins.print")
+        quiet.start()
+        self.addCleanup(quiet.stop)
+        argv = ["fetch", "--fetch", "--datasets", "4", "--south-if-needed"]
+        for gap, expected in [(False, 3), (True, 6)]:
+            with patch.object(fetch, "ROOT", self.root), patch.object(sys, "argv", argv), \
+                    patch.object(fetch, "southern_gap", return_value=gap), \
+                    patch.object(fetch, "acquire", return_value="verified") as acquire:
+                fetch.main()
+                self.assertEqual(acquire.call_count, expected)
+        with patch.object(fetch, "ROOT", self.root), patch.object(sys, "argv", argv), \
+                patch.object(fetch, "southern_gap", side_effect=ValueError("missing evidence")), \
+                patch.object(fetch, "acquire", return_value="verified") as acquire:
+            with self.assertRaisesRegex(ValueError, "evidence"):
+                fetch.main()
+            self.assertEqual(acquire.call_count, 3)
+
     def test_rectangular_maps_and_previews(self):
         header = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + bytes.fromhex("00000400000008000802000000")
         with zipfile.ZipFile(self.root/"Bark_2K-PNG.zip", "w") as z:
