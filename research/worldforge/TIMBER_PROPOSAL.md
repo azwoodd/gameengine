@@ -60,7 +60,9 @@ It is a greedy planner, not an optimal one. It does not resaw a thick offcut int
 - **Duplicates** do nothing. An accepted request number never works twice, and a sawn log's id can never return.
 - At every step: input = on stem + carried + reserved + offcuts + installed + waste.
 
-Twelve tests cover this, including 3,832 random operations replayed to identical hashes, a checker that works from cut positions alone, double spending and negative sizes. Fourteen planted faults were each caught. One slipped through at first, because the test refused a forged log for the wrong reason. The test was fixed.
+Twelve tests cover this, including 3,832 random operations replayed to identical hashes, a checker that works from cut positions alone, double spending and negative sizes. Sixteen planted faults were each caught. One slipped through at first, because the test refused a forged log for the wrong reason. The test was fixed.
+
+An automated review of the first version found that a forged reserve operation could label an offcut as a part, and commit would then read past the bill. That is fixed and tested, and so is a stem too large for the running totals. One limit remains: `apply()` proves ownership, sizes, volumes and whole members, but it does not check where the cuts lie in a log. `reserve()` does, because it plans again. A future loader must treat a saved plan the same way.
 
 ## What a Timber Workshop export must contain
 

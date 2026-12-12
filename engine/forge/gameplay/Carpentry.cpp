@@ -12,6 +12,7 @@ namespace forge::play {
 namespace {
 
 constexpr int32_t kLongest = 30'000, kWidest = 5'000, kMostMembers = 10'000;
+constexpr int64_t kMostStem = 10'000'000'000;  // cm3; 10,000 m3, far above any tree
 
 int64_t isqrt(int64_t v) {
     if (v <= 0) return 0;
@@ -523,13 +524,14 @@ bool TimberLedger::valid(const LedgerOp& op, std::string& err) const {
     switch (op.kind) {
         case LedgerKind::Fell: {
             if (trees_.contains(op.tree)) return bad("this tree is already felled");
+            if (op.total_cm3 <= 0 || op.total_cm3 > kMostStem || op.waste_cm3 < 0 || op.waste_cm3 > op.total_cm3) return bad("stem volume outside its limits");
             int64_t sum = op.waste_cm3;
             for (const Timber& t : op.logs) {
                 if (!check_timber(t, err)) return false;
                 if (t.shape != Shape::Round || t.tree != op.tree || !is_new(t.id)) return bad("a log does not belong to this tree, or exists already");
                 sum += t.volume_cm3;
             }
-            if (op.waste_cm3 < 0 || op.total_cm3 <= 0 || sum != op.total_cm3) return bad("the stem does not balance");
+            if (sum != op.total_cm3) return bad("the stem does not balance");
             return true;
         }
         case LedgerKind::Gather: {
@@ -566,6 +568,8 @@ bool TimberLedger::valid(const LedgerOp& op, std::string& err) const {
                     left[c.source] -= c.volume_cm3;
                 }
             if (std::any_of(left.begin(), left.end(), [](int64_t v) { return v != 0; })) return bad("a source does not balance");
+            for (const Cut& c : op.plan.offcuts)
+                if (c.part != kOffcut || c.member || c.segment) return bad("an offcut claims to be a part");
             // Every member whole: its segments, less their overlaps, add up to its length.
             std::map<std::pair<uint32_t, uint32_t>, std::pair<int64_t, std::set<uint32_t>>> members;
             for (const Cut& c : op.plan.parts) {
@@ -630,10 +634,10 @@ void TimberLedger::enact(const LedgerOp& op) {
             size_t i = 0;
             for (const auto* list : {&r.plan.parts, &r.plan.offcuts})
                 for (const Cut& c : *list) {
-                    const Timber& t = from[c.source];
-                    const bool part = c.part != kOffcut;
+                    const Timber& t = from.at(c.source);
+                    const bool part = list == &r.plan.parts;
                     items_[op.ids[i]] = {{op.ids[i], Shape::Sawn, t.tree, t.log, t.species, c.length_mm, c.width_mm, c.thickness_mm, c.volume_cm3},
-                                         part ? Place::Installed : Place::Offcut, 0, part ? r.bill[c.part].role : Role::Post, part ? op.reservation : 0};
+                                         part ? Place::Installed : Place::Offcut, 0, part ? r.bill.at(c.part).role : Role::Post, part ? op.reservation : 0};
                     ++i;
                 }
             reservations_.erase(op.reservation);

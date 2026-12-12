@@ -683,6 +683,24 @@ FT_TEST(carp_forged_operations_cannot_spend_twice) {
     hold.plan = fresh;
     hold.plan.parts.pop_back();
     refuse(hold, "a plan that leaves a part out");
+    // An offcut that claims to be a member would be installed for nothing, or read past the end of the bill.
+    CHECK(!fresh.offcuts.empty());
+    if (ft::failures_in_current_test()) return;
+    for (uint32_t claim : {0u, (uint32_t)hold.bill.size(), 1'000'000u}) {
+        hold.plan = fresh;
+        hold.plan.offcuts[0].part = claim;
+        refuse(hold, "an offcut that claims to be a part");
+    }
+    hold.plan = fresh;
+    hold.plan.offcuts[0].member = 1;
+    refuse(hold, "an offcut with a member number");
+    hold.plan = fresh;
+    hold.plan.parts[0].part = kOffcut;
+    refuse(hold, "a part that claims to be an offcut");
+    LedgerOp vast = reborn;  // balances, but would overflow the running totals
+    vast.total_cm3 = INT64_MAX;
+    vast.waste_cm3 = INT64_MAX - vast.logs[0].volume_cm3;
+    refuse(vast, "a stem of impossible volume");
     LedgerOp early;
     early.kind = LedgerKind::Commit;
     early.reservation = 777;
