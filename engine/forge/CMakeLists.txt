@@ -58,6 +58,8 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_runtime.cpp"
   "${WF_REPO}/tests/forge/test_tree_sites.cpp"
   "${WF_REPO}/tests/forge/test_tree_interaction.cpp"
+  "${WF_REPO}/tests/forge/TreeStore.cpp"
+  "${WF_REPO}/tests/forge/test_tree_store.cpp"
 )
 target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_sqlite3)  # tests craft hostile save files
 if(MSVC)

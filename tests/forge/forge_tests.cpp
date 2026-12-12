@@ -77,6 +77,7 @@ std::filesystem::path scratch_dir(const std::string& name) {
 
 int forge_crash_child(int argc, char** argv);    // test_store.cpp
 int forge_journal_child(int argc, char** argv);  // test_runtime.cpp
+int forge_tree_child(int argc, char** argv);     // test_tree_store.cpp
 
 static bool load_golden(const std::filesystem::path& p) {
     std::ifstream in(p);
@@ -106,6 +107,7 @@ static void write_golden(const std::filesystem::path& p) {
 int main(int argc, char** argv) {
     if (argc >= 2 && std::strcmp(argv[1], "--crash-child") == 0) return forge_crash_child(argc - 2, argv + 2);
     if (argc >= 2 && std::strcmp(argv[1], "--journal-child") == 0) return forge_journal_child(argc - 2, argv + 2);
+    if (argc >= 2 && std::strcmp(argv[1], "--tree-child") == 0) return forge_tree_child(argc - 2, argv + 2);
 
     std::string filter;
     ft::ctx().tmp = std::filesystem::temp_directory_path() / "worldforge_forge_tests";

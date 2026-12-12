@@ -10,7 +10,8 @@ This is the return note for [CLAUDE_NONVISUAL_HANDOFF.md](CLAUDE_NONVISUAL_HANDO
 - MSVC 19.51.36246 (VS 18 Build Tools), x64 Release;
 - CMake 4.2.3-msvc3 with Ninja;
 - every build and test ran through `scripts/guard.py` (timeout 900 s, 1,024 MiB, 25 % CPU, one build worker);
-- the guard self-test and audit ran first and both exited 0 (`trees-pre-selftest` [3ff50cea], `trees-pre-audit` [987ebdba]). The first attempt at the audit aborted inside my PowerShell wrapper because of stderr handling; the guard itself was not involved.
+- the guard self-test and audit ran first and both exited 0 (`trees-pre-selftest` [3ff50cea], `trees-pre-audit` [987ebdba]). The first attempt at the audit aborted inside my PowerShell wrapper because of stderr handling; the guard itself was not involved;
+- I ran both again, separately, at the end, and both exited 0 (`trees-final-pre-selftest` [4e68ddf7], `trees-final-pre-audit` [a1c084bf]).
 
 Log tags below refer to `D:\WorldForge\logs\<stamp>-<tag>.log`. The bracketed values are the first 8 hex digits of each log's SHA-256.
 
@@ -226,3 +227,157 @@ The source was then restored byte-identical.
 **Failure on the way:** `trees-c2-full` [a0211e6c] still ran the mutant object, because restoring the file with `Copy-Item` kept its older timestamp and Ninja did not recompile it. I touched the file, it recompiled, and the suite passed.
 
 **Not covered** (left to Codex's live integration): collision and Jolt bodies for falling stems, animation contact markers, input priority, sound, and visible motion. The settle pose comes from a fixture.
+
+Commit: `f4e55ea`.
+
+## Checkpoint 3: persistence, test-only
+
+Files:
+- [TreeStore.hpp](../../tests/forge/TreeStore.hpp) and [TreeStore.cpp](../../tests/forge/TreeStore.cpp): compiled into `forge_tests` only;
+- [test_tree_store.cpp](../../tests/forge/test_tree_store.cpp);
+- a `--tree-child` entry in [forge_tests.cpp](../../tests/forge/forge_tests.cpp).
+
+There is no runtime loader and no second shipping database. The integration proposal is [TREE_STORE_PROPOSAL.md](TREE_STORE_PROPOSAL.md).
+
+### Store design (mirrors S6)
+
+- **Tables:**
+  - `meta`: schema version, world seed, `gen.ecology.trees` pin, committed state hash and op count;
+  - `ops`: sequence, UUIDv7, type, version, tick, site, payload and recorded state hash;
+  - `trees` and `actors`: the canonical record bytes;
+  - `upgrades`: a note of each minor upgrade.
+- **Identification:** `application_id` is "WFT1", so a world save cannot be mistaken for a tree store.
+- **One op is one transaction:**
+  1. the op is validated first against the store's own replayed state;
+  2. then the op row, the changed tree and actor rows, the state hash and the op count are written;
+  3. then `COMMIT`.
+  
+  WAL is on with `synchronous=FULL`. Five fault points can stop it: after `BEGIN`, after the op row, after the rows, before `COMMIT` and after `COMMIT`.
+- **Open checks:**
+  - application id, `quick_check`, no triggers or views, required columns NOT NULL;
+  - schema major must match; a newer minor is refused; an older minor is upgraded and noted;
+  - world seed must match;
+  - generator major must match, because keys include it; a newer generator minor is refused;
+  - a full replay must match the recorded hash after every op;
+  - the rows must decode and pass `TreeSim::load` validation, which checks the key against its tuple, contacts against state, unique UUIDv7s, capacity and per-site balance;
+  - rows, replay and committed hash must all agree.
+  
+  A refused open leaves the simulation empty.
+- **Ids:** UUIDv7 everywhere, from injected `FixtureIds` in fixtures. Replay never mints ids.
+
+### Evidence
+
+The scene is the real 250 m pilot stand of 5,243 sites; the worker fells the oak nearest the centre. All six tests pass: complete native suite `trees-c3-full` [5f9921de], **82 passed, 0 failed**, 261 s.
+
+- **Reopen after each stage.** The store was reopened after 3 partial hits, after the final hit, after settling and after collection.
+  - After the restart, the last applied swing id (3) is refused as a duplicate.
+  - After the final hit, two reopens each report exactly one `fall_rehydrated`, with a bit-identical pivot and direction. The op count stays at 8, so the fall is never re-applied.
+  - After settling, a reopen with an id source on a different epoch still loads the recorded stump, stem and piece ids.
+  - After collection, the site is Cleared with the stump kept, and the inventory bytes are identical.
+- **Crash recovery.** A child process (`_Exit(77)`, no SQLite close) was crashed at each of the five fault points while committing `tree.fell` (op 8) and `tree.gather` (op 10). That is 10 cases:
+
+  | Crash | Recovered ops | Final hash after retry to 10 ops |
+  |---|---|---|
+  | fell, faults 1–4 | 7: the complete previous state | `9c308fac94a669df` |
+  | fell, fault 5 | 8: the complete next state; the retried swing 8 is refused as a duplicate | `7271688fb3eb94d6` |
+  | gather, faults 1–4 | 9 | `d2e0e20931c004ff`, equal to the uncrashed reference |
+  | gather, fault 5 | 10; the retried request 1 is refused as a duplicate | `d2e0e20931c004ff` |
+
+  In every case, the recovered state hash equals the reference hash after that many ops, and the log, rows and replay agree on reopen.
+  
+  Every retry preserves the balance: total, recovered and waste equal the reference, with no remainder.
+  
+  A retried fell happens at a later tick, so its fall start tick and the ids minted at settle differ from the reference. That is why its hash differs.
+- **Malformed and tampered stores.** All 17 were refused, each with a specific reason:
+  - truncated tree record;
+  - actor record with a trailing byte;
+  - text in a record column;
+  - record filed under another site;
+  - truncated op payload;
+  - unknown op version;
+  - op column disagreeing with its payload;
+  - edited recorded hash;
+  - gap in the log;
+  - log cut short;
+  - edited committed hash;
+  - tree rows lost;
+  - inventory lost;
+  - trigger added;
+  - another application id;
+  - malformed version;
+  - junk file.
+- **Versions.**
+  - Refused: schema major 2, generator major 2 ("its natural-site keys would not match") and another world seed.
+  - A store with a felled tree, opened with schema 1.1 and ecology.trees 1.1, upgrades once and records two notes at op 9. The 1.1 stand has the same keys and site digest. The tree keeps its record, stump and state hash, and can then be gathered. The second open does not upgrade again, and the old 1.0 build then refuses the store ("written by a newer build").
+- **Cache deletion and regeneration.**
+  - Only the 167,776-byte test stand cache was deleted.
+  - The stand was regenerated from the seed with identical keys, digest and target.
+  - 5,242 of 5,243 sites are standing: the harvested tree is absent. Its stump remains (`is_uuid7`) and the inventory bytes are unchanged.
+- **Storage and timing.** 32 sites were worked at once by 32 actors, giving 320 ops:
+
+  | Measure | Value |
+  |---|---|
+  | Commit, per op | 34 ms (40 ms in the earlier run) |
+  | Reopen | 16.6 ms, of which replay 14.6 ms |
+  | File, per site | 4,096 bytes |
+  | Tree row, per site | 243 bytes |
+  | Actor row, per site | 304 bytes |
+  | Op log, per site | 1,159 bytes |
+
+  For a single site: reopen 1.6 ms, replay 0.06 ms, tree row 243 bytes, actor row 417 bytes, op log 1,288 bytes.
+
+**The tests can fail.** I planted three faults in a backed-up copy of `TreeStore.cpp`:
+- **The actor row is never written:** caught across the suite (`trees-c3-mutant-r` [3adab8d1]), with "materialised rows do not match" in all 10 crash cases.
+- **The recorded hash is not checked during replay:** caught by the edited-hash case, which opened (`trees-c3-mutant-m1-r` [4d70ff26]).
+- **A newer schema minor is accepted:** the store was still refused, by the generator-pin check. The test failed because the refusal reason it expects was missing (`trees-c3-mutant-m3-r` [6e3eec5f]).
+
+The source was restored byte-identical and recompiled.
+
+**Logs:**
+- build `trees-c3-b1` [e360f1fb] and, after restore, `trees-c3-b2` [dac6dc9b], both without warnings;
+- focused run `trees-c3-r1` [ae613e23]: 5 of 6 passed.
+
+**Failure on the way:** in `trees-c3-r1`, one test expected 4 contacts where swings 4–8 make 5; the eighth reports a contact and then the fall. I corrected the expectation; no store code changed.
+
+## Not done
+
+- **Checkpoint 4 (optional shoreline diagnostic):** not started. Checkpoints 1–3 used the session.
+- **Unchanged:** the 25.5 % stream result, the 90 % target and `tools/worldforge_bake/`.
+
+## Summary for Codex
+
+**Commits**, on `worldforge/main` after `7fd22aa`:
+
+| Commit | Content |
+|---|---|
+| `9fe027e` | C1: identity |
+| `f4e55ea` | C2: simulation |
+| The commit carrying this note | C3: test-only persistence and this handoff |
+
+**Changed paths:**
+- `engine/forge/ecology/`: NaturalSite and TreeStand;
+- `engine/forge/gameplay/`: Uuid7, Timber and TreeInteraction;
+- `engine/forge/CMakeLists.txt`: the `forge_trees` library, linked only by `forge_tests`;
+- `tests/forge/`: TreeFixture, test_tree_sites, test_tree_interaction, TreeStore, test_tree_store, and the `--tree-child` dispatch in forge_tests;
+- `research/worldforge/`: this note and TREE_STORE_PROPOSAL.md.
+
+Nothing under `engine/app`, `engine/render`, `engine/gameplay`, `engine/anim`, shaders, launchers, saves, packs, goldens or `scripts/guard.py` changed.
+
+**Event trace:** the 24-event pilot trace is in checkpoint 2 above.
+
+**Integration points**, all Codex's to wire, none of them done:
+1. **Renderer and streamer:** draw standing trees from `eco::accept_owned` and `make_site`, keyed by natural-site key, instead of the scatter RNG. Skip sites whose `TreeSim::state_of` is not Standing. Draw stumps and downed stems from `TreeRecord` (`rest.base`, `rest.axis`, `dims`). Display density is `shown_at_display_density(key, f)`.
+2. **Collision:** a finite trunk capsule per standing site (base diameter, clear bole, `anchor.up()`), as `check_strike` uses. Jolt bodies for falling stems start from `FallRecord` (pivot, direction and start tick).
+3. **Input and animation:** the punch animation's contact marker becomes a `Swing` command with an increasing per-actor id, issued at the swing start. The simulation's `contact_delay_ticks` should match the marker. `Cancel` is sent on interrupt. The blocker distance comes from a terrain and rock ray.
+4. **Physics settle:** when the stem comes to rest, send `Settle` with the physics `RestPose`, which replaces the fixture. On load, `rehydrate` lists each falling tree once, for physics to re-simulate.
+5. **Inventory UI:** `Gathered`, `GatherRefused` (InventoryFull, TooFar, NothingLeft) and the `Item` provenance (species, piece dimensions, source site).
+6. **Persistence:** see TREE_STORE_PROPOSAL.md. It covers a schema-2 additive migration, one op sequence with brushes, and EditJournal variant items. Group commit is needed, because a commit costs about 34 ms with `synchronous=FULL`.
+
+**First remaining test:** tree ops through an asynchronous EditJournal:
+- interleave brush and tree ops in one sequence;
+- crash a child process with tree ops still queued;
+- the recovered state must be the durable prefix;
+- the frame thread's live hash must equal the writer's `state_after` for every op;
+- a gather that was Pending at the crash must come back to the stem exactly once.
+
+After that, the first live test is Aaron's sign-off in the playable build: fell one tree, quit, relaunch, and see a stump with the stem where it settled and the inventory unchanged.
