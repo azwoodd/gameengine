@@ -36,6 +36,50 @@ DEFAULTS = {
 }
 
 
+def estimate_alpha(dsm, canopy_m, woody, open_ground, *, window=7, min_open=12, min_canopy_m=8., min_cells=30):
+    """Penetration fraction from the DSM itself, using global inputs only.
+
+    For each woody cell with tall valid canopy and enough open measured ground inside a window x window
+    neighbourhood, fit a plane to the open-ground DSM and take (DSM - plane) / canopy at the cell.
+    Returns the median, the interquartile range and the number of cells. Edge canopy is often sparser
+    than the interior and one-sided plane fits extrapolate, so this is a provisional estimate to be
+    checked against EA DSM - DTM, not a calibration."""
+    dsm = np.asarray(dsm, dtype=np.float64)
+    chm = np.asarray(canopy_m, dtype=np.float64)
+    woody, open_ground = np.asarray(woody, dtype=bool), np.asarray(open_ground, dtype=bool)
+    if len({dsm.shape, chm.shape, woody.shape, open_ground.shape}) != 1 or dsm.ndim != 2:
+        raise ValueError("alpha inputs must share one 2-D grid")
+    if window < 3 or window % 2 == 0:
+        raise ValueError("window must be odd and at least 3")
+    h = window//2
+    yy, xx = np.mgrid[-h:h+1, -h:h+1]
+    with np.errstate(invalid="ignore"):
+        tall = woody & np.isfinite(chm) & (chm >= min_canopy_m)
+    rows, cols = dsm.shape
+    ratios = []
+    for r, c in zip(*np.nonzero(tall)):
+        if r < h or c < h or r >= rows-h or c >= cols-h:
+            continue
+        sel = open_ground[r-h:r+h+1, c-h:c+h+1]
+        n = int(sel.sum())
+        if n < min_open:
+            continue
+        z = dsm[r-h:r+h+1, c-h:c+h+1][sel]
+        if not np.isfinite(z).all():
+            continue
+        a = np.column_stack([np.ones(n), xx[sel], yy[sel]])
+        coef, _, rank, _ = np.linalg.lstsq(a, z, rcond=None)
+        if rank < 3:
+            continue
+        ratios.append((dsm[r, c]-coef[0])/chm[r, c])
+    if len(ratios) < min_cells:
+        raise ValueError(f"too few woodland edge cells to estimate alpha ({len(ratios)})")
+    q = np.percentile(ratios, [25, 50, 75])
+    return {"alpha": float(q[1]), "iqr": [float(q[0]), float(q[2])], "cells": len(ratios),
+            "method": "median of (DSM - plane through open-ground DSM in the window) / canopy at woody cells",
+            "window_cells": window, "min_open": min_open, "min_canopy_m": min_canopy_m}
+
+
 def interpolate_grid(grid, east0, north0, step, east, north):
     """Cardinal cubic convolution of a north-up cell-centre grid (row 0 at north0, column 0 at east0),
     clamped to the range of each point's 4x4 support. Exact at nodes and on planes; no new extremes."""

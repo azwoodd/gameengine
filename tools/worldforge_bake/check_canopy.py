@@ -122,6 +122,38 @@ class Canopy(unittest.TestCase):
             correct(**grid(), alpha=.5, params={**canopy.DEFAULTS, "surprise": 1})
 
 
+class AlphaEstimate(unittest.TestCase):
+    """alpha from the DSM itself: woody cells near open ground against a plane through that open ground."""
+    def scene(self, alpha=.6, canopy_m=20., noise=0., seed=0):
+        r, c = np.indices((40, 40))
+        ground = 100.+.5*c-.3*r
+        woody = (r >= 12) & (r < 26) & (c >= 10) & (c < 30)
+        canopy_h = np.where(woody, canopy_m, 0.)
+        dsm = ground+alpha*canopy_h+np.random.default_rng(seed).normal(0, noise, ground.shape)
+        return dsm, canopy_h, woody, ~woody
+
+    def test_exact_on_planar_ground(self):
+        dsm, h, woody, open_ = self.scene()
+        est = canopy.estimate_alpha(dsm, h, woody, open_)
+        self.assertAlmostEqual(est["alpha"], .6, places=9)
+        self.assertGreaterEqual(est["cells"], 30)
+        self.assertEqual(est, canopy.estimate_alpha(dsm.copy(order="F"), h, woody, open_))
+
+    def test_noise_tolerated(self):
+        dsm, h, woody, open_ = self.scene(alpha=.45, noise=.5, seed=4)
+        est = canopy.estimate_alpha(dsm, h, woody, open_)
+        self.assertLess(abs(est["alpha"]-.45), .05)
+        self.assertLess(est["iqr"][0], est["alpha"])
+        self.assertGreater(est["iqr"][1], est["alpha"])
+
+    def test_too_few_edge_cells(self):
+        dsm, h, woody, open_ = self.scene()
+        with self.assertRaisesRegex(ValueError, "too few"):
+            canopy.estimate_alpha(dsm, h, woody, open_, min_cells=10**6)
+        with self.assertRaisesRegex(ValueError, "too few"):
+            canopy.estimate_alpha(dsm, np.where(woody, 5., 0.), woody, open_)  # canopy below the minimum
+
+
 class Interpolation(unittest.TestCase):
     """The 30 m correction grid reaches the lattice through cubic convolution, clamped to the local
     4x4 data range so a woodland edge neither digs below open ground nor overshoots the canopy."""
