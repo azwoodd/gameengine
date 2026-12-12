@@ -49,6 +49,17 @@ else()
   target_compile_options(forge_trees PRIVATE -Wall -Wextra)
 endif()
 
+# Headless systems for Codex to integrate (item wheel and later checkpoints). Linked only by forge_tests.
+add_library(forge_systems STATIC
+  gameplay/ItemWheel.cpp
+)
+target_link_libraries(forge_systems PUBLIC forge_trees)
+if(MSVC)
+  target_compile_options(forge_systems PRIVATE /W4 /permissive- /utf-8)
+else()
+  target_compile_options(forge_systems PRIVATE -Wall -Wextra)
+endif()
+
 add_executable(forge_tests
   "${WF_REPO}/tests/forge/forge_tests.cpp"
   "${WF_REPO}/tests/forge/test_geo.cpp"
@@ -60,8 +71,9 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_tree_interaction.cpp"
   "${WF_REPO}/tests/forge/TreeStore.cpp"
   "${WF_REPO}/tests/forge/test_tree_store.cpp"
+  "${WF_REPO}/tests/forge/test_item_wheel.cpp"
 )
-target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_sqlite3)  # tests craft hostile save files
+target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_systems forge_sqlite3)  # tests craft hostile save files
 if(MSVC)
   target_compile_options(forge_tests PRIVATE /W4 /permissive- /utf-8)
 endif()
