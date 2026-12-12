@@ -18,26 +18,30 @@ def _to_source(src, lon, lat):
     return mapper.transform(lon, lat, errcheck=True)
 
 
-def sample_points(src, lon, lat, *, band_rows=512, max_window=1 << 25):
-    """Value and validity of the containing pixel at each WGS84 point. All points must be inside."""
+def sample_points(src, lon, lat, *, band_rows=512, max_window=1 << 25, outside="error"):
+    """Value and validity of the containing pixel at each WGS84 point. By default all points must be
+    inside; with outside="invalid" a point beyond the raster is reported invalid (value 0)."""
     t = src.transform
     if src.count != 1 or t.b != 0 or t.d != 0 or t.a <= 0 or t.e >= 0:
         raise ValueError("expected a single-band north-up raster")
     if band_rows < 1:
         raise ValueError("band_rows must be positive")
+    if outside not in ("error", "invalid"):
+        raise ValueError("outside must be 'error' or 'invalid'")
     lon, lat = np.broadcast_arrays(np.asarray(lon, dtype=np.float64), np.asarray(lat, dtype=np.float64))
     if not (np.isfinite(lon).all() and np.isfinite(lat).all()):
         raise ValueError("points must be finite")
     x, y = (np.asarray(v, dtype=np.float64) for v in _to_source(src, lon.ravel(), lat.ravel()))
     col = np.floor((x - t.c) / t.a).astype(np.int64)
     row = np.floor((y - t.f) / t.e).astype(np.int64)
-    if col.size and (col.min() < 0 or row.min() < 0 or col.max() >= src.width or row.max() >= src.height):
+    inside = (col >= 0) & (row >= 0) & (col < src.width) & (row < src.height)
+    if outside == "error" and not inside.all():
         raise ValueError("sample point outside raster")
     values = np.zeros(col.shape, dtype=src.dtypes[0])
     valid = np.zeros(col.shape, dtype=bool)
     band = row // band_rows
-    for b in np.unique(band):
-        sel = np.flatnonzero(band == b)
+    for b in np.unique(band[inside]):
+        sel = np.flatnonzero(inside & (band == b))
         r0 = int(b) * band_rows
         height = min(band_rows, src.height - r0)
         c0, c1 = int(col[sel].min()), int(col[sel].max()) + 1

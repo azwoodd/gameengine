@@ -84,6 +84,52 @@ class ImageryDates(unittest.TestCase):
         np.testing.assert_allclose(gap, [0., 6., 2., 99.])
 
 
+class AnalysisWriter(unittest.TestCase):
+    def test_extra_nodata_recorded_and_defaults_kept(self):
+        import json
+        import tempfile
+        import analyse_loweswater as al
+        with tempfile.TemporaryDirectory() as temp:
+            out = Path(temp)/"analysis"
+            fields = {"canopy_height_m": np.full((280, 280), np.nan), "flow_d8": np.zeros((280, 280), np.uint8),
+                      "slope_deg": np.zeros((280, 280))}
+            al.write_analysis(out, fields, {"purpose": "test"}, nodata={"canopy_height_m": "NaN"})
+            doc = json.loads((out/"manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(doc["fields"]["canopy_height_m"]["nodata"], "NaN")
+        self.assertEqual(doc["fields"]["flow_d8"]["nodata"], 255)
+        self.assertIsNone(doc["fields"]["slope_deg"]["nodata"])
+
+
+class AlphaMasks(unittest.TestCase):
+    def test_woody_and_open_ground(self):
+        tree = np.array([.9, .9, .9, .0, .0, .0, .6])
+        built = np.array([0., .3, 0., 0., 0., .1, 0.])
+        water = np.array([0., 0., 0., 0., 0., 0., .6])
+        chm = np.array([15., 15., np.nan, .4, 6., .2, 12.])
+        valid = np.array([1., 1., .2, 1., 1., 1., 1.])
+        woody, open_ = bg.alpha_masks(tree, built, water, chm, valid)
+        np.testing.assert_array_equal(woody, [True, False, False, False, False, False, False])
+        np.testing.assert_array_equal(open_, [False, False, False, True, False, False, False])
+
+
+class Spawn(unittest.TestCase):
+    def test_flat_open_ground_beside_the_wood(self):
+        r, c = np.indices((20, 20))
+        slope = np.full((20, 20), 12.)
+        slope[10:16, 2:18] = 2.                          # a gentle shelf south of the wood
+        slope[12, 9] = .5                                # flattest cell, but too far from the wood
+        slope[11, 6] = 1.                                # flat, 2 cells from the wood
+        wood = (r >= 5) & (r < 9) & (c >= 4) & (c < 10)
+        lake = (r < 3)
+        eligible = ~wood & ~lake
+        east, north = 1000.+30*c, 5000.-30*r
+        picks = bg.spawn_candidates(slope, eligible, wood, east, north, near_cells=(1, 3), limit=3)
+        self.assertEqual((picks[0]["row"], picks[0]["col"]), (11, 6))
+        self.assertEqual((picks[0]["bng_e"], picks[0]["bng_n"]), (1180., 4670.))
+        self.assertTrue(all(1 <= p["cells_from_wood"] <= 3 for p in picks))
+        self.assertEqual(picks, bg.spawn_candidates(slope, eligible, wood, east, north, near_cells=(1, 3), limit=3))
+
+
 class CanopySamples(unittest.TestCase):
     """A 1 m EPSG:3857 canopy raster with nodata, plus a same-grid quality mask."""
     def setUp(self):
@@ -130,6 +176,16 @@ class CanopySamples(unittest.TestCase):
         # Cell 2 covers columns 155..164: 160..164 masked by the quality mask.
         self.assertAlmostEqual(share[0, 2], .5)
         self.assertAlmostEqual(h[0, 2], np.arange(155, 160).mean()/10, places=4)
+
+    def test_points_outside_the_tile_are_invalid(self):
+        # Cell 0 lies west of the tile; cell 1 straddles its west edge (5 of 10 sample columns inside).
+        east, north, to_lonlat = self.cells([self.x0-20., self.x0])
+        h, share = bg.canopy_samples(self.chm, self.msk, to_lonlat, east, north, step=10., sub=10,
+                                     mask_valid=(255,))
+        self.assertTrue(np.isnan(h[0, 0]))
+        self.assertEqual(share[0, 0], 0.)
+        self.assertAlmostEqual(share[0, 1], .5)
+        self.assertAlmostEqual(h[0, 1], np.arange(0, 5).mean()/10, places=4)
 
     def test_mask_grid_must_match(self):
         import rasterio

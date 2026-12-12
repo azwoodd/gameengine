@@ -67,3 +67,22 @@ A save made against one pack is refused against any other (`template digest mism
 - **Onto the lattice.** Cardinal cubic interpolation on the BNG grid, clamped to each point's 4 × 4 data range. This is exact at nodes and on planes, never goes below 0, never overshoots the canopy, and stays monotone across an edge.
 
 The per-cell inputs (tree, built and water shares from WorldCover; mean canopy and valid share from the Meta/WRI CHM; imagery date gap) are sampled at sub-cell points by `tools/worldforge_bake/cover.py`. Nodata is reported, never filled.
+
+- **Sampling.** WorldCover at 6 × 6 points per cell; the canopy raster at 15 × 15 points per cell (2 m). A canopy sample is valid only where the raster has data, the same-grid quality mask (`.tif.msk`, applied explicitly, never auto-attached) holds a valid value, and the point lies inside the tile. Points outside the tile (the D-28 southern gap) are invalid samples, so woody cells there become unknown (canopy invalid) until the southern tile is acquired.
+- **Imagery dates.** From the footprint polygons in the tile's GeoJSON: the earliest and latest date covering each cell centre. The date gap is the worst case against the GLO-30 acquisition years 2011–2015. A cell no footprint covers gets gap 99 (unknown).
+
+## 4. Ground analysis (`format: "worldforge-analysis"`, `version: 1`, `purpose: "ground-analysis"`)
+
+Written by `tools/worldforge_bake/bake_ground.py` next to the production pack. Same grid as section 3. Each field is one little-endian 280 × 280 array, `<name>.bin`, listed in `manifest.json` with dtype, shape, SHA-256 and nodata.
+
+| Field | Meaning |
+|---|---|
+| `dsm_orthometric_m`, `geoid_m` | GLO-30 DSM and EGM2008 undulation at the cell centre |
+| `ground_orthometric_m`, `canopy_correction_m`, `canopy_status`, `canopy_unknown_reason` | Section 3 |
+| `canopy_height_m` (NaN = no valid sample), `canopy_valid_share` | Canopy inputs |
+| `tree_share`, `built_share`, `water_share` | WorldCover classes 10, 50 and 80 |
+| `imagery_year_min`, `imagery_year_max` (NaN = no footprint) | Canopy imagery dates |
+| `conditioned_m`, `fill_depth_m`, `flow_d8` (255 = outlet), `catchment_outlet`, `contributing_area_m2`, `strahler`, `touches_margin`, `height_above_drainage_m` (NaN = none), `slope_deg`, `aspect_deg` (NaN = flat), `laplacian_per_m`, `wetness_index`, `relief_residual_m` | Hydrology and derivatives recomputed on `ground_orthometric_m`. The pilot lake is levelled at the median of its interior on a routing copy only. |
+| `water_body_mask`, `pilot_lake`, `play`, `holme_wood` | Masks. `holme_wood` is the 4-connected WorldCover tree cluster through the tree cell nearest NY 1215 2127. |
+
+The manifest also records the canopy summary, the α estimate and its provisional status, the hydrology summary, the Holme Wood statistics and the ranked spawn candidates. The production pack's `corrections[0]` records the same α, thresholds and canopy inputs, plus the analysis manifest digest.

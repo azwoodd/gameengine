@@ -7,8 +7,8 @@ from rasterio import features as rfeatures
 from rasterio.transform import from_origin
 from scipy import ndimage
 
+import canopy
 import cover
-
 from drainage import drainage
 
 STEP = 30.
@@ -101,11 +101,45 @@ def date_gap(lo, hi, *, epoch, unknown):
     return np.where(np.isfinite(lo) & np.isfinite(hi), gap, float(unknown))
 
 
+def alpha_masks(tree, built, water, chm_m, chm_valid, *, params=None):
+    """Cells used to estimate alpha: woody cells with trusted canopy and no built-up or water share
+    above the correction thresholds, and open measured ground with trusted, near-zero canopy."""
+    p = dict(canopy.DEFAULTS) if params is None else dict(params)
+    tree, built, water, valid = (np.asarray(a, dtype=np.float64) for a in (tree, built, water, chm_valid))
+    chm = np.asarray(chm_m, dtype=np.float64)
+    trusted = (valid >= p["canopy_valid_min"]) & np.isfinite(chm)
+    woody = (trusted & (tree >= p["tree_fraction_min"]) & (water < p["water_fraction_min"]) &
+             (built <= p["built_fraction_max"]))
+    with np.errstate(invalid="ignore"):
+        open_ = trusted & (tree == 0) & (built == 0) & (water == 0) & (np.where(trusted, chm, np.inf) < 1.)
+    return woody, open_
+
+
+def spawn_candidates(slope_deg, eligible, wood, east, north, *, near_cells, limit=8):
+    """Flattest eligible cells within near_cells (chessboard cells) of the wood: ranked by the cell
+    slope, then the 3x3 mean slope, then distance, row and column (deterministic)."""
+    slope = np.asarray(slope_deg, dtype=np.float64)
+    wood, eligible = np.asarray(wood, dtype=bool), np.asarray(eligible, dtype=bool)
+    if not wood.any():
+        raise ValueError("no woodland cells")
+    dist = ndimage.distance_transform_cdt(~wood, metric="chessboard")
+    mean3 = ndimage.uniform_filter(np.nan_to_num(slope, nan=90.), size=3, mode="nearest")
+    lo, hi = near_cells
+    ok = eligible & ~wood & (dist >= lo) & (dist <= hi) & np.isfinite(slope)
+    rows, cols = np.nonzero(ok)
+    order = np.lexsort((cols, rows, dist[rows, cols], mean3[rows, cols], slope[rows, cols]))
+    return [{"row": int(rows[k]), "col": int(cols[k]),
+             "bng_e": float(east[rows[k], cols[k]]), "bng_n": float(north[rows[k], cols[k]]),
+             "slope_deg": float(slope[rows[k], cols[k]]), "slope_3x3_deg": float(mean3[rows[k], cols[k]]),
+             "cells_from_wood": int(dist[rows[k], cols[k]])} for k in order[:limit]]
+
+
 def canopy_samples(chm_path, mask_path, to_lonlat, east, north, *, step, sub, mask_valid):
     """Mean canopy height over valid samples and the valid share of each cell. A sample is valid when
     the canopy raster has data there and the same-grid quality mask holds one of mask_valid. Cells
     without any valid sample get NaN height and zero share (explicit unknown, never filled).
-    Sibling files are not auto-attached: the mask is applied here, explicitly."""
+    Sibling files are not auto-attached: the mask is applied here, explicitly. Points beyond the tile
+    are invalid samples (the D-28 southern gap stays explicit)."""
     east, north = np.asarray(east, dtype=np.float64), np.asarray(north, dtype=np.float64)
     height = np.full(east.shape, np.nan)
     share = np.zeros(east.shape)
@@ -117,8 +151,8 @@ def canopy_samples(chm_path, mask_path, to_lonlat, east, north, *, step, sub, ma
             for r in range(east.shape[0]):
                 pe, pn = cover.cell_points(east[r], north[r], step=step, sub=sub)
                 lon, lat = to_lonlat(pe, pn)
-                values, ok = cover.sample_points(chm, lon, lat)
-                flags, flag_ok = cover.sample_points(msk, lon, lat)
+                values, ok = cover.sample_points(chm, lon, lat, outside="invalid")
+                flags, flag_ok = cover.sample_points(msk, lon, lat, outside="invalid")
                 values = values.astype(np.float64)
                 valid = ok & flag_ok & np.isin(flags, mask_valid) & np.isfinite(values)
                 height[r], share[r] = cover.mean_valid(np.where(valid, values, 0.), valid)

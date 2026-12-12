@@ -70,6 +70,19 @@ class Sampling(unittest.TestCase):
         np.testing.assert_array_equal(valid, [False, True])
         self.assertEqual(values[1], 30)
 
+    def test_outside_points_can_be_reported_invalid(self):
+        data = np.arange(64, dtype=np.uint8).reshape(8, 8)+1
+        t = from_origin(-3.5, 54.7, .01, .01)
+        path = self.raster("e.tif", data, 4326, t)
+        lon = np.array([-3.6, -3.495, -3.425, -3.41])   # west of the raster, column 0, column 7, east
+        lat = np.array([54.695, 54.695, 54.625, 54.625])
+        with rasterio.open(path) as src:
+            values, valid = cover.sample_points(src, lon, lat, outside="invalid")
+            with self.assertRaisesRegex(ValueError, "outside"):
+                cover.sample_points(src, lon, lat, outside="sometimes")
+        np.testing.assert_array_equal(valid, [False, True, True, False])
+        np.testing.assert_array_equal(values, [0, data[0, 0], data[7, 7], 0])
+
     def test_outside_or_oversized_requests_fail(self):
         data = np.zeros((8, 8), dtype=np.uint8)
         t = from_origin(-3.5, 54.7, .01, .01)

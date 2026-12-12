@@ -76,8 +76,9 @@ def regional(root):
                     "initiation_m2": INITIATION, "summary": summary}
 
 
-def write_analysis(out, fields, record):
+def write_analysis(out, fields, record, nodata=None):
     out.mkdir(exist_ok=False)
+    missing = {"flow_d8": 255, "aspect_deg": "NaN", "height_above_drainage_m": "NaN", **(nodata or {})}
     descriptions = {}
     for name, array in sorted(fields.items()):
         if array.shape != (280, 280) or array.dtype.hasobject:
@@ -87,8 +88,7 @@ def write_analysis(out, fields, record):
         with (out/(name+".bin")).open("xb") as f:
             f.write(payload)
         descriptions[name] = {"dtype": array.dtype.str, "shape": array.shape, "sha256": pack.digest(payload),
-                              "nodata": {"flow_d8": 255, "aspect_deg": "NaN",
-                                         "height_above_drainage_m": "NaN"}.get(name)}
+                              "nodata": missing.get(name)}
     data = pack.encode(dict(record, fields=descriptions))
     temp = out/"manifest.tmp"
     temp.write_bytes(data)
