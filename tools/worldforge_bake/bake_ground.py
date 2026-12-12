@@ -37,7 +37,9 @@ def hydrology(z, wbm, play):
     if not interior.any():
         raise ValueError("not enough lake interior to estimate a surface")
     level = float(np.median(z[interior]))
-    fields = drainage(np.where(lake, level, z), wbm != 0, STEP, INITIATION)
+    # Mapped water is an outlet. Otherwise a DSM dam at the outflow (trees, a bridge) floods the
+    # whole basin to its spill and the flat is routed in straight lines (seen in the smoke bake).
+    fields = drainage(np.where(lake, level, z), wbm != 0, STEP, INITIATION, outlets=wbm != 0)
     fields["pilot_lake"] = lake
     fields["relief_residual_m"] = z-ndimage.gaussian_filter(z, sigma=100./STEP)
     streams = (fields["strahler"] > 0) & play
@@ -289,7 +291,8 @@ def run(out, exe, *, mask_valid, date_key):
                   "transform_to_wgs84": tr.definition, "extent": [308000, 517000, 316400, 525400],
                   "spacing_m": STEP, "play_centre": lw.CENTRE, "play_half_size_m": lw.PLAY,
                   "layout": "row-major cell centres from NW, columns east, rows south",
-                  "routing": "priority flood on corrected ground, D8 clockwise from N=0, 255 outlet",
+                  "routing": "priority flood on corrected ground, mapped water and grid edge as outlets, "
+                             "D8 clockwise from N=0, 255 outlet",
                   "initiation_m2": INITIATION, "canopy": dict(summary, alpha_estimate=estimate, alpha_status=ALPHA_STATUS),
                   "hydrology": hydro, "holme_wood": holme, "spawn_candidates": picks}
         nodata = {"canopy_height_m": "NaN", "imagery_year_min": "NaN", "imagery_year_max": "NaN"}

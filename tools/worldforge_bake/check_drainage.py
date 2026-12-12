@@ -40,6 +40,24 @@ class Drainage(unittest.TestCase):
         self.assertFalse(a["strahler"][z == 8].any())
         self.check_routes(a)
 
+    def test_water_outlets_stop_basin_flooding(self):
+        z = np.full((13, 13), 22.)
+        z[3:10, 3:10] = 10.
+        z[4:9, 4:9] = 8.
+        z[0, 6] = 19.
+        water = z == 8.
+        default = drainage(z, water, initiation_m2=1800)
+        self.assertTrue((default["fill_depth_m"][z == 10.] > 0).all())   # unchanged: basin floods to the notch
+        a = drainage(z, water, initiation_m2=1800, outlets=water)
+        np.testing.assert_array_equal(a["fill_depth_m"], 0)
+        np.testing.assert_array_equal(a["flow_d8"][water], 255)
+        for r, c in zip(*np.nonzero(z == 10.)):
+            dr, dc = D8[a["flow_d8"][r, c]]
+            self.assertTrue(water[r+dr, c+dc])
+        self.check_routes(a)
+        with self.assertRaises(ValueError):
+            drainage(z, water, outlets=water[:-1])
+
     def test_funnel_merges_and_outlet_conservation(self):
         row, col = np.indices((11, 11))
         z = 150.-row*2.+(col-5)**2

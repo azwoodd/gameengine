@@ -8,8 +8,11 @@ import numpy as np
 D8 = ((-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1))
 
 
-def drainage(terrain, water, spacing=30., initiation_m2=90000.):
-    """Priority flood and D8 drainage. Boundary cells are open outlets.
+def drainage(terrain, water, spacing=30., initiation_m2=90000., outlets=None):
+    """Priority flood and D8 drainage. Boundary cells are open outlets, and so
+    are any `outlets` cells (mapped water as sinks: streams end where it
+    begins instead of flooding its basin to the lowest spill). By default
+    there are no extra outlets.
 
     The priority queue orders ties by linear index. A flat routes to the
     previously popped parent. Strictly descending alternatives use greatest
@@ -30,6 +33,11 @@ def drainage(terrain, water, spacing=30., initiation_m2=90000.):
     order = np.empty(z.size, dtype="<i4")
     boundary = np.ones(z.shape, dtype=bool)
     boundary[1:-1, 1:-1] = False
+    if outlets is not None:
+        outlets = np.asarray(outlets, dtype=bool)
+        if outlets.shape != z.shape:
+            raise ValueError("outlet mask differs from the analysis grid")
+        boundary |= outlets  # open: seeded, never re-routed
     seen = boundary.ravel().copy()
     q = [(float(filled[i]), int(i)) for i in np.flatnonzero(seen)]
     heapq.heapify(q)

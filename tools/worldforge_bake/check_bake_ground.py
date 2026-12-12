@@ -32,6 +32,19 @@ class Hydrology(unittest.TestCase):
         np.testing.assert_array_equal(fields["strahler"][lake], 0)
         np.testing.assert_array_equal(z, self.valley()[0])  # input untouched
 
+    def test_lake_is_a_sink_not_a_flooded_basin(self):
+        """A DSM dam downstream (trees, a bridge) must not flood the shore into one routed flat:
+        mapped water ends streams."""
+        from scipy import ndimage
+        z, wbm, play = self.valley()
+        lake = wbm == 2
+        shore = ndimage.binary_dilation(lake, iterations=2) & ~lake
+        z[shore] = 125.                                  # low shore band just above the lake surface
+        z[14:16, :] = np.maximum(z[14:16, :], 175.)      # dam across the valley north of the lake
+        fields, _ = bg.hydrology(z, wbm, play)
+        np.testing.assert_array_equal(fields["fill_depth_m"][shore], 0)
+        np.testing.assert_array_equal(fields["flow_d8"][lake], 255)
+
     def test_no_lake_in_play_refused(self):
         z, wbm, play = self.valley()
         wbm[:] = 0
