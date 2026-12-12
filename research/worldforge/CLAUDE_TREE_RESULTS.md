@@ -4,7 +4,8 @@ This is the return note for [CLAUDE_NONVISUAL_HANDOFF.md](CLAUDE_NONVISUAL_HANDO
 
 **Boundary kept.** Nothing visual, playable or persistent in the game changed:
 - the new code lives in `engine/forge/ecology/` (and later `engine/forge/gameplay/`) and builds into a separate static library, `forge_trees`, which only `forge_tests` links;
-- `bobbin_forge`, BobbinMill, the launchers, saves, packs and the M1 goldens are unchanged.
+- `bobbin_forge`, BobbinMill, the launchers, saves, packs and the M1 goldens are unchanged;
+- checkpoint 4 adds a read-only Python diagnostic in `tools/worldforge_bake/` that writes only to a new folder under `D:\WorldForge\tests`. No existing file there changed.
 
 **Toolchain.**
 - MSVC 19.51.36246 (VS 18 Build Tools), x64 Release;
@@ -339,10 +340,102 @@ The source was restored byte-identical and recompiled.
 
 **Failure on the way:** in `trees-c3-r1`, one test expected 4 contacts where swings 4–8 make 5; the eighth reports a contact and then the fall. I corrected the expectation; no store code changed.
 
+## Checkpoint 4: shoreline diagnostic, read-only
+
+Aaron asked for this after checkpoint 3 was pushed. [shoreline.py](../../tools/worldforge_bake/shoreline.py) reads two inputs:
+- the pinned southern C analysis (manifest `c2a6956b…ef16`), checking every field digest;
+- the lattice bridge, for tile keys.
+
+It writes a JSON and a CSV file into a new folder under `D:\WorldForge\tests` and nothing else. It produces no bake input, game mask, texture, visual weight, lake edit or water depth. The 25.5 % stream result and the 90 % target are untouched.
+
+**Each sample reports**, every 4 m along a transect:
+- `shore_distance_m`: the exact signed distance to the edge of the 30 m `pilot_lake` cells, in local metres, positive on land. It is null where a nearer shore could lie off the analysis grid.
+- `height_above_lake_m`: `ground_orthometric_m` minus `lake_level_m` (120.5 m). Both are EGM2008 orthometric, so they share one vertical datum. Heights use the pack's clamped cardinal cubic interpolation. Over the lake the value is the measured water surface, not a depth.
+- `slope_deg` and `wetness_index`: the analysis fields, with the same interpolation.
+- `confidence`: the weaker of two scores. Position is |distance| ÷ 15 m (half a cell), capped at 1. Agreement is WorldCover's water share of the containing cell, which is independent of the GLO-30 mask behind `pilot_lake`. It is a diagnostic score, not a probability.
+- `spacing_m`: the local distance from the previous sample. Requests finer than 4 m are refused.
+- Also: BNG and local x/z, the level-16 tile key, the mask class and the reason for each missing value.
+
+The local axes are x east and z south from the nature pilot's anchor (54.5775°, −3.3512°). That anchor reprojects to BNG (312755.000, 521095.000), the pilot's spawn, which cross-checks the local coordinates.
+
+**My reading of "the 4 m resampling limit":** samples may be no closer together than the pilot's 4 m visual grid, because resampling 30 m data more finely adds no information. Codex should confirm this is what was meant.
+
+**Transect selection** is automatic and deterministic, and the JSON records the method:
+1. Candidates are land cells in the play square that touch the lake and are not other mapped water.
+2. Each transect runs from 84 m lakeward to 120 m landward of the cell centre, pointing away from the lake along the gradient of the smoothed mask.
+3. A transect is usable only if it has no missing value, starts in the lake, ends on land, crosses the shore once and stays in the play square.
+4. Steep and gentle are the usable transects with the largest and smallest mean slope within 60 m inland.
+5. The tile transect is the usable one nearest the anchor, at least 150 m from both others, whose tile changes within 8 m of its shore crossing.
+
+### Evidence (pinned bake, run twice)
+
+| | Steep | Gentle | Tile crossing |
+|---|---|---|---|
+| Analysis cell (row, column) | 140, 152 | 104, 126 | 135, 146 |
+| Mapped shore, local x, z | ≈ −177, −102 m | ≈ −975, −1137 m | ≈ −350, −246 m |
+| Bearing, lake to land | 198.1° | 334.3° | 229.5° |
+| Mean slope, 0–60 m inland | 28.6° | 0.67° | 25.3° |
+| Ground above lake at the mapped edge | 6.2 m | 0.67 m | 3.7 m |
+| Where the ground reaches lake level | 20.7 m lakeward of the mapped edge | 39.6 m lakeward | 11.6 m lakeward |
+| Ground above lake about 60 m inland | 37.4 m | 1.1 m | 35.7 m |
+| Wetness index range | 5.8–10.3 | 7.5–13.8 | 4.4–10.3 |
+| WorldCover water share of the edge lake cells | 0.50 | 0.50, 0.86 | 0.33 |
+| Tile edges, as s from the cell centre | +6, +82 m | −46 m | −22 m (2.3 m lakeward of the shore), +14 m |
+| Largest distance change per metre of travel | 0.989 | 0.987 | 0.9996 |
+
+Every transect has 52 samples and no missing values, and crosses from lake to land once. The local spacing is 4.0011 m, because one BNG metre is about 1.0003 local metres here.
+
+**Findings for the waterline pass.** These are measurements; I have not turned them into visual choices.
+- On all three banks the 30 m ground reaches lake level 12–40 m lakeward of the 30 m mask edge. At the mapped edge it already stands 0.7–6.2 m above the lake. WorldCover independently puts the edge lake cells at 33–50 % water.
+- Both sources are 30 m products. The DSM smooths the bank across the water's edge, so neither places the true waterline to better than about one cell.
+- Near the tile bank the measured water surface dips up to 1.7 m below the median level. This is an artefact of the surface model, not a depth; the lake bed is unknown.
+- Heights come from the analysis grid. The pack interpolates the DSM directly, so its surface can differ slightly. Comparing the pack and the rendered water along these transects belongs in Codex's shoreline walk.
+
+**Outputs:** `D:\WorldForge\tests\shore-c4-A` and `-B`. The two runs are byte-identical:
+- `shoreline.json`: 96,690 B, SHA-256 `8644639e08ea2ed49b57682a7be03dc324965c74861cd62669419467d2829f73`;
+- `shoreline.csv`: 27,990 B, SHA-256 `fb4e4d95ddda499f918edf73a509d45b66c90b7cb328d37293211a80f61d3458`.
+
+Each run took 3–4 s and peaked at 68 MB commit, under the guard (600 s, 768 MiB, 25 % CPU).
+
+**Proved by [check_shoreline.py](../../tools/worldforge_bake/check_shoreline.py), 19 synthetic tests:**
+- **Sign and distance:** correct sign, and exact distances that match an independent edge oracle on an irregular lake; one crossing, at the mapped edge.
+- **Continuity:** the distance never changes faster than the spacing, and tile edges change only the tile column.
+- **Missing data:** nodata, off-grid samples, incomplete support and an off-grid shore are reported, never filled. Grids that are all lake or all land are refused.
+- **The 4 m limit:** 3.99, 0, negative, NaN and infinite spacings are refused.
+- **Values:** height is in the lake's datum, and the confidence calculation is checked.
+- **Selection:** steep, gentle and tile transects are chosen correctly despite a stream cell, an inland pond and the play-square boundary.
+- **Outputs and pins:** fresh-folder JSON and CSV; tampered inputs are refused; the anchor and analysis pins equal the nature pilot's.
+
+**The tests can fail.** I planted four faults, one at a time. Each was caught, and the source was restored byte-identical:
+- no 4 m limit: `shore-c4-m1-no-4m-limit` [fd8384c6];
+- shores that may lie off the grid accepted: `shore-c4-m2-no-beyond-grid` [fe24e66f];
+- nodata treated as valid: `shore-c4-m3-fill-nodata` [de25dc75]. The test errored because the shared interpolator also refuses nodata;
+- several shore crossings accepted, so the pond row became the steepest: `shore-c4-m4-multi-crossing` [50a2599f].
+
+**Logs:**
+- red: `shore-c4-red-check` [ed4c03cd]. On the stub, 18 of 19 tests raised NotImplementedError; the pin test passed;
+- green: `shore-c4-green3-check` [31df24e8], 19 of 19;
+- real runs: `shore-c4-A-run` [44a675fd] and `shore-c4-B-run` [5a2399a8];
+- complete native suite: `shore-c4-native-full-tests` [6ad7a23c], 82 passed and 0 failed. No C++ changed;
+- guard self-test and audit, all exit 0: before, `shore-c4-red-selftest` [ee93cbdc] and `shore-c4-red-audit` [8b1d71da]; after, `shore-c4-final-selftest` [05595ecf] and `shore-c4-final-audit` [237c8fbe].
+
+**Failures on the way:** three mistakes in my test fixtures; the tool did not change.
+- I missed a second tile edge (`shore-c4-green-check` [cded6939]).
+- I placed two confidence probes closer to the grid edge than to the shore. The tool correctly reported their distance as unknown (`shore-c4-green-check`, then `shore-c4-green2-check` [ed7cb38a]).
+
+**To reproduce,** in the developer shell from the worktree root:
+
+```powershell
+$py = "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe"
+$env:PROJ_NETWORK = 'OFF'; $env:OMP_NUM_THREADS = '1'; $env:OPENBLAS_NUM_THREADS = '1'
+& $py -B scripts\guard.py --timeout 300 --memory-mib 512 --cpu-percent 15 -- $py -I -B "$PWD\tools\worldforge_bake\check_shoreline.py"
+& $py -B scripts\guard.py --timeout 600 --memory-mib 768 --cpu-percent 25 -- $py -I -B "$PWD\tools\worldforge_bake\shoreline.py" --exe "$PWD\build\windows\engine\forge\worldforge_lattice.exe" --out D:\WorldForge\tests\<new folder>
+```
+
 ## Not done
 
-- **Checkpoint 4 (optional shoreline diagnostic):** not started. Checkpoints 1–3 used the session.
-- **Unchanged:** the 25.5 % stream result, the 90 % target and `tools/worldforge_bake/`.
+- **Unchanged:** the 25.5 % stream result, the 90 % target and every existing file in `tools/worldforge_bake/`.
+- **The 4 m limit:** my reading above needs Codex to confirm it.
 
 ## Summary for Codex
 
@@ -352,13 +445,15 @@ The source was restored byte-identical and recompiled.
 |---|---|
 | `9fe027e` | C1: identity |
 | `f4e55ea` | C2: simulation |
-| The commit carrying this note | C3: test-only persistence and this handoff |
+| `2ed1a69` | C3: test-only persistence and this handoff |
+| The commit carrying this revision | C4: read-only shoreline diagnostic |
 
 **Changed paths:**
 - `engine/forge/ecology/`: NaturalSite and TreeStand;
 - `engine/forge/gameplay/`: Uuid7, Timber and TreeInteraction;
 - `engine/forge/CMakeLists.txt`: the `forge_trees` library, linked only by `forge_tests`;
 - `tests/forge/`: TreeFixture, test_tree_sites, test_tree_interaction, TreeStore, test_tree_store, and the `--tree-child` dispatch in forge_tests;
+- `tools/worldforge_bake/`: two new files, shoreline.py and check_shoreline.py;
 - `research/worldforge/`: this note and TREE_STORE_PROPOSAL.md.
 
 Nothing under `engine/app`, `engine/render`, `engine/gameplay`, `engine/anim`, shaders, launchers, saves, packs, goldens or `scripts/guard.py` changed.
@@ -372,6 +467,8 @@ Nothing under `engine/app`, `engine/render`, `engine/gameplay`, `engine/anim`, s
 4. **Physics settle:** when the stem comes to rest, send `Settle` with the physics `RestPose`, which replaces the fixture. On load, `rehydrate` lists each falling tree once, for physics to re-simulate.
 5. **Inventory UI:** `Gathered`, `GatherRefused` (InventoryFull, TooFar, NothingLeft) and the `Item` provenance (species, piece dimensions, source site).
 6. **Persistence:** see TREE_STORE_PROPOSAL.md. It covers a schema-2 additive migration, one op sequence with brushes, and EditJournal variant items. Group commit is needed, because a commit costs about 34 ms with `synchronous=FULL`.
+
+**For the waterline pass,** not an integration point: the three transects in `D:\WorldForge\tests\shore-c4-A` are numeric inputs for choosing one water edge. On these banks the ground reaches lake level 12–40 m lakeward of the mask edge (checkpoint 4).
 
 **First remaining test:** tree ops through an asynchronous EditJournal:
 - interleave brush and tree ops in one sequence;
