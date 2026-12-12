@@ -1,5 +1,6 @@
 #include "app/Expedition.hpp"
 #include "gameplay/Game.hpp"
+#include "forge/gameplay/MapView.hpp"
 #include "gameplay/Character.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -31,7 +32,15 @@ play::Uuid Expedition::Ids::make(std::uint64_t, std::int64_t) {
 
 Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const forge::HeightSource& g,
                        forge::LocalFrame f, std::uint64_t seed, const fs::path& dir, const TripJson& doc)
-    : physics(pw), nature(n), ground(g), frame(f), sim(rules(),{},ids) {
+    : physics(pw), nature(n), ground(g), frame(f), sim(rules(),{},ids),
+      survival({},[&]{
+          play::Climate c;
+          c.elevation_m=std::clamp(int(groundY(0,0)),-500,9000);
+          c.southern=doc.at("pin")[0].get<double>()<0;
+          return c;
+      }(),seed,{{Berries,{0,15000,0,0},40},{Bandage,{20000,0,0,0},90},{Water,{0,0,25000,0},50}}) {
+    for (int i=0;i<play::kWheelSlots;++i) wheel.assign(i,belt[i].id);
+    status=survival.snapshot();
     const bool home = doc.at("terrain").at("generator")=="terrain.baked";
     boundary = home ? 800 : 1050;
     region = home ? "HOLME WOOD" : format("%.4f   %.4f",doc.at("pin")[0].get<double>(),doc.at("pin")[1].get<double>());
@@ -58,7 +67,7 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
     for (const auto& [_,actor] : sim.actors()) owners.push_back(actor);
     std::string error;
     if (!sim.load(restored,owners,error)) throw DataError("camp restore: "+error);
-    if (r) art(*r,dir);
+    if (r) { art(*r,dir); prepareHud(*r); }
     std::vector<Hut> loaded;
     loaded.swap(huts);
     for (auto hut : loaded) construct(hut);
@@ -254,28 +263,131 @@ std::string Expedition::check(Hut& h) const {
 }
 
 void Expedition::notify(std::string s) { message = std::move(s); messageUntil = int(now)+125; }
-void Expedition::input(bool captured, bool scripted) {
-    if (scripted) return;
-    const auto keys = SDL_GetKeyboardState(nullptr);
-    const bool click = (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK)!=0;
-    unsigned mask = unsigned(click) | (keys[SDL_SCANCODE_B]<<1) | (keys[SDL_SCANCODE_C]<<2) |
-                    (keys[SDL_SCANCODE_E]<<3) | (keys[SDL_SCANCODE_R]<<4) | (keys[SDL_SCANCODE_ESCAPE]<<5) |
-                    (keys[SDL_SCANCODE_I]<<6);
-    unsigned edge = captured ? mask & ~prev : 0;
-    prev = mask;
-    if (edge&64) book=!book;
-    held = captured && click;
-    place |= build && (edge&1);
-    toggle |= bool(edge&2) || (build && (edge&32));
-    craft |= bool(edge&4);
-    collect |= bool(edge&8);
-    rotate |= bool(edge&16);
+namespace {
+constexpr SDL_Scancode digits[] = { SDL_SCANCODE_1,SDL_SCANCODE_2,SDL_SCANCODE_3,SDL_SCANCODE_4,SDL_SCANCODE_5,
+                                   SDL_SCANCODE_6,SDL_SCANCODE_7,SDL_SCANCODE_8,SDL_SCANCODE_9,SDL_SCANCODE_0 };
+constexpr std::pair<SDL_Scancode,unsigned> actions[] = {
+    {SDL_SCANCODE_B,play::kBuild},{SDL_SCANCODE_E,play::kInteract},{SDL_SCANCODE_R,play::kRotate},
+    {SDL_SCANCODE_C,play::kCraft},{SDL_SCANCODE_I,play::kBag}
+};
+void readKeys(play::WheelInput& in, auto down) {
+    in.wheel |= down(SDL_SCANCODE_Q);
+    in.escape |= down(SDL_SCANCODE_ESCAPE);
+    for (int i=0;i<10;++i) if (down(digits[i])) in.numbers |= 1u<<i;
+    for (auto [key,bit] : actions) if (down(key)) in.actions |= bit;
+}
+}
+
+std::int64_t Expedition::count(play::ItemId id) const {
+    if (id>=Berries && id<=Water) return provisions[id-Berries];
+    if (id==Timber) return stock();
+    if (id==Bundles) return kits();
+    return id==Split || id==Compass || id==Plan || id==Survey; // reusable commands
+}
+
+void Expedition::event(const SDL_Event& e, bool captured) {
+    if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button==SDL_BUTTON_LEFT) {
+        newCapture |= !captured;
+        taps.actions |= play::kUse;
+    }
+    if (e.type==SDL_EVENT_WINDOW_FOCUS_LOST) newCapture=true;
+    if (e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat)
+        readKeys(taps,[&](auto k){return k==e.key.scancode;});
+    if (e.type==SDL_EVENT_MOUSE_MOTION && captured) {
+        taps.dx+=e.motion.xrel;
+        taps.dy+=e.motion.yrel;
+    }
+}
+
+void Expedition::input(InputState& in, bool captured, bool scripted) {
+    auto keys = scripted ? route : taps;
+    if (!scripted) {
+        auto physical=SDL_GetKeyboardState(nullptr);
+        readKeys(keys,[&](auto k){return physical[k];});
+        if (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK) keys.actions |= play::kUse;
+        keys.active=captured && !newCapture && !(in.toggle_cursor && !in.escape);
+    }
+    taps={};
+    newCapture=false;
+    route.dx=route.dy=0;
+    route.numbers=0;
+    controlsActive=keys.active;
+    bool bag=bool(keys.actions&play::kBag);
+    bool closing=book && keys.active && ((bag && !bagDown) || keys.escape);
+    bagDown=bag;
+    keys.menu=book;
+    if (keys.escape && (book || build || selection.open)) {
+        if (!selection.open && !book && build) toggle=true;
+        in.toggle_cursor=in.escape=false;
+    } else if (keys.escape) keys.active=false;
+    selection=wheel.update(keys,[this](auto item){return count(item);});
+    if (closing) book=false;
+    if (!selection.look || selection.open || keys.menu || !keys.active) in.look_x=in.look_y=0;
+    if (keys.menu || selection.open || !keys.active) {
+        in.move_x=in.move_y=0;
+        in.jump=false;
+    }
+    cancelUse |= !keys.active || selection.open || keys.menu || selection.held!=status.using_item;
+    using enum play::Outcome;
+    if (selection.outcome==Equipped || selection.outcome==Kept) {
+        ++selections;
+        if (build && selection.held!=Plan) toggle=true;
+    }
+    if (selection.outcome==Refused) notify("None in your pack");
+    if (selection.outcome==RanOut) notify("Out of stock");
+}
+
+void Expedition::needs(Game& game, bool use) {
+    std::vector<play::UseCommand> commands;
+    if (status.using_request && cancelUse)
+        commands.push_back({play::UseKind::Cancel,status.using_request});
+    cancelUse=false;
+    if (use && selection.held>=Berries && selection.held<=Water)
+        commands.push_back({play::UseKind::Begin,++useSerial,selection.held});
+    play::Supplies supplies{[this](auto item){return count(item);},[this](auto item,auto){
+        if (item<Berries || item>Water || count(item)<=0) return false;
+        --provisions[item-Berries];
+        return true;
+    }};
+    using E=play::Exertion;
+    auto& ch=game.character();
+    auto effort=held || craft || place ? E::Work : ch.state()==MoveState::Run ? E::Run :
+                ch.horizontal_speed()>.12f ? E::Walk : E::Still;
+    std::vector<play::UseEvent> events;
+    survival.step(effort,commands,supplies,events);
+    for (const auto& event : events)
+        if (event.result==play::UseResult::Refused)
+            notify(event.reason==play::UseReason::NotNeeded ? "Already full" : "Cannot use that now");
+    status=survival.snapshot();
+    game.set_time_of_day(float(status.clock.hours()));
+    bearing=play::bearing_from_yaw(game.camera_rig().yaw());
+}
+
+void Expedition::atmosphere(Lighting& l) const {
+    float cloud=status.weather.cloud_pct*.01f, rain=status.weather.rain_pct*.01f;
+    l.wetness=std::max(l.wetness,rain);
+    l.sun_intensity*=1-.48f*cloud-.23f*rain;
+    l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.55f*cloud);
+    l.fog_density=.00112f+.00089f*cloud+.0025f*rain+(status.weather.sky==play::Sky::Fog ? .003f : 0.f);
+    l.volumetric_clouds &= status.weather.cloud_pct>12;
 }
 
 void Expedition::tick(Game& game) {
+    auto [down,press]=wheel.take();
     if (!game.spawned() || game.travelling() || game.possession()!=Possession::OnFoot) return;
     auto& ch = game.character();
     ++now;
+    if (press&play::kBag) book=true;
+    const bool use=(press&play::kUse) && !book && !build;
+    held=!book && !build && selection.held==Hands && (down&play::kUse);
+    place |= build && (press&play::kUse);
+    rotate |= bool(press&play::kRotate);
+    collect |= bool(press&play::kInteract);
+    craft |= (press&play::kCraft) || (use && selection.held==Split);
+    toggle |= (press&play::kBuild) || (use && selection.held==Plan);
+    if (use && selection.held==Compass) wideMap=!wideMap;
+    if (use && (selection.held==Timber || selection.held==Bundles)) book=true;
+    needs(game,use);
     feet = ch.position();
     facing = ch.yaw();
     if (flat(feet)>boundary) {
@@ -318,11 +430,17 @@ void Expedition::tick(Game& game) {
         double dist = length(feet-a-d*std::clamp(dot(feet-a,d),0.,(tree.dims.height_mm-300)*.001));
         if (dist<=closest) { gatherSite = id; closest = dist; }
     }
+    if (use && selection.held==Survey) {
+        if (aim) {
+            const auto& s=*sim.site(aim);
+            notify(format("%s   %.1f m tall   %d mm base",eco::species_name(s.species),s.dims.height_mm*.001,s.dims.base_diameter_mm));
+        } else notify("Face a nearby trunk to inspect it");
+    }
     if (!build && held && ch.grounded() && now-lastSwing>=30) {
         lastSwing = now;
         cmds.push_back({play::CmdKind::Swing,now,1,++serial});
     }
-    if ((build || !ch.grounded()) && sim.pending_swings())
+    if ((build || !ch.grounded() || selection.open || !controlsActive || book || selection.held!=Hands) && sim.pending_swings())
         cmds.push_back({play::CmdKind::Cancel,now,1,serial});
     if (collect && !build && gatherSite) cmds.push_back({play::CmdKind::Gather,now,1,++serial,gatherSite});
     std::vector<play::Event> events;
@@ -364,7 +482,9 @@ TripJson Expedition::report() const {
         falling += tree.state==play::TreeState::Falling;
         cleared += tree.state==play::TreeState::Cleared;
     }
-    return {{"down",down},{"falling",falling},{"cleared",cleared},{"stock_cm3",stock()},{"milled_cm3",milled},
+    return {{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",serial},
+            {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"provisions",provisions},
+            {"down",down},{"falling",falling},{"cleared",cleared},{"stock_cm3",stock()},{"milled_cm3",milled},
             {"bundles",kits()},{"huts",huts.size()},{"aim",aim},{"live_bodies",trunks.size()},
             {"placement",why},{"save_failed",store.failed.load()},{"pending",store.pending()},
             {"tree_hash",format("%016llx",(unsigned long long)sim.state_hash())}};
@@ -394,8 +514,13 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
             game.character().place(p,yaw);
             game.camera_rig().set_yaw(yaw);
         }
-    } else if (op=="hold") held=true;
-    else if (op=="release") held=false;
+    } else if (op=="hold") route.actions|=play::kUse;
+    else if (op=="release") route.actions&=~play::kUse;
+    else if (op=="wheel hold") { route.actions|=play::kUse; route.wheel=true; }
+    else if (op=="wheel hands") { route.dx=-70; route.dy=-100; }
+    else if (op=="wheel close") route.wheel=false;
+    else if (op.size()==6 && op.starts_with("slot ") && op[5]>='0' && op[5]<='9')
+        route.numbers=1u<<play::slot_for_digit(op[5]-'0');
     else if (op=="gather") collect=true;
     else if (op=="craft") craft=true;
     else if (op=="build") toggle=true;

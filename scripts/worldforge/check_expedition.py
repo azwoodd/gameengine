@@ -84,7 +84,7 @@ def exercise():
 
         def run(name, steps, duration, expect=0):
             script = work/f"{name}.json"
-            script.write_text(json.dumps({"steps":[dict(t0=t,t1=t+.12,action=a) for t,a in steps]}))
+            script.write_text(json.dumps({"steps":[dict(t0=t,t1=t+.12,action=a) for t,a in steps]}), encoding="utf8")
             proc = subprocess.run([exe,"--headless","--worldforge",work,"--duration",str(duration),
                                    "--script",script,"--log",work/(name+".log"),"--report",work/(name+"-out")],
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -99,6 +99,18 @@ def exercise():
                 print(name, state, flush=True)
                 return state, report["final"]["position"]
 
+        def operations():
+            with sqlite3.connect(work/"saves"/"camp-v1.sqlite") as db:
+                return db.execute("SELECT count(*) FROM ops").fetchone()[0]
+
+        wheel, _ = run("wheel",[(3,"camp ready"),(3.1,"camp approach"),(3.5,"camp wheel hold"),
+                                (3.7,"camp wheel hands"),(4,"camp wheel close"),(4.65,"camp release")],5)
+        assert wheel["selection_count"]==1 and wheel["slot"]==9 and not wheel["wheel"]
+        assert wheel["swings"]==0 and operations()==0
+        food, _ = run("food",[(3,"camp slot 4"),(3.3,"camp hold"),(3.5,"camp release"),
+                              (4.5,"camp slot 7")],5)
+        assert food["slot"]==3 and food["selection_count"]==1 and food["provisions"]==[5,2,4]
+        assert food["hunger"]>wheel["hunger"] and food["clock_s"]>8*3600 and operations()==0
         initial, pos = run("fall",[(3,"camp ready"),(3.3,"camp empty"),(4,"camp approach"),(5,"camp hold"),
                                   (8.8,"camp release"),(9,"camp falling")],9.3)
         assert initial["falling"]==1
@@ -120,7 +132,7 @@ def exercise():
             con.execute("DELETE FROM ops WHERE seq=(SELECT max(seq) FROM ops)")
         con.close()
         run("truncated",[],1,6)
-        assert "camp history truncated" in (work/"truncated.log").read_text(errors="replace")
+        assert "camp history truncated" in (work/"truncated.log").read_text(encoding="utf8",errors="replace")
         print("PASS  recovery, no double gather, recipe refusal, one hut and rejection of truncated history")
 
 

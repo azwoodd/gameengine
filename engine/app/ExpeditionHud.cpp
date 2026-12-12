@@ -1,0 +1,321 @@
+#include "app/Expedition.hpp"
+#include "forge/gameplay/MapView.hpp"
+#include <SDL3/SDL.h>
+#include <imgui.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include "stb_image.h"
+
+namespace bm {
+namespace {
+namespace play = forge::play;
+using Color = ImU32;
+constexpr Color ink=IM_COL32(17,13,10,219), black=IM_COL32(6,4,3,230), paper=IM_COL32(255,241,211,255),
+    brass=IM_COL32(178,142,96,255), muted=IM_COL32(213,195,166,255), gold=IM_COL32(255,187,76,255),
+    green=IM_COL32(195,229,145,255), red=IM_COL32(255,138,105,255);
+
+DdsImage surface(unsigned side) {
+    DdsImage im;
+    im.width=im.height=side;
+    im.format=DxgiFormat::R8G8B8A8_UNORM;
+    im.data.resize(4*side*side);
+    im.mips.push_back({side,side,0,im.data.size(),side*4});
+    return im;
+}
+
+ImTextureRef id(const std::shared_ptr<GpuUiImage>& im) {
+    return ImTextureRef(static_cast<ImTextureID>(im->texture_id()));
+}
+}
+
+void Expedition::prepareHud(Renderer& r) {
+    const auto data=read_file(fs::path(SDL_GetBasePath())/"expedition-items.png",2000000);
+    require(to_hex(sha256(data))=="4ea8c257c2a556c7d28ea6816e53f3d4c3d5aa4e66e852f1cb727c63f0853685","Unexpected expedition icons");
+    int w,h,n;
+    std::unique_ptr<unsigned char,decltype(&stbi_image_free)> png(
+        stbi_load_from_memory(data.data(),int(data.size()),&w,&h,&n,4),stbi_image_free);
+    require(png && w==1254 && h==w,"Expedition atlas decode failed");
+    // The UI pipeline samples one mip. Prefilter the source in premultiplied alpha.
+    auto sheet=surface(320);
+    for (int y=0;y<320;++y) for (int x=0;x<320;++x) {
+        auto dst=sheet.data.data()+4*(x+y*320);
+        int a=0, rgb[3]={};
+        for (int j=0;j<4;++j) for (int i=0;i<4;++i) {
+            auto p=png.get()+4*((x*4+i)*w/1280+((y*4+j)*h/1280)*w);
+            for (int c=0;c<3;++c) rgb[c]+=p[c]*p[3];
+            a+=p[3];
+        }
+        for (int c=0;c<3;++c) dst[c]=std::uint8_t(rgb[c]/std::max(a,1));
+        dst[3]=std::uint8_t(a/16);
+    }
+    icons=r.create_ui_image(sheet,0,0);
+    auto* fonts=ImGui::GetIO().Fonts;
+    if (fonts->Fonts.empty()) fonts->AddFontDefault();
+    if (auto win=std::getenv("WINDIR")) {
+        auto load=[&](const char* name) -> ImFont* {
+            auto path=fs::path(win)/"Fonts"/name;
+            return fs::exists(path) ? fonts->AddFontFromFileTTF(path.string().c_str(),18) : nullptr;
+        };
+        bodyFont=load("seguisb.ttf");
+        titleFont=load("georgia.ttf");
+    }
+    // One north-up texture per trip. Sample the same height and four habitat channels as the world.
+    constexpr int side=513;
+    auto im=surface(side);
+    std::vector<float> height(side*side);
+    for (int z=0;z<side;++z) for (int x=0;x<side;++x)
+        height[x+z*side]=float(groundY((x-256)*8,(z-256)*8));
+    for (int z=0;z<side;++z) for (int x=0;x<side;++x) {
+        int k=x+z*side;
+        auto h=nature.field((x-256)*8,(z-256)*8);
+        float slope=(height[k]-height[k-int(x>0)]+height[k]-height[k-(z>0?side:0)])/8;
+        float shade=std::clamp(1.f+.64f*slope,.49f,1.4f);
+        auto land=lerp(Vec3{163,150,89},Vec3{38,62,31},h[0]/255.f);
+        land=lerp(land,Vec3{132,125,105},h[1]/255.f);
+        land=lerp(land,Vec3{179,155,111},h[2]/255.f);
+        if (std::abs(std::remainder(height[k],25.f))<.83f) shade*=.81f;
+        auto color=lerp(land*shade,Vec3{31,86,115},h[3]/255.f);
+        for (int c=0;c<3;++c) im.data[k*4+c]=std::uint8_t(color[c]);
+        im.data[k*4+3]=255;
+    }
+    chart=r.create_ui_image(im,0,0);
+}
+
+void Expedition::hud() const {
+    auto* d=ImGui::GetForegroundDrawList();
+    auto size=ImGui::GetIO().DisplaySize;
+    float s=std::min(size.x/1600.f,size.y/900.f);
+    if (s<=0) return;
+    const float W=size.x/s,H=size.y/s,X=W*.5f;
+    auto pt=[&](float x,float y){return ImVec2{x*s,y*s};};
+    auto line=[&](float x,float y,float u,float v,Color c,float t=1.f){d->AddLine(pt(x,y),pt(u,v),c,t*s);};
+    auto fill=[&](float x,float y,float w,float h,Color c,float r=0.f){d->AddRectFilled(pt(x,y),pt(x+w,y+h),c,r*s);};
+    auto label=[&](float x,float y,std::string text,float px=17,Color color=paper,float align=.5f,bool title=false){
+        auto* f=title ? titleFont : bodyFont;
+        if (!f) f=ImGui::GetFont();
+        float scale=std::round(px*s);
+        auto box=f->CalcTextSizeA(scale,10000,0,text.c_str());
+        ImVec2 p{std::round(x*s-box.x*align),std::round(y*s-box.y*.5f)};
+        d->AddText(f,scale,{p.x+1,p.y+2},black,text.c_str());
+        d->AddText(f,scale,p,color,text.c_str());
+    };
+    auto ring=[&](float x,float y,float r,Color color,float t=1.f){d->AddCircle(pt(x,y),r*s,color,72,t*s);};
+    auto circle=[&](float x,float y,float r,Color c){d->AddCircleFilled(pt(x,y),r*s,c,72);};
+    auto panel=[&](float x,float y,float w,float h,bool hot=false){
+        if (hot) for (int i=6;i>0;--i) fill(x-i,y-i,w+2*i,h+2*i,IM_COL32(255,139,30,20),6);
+        fill(x-2,y-2,w+4,h+5,black,7);
+        fill(x,y,w,h,hot?IM_COL32(86,46,19,245):ink,5);
+        d->AddRectFilledMultiColor(pt(x+2,y+2),pt(x+w-2,y+h-2),0x24c4e4ff,0x08a2b4de,0x31040200,0x20040200);
+        d->AddRect(pt(x,y),pt(x+w,y+h),hot?gold:brass,5,0,(hot?2.f:1.f)*s);
+        d->AddRect(pt(x+3,y+3),pt(x+w-3,y+h-3),hot?0x773ea4ff:0x493e7093,4);
+        line(x+7,y,x+w-7,y,hot?paper:0xa6bde1fc);
+    };
+    auto icon=[&](int index,float x,float y,float width,bool ready=true) {
+        float u=(index%4)*.25f, v=(index/4)*.25f, r=width*.5f;
+        d->AddImage(id(icons),pt(x-r,y-r),pt(x+r,y+r),{u+.002f,v+.002f},{u+.248f,v+.248f},ready?0xffffffff:0x968f969e);
+    };
+    // Vignette under the compass, clock and hotbar, clear in the centre.
+    d->AddRectFilledMultiColor(pt(0,0),pt(W,114),0xb905070a,0xb905070a,0,0);
+    d->AddRectFilledMultiColor(pt(0,H-170),pt(W,H),0,0,0x9705070a,0x9705070a);
+    auto weather=status.weather;
+    const auto& clock=status.clock;
+    constexpr const char* months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
+    constexpr const char* skies[]={"Clear","Cloudy","Rain","Fog"};
+    const bool night=clock.hour<6 || clock.hour>=19;
+    if (night) {
+        circle(50,38,17,paper);
+        circle(57,32,15,ink);
+    } else {
+        for (int i=0;i<12;++i) {
+            float a=i*kPi/6, x=std::cos(a),y=std::sin(a);
+            line(46+18*x,37+18*y,46+23*x,37+23*y,gold,2);
+        }
+        circle(46,37,14,gold);
+    }
+    if (weather.sky!=play::Sky::Clear) {
+        for (int i=0;i<3;++i) circle(43+i*12,47-(i==1?6:0),i==1?14.f:10.f,0xffc5c7c4);
+        if (weather.rain_pct) for(int i=0;i<4;++i) line(44+i*8,59,41+i*8,65,0xffffcd8e,2);
+        if (weather.sky==play::Sky::Fog) for(int i=0;i<2;++i) line(33,60+i*4,76,60+i*4,paper,2);
+    }
+    label(88,29,format("%.1f\xc2\xb0""C",weather.temperature*.1),24,paper,0);
+    label(88,56,skies[int(weather.sky)],16,muted,0);
+    line(183,17,183,66,brass);
+    label(207,28,format("%02d:%02d",clock.hour,clock.minute),28,paper,0,true);
+    label(207,57,format("%d %s   /   Day %lld",clock.day_of_month,months[clock.month-1],(long long)clock.day),16,paper,0);
+    constexpr const char* dirs[]={"N","NE","E","SE","S","SW","W","NW"};
+    line(X-313,36,X+313,36,brass);
+    for (int a=0;a<360;a+=5) {
+        auto tick=play::tape_mark(a,bearing,66);
+        if (!tick.visible) continue;
+        float x=X+float(tick.x)*313;
+        bool major=a%45==0;
+        line(x,32,x,major?44.f:39.f,major?paper:muted,major?2.f:1.f);
+        if (major) label(x,19,dirs[a/45],20,a==0?gold:paper);
+        if (a%15==0 && std::abs(x-X)>27) label(x,55,std::to_string(a),14,muted);
+    }
+    d->AddTriangleFilled(pt(X-6,30),pt(X+6,30),pt(X,40),gold);
+    label(X,56,format("%03d\xc2\xb0",int(std::lround(bearing))%360),17,gold);
+    icon(9,W-224,43,52);
+    label(W-27,28,format("I    Pack     %d  bundles",kits()),19,paper,1);
+    label(W-27,55,store.failed?"Save error":store.pending()?"Saving camp...":"Camp saved",16,store.failed?red:green,1);
+    // Vitals use the real fractional levels. Only the adjacent number is rounded.
+    const play::Meter meters[]={status.health,status.hunger,status.thirst,status.energy};
+    constexpr Color colors[]={0xff5253d6,0xff57a7e2,0xffdcad4f,0xff68b1a4};
+    for (int i=0;i<4;++i) {
+        auto m=meters[i];
+        float y=H-179+44*i;
+        fill(45,y-11,190,22,ink,7);
+        d->AddRect(pt(45,y-11),pt(235,y+11),brass,6);
+        for (int j=0;j<8;++j) {
+            float x=61+21*j,w=19*std::clamp(8.f*m.value/m.max-j,0.f,1.f);
+            fill(x,y-6,19,12,0x9b23221e);
+            if (w>0) { fill(x,y-6,w,12,colors[i]); line(x,y-5,x+w,y-5,0x98ffffff); }
+        }
+        circle(40,y,22,black);
+        ring(40,y,20,colors[i],2);
+        icon(12+i,40,y,30);
+        label(248,y,format("%d / %d",m.shown(),m.max/1000),16,paper,0);
+    }
+    // North-up relief. Use a textured disc with camera, camp and hut marks in the same frame.
+    const float mx=W-132,my=H-149,r=102;
+    const double span=wideMap?800.:320.;
+    circle(mx,my,r+6,black);
+    d->PushTexture(id(chart));
+    int start=d->VtxBuffer.Size;
+    circle(mx,my,r,0xffffffff);
+    for (int i=start;i<d->VtxBuffer.Size;++i) {
+        auto& v=d->VtxBuffer[i];
+        v.uv={.5f+float((feet.x+(v.pos.x/s-mx)*span/r)/4104),.5f+float((feet.z+(v.pos.y/s-my)*span/r)/4104)};
+    }
+    d->PopTexture();
+    ring(mx,my,r+1,brass,2);
+    ring(mx,my,r+4,0x97879fb3);
+    for (int i=0;i<4;++i) {
+        float a=i*.5f*kPi;
+        label(mx+std::sin(a)*91,my-std::cos(a)*91,dirs[i*2],16,i?paper:gold);
+    }
+    auto mark=[&](DVec3 pos,int art){
+        auto p=play::map_mark(feet.x,feet.z,pos.x,pos.z,span);
+        if (!p.visible || (!p.inside && art==10) || p.distance_m<.13*span) return;
+        float x=mx+float(p.x)*r,y=my+float(p.y)*r;
+        circle(x,y,11,ink);
+        icon(art,x,y,19);
+    };
+    mark({},8);
+    for (const auto& hut:huts) mark(hut.p,10);
+    float angle=float(bearing)*kPi/180;
+    auto arrow=[&](float dx,float dy){return pt(mx+dx*std::cos(angle)-dy*std::sin(angle),my+dy*std::cos(angle)+dx*std::sin(angle));};
+    d->AddTriangleFilled(arrow(0,-17),arrow(-11,12),arrow(11,12),black);
+    d->AddTriangleFilled(arrow(0,-13),arrow(-8,9),arrow(8,9),gold);
+    label(mx,H-23,format("%s   /   %d m",region.c_str(),int(span)),15,paper);
+
+    auto qty=[&](Tool item){
+        if (item==Timber) return format("%.1f L",stock()*.001);
+        if ((item>=Berries && item<=Water) || item==Bundles) return std::to_string(count(item));
+        return std::string{};
+    };
+    panel(X-423,H-118,846,98);
+    for (int i=0;i<10;++i) {
+        float x=X+(i-4.5f)*83;
+        const auto& slot=belt[i];
+        bool chosen=selection.held_slot==i;
+        panel(x-39,H-111,78,84,chosen);
+        icon(slot.art,x,H-68,61,slot.id==Hands || count(slot.id)>0);
+        label(x-31,H-100,std::to_string((i+1)%10),16,chosen?gold:paper,0);
+        label(x+31,H-40,qty(slot.id),16,paper,1);
+    }
+    if (selection.open) {
+        const float x=W-245,y=307;
+        circle(x,y,219,black);
+        circle(x,y,215,ink);
+        ring(x,y,216,brass,2);
+        ring(x,y,211,brass);
+        for (int i=0;i<10;++i) {
+            const auto& slot=belt[i];
+            float a=i*kPi/5,dx=std::sin(a),dy=-std::cos(a);
+            bool hot=selection.hover==i;
+            if (hot) {
+                for (int j=-18;j<18;++j) {
+                    float p=a+j*kPi/180, q=p+kPi/180;
+                    auto point=[&](float b,float radius){return pt(x+radius*std::sin(b),y-radius*std::cos(b));};
+                    d->AddQuadFilled(point(p,104),point(p,214),point(q,214),point(q,104),0xba205e9a);
+                }
+                d->PathArcTo(pt(x,y),214*s,a-.6f*kPi,a-.4f*kPi,18);
+                d->PathStroke(gold,0,3*s);
+            }
+            float b=a-kPi/10;
+            line(x+std::sin(b)*104,y-std::cos(b)*104,x+std::sin(b)*213,y-std::cos(b)*213,brass);
+            icon(slot.art,x+dx*154,y+dy*154,57,slot.id==Hands || count(slot.id)>0);
+            label(x+dx*194,y+dy*194,std::to_string((i+1)%10),16,hot?gold:paper);
+        }
+        circle(x,y,104,black);
+        ring(x,y,105,brass,2);
+        int i=selection.hover;
+        icon(belt[i<0?selection.held_slot:i].art,x,y-29,64,i<0 || selection.hover_ready);
+        label(x,y+22,i<0?"Select item":belt[i].name,21,paper,.5f,true);
+        label(x,y+51,i<0?"Move mouse":selection.hover_ready?"Release Q":"Out of stock",16,selection.hover_ready?gold:muted);
+        circle(x+float(selection.pointer_x)*104,y+float(selection.pointer_y)*104,5,gold);
+    } else if (book) {
+        float x=W-410;
+        panel(x,94,385,475);
+        icon(9,x+46,138,60);
+        label(x+86,127,"Field pack",28,paper,0,true);
+        label(x+86,158,"I   Close",16,gold,0);
+        line(x+21,184,x+364,184,brass);
+        int j=0;
+        for (auto item:{Timber,Bundles,Berries,Bandage,Water}) {
+            const auto& slot=belt[int(item)-1];
+            float y=211+42*j++;
+            icon(slot.art,x+43,y,38);
+            label(x+75,y,slot.name,18,paper,0);
+            label(x+358,y,qty(item),18,gold,1);
+        }
+        line(x+21,414,x+364,414,brass);
+        label(x+24,445,format("C    Split wood   /   %lld bundles available",(long long)(stock()/unit)),17,muted,0);
+        label(x+24,476,format("B    Shelter   /   %d of 16 bundles",kits()),18,paper,0);
+        label(x+24,505,format("3 x 3 m     /     %d built",int(huts.size())),16,muted,0);
+        label(x+24,540,"Food, water and bandages last one trip.",16,gold,0);
+    }
+    if (!selection.open && !book) {
+        ring(X,H*.5f,16,0x94ffffff,1.5f);
+        circle(X,H*.5f,2,paper);
+        const auto& slot=belt[selection.held_slot];
+        int art=slot.art;
+        std::string prompt;
+        float progress=-1;
+        if (build) {
+            prompt=why.empty()?"LMB   Build shelter    /    16 bundles":why;
+            art=10;
+        } else if (status.using_request) {
+            prompt=slot.action;
+            progress=float(status.using_progress);
+        } else if (now<messageUntil) prompt=message;
+        else if (gatherSite) { prompt="E   Gather fallen timber"; art=2; }
+        else if (slot.id!=Hands) prompt=std::string("LMB   ")+slot.action;
+        else if (aim) {
+            auto tree=sim.record(aim);
+            int contacts=tree?tree->contacts:0;
+            art=11;
+            prompt=format("Hold LMB    /    %s    %d of 8",forge::eco::species_name(sim.site(aim)->species),contacts);
+            progress=contacts/8.f;
+        } else if (kits()>=cost) { prompt="B   Plan a timber shelter"; art=10; }
+        else if (stock()>=unit) { prompt="C   Split timber into bundles"; art=1; }
+        if (!prompt.empty()) {
+            panel(X-217,H-238,434,59);
+            icon(art,X-184,H-209,42);
+            label(X+22,H-211,prompt,18,paper);
+            if (progress>=0) {
+                fill(X-140,H-191,326,5,black);
+                fill(X-140,H-191,326*progress,5,gold);
+            }
+        }
+        label(X,H-141,build?"R   Rotate      B   Cancel      WASD   Move":
+              controlsActive?"Q   Item wheel      1 - 0   Select      E   Gather      I   Pack":"Click to capture mouse      /      Tab to release",16,paper);
+    }
+}
+} // namespace bm

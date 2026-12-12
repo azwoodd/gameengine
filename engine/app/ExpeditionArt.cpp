@@ -1,6 +1,5 @@
 #include "app/Expedition.hpp"
 #include "gameplay/Game.hpp"
-#include <imgui.h>
 #include <algorithm>
 #include <array>
 
@@ -261,63 +260,4 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     }
 }
 
-void Expedition::hud() const {
-    auto* d=ImGui::GetForegroundDrawList();
-    auto size=ImGui::GetIO().DisplaySize;
-    float x=size.x*.5f, y=size.y-84;
-    constexpr auto panel=IM_COL32(13,28,31,231), paper=IM_COL32(250,244,221,255), gold=IM_COL32(255,193,119,255);
-    constexpr auto good=IM_COL32(148,221,181,255), bad=IM_COL32(255,153,127,255);
-    auto label=[&](float u,float v,const std::string& text,ImU32 color,float font=16,bool center=false) {
-        float width=ImGui::CalcTextSize(text.c_str()).x*font/ImGui::GetFontSize();
-        d->AddText(ImGui::GetFont(),font,{center?u-width/2:u,v},color,text.c_str());
-    };
-    d->AddRectFilled({25,23},{281,84},panel,8);
-    d->AddTriangleFilled({51,37},{39,61},{63,61},good);
-    d->AddLine({51,50},{51,69},paper,2);
-    label(78,33,region,paper);
-    label(78,56,store.failed?"SAVE ERROR":store.pending()?"Saving camp...":"Camp saved",store.failed?bad:good,13);
-    if (size.x>860) {
-        d->AddRectFilled({size.x-306,23},{size.x-25,84},panel,8);
-        label(size.x-290,33,format("%lld L   Timber",(long long)(stock()/1000)),paper);
-        label(size.x-290,56,format("%d / 16   Building bundles",kits()),gold,14);
-    }
-    std::string prompt;
-    ImU32 color=paper;
-    int contacts=0;
-    if (build) {
-        prompt=why.empty() ? "LMB   Build shelter    /    16 bundles" : why;
-        color=why.empty()?good:bad;
-    } else if (gatherSite) {
-        prompt="E   Gather fallen timber";
-        color=gold;
-    } else if (aim) {
-        if (auto rec=sim.record(aim)) contacts=rec->contacts;
-        prompt=format("Hold LMB    /    %s    /    %d of 8",forge::eco::species_name(sim.site(aim)->species),contacts);
-        color=gold;
-    } else if (now<messageUntil) prompt=message;
-    else if (kits()>=cost) prompt="B   Plan a timber shelter";
-    else if (stock()>=unit) prompt="C   Split timber into building bundles";
-    else prompt="Walk up to a tree and face the trunk";
-    if (now<messageUntil && !build && !aim && !gatherSite) prompt=message;
-    d->AddRectFilled({x-239,y-19},{x+239,y+58},panel,10);
-    label(x,y-6,prompt,color,17,true);
-    if (aim && !build) for (int j=0;j<8;++j)
-        d->AddRectFilled({x-100+j*25,y+17},{x-78+j*25,y+20},j<contacts?gold:IM_COL32(77,101,97,255));
-    label(x,y+29,build?"R  Rotate     B  Cancel     WASD  Move":"LMB Strike   E Gather   C Split   B Build   I Pack",good,14,true);
-    if (book) {
-        float left=size.x-368;
-        d->AddRectFilled({left,101},{size.x-25,418},panel,9);
-        label(left+18,118,"FIELD PACK     /     I  Close",gold,16);
-        label(left+18,154,format("%.2f L  unprocessed wood",stock()/1000.),paper);
-        label(left+18,181,format("C  Split into %lld bundles",(long long)(stock()/unit)),good);
-        label(left+18,210,"1 bundle uses 50 L of timber",paper,14);
-        d->AddLine({left+18,242},{size.x-44,242},good);
-        label(left+18,258,"STARTER HUT     /     3 x 3 m",gold);
-        label(left+18,288,"4 frame + 8 wall + 4 roof bundles",paper,14);
-        label(left+18,312,format("%d ready   /   %d more needed",kits(),std::max(0,cost-kits())),good,14);
-        label(left+18,345,"Find level, dry ground. Turn the",paper,14);
-        label(left+18,366,"entrance uphill. Place when green.",paper,14);
-        label(left+18,389,format("Shelters built   %d",int(huts.size())),gold,14);
-    }
-}
 } // namespace bm

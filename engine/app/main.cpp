@@ -851,6 +851,7 @@ int main(int argc, char** argv) {
                 // capture the pointer (Tab still does).
                 const bool studio_pick = opt.studio && !studio_panel.play && !input.mouse_captured() &&
                     e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+                if (trip && script.steps.empty()) trip->event(e,input.mouse_captured());
                 if (!studio_pick) input.handle_event(e, io.WantCaptureKeyboard, io.WantCaptureMouse);
             }
         }
@@ -888,7 +889,7 @@ int main(int argc, char** argv) {
         if (opt.studio) in.toggle_free_camera = false;
         if (trip) {
             in.quick_save = in.quick_load = in.toggle_free_camera = in.interact_pressed = false;
-            trip->input(input.mouse_captured() && !ui.visible, !script.steps.empty());
+            trip->input(in,input.mouse_captured() && !ui.visible && SDL_GetKeyboardFocus()==window, !script.steps.empty());
         }
         if (inspecting) { in.quick_save = false; in.quick_load = false; }
         // Studio's editor: Escape clears the selection instead of grabbing the mouse (it still releases it).
@@ -1167,6 +1168,7 @@ int main(int argc, char** argv) {
                         running = false;
                 }
             }
+            if (trip) trip->atmosphere(L);
             renderer->begin_frame(cam, L, sim_t);
             if (inspecting && world.revision())
                 studio_panel.geography.render(*renderer,cam,*world.revision(),store.root().parent_path());

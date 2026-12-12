@@ -5,7 +5,11 @@
 #include "forge/geo/Frames.hpp"
 #include "physics/Physics.hpp"
 
+#include "forge/gameplay/Survival.hpp"
+#include "gameplay/Input.hpp"
 #include <atomic>
+
+struct ImFont;
 #include <condition_variable>
 #include <deque>
 #include <mutex>
@@ -49,7 +53,9 @@ public:
     void scatter(NatureTile& tile, DVec3 offset, const forge::Tile& owner) const;
     void attach(std::uint64_t key, NatureTile& tile, DVec3 offset);
     void detach(std::uint64_t key);
-    void input(bool captured, bool scripted);
+    void event(const SDL_Event& e, bool captured);
+    void input(InputState& controls, bool captured, bool scripted);
+    void atmosphere(Lighting& light) const;
     void tick(Game& game);
     void draw(Renderer& r, const Camera& cam, Game& game, float alpha);
     void hud() const;
@@ -86,7 +92,30 @@ private:
     std::int64_t now = 0, lastSwing = -60, milled = 0;
     int turn = 0, messageUntil = 0;
     bool build = false, held = false, craft = false, collect = false, rotate = false, toggle = false, place = false;
-    unsigned prev = 0;
+    enum Tool : forge::play::ItemId { Hands, Split, Compass, Plan, Berries, Bandage, Water, Timber, Bundles, Survey };
+    struct Slot { Tool id; int art; const char* name; const char* action; };
+    static constexpr Slot belt[] = {
+        {Split,1,"Split timber","Split into bundles"}, {Compass,8,"Compass","Change map scale"},
+        {Plan,10,"Shelter","Plan shelter"}, {Berries,3,"Berries","Eat berries"},
+        {Bandage,4,"Bandage","Apply bandage"}, {Water,6,"Water","Drink"},
+        {Timber,2,"Timber","Inspect timber"}, {Bundles,7,"Bundles","Inspect supplies"},
+        {Survey,11,"Survey","Inspect tree"}, {Hands,0,"Empty hands","Strike"}
+    };
+    std::int64_t count(forge::play::ItemId id) const;
+    forge::play::ItemWheel wheel;
+    forge::play::WheelInput taps{}, route{};
+    forge::play::WheelView selection{};
+    forge::play::Survival survival;
+    forge::play::Snapshot status{};
+    std::array<int,3> provisions{6,2,4}; // This trip only. Camp v1 never stores survival state.
+    std::uint64_t useSerial = 0, selections = 0;
+    bool newCapture = false, bagDown = false, wideMap = false, cancelUse = false;
+    bool controlsActive = false;
+    double bearing = 0;
+    std::shared_ptr<GpuUiImage> icons, chart;
+    ImFont *bodyFont = nullptr, *titleFont = nullptr;
+    void prepareHud(Renderer& r);
+    void needs(Game& game, bool use);
     bool book = false;
     Hut ghost;
     std::string message, why, region;
