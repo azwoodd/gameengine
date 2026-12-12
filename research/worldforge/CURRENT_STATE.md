@@ -1,5 +1,7 @@
 # WorldForge — current state
 
+**Next session** — see [Loweswater next stage](LOWESWATER_NEXT_STAGE.md). Claude's [nonvisual assignment](CLAUDE_NONVISUAL_HANDOFF.md) is a headless proof for tree identity, felling, gathering and recovery. Codex retains the visual work and Meshy character rig. This is a plan. The playable checkpoint remains `11967f3`.
+
 Start with the [ground comparison](EA_GROUND_VALIDATION.md) and [Loweswater visual plan](LOWESWATER_VISUAL_PLAN.md). [Claude's report](CODEX_HANDOFF_FROM_CLAUDE.md) describes the earlier two-tile bake. D-29 and D-30 cover the parallel visual pilot and EA acquisition.
 
 **Play the opt-in nature pilot** using [play_loweswater.cmd](../../scripts/worldforge/play_loweswater.cmd). The local world is `D:\WorldForge\worlds\loweswater-nature`. Version 2 of the visual package is pinned at `67e75d57…8388` over the existing M2 pack. Both backends passed spawn and four camera views. The test copy passed the three new refusals and a cross-backend terrain edit restart. See [evidence](EVIDENCE_INDEX.md) for paths. Trees, ground cover and water are visual. The player can edit the ground but cannot harvest or clear vegetation yet.
