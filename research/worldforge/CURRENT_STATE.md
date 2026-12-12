@@ -2,9 +2,21 @@
 
 **Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` (overnight and morning, up to `3c08045` and the docs commit) and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
 
-- Updated 2026-12-12 morning. M2 remains open.
+- Updated 2026-12-12 midday. M2 remains open.
   - Items 1–4 and 7–9 are verified.
-  - A real canopy-corrected ground pack was baked twice, byte-identical (pack manifest `75f6ead2…9ea1`, 644 tiles).
+  - A real canopy-corrected ground pack was baked twice, byte-identical (pack manifest `75f6ead2…9ea1`, 644 tiles). With the mask configuration recorded, the current pack is `e5475677…`, again baked twice (D and E) with 0 differing files.
+  - Relief classes evaluated on the real bake ([RELIEF_VALIDATION.md](RELIEF_VALIDATION.md)):
+    - classes and blend weights PASS: transitions at least 96.7 m wide, against ≥ 60 m required;
+    - the baked ground has no sub-30 m geometry (reconstruction is off), so no class relief was added;
+    - EA RMSE, the §8.4 ratios and canopy bias are BLOCKED until items 5 and 6.
+  - Performance against matched M1b settings ([M2_PERFORMANCE.md](M2_PERFORMANCE.md)), RTX 3070:
+    - frame times equal to the synthetic world on both backends;
+    - Loweswater's soak fails the engine's seam-consistency limit (0.116 mm against 0.1 mm; float32 tile vertices);
+    - the durable-save tail is longer on Loweswater.
+  - The environment material library has been verified read-only ([MATERIAL_LIBRARY_INVENTORY.md](MATERIAL_LIBRARY_INVENTORY.md)):
+    - files match their listings, 0 problems;
+    - all CC0;
+    - no candidates found for bracken, heather, peat or bog, or dry-stone wall; slate and scree are thin.
   - The Loweswater world passes on D3D11 and D3D12 (RTX 3070): refusals, edit, walk, save, identical restart, substitution refused.
   - The four views pass on both backends. Aaron has not yet reviewed the visuals.
   - Holme Wood is confirmed by WorldCover and canopy coverage. Spawn candidate 1 is the world anchor.
@@ -20,13 +32,15 @@
 
 ## Next actions
 
-1. Owner decisions, listed in the handoff's "Findings": the canopy mask reading, the stream target, a cap-only download class for EA items 5 and 6, and visual sign-off of the eight view frames.
+1. Owner decisions, listed in the handoff's "Findings":
+   - the stream target;
+   - a cap-only download class for EA items 5 and 6;
+   - the seam-gap fix (an engine change);
+   - visual sign-off of the eight view frames.
 2. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md):
    1. finish the D-28 southern objects;
-   2. inspect the southern mask, then re-bake twice with `--south` (the mosaic exists) and compare;
-   3. check O1 against its requirement (validation only);
-   4. evaluate the relief-class criteria;
-   5. compare against M1b settings.
+   2. run `validate_canopy_mask.py --tile 031311033`, list the tile in `canopy_mask.json` only if its verdict is `zero_valid`, then re-bake twice with `--south` and compare;
+   3. check O1 against its requirement (validation only).
 
    Keep the synthetic world intact.
 
@@ -34,6 +48,7 @@
 
 | Task | Result | Evidence |
 |---|---|---|
+| M2 midday (Claude Code): canopy mask reading checked against WorldCover and configured per dataset; relief classes; performance against M1b; material library inventory | Mask: zero_valid at every site. Classes PASS; EA comparisons BLOCKED. Performance equal on both backends; seam check FAIL in the Loweswater soak. Library 0 problems, all CC0, category gaps listed | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-relief-classes-material-library-and-performance-by-claude-code-2026-12-12-midday) |
 | M2 real bake (Claude Code): item 4 inspected and used; real canopy-corrected pack baked twice; Loweswater world and views on both backends | Bakes byte-identical; world PASS and views 4/4 on D3D11 and D3D12; streams 23.1 % (FAIL, reported) | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-real-canopy-bake-by-claude-code-054b24d3c08045-2026-12-12-morning) |
 | M2 overnight (Claude Code): pack reader and terrain pin, canopy pipeline, bake driver, lake-outlet hydrology, stream validation, world and view runners, items 7–9 | Dry-run world PASS on D3D11 and D3D12; smoke bakes byte-identical; streams 15.3 % (FAIL, reported) | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-overnight-work-by-claude-code-e6d29255f52fc9-2026-12-12) |
 | M2 WP1 recovered on the original checkout, Python and freshly linked C++ bridge | 17/17 checks passed on fixtures. Live acquisition started separately | [Integrated checks](M2_OFFLINE_CHECKS.md#integrated-checks) |

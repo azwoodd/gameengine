@@ -13,6 +13,9 @@ For the lightweight checks use the following arguments after the guard's absolut
 - -I -B tools/worldforge_bake/check_elevation.py --exe EXE
 - -I -B scripts/worldforge/fetch_m2_data.py --datasets 1 2 3 4 7 8 (dry run)
 - -I -B scripts/worldforge/inventory_environment.py --hash --out NEW_JSON_PATH (never write inside the downloader directory)
+- Added 2026-12-12 by Claude Code (no bridge or provider files needed):
+  - -I -B tools/worldforge_bake/check_validate_canopy_mask.py
+  - -I -B tools/worldforge_bake/check_relief.py
 
 ## Evidence and limits
 
