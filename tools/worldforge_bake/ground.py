@@ -11,6 +11,7 @@ from pyproj.enums import TransformDirection
 import rasterio
 
 import canopy
+import cover
 from elevation import corrected_mm, lon_lat
 import loweswater as lw
 import pack
@@ -19,6 +20,28 @@ STEP = 30.
 CELLS = int(round(2*lw.ANALYSIS/STEP))
 # Centre of the north-west cell. Rows run south, columns east (as analyse_loweswater).
 ORIGIN = (lw.ANALYSIS_CENTRE[0]-lw.ANALYSIS+STEP/2, lw.ANALYSIS_CENTRE[1]+lw.ANALYSIS-STEP/2)
+
+
+WORLDCOVER = (10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100)
+COVER_GROUPS = {"tree": (10,), "built": (50,), "water": (80,)}
+
+
+def cover_shares(path, tr, east, north, *, sub=6):
+    """Tree, built-up and water shares of each 30 m cell from an ESA WorldCover tile, row by row."""
+    east, north = np.asarray(east, dtype=np.float64), np.asarray(north, dtype=np.float64)
+    with rasterio.open(path, driver="GTiff") as src:
+        if (src.crs is None or src.crs.to_epsg() != 4326 or src.count != 1 or src.dtypes[0] != "uint8" or
+                src.nodata != 0):
+            raise ValueError("expected an ESA WorldCover tile (EPSG:4326, uint8, nodata 0)")
+        out = {k: np.zeros(east.shape) for k in COVER_GROUPS}
+        for r in range(east.shape[0]):
+            pe, pn = cover.cell_points(east[r], north[r], step=STEP, sub=sub)
+            lon, lat = tr.transform(pe, pn, errcheck=True)
+            values, valid = cover.sample_points(src, lon, lat)
+            shares = cover.class_fractions(values, valid, COVER_GROUPS, known=WORLDCOVER)
+            for k in out:
+                out[k][r] = shares[k]
+    return out
 
 
 def analysis_centres():
