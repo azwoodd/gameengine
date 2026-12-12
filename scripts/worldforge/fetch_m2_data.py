@@ -37,10 +37,15 @@ MULTIPART = {
     "4/031311033.geojson": "d97ba94bcb8473b709fdb19ec4a6249c-5",
 }
 ROLES = {"1": "production", "2": "production", "3": "production", "4": "production",
-         "7": "validation", "8": "validation", "9": "validation"}
-DEFERRED = {"5": "verify EA DTM ZIP endpoint and terms, NY12sw and NY11nw, 110 MB each",
-            "6": "verify EA first return ZIP endpoint, same tiles and caps",
-            "O1": "verify BGS 625k GeoPackage distribution URL and terms, cap 200 MB"}
+         "7": "validation", "8": "validation", "9": "validation", "O1": "validation"}
+DEFERRED = {"5": "EA Survey DTM, NY12sw and NY11nw, 110 MB each: public URI resolved 2026-12-12 but served "
+                 "unsized (chunked, no ETag or MD5, Range ignored); awaits a decision on a cap-only class",
+            "6": "EA Survey first-return DSM, same tiles, caps and state as 5"}
+# BGS Geology 625k GeoPackage (OGL), validation only (D-20). Download page
+# https://www.bgs.ac.uk/download/bgs-geology-625k-bedrock/ (created 2024-12-05). Served directly with no
+# redirect, ranges accepted, no ETag or MD5; the size is from Content-Range, 2026-12-12. The page's
+# per-load "refresh" nonce is not part of the pinned URL.
+BGS_625K = "https://www.bgs.ac.uk/download/bgs-geology-625k-bedrock/?wpdmdl=115345"
 # OS Downloads API, release 2026-10 (requeried 2026-12-12: GB GeoPackage 52461242 bytes, MD5 below).
 OS_RIVERS = "https://api.os.uk/downloads/v1/products/OpenRivers/downloads?area=GB&format=GeoPackage&redirect"
 # The only sources allowed one redirect: exact HTTPS host and exact object path of the reviewed release.
@@ -84,6 +89,7 @@ def sources():
     yield Source("7", PROJ+"uk_os_OSGM15_GB.tif", 1540925, "tiff")
     yield Source("8", PROJ+"uk_os_OSTN15_NTv2_OSGBtoETRS.tif", 3035814, "tiff")
     yield Source("9", OS_RIVERS, 52461242, "zip", "oprvrs_gpkg_gb.zip")
+    yield Source("O1", BGS_625K, 16680428, "zip", "BGS_Geology_625k_bedrock_gpkg.zip")
 
 
 def southern_sources():

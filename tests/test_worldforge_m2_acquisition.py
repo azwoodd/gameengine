@@ -39,11 +39,18 @@ class Acquisition(unittest.TestCase):
 
     def test_envelope(self):
         all_files = list(fetch.sources())
-        self.assertEqual(len(set(s.key for s in all_files)), 15)
+        self.assertEqual(len(set(s.key for s in all_files)), 16)
         self.assertEqual(sum(s.size for s in all_files if fetch.ROLES[s.dataset] == "production"), 360887874)
         self.assertEqual([s.name for s in all_files if s.dataset == "4"],
                          ["031311031.tif", "031311031.tif.msk", "031311031.geojson"])
-        self.assertEqual({s.dataset for s in all_files}, {"1", "2", "3", "4", "7", "8", "9"})
+        self.assertEqual({s.dataset for s in all_files}, {"1", "2", "3", "4", "7", "8", "9", "O1"})
+        geology, = [s for s in all_files if s.dataset == "O1"]
+        self.assertEqual((geology.key, geology.size, geology.kind, fetch.ROLES["O1"]),
+                         ("O1/BGS_Geology_625k_bedrock_gpkg.zip", 16680428, "zip", "validation"))
+        self.assertEqual(geology.url, "https://www.bgs.ac.uk/download/bgs-geology-625k-bedrock/?wpdmdl=115345")
+        self.assertLessEqual(geology.size, 200_000_000)                      # O1 cap
+        self.assertNotIn("O1", fetch.DEFERRED)
+        self.assertNotIn(geology.url, fetch.REVIEWED_REDIRECTS)              # direct; redirects still refused
         self.assertTrue(all(s.url.startswith("https://") for s in all_files))
         rivers, = [s for s in all_files if s.dataset == "9"]
         self.assertEqual((rivers.key, rivers.size, fetch.ROLES["9"]), ("9/oprvrs_gpkg_gb.zip", 52461242, "validation"))
