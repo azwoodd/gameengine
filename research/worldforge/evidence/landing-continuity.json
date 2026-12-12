@@ -1,0 +1,3344 @@
+{
+ "format": "landing-continuity",
+ "version": 1,
+ "probe_sha256": "c95c92f4486874d5d48d607b3f970264df50eef03c49373dd4049fcb02e13cd2",
+ "geoid": "4191d471eefebf24091b56dbc604353cb3b8cf8cc70e448bb9ae56a272bef17a",
+ "sites": [
+  {
+   "name": "loweswater",
+   "pin": [
+    54.5775,
+    -3.3512
+   ],
+   "dem_sha256": "067d6bfb110a87ebfe9a4a5bbbb766078e922faf714cb6c7fa544fb01a4bd3e6",
+   "pairs": [
+    {
+     "metres": 100,
+     "bearing": 90,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.5775,
+       -3.3496536
+      ]
+     ],
+     "separation_m": 99.998,
+     "grid_phase": [
+      0.4997,
+      0.0001
+     ],
+     "all": {
+      "points": 20000,
+      "bias": -0.00042,
+      "rmse": 0.04572,
+      "p95": 0.084,
+      "worst": -0.878,
+      "worst_at": [
+       54.5633058,
+       -3.3270987
+      ]
+     },
+     "0-5": {
+      "points": 3971,
+      "bias": 0.00075,
+      "rmse": 0.02697,
+      "p95": 0.044,
+      "worst": -0.613,
+      "worst_at": [
+       54.5674437,
+       -3.3458081
+      ]
+     },
+     "5-15": {
+      "points": 7432,
+      "bias": -0.00069,
+      "rmse": 0.04285,
+      "p95": 0.081,
+      "worst": 0.777,
+      "worst_at": [
+       54.5844084,
+       -3.3529418
+      ]
+     },
+     "15-30": {
+      "points": 6630,
+      "bias": 6e-05,
+      "rmse": 0.05161,
+      "p95": 0.093,
+      "worst": -0.878,
+      "worst_at": [
+       54.5633058,
+       -3.3270987
+      ]
+     },
+     "30+": {
+      "points": 1967,
+      "bias": -0.00341,
+      "rmse": 0.06225,
+      "p95": 0.1274,
+      "worst": -0.651,
+      "worst_at": [
+       54.5631154,
+       -3.3225068
+      ]
+     },
+     "map_offset_max_m": 0.000291,
+     "source_difference_max_m": 1.6e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.0,
+       "rmse": 0.06203,
+       "p95": 0.1217,
+       "worst": 1.1908
+      },
+      {
+       "points": 20000,
+       "bias": -0.00042,
+       "rmse": 0.0646,
+       "p95": 0.11998,
+       "worst": 1.2098
+      }
+     ],
+     "local_y_difference_max_m": 0.0311,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 837,
+      "disagree": 2,
+      "largest_texel_difference": 18
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 100,
+     "bearing": 0,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.5783983,
+       -3.3512
+      ]
+     ],
+     "separation_m": 99.995,
+     "grid_phase": [
+      0.0,
+      0.4994
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00018,
+      "rmse": 0.04506,
+      "p95": 0.079,
+      "worst": 0.863,
+      "worst_at": [
+       54.5672148,
+       -3.3709205
+      ]
+     },
+     "0-5": {
+      "points": 3952,
+      "bias": -0.00045,
+      "rmse": 0.02785,
+      "p95": 0.041,
+      "worst": -0.471,
+      "worst_at": [
+       54.5797249,
+       -3.3250638
+      ]
+     },
+     "5-15": {
+      "points": 7495,
+      "bias": 0.00034,
+      "rmse": 0.04444,
+      "p95": 0.077,
+      "worst": 0.863,
+      "worst_at": [
+       54.5672148,
+       -3.3709205
+      ]
+     },
+     "15-30": {
+      "points": 6545,
+      "bias": 0.00047,
+      "rmse": 0.04788,
+      "p95": 0.091,
+      "worst": 0.66,
+      "worst_at": [
+       54.5611091,
+       -3.3809194
+      ]
+     },
+     "30+": {
+      "points": 2008,
+      "bias": -0.00014,
+      "rmse": 0.06206,
+      "p95": 0.125,
+      "worst": -0.72,
+      "worst_at": [
+       54.5922329,
+       -3.3592881
+      ]
+     },
+     "map_offset_max_m": 0.000291,
+     "source_difference_max_m": 1.3e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -0.00066,
+       "rmse": 0.06326,
+       "p95": 0.11946,
+       "worst": 1.26509
+      },
+      {
+       "points": 20000,
+       "bias": -0.00049,
+       "rmse": 0.06498,
+       "p95": 0.12083,
+       "worst": 1.37274
+      }
+     ],
+     "local_y_difference_max_m": 0.0312,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 840,
+      "disagree": 2,
+      "largest_texel_difference": 16
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 100,
+     "bearing": 30,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.578278,
+       -3.3504268
+      ]
+     ],
+     "separation_m": 100.0,
+     "grid_phase": [
+      0.2497,
+      0.1745
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00066,
+      "rmse": 0.04454,
+      "p95": 0.083,
+      "worst": 1.107,
+      "worst_at": [
+       54.5633446,
+       -3.3620859
+      ]
+     },
+     "0-5": {
+      "points": 3965,
+      "bias": 9e-05,
+      "rmse": 0.02854,
+      "p95": 0.048,
+      "worst": 0.589,
+      "worst_at": [
+       54.5627247,
+       -3.3474987
+      ]
+     },
+     "5-15": {
+      "points": 7477,
+      "bias": 0.00027,
+      "rmse": 0.04055,
+      "p95": 0.075,
+      "worst": 1.107,
+      "worst_at": [
+       54.5633446,
+       -3.3620859
+      ]
+     },
+     "15-30": {
+      "points": 6569,
+      "bias": 0.00191,
+      "rmse": 0.04889,
+      "p95": 0.099,
+      "worst": 0.696,
+      "worst_at": [
+       54.5674689,
+       -3.3278952
+      ]
+     },
+     "30+": {
+      "points": 1989,
+      "bias": -0.00088,
+      "rmse": 0.0652,
+      "p95": 0.1276,
+      "worst": 0.523,
+      "worst_at": [
+       54.5677731,
+       -3.3286286
+      ]
+     },
+     "map_offset_max_m": 0.000291,
+     "source_difference_max_m": 1.6e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -9e-05,
+       "rmse": 0.06536,
+       "p95": 0.12345,
+       "worst": 0.9671
+      },
+      {
+       "points": 20000,
+       "bias": 0.00057,
+       "rmse": 0.06594,
+       "p95": 0.11811,
+       "worst": -1.27026
+      }
+     ],
+     "local_y_difference_max_m": 0.0427,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 850,
+      "disagree": 4,
+      "largest_texel_difference": 34
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 704069,
+      "live": {
+       "first": 29721,
+       "neighbour": 29942,
+       "both": 19488,
+       "only_first": 10233,
+       "only_neighbour": 10454,
+       "shared_fraction": 0.4851
+      },
+      "without_clearing": {
+       "first": 29721,
+       "neighbour": 29942,
+       "both": 19488,
+       "only_first": 10233,
+       "only_neighbour": 10454,
+       "shared_fraction": 0.4851
+      },
+      "clearing_first": {
+       "removed": 0,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 0,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 29721,
+       "neighbour": 29744,
+       "both": 28791,
+       "only_first": 930,
+       "only_neighbour": 953,
+       "shared_fraction": 0.9386
+      },
+      "lattice_points_checked": 10967,
+      "roots_of_shared_trees": {
+       "points": 19488,
+       "bias": -0.00093,
+       "rmse": 0.04356,
+       "p95": 0.08685,
+       "worst": -0.80109,
+       "worst_at": [
+        54.5780644,
+        -3.3662583
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 10967,
+       "bias": 0.00064,
+       "rmse": 0.03832,
+       "p95": 0.07619,
+       "worst": -0.53997,
+       "worst_at": [
+        54.5778869,
+        -3.3662551
+       ]
+      }
+     }
+    },
+    {
+     "metres": 500,
+     "bearing": 90,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.5774998,
+       -3.3434678
+      ]
+     ],
+     "separation_m": 500.001,
+     "grid_phase": [
+      0.4998,
+      0.0007
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 1e-05,
+      "rmse": 0.04817,
+      "p95": 0.087,
+      "worst": -1.137,
+      "worst_at": [
+       54.5614944,
+       -3.3479183
+      ]
+     },
+     "0-5": {
+      "points": 4111,
+      "bias": 0.00068,
+      "rmse": 0.03316,
+      "p95": 0.047,
+      "worst": -1.137,
+      "worst_at": [
+       54.5614944,
+       -3.3479183
+      ]
+     },
+     "5-15": {
+      "points": 6965,
+      "bias": -0.00044,
+      "rmse": 0.04522,
+      "p95": 0.085,
+      "worst": -0.608,
+      "worst_at": [
+       54.5604572,
+       -3.3658553
+      ]
+     },
+     "15-30": {
+      "points": 6798,
+      "bias": 0.00034,
+      "rmse": 0.05147,
+      "p95": 0.097,
+      "worst": 0.813,
+      "worst_at": [
+       54.5656736,
+       -3.3262715
+      ]
+     },
+     "30+": {
+      "points": 2126,
+      "bias": -0.00089,
+      "rmse": 0.06729,
+      "p95": 0.12675,
+      "worst": 0.785,
+      "worst_at": [
+       54.5626652,
+       -3.3620801
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 6.8e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00091,
+       "rmse": 0.06776,
+       "p95": 0.12596,
+       "worst": -1.25433
+      },
+      {
+       "points": 20000,
+       "bias": 0.00092,
+       "rmse": 0.06702,
+       "p95": 0.12354,
+       "worst": 1.04484
+      }
+     ],
+     "local_y_difference_max_m": 0.14,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 918,
+      "disagree": 3,
+      "largest_texel_difference": 18
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 500,
+     "bearing": 40,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.5809408,
+       -3.3462294
+      ]
+     ],
+     "separation_m": 500.005,
+     "grid_phase": [
+      0.1745,
+      0.1217
+     ],
+     "all": {
+      "points": 20000,
+      "bias": -0.00027,
+      "rmse": 0.03175,
+      "p95": 0.063,
+      "worst": 0.568,
+      "worst_at": [
+       54.5663584,
+       -3.3266832
+      ]
+     },
+     "0-5": {
+      "points": 4305,
+      "bias": -0.00065,
+      "rmse": 0.0211,
+      "p95": 0.036,
+      "worst": -0.41,
+      "worst_at": [
+       54.5652355,
+       -3.3358425
+      ]
+     },
+     "5-15": {
+      "points": 7324,
+      "bias": -0.00017,
+      "rmse": 0.02956,
+      "p95": 0.058,
+      "worst": -0.435,
+      "worst_at": [
+       54.5758213,
+       -3.3355569
+      ]
+     },
+     "15-30": {
+      "points": 6441,
+      "bias": 5e-05,
+      "rmse": 0.03527,
+      "p95": 0.072,
+      "worst": 0.568,
+      "worst_at": [
+       54.5663584,
+       -3.3266832
+      ]
+     },
+     "30+": {
+      "points": 1930,
+      "bias": -0.00093,
+      "rmse": 0.04456,
+      "p95": 0.09955,
+      "worst": -0.385,
+      "worst_at": [
+       54.565972,
+       -3.3262072
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 9.1e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -9e-05,
+       "rmse": 0.0642,
+       "p95": 0.1267,
+       "worst": -1.09414
+      },
+      {
+       "points": 20000,
+       "bias": -0.00036,
+       "rmse": 0.06361,
+       "p95": 0.12574,
+       "worst": -0.96446
+      }
+     ],
+     "local_y_difference_max_m": 0.2048,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 940,
+      "disagree": 4,
+      "largest_texel_difference": 37
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 500,
+     "bearing": 30,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.5813899,
+       -3.3473335
+      ]
+     ],
+     "separation_m": 500.003,
+     "grid_phase": [
+      0.2503,
+      0.1268
+     ],
+     "all": {
+      "points": 20000,
+      "bias": -0.00036,
+      "rmse": 0.03945,
+      "p95": 0.076,
+      "worst": 0.972,
+      "worst_at": [
+       54.5671379,
+       -3.3266608
+      ]
+     },
+     "0-5": {
+      "points": 4293,
+      "bias": -0.00102,
+      "rmse": 0.02638,
+      "p95": 0.0424,
+      "worst": -0.56,
+      "worst_at": [
+       54.5670721,
+       -3.3458552
+      ]
+     },
+     "5-15": {
+      "points": 7583,
+      "bias": 0.00014,
+      "rmse": 0.03464,
+      "p95": 0.069,
+      "worst": 0.448,
+      "worst_at": [
+       54.590241,
+       -3.3429135
+      ]
+     },
+     "15-30": {
+      "points": 6254,
+      "bias": -0.00055,
+      "rmse": 0.04577,
+      "p95": 0.09435,
+      "worst": -0.804,
+      "worst_at": [
+       54.5791769,
+       -3.3550027
+      ]
+     },
+     "30+": {
+      "points": 1870,
+      "bias": -0.00023,
+      "rmse": 0.05633,
+      "p95": 0.106,
+      "worst": 0.972,
+      "worst_at": [
+       54.5671379,
+       -3.3266608
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 9.3e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -0.00051,
+       "rmse": 0.06493,
+       "p95": 0.12336,
+       "worst": -1.57243
+      },
+      {
+       "points": 20000,
+       "bias": -0.00087,
+       "rmse": 0.06524,
+       "p95": 0.12314,
+       "worst": -1.22742
+      }
+     ],
+     "local_y_difference_max_m": 0.198,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 943,
+      "disagree": 11,
+      "largest_texel_difference": 39
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 524458,
+      "live": {
+       "first": 22277,
+       "neighbour": 22417,
+       "both": 13560,
+       "only_first": 8717,
+       "only_neighbour": 8857,
+       "shared_fraction": 0.4355
+      },
+      "without_clearing": {
+       "first": 22277,
+       "neighbour": 22418,
+       "both": 13561,
+       "only_first": 8716,
+       "only_neighbour": 8857,
+       "shared_fraction": 0.4356
+      },
+      "clearing_first": {
+       "removed": 0,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 1,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 22277,
+       "neighbour": 22286,
+       "both": 21606,
+       "only_first": 671,
+       "only_neighbour": 680,
+       "shared_fraction": 0.9412
+      },
+      "lattice_points_checked": 8232,
+      "roots_of_shared_trees": {
+       "points": 13560,
+       "bias": -6e-05,
+       "rmse": 0.03793,
+       "p95": 0.07675,
+       "worst": -0.56913,
+       "worst_at": [
+        54.5766573,
+        -3.3504136
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 8232,
+       "bias": -0.0016,
+       "rmse": 0.03643,
+       "p95": 0.07216,
+       "worst": 0.39365,
+       "worst_at": [
+        54.5768656,
+        -3.3533127
+       ]
+      }
+     }
+    },
+    {
+     "metres": 1000,
+     "bearing": 90,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.577499,
+       -3.3357356
+      ]
+     ],
+     "separation_m": 1000.002,
+     "grid_phase": [
+      0.0003,
+      0.0002
+     ],
+     "all": {
+      "points": 19999,
+      "bias": 3e-05,
+      "rmse": 0.00781,
+      "p95": 0.014,
+      "worst": 0.187,
+      "worst_at": [
+       54.5634,
+       -3.3621103
+      ]
+     },
+     "0-5": {
+      "points": 4471,
+      "bias": 2e-05,
+      "rmse": 0.00431,
+      "p95": 0.006,
+      "worst": -0.105,
+      "worst_at": [
+       54.5609838,
+       -3.3483065
+      ]
+     },
+     "5-15": {
+      "points": 6795,
+      "bias": 5e-05,
+      "rmse": 0.00745,
+      "p95": 0.012,
+      "worst": 0.187,
+      "worst_at": [
+       54.5634,
+       -3.3621103
+      ]
+     },
+     "15-30": {
+      "points": 6285,
+      "bias": 0.00011,
+      "rmse": 0.009,
+      "p95": 0.017,
+      "worst": 0.134,
+      "worst_at": [
+       54.5950407,
+       -3.3212461
+      ]
+     },
+     "30+": {
+      "points": 2448,
+      "bias": -0.00022,
+      "rmse": 0.01015,
+      "p95": 0.021,
+      "worst": -0.106,
+      "worst_at": [
+       54.5610315,
+       -3.3295821
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.00011,
+     "resampling": [
+      {
+       "points": 19999,
+       "bias": -2e-05,
+       "rmse": 0.06635,
+       "p95": 0.12941,
+       "worst": -1.47432
+      },
+      {
+       "points": 19999,
+       "bias": 1e-05,
+       "rmse": 0.06614,
+       "p95": 0.12951,
+       "worst": -1.4213
+      }
+     ],
+     "local_y_difference_max_m": 0.2409,
+     "water": {
+      "points": 19999,
+      "wet_in_either": 1010,
+      "disagree": 5,
+      "largest_texel_difference": 31
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 1000,
+     "bearing": 0,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.5864834,
+       -3.3512
+      ]
+     ],
+     "separation_m": 999.994,
+     "grid_phase": [
+      0.0,
+      0.0007
+     ],
+     "all": {
+      "points": 20000,
+      "bias": -0.0,
+      "rmse": 0.00048,
+      "p95": 0.001,
+      "worst": -0.002,
+      "worst_at": [
+       54.575273,
+       -3.3520568
+      ]
+     },
+     "0-5": {
+      "points": 4906,
+      "bias": 1e-05,
+      "rmse": 0.00039,
+      "p95": 0.001,
+      "worst": 0.001,
+      "worst_at": [
+       54.5748943,
+       -3.3777132
+      ]
+     },
+     "5-15": {
+      "points": 8064,
+      "bias": 0.0,
+      "rmse": 0.0005,
+      "p95": 0.001,
+      "worst": -0.002,
+      "worst_at": [
+       54.5838859,
+       -3.3480352
+      ]
+     },
+     "15-30": {
+      "points": 5770,
+      "bias": -1e-05,
+      "rmse": 0.00051,
+      "p95": 0.001,
+      "worst": -0.002,
+      "worst_at": [
+       54.571108,
+       -3.3383694
+      ]
+     },
+     "30+": {
+      "points": 1260,
+      "bias": -1e-05,
+      "rmse": 0.00049,
+      "p95": 0.001,
+      "worst": -0.002,
+      "worst_at": [
+       54.575273,
+       -3.3520568
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.000125,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -7e-05,
+       "rmse": 0.06069,
+       "p95": 0.11735,
+       "worst": -1.34312
+      },
+      {
+       "points": 20000,
+       "bias": -7e-05,
+       "rmse": 0.06069,
+       "p95": 0.11735,
+       "worst": -1.34312
+      }
+     ],
+     "local_y_difference_max_m": 0.2415,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 1072,
+      "disagree": 0,
+      "largest_texel_difference": 1
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 1000,
+     "bearing": 30,
+     "pins": [
+      [
+       54.5775,
+       -3.3512
+      ],
+      [
+       54.5852796,
+       -3.3434663
+      ]
+     ],
+     "separation_m": 999.997,
+     "grid_phase": [
+      0.4996,
+      0.2525
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00021,
+      "rmse": 0.05623,
+      "p95": 0.112,
+      "worst": 0.975,
+      "worst_at": [
+       54.5833238,
+       -3.3508238
+      ]
+     },
+     "0-5": {
+      "points": 4945,
+      "bias": 0.00028,
+      "rmse": 0.03308,
+      "p95": 0.0668,
+      "worst": 0.549,
+      "worst_at": [
+       54.5913759,
+       -3.33668
+      ]
+     },
+     "5-15": {
+      "points": 7622,
+      "bias": 0.00039,
+      "rmse": 0.05592,
+      "p95": 0.109,
+      "worst": -0.698,
+      "worst_at": [
+       54.5858216,
+       -3.3666887
+      ]
+     },
+     "15-30": {
+      "points": 5890,
+      "bias": 0.00026,
+      "rmse": 0.06558,
+      "p95": 0.13455,
+      "worst": 0.975,
+      "worst_at": [
+       54.5833238,
+       -3.3508238
+      ]
+     },
+     "30+": {
+      "points": 1543,
+      "bias": -0.00114,
+      "rmse": 0.07491,
+      "p95": 0.1648,
+      "worst": 0.609,
+      "worst_at": [
+       54.5713809,
+       -3.3616636
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.000102,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00073,
+       "rmse": 0.0613,
+       "p95": 0.11994,
+       "worst": -0.82508
+      },
+      {
+       "points": 20000,
+       "bias": 0.00094,
+       "rmse": 0.06483,
+       "p95": 0.12073,
+       "worst": 1.11526
+      }
+     ],
+     "local_y_difference_max_m": 0.357,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 1116,
+      "disagree": 15,
+      "largest_texel_difference": 33
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 312895,
+      "live": {
+       "first": 12544,
+       "neighbour": 12675,
+       "both": 7497,
+       "only_first": 5047,
+       "only_neighbour": 5178,
+       "shared_fraction": 0.423
+      },
+      "without_clearing": {
+       "first": 12544,
+       "neighbour": 12675,
+       "both": 7497,
+       "only_first": 5047,
+       "only_neighbour": 5178,
+       "shared_fraction": 0.423
+      },
+      "clearing_first": {
+       "removed": 0,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 0,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 12544,
+       "neighbour": 12531,
+       "both": 12197,
+       "only_first": 347,
+       "only_neighbour": 334,
+       "shared_fraction": 0.9471
+      },
+      "lattice_points_checked": 4839,
+      "roots_of_shared_trees": {
+       "points": 7497,
+       "bias": 0.00061,
+       "rmse": 0.05388,
+       "p95": 0.10424,
+       "worst": -0.64759,
+       "worst_at": [
+        54.5849973,
+        -3.3521379
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 4839,
+       "bias": 0.00207,
+       "rmse": 0.05122,
+       "p95": 0.09039,
+       "worst": -0.67456,
+       "worst_at": [
+        54.5795406,
+        -3.3558493
+       ]
+      }
+     }
+    }
+   ],
+   "refused": [
+    {
+     "pin": [
+      54.5819917,
+      -3.3512
+     ],
+     "metres": 500,
+     "bearing": 0,
+     "reason": "The pin is over water. Move inland and try again."
+    },
+    {
+     "pin": [
+      54.5817208,
+      -3.3485552
+     ],
+     "metres": 500,
+     "bearing": 20,
+     "reason": "The pin is over water. Move inland and try again."
+    }
+   ]
+  },
+  {
+   "name": "cumbria-hills",
+   "pin": [
+    54.6,
+    -3.4
+   ],
+   "dem_sha256": "067d6bfb110a87ebfe9a4a5bbbb766078e922faf714cb6c7fa544fb01a4bd3e6",
+   "pairs": [
+    {
+     "metres": 100,
+     "bearing": 90,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.6,
+       -3.3984527
+      ]
+     ],
+     "separation_m": 100.001,
+     "grid_phase": [
+      0.4999,
+      0.0001
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00032,
+      "rmse": 0.02305,
+      "p95": 0.04,
+      "worst": 0.418,
+      "worst_at": [
+       54.6181065,
+       -3.3787601
+      ]
+     },
+     "0-5": {
+      "points": 10230,
+      "bias": -2e-05,
+      "rmse": 0.01882,
+      "p95": 0.033,
+      "worst": 0.368,
+      "worst_at": [
+       54.6120607,
+       -3.3691712
+      ]
+     },
+     "5-15": {
+      "points": 8960,
+      "bias": 0.00067,
+      "rmse": 0.02641,
+      "p95": 0.047,
+      "worst": 0.418,
+      "worst_at": [
+       54.6181065,
+       -3.3787601
+      ]
+     },
+     "15-30": {
+      "points": 780,
+      "bias": 0.00074,
+      "rmse": 0.03094,
+      "p95": 0.066,
+      "worst": 0.288,
+      "worst_at": [
+       54.5917608,
+       -3.3791477
+      ]
+     },
+     "30+": {
+      "points": 30,
+      "bias": 0.00217,
+      "rmse": 0.01931,
+      "p95": 0.03385,
+      "worst": 0.086,
+      "worst_at": [
+       54.60137,
+       -3.3791331
+      ]
+     },
+     "map_offset_max_m": 0.000291,
+     "source_difference_max_m": 8e-06,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00013,
+       "rmse": 0.03466,
+       "p95": 0.0655,
+       "worst": 0.73165
+      },
+      {
+       "points": 20000,
+       "bias": 0.00045,
+       "rmse": 0.03428,
+       "p95": 0.06521,
+       "worst": 0.73365
+      }
+     ],
+     "local_y_difference_max_m": 0.0311,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 64,
+      "disagree": 0,
+      "largest_texel_difference": 9
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 100,
+     "bearing": 0,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.6008983,
+       -3.4
+      ]
+     ],
+     "separation_m": 99.995,
+     "grid_phase": [
+      0.0,
+      0.4994
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00032,
+      "rmse": 0.02828,
+      "p95": 0.048,
+      "worst": -0.562,
+      "worst_at": [
+       54.60193,
+       -3.3805628
+      ]
+     },
+     "0-5": {
+      "points": 10578,
+      "bias": 0.00031,
+      "rmse": 0.02066,
+      "p95": 0.038,
+      "worst": -0.352,
+      "worst_at": [
+       54.600283,
+       -3.3939791
+      ]
+     },
+     "5-15": {
+      "points": 8803,
+      "bias": 0.00013,
+      "rmse": 0.03254,
+      "p95": 0.057,
+      "worst": -0.562,
+      "worst_at": [
+       54.60193,
+       -3.3805628
+      ]
+     },
+     "15-30": {
+      "points": 602,
+      "bias": 0.00287,
+      "rmse": 0.05944,
+      "p95": 0.1389,
+      "worst": 0.45,
+      "worst_at": [
+       54.5866645,
+       -3.4305196
+      ]
+     },
+     "30+": {
+      "points": 17,
+      "bias": 0.02035,
+      "rmse": 0.04745,
+      "p95": 0.1058,
+      "worst": 0.133,
+      "worst_at": [
+       54.5830676,
+       -3.3685283
+      ]
+     },
+     "map_offset_max_m": 0.000291,
+     "source_difference_max_m": 8e-06,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -0.00039,
+       "rmse": 0.03729,
+       "p95": 0.06548,
+       "worst": 1.09702
+      },
+      {
+       "points": 20000,
+       "bias": -7e-05,
+       "rmse": 0.03825,
+       "p95": 0.06525,
+       "worst": -0.99071
+      }
+     ],
+     "local_y_difference_max_m": 0.0312,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 67,
+      "disagree": 0,
+      "largest_texel_difference": 12
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 100,
+     "bearing": 30,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.600778,
+       -3.3992263
+      ]
+     ],
+     "separation_m": 100.003,
+     "grid_phase": [
+      0.2503,
+      0.1745
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00028,
+      "rmse": 0.02279,
+      "p95": 0.042,
+      "worst": -0.513,
+      "worst_at": [
+       54.5977763,
+       -3.386255
+      ]
+     },
+     "0-5": {
+      "points": 10411,
+      "bias": 0.00021,
+      "rmse": 0.01815,
+      "p95": 0.033,
+      "worst": -0.473,
+      "worst_at": [
+       54.5991936,
+       -3.3825212
+      ]
+     },
+     "5-15": {
+      "points": 8952,
+      "bias": 0.00059,
+      "rmse": 0.02532,
+      "p95": 0.05,
+      "worst": -0.363,
+      "worst_at": [
+       54.6011535,
+       -3.4250138
+      ]
+     },
+     "15-30": {
+      "points": 620,
+      "bias": -0.00268,
+      "rmse": 0.04407,
+      "p95": 0.09015,
+      "worst": -0.513,
+      "worst_at": [
+       54.5977763,
+       -3.386255
+      ]
+     },
+     "30+": {
+      "points": 17,
+      "bias": -0.00947,
+      "rmse": 0.03541,
+      "p95": 0.0676,
+      "worst": -0.134,
+      "worst_at": [
+       54.6008478,
+       -3.3793277
+      ]
+     },
+     "map_offset_max_m": 0.000291,
+     "source_difference_max_m": 8e-06,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 9e-05,
+       "rmse": 0.03449,
+       "p95": 0.06276,
+       "worst": 0.69381
+      },
+      {
+       "points": 20000,
+       "bias": 0.00037,
+       "rmse": 0.03484,
+       "p95": 0.06291,
+       "worst": -0.7857
+      }
+     ],
+     "local_y_difference_max_m": 0.0427,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 71,
+      "disagree": 1,
+      "largest_texel_difference": 28
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 703837,
+      "live": {
+       "first": 45378,
+       "neighbour": 45640,
+       "both": 29211,
+       "only_first": 16167,
+       "only_neighbour": 16429,
+       "shared_fraction": 0.4726
+      },
+      "without_clearing": {
+       "first": 45380,
+       "neighbour": 45641,
+       "both": 29214,
+       "only_first": 16166,
+       "only_neighbour": 16427,
+       "shared_fraction": 0.4727
+      },
+      "clearing_first": {
+       "removed": 2,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 1,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 45380,
+       "neighbour": 45351,
+       "both": 44185,
+       "only_first": 1195,
+       "only_neighbour": 1166,
+       "shared_fraction": 0.9493
+      },
+      "lattice_points_checked": 11012,
+      "roots_of_shared_trees": {
+       "points": 29211,
+       "bias": 5e-05,
+       "rmse": 0.02235,
+       "p95": 0.04168,
+       "worst": -0.50536,
+       "worst_at": [
+        54.5977838,
+        -3.3862757
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 11012,
+       "bias": 0.00114,
+       "rmse": 0.02277,
+       "p95": 0.038,
+       "worst": 0.40355,
+       "worst_at": [
+        54.6005637,
+        -3.3887433
+       ]
+      }
+     }
+    },
+    {
+     "metres": 500,
+     "bearing": 90,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.5999998,
+       -3.3922636
+      ]
+     ],
+     "separation_m": 499.997,
+     "grid_phase": [
+      0.4996,
+      0.0007
+     ],
+     "all": {
+      "points": 20000,
+      "bias": -0.00024,
+      "rmse": 0.02189,
+      "p95": 0.037,
+      "worst": -0.48,
+      "worst_at": [
+       54.5997324,
+       -3.3891628
+      ]
+     },
+     "0-5": {
+      "points": 9926,
+      "bias": -0.00019,
+      "rmse": 0.01772,
+      "p95": 0.029,
+      "worst": -0.48,
+      "worst_at": [
+       54.5997324,
+       -3.3891628
+      ]
+     },
+     "5-15": {
+      "points": 9211,
+      "bias": -0.00025,
+      "rmse": 0.02394,
+      "p95": 0.042,
+      "worst": 0.474,
+      "worst_at": [
+       54.6117158,
+       -3.3691675
+      ]
+     },
+     "15-30": {
+      "points": 840,
+      "bias": -0.00052,
+      "rmse": 0.03736,
+      "p95": 0.08205,
+      "worst": -0.307,
+      "worst_at": [
+       54.5975346,
+       -3.3858411
+      ]
+     },
+     "30+": {
+      "points": 23,
+      "bias": -0.00691,
+      "rmse": 0.02344,
+      "p95": 0.0442,
+      "worst": -0.094,
+      "worst_at": [
+       54.6181911,
+       -3.3962232
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 3.3e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -0.00018,
+       "rmse": 0.03444,
+       "p95": 0.06326,
+       "worst": -0.76135
+      },
+      {
+       "points": 20000,
+       "bias": -0.00042,
+       "rmse": 0.03337,
+       "p95": 0.06076,
+       "worst": -0.77435
+      }
+     ],
+     "local_y_difference_max_m": 0.14,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 64,
+      "disagree": 0,
+      "largest_texel_difference": 13
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 500,
+     "bearing": 0,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.6044917,
+       -3.4
+      ]
+     ],
+     "separation_m": 499.999,
+     "grid_phase": [
+      0.0,
+      0.4999
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00028,
+      "rmse": 0.0274,
+      "p95": 0.046,
+      "worst": 0.534,
+      "worst_at": [
+       54.6000068,
+       -3.3809201
+      ]
+     },
+     "0-5": {
+      "points": 10965,
+      "bias": 0.00022,
+      "rmse": 0.02187,
+      "p95": 0.035,
+      "worst": 0.534,
+      "worst_at": [
+       54.6000068,
+       -3.3809201
+      ]
+     },
+     "5-15": {
+      "points": 8506,
+      "bias": 0.00045,
+      "rmse": 0.03021,
+      "p95": 0.058,
+      "worst": -0.51,
+      "worst_at": [
+       54.6019432,
+       -3.3801285
+      ]
+     },
+     "15-30": {
+      "points": 514,
+      "bias": -0.00128,
+      "rmse": 0.06244,
+      "p95": 0.13635,
+      "worst": -0.488,
+      "worst_at": [
+       54.6019456,
+       -3.3813127
+      ]
+     },
+     "30+": {
+      "points": 15,
+      "bias": 0.002,
+      "rmse": 0.01289,
+      "p95": 0.028,
+      "worst": 0.035,
+      "worst_at": [
+       54.6008788,
+       -3.3785986
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 2.8e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00024,
+       "rmse": 0.03498,
+       "p95": 0.06334,
+       "worst": 0.70659
+      },
+      {
+       "points": 20000,
+       "bias": 0.00052,
+       "rmse": 0.03646,
+       "p95": 0.06366,
+       "worst": 0.81058
+      }
+     ],
+     "local_y_difference_max_m": 0.1403,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 80,
+      "disagree": 0,
+      "largest_texel_difference": 10
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 500,
+     "bearing": 30,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.6038899,
+       -3.3961314
+      ]
+     ],
+     "separation_m": 500.003,
+     "grid_phase": [
+      0.2501,
+      0.127
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.0005,
+      "rmse": 0.02029,
+      "p95": 0.038,
+      "worst": 0.415,
+      "worst_at": [
+       54.5975059,
+       -3.4099727
+      ]
+     },
+     "0-5": {
+      "points": 10612,
+      "bias": 0.00039,
+      "rmse": 0.01596,
+      "p95": 0.03,
+      "worst": 0.321,
+      "worst_at": [
+       54.5982983,
+       -3.3829166
+      ]
+     },
+     "5-15": {
+      "points": 8850,
+      "bias": 0.00042,
+      "rmse": 0.02344,
+      "p95": 0.045,
+      "worst": 0.415,
+      "worst_at": [
+       54.5975059,
+       -3.4099727
+      ]
+     },
+     "15-30": {
+      "points": 513,
+      "bias": 0.00373,
+      "rmse": 0.03559,
+      "p95": 0.0744,
+      "worst": -0.269,
+      "worst_at": [
+       54.6094321,
+       -3.380347
+      ]
+     },
+     "30+": {
+      "points": 25,
+      "bias": 0.012,
+      "rmse": 0.02679,
+      "p95": 0.0676,
+      "worst": 0.071,
+      "worst_at": [
+       54.601378,
+       -3.3797918
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 2.2e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -0.00035,
+       "rmse": 0.03561,
+       "p95": 0.06315,
+       "worst": 0.69051
+      },
+      {
+       "points": 20000,
+       "bias": 0.00015,
+       "rmse": 0.03524,
+       "p95": 0.06144,
+       "worst": -0.98287
+      }
+     ],
+     "local_y_difference_max_m": 0.198,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 73,
+      "disagree": 2,
+      "largest_texel_difference": 33
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 524278,
+      "live": {
+       "first": 33677,
+       "neighbour": 34117,
+       "both": 20398,
+       "only_first": 13279,
+       "only_neighbour": 13719,
+       "shared_fraction": 0.4304
+      },
+      "without_clearing": {
+       "first": 33679,
+       "neighbour": 34118,
+       "both": 20400,
+       "only_first": 13279,
+       "only_neighbour": 13718,
+       "shared_fraction": 0.4304
+      },
+      "clearing_first": {
+       "removed": 2,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 2,
+       "appeared": 1
+      },
+      "shared_vegetation": {
+       "first": 33679,
+       "neighbour": 33719,
+       "both": 32896,
+       "only_first": 783,
+       "only_neighbour": 823,
+       "shared_fraction": 0.9535
+      },
+      "lattice_points_checked": 8227,
+      "roots_of_shared_trees": {
+       "points": 20398,
+       "bias": 0.00025,
+       "rmse": 0.02153,
+       "p95": 0.0407,
+       "worst": -0.38415,
+       "worst_at": [
+        54.5986295,
+        -3.3908498
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 8227,
+       "bias": 0.00024,
+       "rmse": 0.02226,
+       "p95": 0.04209,
+       "worst": 0.42333,
+       "worst_at": [
+        54.6005637,
+        -3.3887433
+       ]
+      }
+     }
+    },
+    {
+     "metres": 1000,
+     "bearing": 90,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.599999,
+       -3.3845271
+      ]
+     ],
+     "separation_m": 1000.001,
+     "grid_phase": [
+      0.0001,
+      0.0002
+     ],
+     "all": {
+      "points": 19999,
+      "bias": 6e-05,
+      "rmse": 0.00331,
+      "p95": 0.006,
+      "worst": -0.06,
+      "worst_at": [
+       54.6044478,
+       -3.4128617
+      ]
+     },
+     "0-5": {
+      "points": 9120,
+      "bias": 5e-05,
+      "rmse": 0.00299,
+      "p95": 0.006,
+      "worst": 0.041,
+      "worst_at": [
+       54.6179702,
+       -3.3933333
+      ]
+     },
+     "5-15": {
+      "points": 9884,
+      "bias": 4e-05,
+      "rmse": 0.00335,
+      "p95": 0.006,
+      "worst": -0.06,
+      "worst_at": [
+       54.6044478,
+       -3.4128617
+      ]
+     },
+     "15-30": {
+      "points": 979,
+      "bias": 0.00029,
+      "rmse": 0.00512,
+      "p95": 0.01,
+      "worst": 0.051,
+      "worst_at": [
+       54.5818572,
+       -3.3704211
+      ]
+     },
+     "30+": {
+      "points": 16,
+      "bias": 0.00013,
+      "rmse": 0.00122,
+      "p95": 0.0025,
+      "worst": 0.004,
+      "worst_at": [
+       54.6013709,
+       -3.3796943
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 5.4e-05,
+     "resampling": [
+      {
+       "points": 19999,
+       "bias": -0.00017,
+       "rmse": 0.03608,
+       "p95": 0.06419,
+       "worst": -0.76444
+      },
+      {
+       "points": 19999,
+       "bias": -0.00011,
+       "rmse": 0.03604,
+       "p95": 0.06423,
+       "worst": -0.77845
+      }
+     ],
+     "local_y_difference_max_m": 0.2409,
+     "water": {
+      "points": 19999,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 1000,
+     "bearing": 0,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.6089834,
+       -3.4
+      ]
+     ],
+     "separation_m": 999.998,
+     "grid_phase": [
+      0.0,
+      0.0002
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.0,
+      "rmse": 0.00037,
+      "p95": 0.001,
+      "worst": 0.001,
+      "worst_at": [
+       54.5958803,
+       -3.4015096
+      ]
+     },
+     "0-5": {
+      "points": 11264,
+      "bias": 0.0,
+      "rmse": 0.0003,
+      "p95": 0.001,
+      "worst": 0.001,
+      "worst_at": [
+       54.5958803,
+       -3.4015096
+      ]
+     },
+     "5-15": {
+      "points": 8219,
+      "bias": 0.0,
+      "rmse": 0.00044,
+      "p95": 0.001,
+      "worst": 0.001,
+      "worst_at": [
+       54.5930716,
+       -3.4027552
+      ]
+     },
+     "15-30": {
+      "points": 500,
+      "bias": 1e-05,
+      "rmse": 0.00051,
+      "p95": 0.001,
+      "worst": 0.001,
+      "worst_at": [
+       54.5914356,
+       -3.380359
+      ]
+     },
+     "30+": {
+      "points": 17,
+      "bias": -0.0,
+      "rmse": 0.00034,
+      "p95": 0.001,
+      "worst": -0.001,
+      "worst_at": [
+       54.6012055,
+       -3.379226
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 4e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 8e-05,
+       "rmse": 0.03509,
+       "p95": 0.06325,
+       "worst": 0.62951
+      },
+      {
+       "points": 20000,
+       "bias": 8e-05,
+       "rmse": 0.03509,
+       "p95": 0.06295,
+       "worst": 0.62949
+      }
+     ],
+     "local_y_difference_max_m": 0.2414,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 83,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 1000,
+     "bearing": 30,
+     "pins": [
+      [
+       54.6,
+       -3.4
+      ],
+      [
+       54.6077796,
+       -3.3922621
+      ]
+     ],
+     "separation_m": 999.997,
+     "grid_phase": [
+      0.4998,
+      0.2529
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00032,
+      "rmse": 0.03243,
+      "p95": 0.059,
+      "worst": 0.591,
+      "worst_at": [
+       54.5999963,
+       -3.3811072
+      ]
+     },
+     "0-5": {
+      "points": 10614,
+      "bias": -0.00044,
+      "rmse": 0.02622,
+      "p95": 0.046,
+      "worst": 0.591,
+      "worst_at": [
+       54.5999963,
+       -3.3811072
+      ]
+     },
+     "5-15": {
+      "points": 8828,
+      "bias": 0.00088,
+      "rmse": 0.03582,
+      "p95": 0.06665,
+      "worst": 0.531,
+      "worst_at": [
+       54.6016808,
+       -3.3791887
+      ]
+     },
+     "15-30": {
+      "points": 540,
+      "bias": 0.00674,
+      "rmse": 0.06575,
+      "p95": 0.1481,
+      "worst": -0.464,
+      "worst_at": [
+       54.5994676,
+       -3.3825066
+      ]
+     },
+     "30+": {
+      "points": 18,
+      "bias": -0.01617,
+      "rmse": 0.06213,
+      "p95": 0.15105,
+      "worst": -0.174,
+      "worst_at": [
+       54.5981092,
+       -3.3866107
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 6.5e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": -0.00047,
+       "rmse": 0.03649,
+       "p95": 0.0661,
+       "worst": 0.816
+      },
+      {
+       "points": 20000,
+       "bias": -0.00015,
+       "rmse": 0.03474,
+       "p95": 0.06214,
+       "worst": -0.62847
+      }
+     ],
+     "local_y_difference_max_m": 0.3569,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 99,
+      "disagree": 3,
+      "largest_texel_difference": 36
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 312774,
+      "live": {
+       "first": 20142,
+       "neighbour": 20424,
+       "both": 11935,
+       "only_first": 8207,
+       "only_neighbour": 8489,
+       "shared_fraction": 0.4169
+      },
+      "without_clearing": {
+       "first": 20144,
+       "neighbour": 20426,
+       "both": 11938,
+       "only_first": 8206,
+       "only_neighbour": 8488,
+       "shared_fraction": 0.4169
+      },
+      "clearing_first": {
+       "removed": 2,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 2,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 20144,
+       "neighbour": 20114,
+       "both": 19697,
+       "only_first": 447,
+       "only_neighbour": 417,
+       "shared_fraction": 0.958
+      },
+      "lattice_points_checked": 4898,
+      "roots_of_shared_trees": {
+       "points": 11935,
+       "bias": 0.0006,
+       "rmse": 0.03593,
+       "p95": 0.07287,
+       "worst": 0.43166,
+       "worst_at": [
+        54.60064,
+        -3.3887197
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 4898,
+       "bias": 0.00216,
+       "rmse": 0.04168,
+       "p95": 0.0792,
+       "worst": -0.47257,
+       "worst_at": [
+        54.6033271,
+        -3.3879268
+       ]
+      }
+     }
+    }
+   ],
+   "refused": []
+  },
+  {
+   "name": "swiss-valley",
+   "pin": [
+    46.5982,
+    7.9075
+   ],
+   "dem_sha256": "426e3d1492d94e4f23d444843f852ff5be675da5c4c14e661b5642006864047d",
+   "pairs": [
+    {
+     "metres": 100,
+     "bearing": 90,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.5982,
+       7.9088051
+      ]
+     ],
+     "separation_m": 100.002,
+     "grid_phase": [
+      0.4997,
+      0.0001
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00045,
+      "rmse": 0.12309,
+      "p95": 0.211,
+      "worst": -3.332,
+      "worst_at": [
+       46.5866288,
+       7.9041635
+      ]
+     },
+     "0-5": {
+      "points": 524,
+      "bias": 0.00308,
+      "rmse": 0.06076,
+      "p95": 0.13395,
+      "worst": -0.697,
+      "worst_at": [
+       46.601988,
+       7.9072322
+      ]
+     },
+     "5-15": {
+      "points": 3397,
+      "bias": 0.00065,
+      "rmse": 0.06138,
+      "p95": 0.1326,
+      "worst": 0.631,
+      "worst_at": [
+       46.5824586,
+       7.9155381
+      ]
+     },
+     "15-30": {
+      "points": 8114,
+      "bias": -0.0001,
+      "rmse": 0.08151,
+      "p95": 0.17535,
+      "worst": -0.956,
+      "worst_at": [
+       46.6117219,
+       7.9074787
+      ]
+     },
+     "30+": {
+      "points": 7965,
+      "bias": 0.00074,
+      "rmse": 0.17153,
+      "p95": 0.2958,
+      "worst": -3.332,
+      "worst_at": [
+       46.5866288,
+       7.9041635
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 3.3e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00146,
+       "rmse": 0.14861,
+       "p95": 0.27642,
+       "worst": 2.63731
+      },
+      {
+       "points": 20000,
+       "bias": 0.0019,
+       "rmse": 0.15576,
+       "p95": 0.28415,
+       "worst": -3.92541
+      }
+     ],
+     "local_y_difference_max_m": 0.0312,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 100,
+     "bearing": 0,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.5990996,
+       7.9075
+      ]
+     ],
+     "separation_m": 100.002,
+     "grid_phase": [
+      0.0,
+      0.4997
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00096,
+      "rmse": 0.0864,
+      "p95": 0.163,
+      "worst": -1.484,
+      "worst_at": [
+       46.6127684,
+       7.896454
+      ]
+     },
+     "0-5": {
+      "points": 505,
+      "bias": 0.00293,
+      "rmse": 0.07131,
+      "p95": 0.1008,
+      "worst": -0.811,
+      "worst_at": [
+       46.5919385,
+       7.9337013
+      ]
+     },
+     "5-15": {
+      "points": 3301,
+      "bias": 0.00031,
+      "rmse": 0.06025,
+      "p95": 0.112,
+      "worst": 1.003,
+      "worst_at": [
+       46.5899993,
+       7.9323814
+      ]
+     },
+     "15-30": {
+      "points": 8043,
+      "bias": 0.0007,
+      "rmse": 0.08465,
+      "p95": 0.169,
+      "worst": -1.484,
+      "worst_at": [
+       46.6127684,
+       7.896454
+      ]
+     },
+     "30+": {
+      "points": 8151,
+      "bias": 0.00136,
+      "rmse": 0.09726,
+      "p95": 0.1815,
+      "worst": -1.234,
+      "worst_at": [
+       46.5872157,
+       7.9193541
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 3.6e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00022,
+       "rmse": 0.1507,
+       "p95": 0.27957,
+       "worst": -3.44377
+      },
+      {
+       "points": 20000,
+       "bias": 0.00118,
+       "rmse": 0.15321,
+       "p95": 0.2824,
+       "worst": -3.44276
+      }
+     ],
+     "local_y_difference_max_m": 0.0313,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 100,
+     "bearing": 30,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.5989791,
+       7.9081525
+      ]
+     ],
+     "separation_m": 100.002,
+     "grid_phase": [
+      0.2496,
+      0.1741
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.0006,
+      "rmse": 0.11198,
+      "p95": 0.191,
+      "worst": -3.372,
+      "worst_at": [
+       46.5881133,
+       7.9041575
+      ]
+     },
+     "0-5": {
+      "points": 535,
+      "bias": -0.00161,
+      "rmse": 0.04234,
+      "p95": 0.0906,
+      "worst": -0.339,
+      "worst_at": [
+       46.5902928,
+       7.9100019
+      ]
+     },
+     "5-15": {
+      "points": 3315,
+      "bias": -0.00117,
+      "rmse": 0.05664,
+      "p95": 0.1223,
+      "worst": 0.801,
+      "worst_at": [
+       46.5827757,
+       7.8922012
+      ]
+     },
+     "15-30": {
+      "points": 8052,
+      "bias": 0.00137,
+      "rmse": 0.07765,
+      "p95": 0.16445,
+      "worst": 0.884,
+      "worst_at": [
+       46.5966728,
+       7.9174561
+      ]
+     },
+     "30+": {
+      "points": 8098,
+      "bias": 0.0007,
+      "rmse": 0.15344,
+      "p95": 0.252,
+      "worst": -3.372,
+      "worst_at": [
+       46.5881133,
+       7.9041575
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 3.6e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00193,
+       "rmse": 0.15639,
+       "p95": 0.28147,
+       "worst": -4.58126
+      },
+      {
+       "points": 20000,
+       "bias": 0.00253,
+       "rmse": 0.15953,
+       "p95": 0.28174,
+       "worst": 3.86822
+      }
+     ],
+     "local_y_difference_max_m": 0.0428,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 783873,
+      "live": {
+       "first": 19260,
+       "neighbour": 19445,
+       "both": 12492,
+       "only_first": 6768,
+       "only_neighbour": 6953,
+       "shared_fraction": 0.4766
+      },
+      "without_clearing": {
+       "first": 19261,
+       "neighbour": 19448,
+       "both": 12496,
+       "only_first": 6765,
+       "only_neighbour": 6952,
+       "shared_fraction": 0.4767
+      },
+      "clearing_first": {
+       "removed": 1,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 3,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 19261,
+       "neighbour": 19263,
+       "both": 18448,
+       "only_first": 813,
+       "only_neighbour": 815,
+       "shared_fraction": 0.9189
+      },
+      "lattice_points_checked": 12251,
+      "roots_of_shared_trees": {
+       "points": 12492,
+       "bias": -0.00191,
+       "rmse": 0.05226,
+       "p95": 0.1109,
+       "worst": -0.66644,
+       "worst_at": [
+        46.6020017,
+        7.9072255
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 12251,
+       "bias": -0.00038,
+       "rmse": 0.09708,
+       "p95": 0.18255,
+       "worst": 1.35083,
+       "worst_at": [
+        46.5924055,
+        7.9144213
+       ]
+      }
+     }
+    },
+    {
+     "metres": 500,
+     "bearing": 90,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.5981998,
+       7.9140253
+      ]
+     ],
+     "separation_m": 499.996,
+     "grid_phase": [
+      0.4996,
+      0.0002
+     ],
+     "all": {
+      "points": 20000,
+      "bias": -0.00129,
+      "rmse": 0.13836,
+      "p95": 0.22005,
+      "worst": -4.82,
+      "worst_at": [
+       46.5933066,
+       7.914439
+      ]
+     },
+     "0-5": {
+      "points": 565,
+      "bias": -0.00496,
+      "rmse": 0.06349,
+      "p95": 0.153,
+      "worst": -0.428,
+      "worst_at": [
+       46.583441,
+       7.914442
+      ]
+     },
+     "5-15": {
+      "points": 3590,
+      "bias": -0.00011,
+      "rmse": 0.06241,
+      "p95": 0.125,
+      "worst": -0.966,
+      "worst_at": [
+       46.596324,
+       7.9280737
+      ]
+     },
+     "15-30": {
+      "points": 7907,
+      "bias": 0.00025,
+      "rmse": 0.08651,
+      "p95": 0.1867,
+      "worst": 1.341,
+      "worst_at": [
+       46.603063,
+       7.9066675
+      ]
+     },
+     "30+": {
+      "points": 7938,
+      "bias": -0.00309,
+      "rmse": 0.1968,
+      "p95": 0.318,
+      "worst": -4.82,
+      "worst_at": [
+       46.5933066,
+       7.914439
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.000132,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00072,
+       "rmse": 0.15454,
+       "p95": 0.27728,
+       "worst": 4.85695
+      },
+      {
+       "points": 20000,
+       "bias": -0.00057,
+       "rmse": 0.15848,
+       "p95": 0.286,
+       "worst": 3.65526
+      }
+     ],
+     "local_y_difference_max_m": 0.1401,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 500,
+     "bearing": 0,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.6026979,
+       7.9075
+      ]
+     ],
+     "separation_m": 500.0,
+     "grid_phase": [
+      0.0,
+      0.5
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00231,
+      "rmse": 0.09002,
+      "p95": 0.171,
+      "worst": -1.932,
+      "worst_at": [
+       46.607232,
+       7.8812059
+      ]
+     },
+     "0-5": {
+      "points": 451,
+      "bias": 0.00524,
+      "rmse": 0.06691,
+      "p95": 0.133,
+      "worst": 0.621,
+      "worst_at": [
+       46.61306,
+       7.9212545
+      ]
+     },
+     "5-15": {
+      "points": 3246,
+      "bias": 0.00107,
+      "rmse": 0.06957,
+      "p95": 0.14,
+      "worst": 0.766,
+      "worst_at": [
+       46.5972348,
+       7.9244878
+      ]
+     },
+     "15-30": {
+      "points": 8069,
+      "bias": 0.00126,
+      "rmse": 0.08512,
+      "p95": 0.172,
+      "worst": -1.14,
+      "worst_at": [
+       46.6127619,
+       7.8962204
+      ]
+     },
+     "30+": {
+      "points": 8234,
+      "bias": 0.00366,
+      "rmse": 0.10213,
+      "p95": 0.188,
+      "worst": -1.932,
+      "worst_at": [
+       46.607232,
+       7.8812059
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 9.9e-05,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00038,
+       "rmse": 0.14964,
+       "p95": 0.27691,
+       "worst": 5.34108
+      },
+      {
+       "points": 20000,
+       "bias": 0.00268,
+       "rmse": 0.1512,
+       "p95": 0.28303,
+       "worst": 4.42409
+      }
+     ],
+     "local_y_difference_max_m": 0.1405,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 500,
+     "bearing": 30,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.6020952,
+       7.9107629
+      ]
+     ],
+     "separation_m": 499.995,
+     "grid_phase": [
+      0.2499,
+      0.1259
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00057,
+      "rmse": 0.10016,
+      "p95": 0.171,
+      "worst": -2.475,
+      "worst_at": [
+       46.6095809,
+       7.9066623
+      ]
+     },
+     "0-5": {
+      "points": 488,
+      "bias": 0.00022,
+      "rmse": 0.05866,
+      "p95": 0.11885,
+      "worst": -0.572,
+      "worst_at": [
+       46.6015858,
+       7.9072299
+      ]
+     },
+     "5-15": {
+      "points": 3468,
+      "bias": -0.00016,
+      "rmse": 0.05168,
+      "p95": 0.115,
+      "worst": -0.626,
+      "worst_at": [
+       46.6116788,
+       7.8880124
+      ]
+     },
+     "15-30": {
+      "points": 8138,
+      "bias": -0.00032,
+      "rmse": 0.07257,
+      "p95": 0.156,
+      "worst": 0.953,
+      "worst_at": [
+       46.6030764,
+       7.9066662
+      ]
+     },
+     "30+": {
+      "points": 7906,
+      "bias": 0.00183,
+      "rmse": 0.13628,
+      "p95": 0.226,
+      "worst": -2.475,
+      "worst_at": [
+       46.6095809,
+       7.9066623
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.000129,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00203,
+       "rmse": 0.15018,
+       "p95": 0.27123,
+       "worst": 5.59783
+      },
+      {
+       "points": 20000,
+       "bias": 0.0026,
+       "rmse": 0.14726,
+       "p95": 0.27717,
+       "worst": 4.57783
+      }
+     ],
+     "local_y_difference_max_m": 0.1982,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 583895,
+      "live": {
+       "first": 15628,
+       "neighbour": 15688,
+       "both": 9481,
+       "only_first": 6147,
+       "only_neighbour": 6207,
+       "shared_fraction": 0.4342
+      },
+      "without_clearing": {
+       "first": 15629,
+       "neighbour": 15688,
+       "both": 9482,
+       "only_first": 6147,
+       "only_neighbour": 6206,
+       "shared_fraction": 0.4343
+      },
+      "clearing_first": {
+       "removed": 1,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 0,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 15629,
+       "neighbour": 15661,
+       "both": 15018,
+       "only_first": 611,
+       "only_neighbour": 643,
+       "shared_fraction": 0.9229
+      },
+      "lattice_points_checked": 9055,
+      "roots_of_shared_trees": {
+       "points": 9481,
+       "bias": -0.00079,
+       "rmse": 0.04959,
+       "p95": 0.10095,
+       "worst": -0.68778,
+       "worst_at": [
+        46.5958641,
+        7.9177493
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 9055,
+       "bias": -0.00155,
+       "rmse": 0.08443,
+       "p95": 0.15599,
+       "worst": 1.29253,
+       "worst_at": [
+        46.5936991,
+        7.9155807
+       ]
+      }
+     }
+    },
+    {
+     "metres": 1000,
+     "bearing": 90,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.5981993,
+       7.9205507
+      ]
+     ],
+     "separation_m": 1000.001,
+     "grid_phase": [
+      0.0001,
+      0.0006
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00018,
+      "rmse": 0.01681,
+      "p95": 0.023,
+      "worst": 0.796,
+      "worst_at": [
+       46.5804304,
+       7.9083302
+      ]
+     },
+     "0-5": {
+      "points": 615,
+      "bias": 0.0001,
+      "rmse": 0.00638,
+      "p95": 0.011,
+      "worst": 0.065,
+      "worst_at": [
+       46.586381,
+       7.897186
+      ]
+     },
+     "5-15": {
+      "points": 3767,
+      "bias": -0.00013,
+      "rmse": 0.00687,
+      "p95": 0.013,
+      "worst": -0.076,
+      "worst_at": [
+       46.614151,
+       7.9205689
+      ]
+     },
+     "15-30": {
+      "points": 7687,
+      "bias": 0.00014,
+      "rmse": 0.00935,
+      "p95": 0.018,
+      "worst": 0.147,
+      "worst_at": [
+       46.6133049,
+       7.9197196
+      ]
+     },
+     "30+": {
+      "points": 7931,
+      "bias": 0.00037,
+      "rmse": 0.02455,
+      "p95": 0.034,
+      "worst": 0.796,
+      "worst_at": [
+       46.5804304,
+       7.9083302
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.000302,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00106,
+       "rmse": 0.16819,
+       "p95": 0.28988,
+       "worst": -3.86129
+      },
+      {
+       "points": 20000,
+       "bias": 0.00124,
+       "rmse": 0.16838,
+       "p95": 0.29052,
+       "worst": -3.85931
+      }
+     ],
+     "local_y_difference_max_m": 0.2411,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 1000,
+     "bearing": 40,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.6050909,
+       7.9158899
+      ]
+     ],
+     "separation_m": 1000.003,
+     "grid_phase": [
+      0.3486,
+      0.244
+     ],
+     "all": {
+      "points": 20000,
+      "bias": 0.00089,
+      "rmse": 0.12908,
+      "p95": 0.238,
+      "worst": 2.59,
+      "worst_at": [
+       46.5924693,
+       7.9144308
+      ]
+     },
+     "0-5": {
+      "points": 490,
+      "bias": 0.00109,
+      "rmse": 0.07126,
+      "p95": 0.144,
+      "worst": 0.491,
+      "worst_at": [
+       46.6136018,
+       7.9208655
+      ]
+     },
+     "5-15": {
+      "points": 3627,
+      "bias": -0.00177,
+      "rmse": 0.07589,
+      "p95": 0.163,
+      "worst": -0.717,
+      "worst_at": [
+       46.6119454,
+       7.9166438
+      ]
+     },
+     "15-30": {
+      "points": 7672,
+      "bias": 0.00031,
+      "rmse": 0.09897,
+      "p95": 0.21,
+      "worst": -1.218,
+      "worst_at": [
+       46.6118108,
+       7.9075025
+      ]
+     },
+     "30+": {
+      "points": 8211,
+      "bias": 0.00258,
+      "rmse": 0.16908,
+      "p95": 0.305,
+      "worst": 2.59,
+      "worst_at": [
+       46.5924693,
+       7.9144308
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.000237,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.0021,
+       "rmse": 0.14809,
+       "p95": 0.28155,
+       "worst": 3.28364
+      },
+      {
+       "points": 20000,
+       "bias": 0.00299,
+       "rmse": 0.14117,
+       "p95": 0.27841,
+       "worst": -2.30743
+      }
+     ],
+     "local_y_difference_max_m": 0.371,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true
+    },
+    {
+     "metres": 1000,
+     "bearing": 50,
+     "pins": [
+      [
+       46.5982,
+       7.9075
+      ],
+      [
+       46.6039819,
+       7.9174985
+      ]
+     ],
+     "separation_m": 999.998,
+     "grid_phase": [
+      0.2442,
+      0.3478
+     ],
+     "all": {
+      "points": 20000,
+      "bias": -0.00119,
+      "rmse": 0.11437,
+      "p95": 0.23105,
+      "worst": -2.179,
+      "worst_at": [
+       46.5875761,
+       7.9041857
+      ]
+     },
+     "0-5": {
+      "points": 506,
+      "bias": 0.00072,
+      "rmse": 0.07423,
+      "p95": 0.137,
+      "worst": -0.727,
+      "worst_at": [
+       46.608064,
+       7.9239272
+      ]
+     },
+     "5-15": {
+      "points": 3656,
+      "bias": -0.00069,
+      "rmse": 0.07557,
+      "p95": 0.162,
+      "worst": 0.898,
+      "worst_at": [
+       46.6029231,
+       7.9066859
+      ]
+     },
+     "15-30": {
+      "points": 7674,
+      "bias": 0.00021,
+      "rmse": 0.09522,
+      "p95": 0.203,
+      "worst": 1.188,
+      "worst_at": [
+       46.6028618,
+       7.9066621
+      ]
+     },
+     "30+": {
+      "points": 8164,
+      "bias": -0.00286,
+      "rmse": 0.14361,
+      "p95": 0.295,
+      "worst": -2.179,
+      "worst_at": [
+       46.5875761,
+       7.9041857
+      ]
+     },
+     "map_offset_max_m": 0.000292,
+     "source_difference_max_m": 0.000245,
+     "resampling": [
+      {
+       "points": 20000,
+       "bias": 0.00256,
+       "rmse": 0.14609,
+       "p95": 0.2742,
+       "worst": -3.0016
+      },
+      {
+       "points": 20000,
+       "bias": 0.00137,
+       "rmse": 0.15262,
+       "p95": 0.28412,
+       "worst": -3.26535
+      }
+     ],
+     "local_y_difference_max_m": 0.3709,
+     "water": {
+      "points": 20000,
+      "wet_in_either": 0,
+      "disagree": 0,
+      "largest_texel_difference": 0
+     },
+     "within_limits": true,
+     "trees": {
+      "candidates": 348362,
+      "live": {
+       "first": 9702,
+       "neighbour": 9745,
+       "both": 8116,
+       "only_first": 1586,
+       "only_neighbour": 1629,
+       "shared_fraction": 0.7163
+      },
+      "without_clearing": {
+       "first": 9703,
+       "neighbour": 9747,
+       "both": 8117,
+       "only_first": 1586,
+       "only_neighbour": 1630,
+       "shared_fraction": 0.7162
+      },
+      "clearing_first": {
+       "removed": 1,
+       "appeared": 0
+      },
+      "clearing_neighbour": {
+       "removed": 2,
+       "appeared": 0
+      },
+      "shared_vegetation": {
+       "first": 9703,
+       "neighbour": 9715,
+       "both": 9312,
+       "only_first": 391,
+       "only_neighbour": 403,
+       "shared_fraction": 0.9214
+      },
+      "lattice_points_checked": 5470,
+      "roots_of_shared_trees": {
+       "points": 8116,
+       "bias": 0.0013,
+       "rmse": 0.06864,
+       "p95": 0.1499,
+       "worst": 0.86719,
+       "worst_at": [
+        46.6030729,
+        7.9066765
+       ]
+      },
+      "roots_of_candidates": {
+       "points": 5470,
+       "bias": -0.00285,
+       "rmse": 0.1008,
+       "p95": 0.20276,
+       "worst": 1.058,
+       "worst_at": [
+        46.6025473,
+        7.9066756
+       ]
+      }
+     }
+    }
+   ],
+   "refused": [
+    {
+     "pin": [
+      46.6071958,
+      7.9075
+     ],
+     "metres": 1000,
+     "bearing": 0,
+     "reason": "Slope too steep to stand here. Choose a gentler landing."
+    },
+    {
+     "pin": [
+      46.6066532,
+      7.9119643
+     ],
+     "metres": 1000,
+     "bearing": 20,
+     "reason": "Slope too steep to stand here. Choose a gentler landing."
+    },
+    {
+     "pin": [
+      46.6059904,
+      7.9140263
+     ],
+     "metres": 1000,
+     "bearing": 30,
+     "reason": "Slope too steep to stand here. Choose a gentler landing."
+    }
+   ]
+  }
+ ],
+ "beside_holme_wood": {
+  "pin": [
+   54.5775079,
+   -3.3496972
+  ],
+  "pack": "c11b4e53095d02b6ddc0a379f0ee4a8e685e0b81ed10b6c4f7fd91f5cd5c73bd",
+  "pack_tiles": 644,
+  "corrected_ground": {
+   "points": 20706,
+   "bias": 1.95851,
+   "rmse": 3.83168,
+   "p95": 10.05375,
+   "worst": 13.01,
+   "worst_at": [
+    54.5787428,
+    -3.3604541
+   ],
+   "median": 0.147,
+   "within_1m": 0.66
+  },
+  "fade": {
+   "points": 3195,
+   "bias": 6.17744,
+   "rmse": 9.99656,
+   "p95": 24.6637,
+   "worst": 38.415,
+   "worst_at": [
+    54.5775162,
+    -3.3397332
+   ],
+   "median": 2.971,
+   "within_1m": 0.3199
+  }
+ }
+}

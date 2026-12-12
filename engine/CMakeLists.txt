@@ -93,3 +93,7 @@ target_link_libraries(camp_probe PRIVATE bobbin_core forge_trees forge_sqlite3)
 # HUD bearings against the real CameraRig. Headless, no physics world or renderer.
 add_executable(map_probe ../tests/native/map_probe.cpp gameplay/CameraRig.cpp)
 target_link_libraries(map_probe PRIVATE bobbin_core forge_systems)
+
+# Tree placement seen from two neighbouring landings, for scripts/worldforge/check_landing.py. Headless.
+add_executable(landing_probe ../tests/native/landing_probe.cpp app/ExpeditionStore.cpp app/WorldForgePack.cpp)
+target_link_libraries(landing_probe PRIVATE bobbin_core forge_trees forge_sqlite3)
