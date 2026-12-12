@@ -269,7 +269,11 @@ bool WorldForgeRuntime::Impl::submit(const forge::BrushOp& op) {
 std::shared_ptr<void> WorldForgeRuntime::Impl::build_payload(const forge::TileMesh& m) const {
     // Tile frame -> anchor frame: local_a = Ra (Rt^T local_t + ot - oa) = M local_t + T.
     const forge::DMat3 M = forge::mul(anchor.rot, forge::transpose(m.frame.rot));
-    const forge::DVec3 T = forge::mul(anchor.rot, m.frame.origin - anchor.origin);
+    // Keep the entire ellipsoid height in the double offset on real ground. The mesh's
+    // float positions have already rounded this height, so start from canonical doubles.
+    const bool baked = !pack_sha256.empty();
+    const forge::DVec3 T = baked ? anchor.to_local(m.ecef[m.ecef.size() / 2])
+                                 : forge::mul(anchor.rot, m.frame.origin - anchor.origin);
     auto out = std::make_shared<TilePayload>();
     out->offset = B(T);
     const size_t nv = m.positions.size() / 3;
@@ -281,7 +285,8 @@ std::shared_ptr<void> WorldForgeRuntime::Impl::build_payload(const forge::TileMe
     cd.vertices.resize(nv);
     float r2 = 0;
     for (size_t i = 0; i < nv; ++i) {
-        const forge::DVec3 p = forge::mul(M, forge::DVec3{m.positions[3 * i], m.positions[3 * i + 1], m.positions[3 * i + 2]});
+        const forge::DVec3 p = baked ? anchor.to_local(m.ecef[i]) - T
+            : forge::mul(M, forge::DVec3{m.positions[3 * i], m.positions[3 * i + 1], m.positions[3 * i + 2]});
         const forge::DVec3 n = forge::mul(M, forge::DVec3{m.normals[3 * i], m.normals[3 * i + 1], m.normals[3 * i + 2]});
         const Vec3 pf{float(p.x), float(p.y), float(p.z)}, nf{float(n.x), float(n.y), float(n.z)};
         Vec3 tx = normalize(Vec3{1, 0, 0} - nf * nf.x);
