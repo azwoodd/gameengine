@@ -1,6 +1,6 @@
-# Handoff from Claude Code to Codex — M2, 2026-12-12 (overnight to afternoon)
+# Handoff from Claude Code to Astra (Codex) — M2, 2026-12-12 (overnight to afternoon)
 
-Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md), which still governs. This file records only what Claude did after `2d9f9bf` and where to continue. Measured values with log hashes are in [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md), in the "by Claude Code" sections.
+Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md), which still governs. The session ran from the night of 2026-12-11 through the afternoon of 2026-12-12. The environment material collector finished during it (about 11:29). This file records only what Claude did after `2d9f9bf` and where to continue. Measured values with log hashes are in [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md), in the "by Claude Code" sections.
 
 ## Status at a glance
 
@@ -24,7 +24,7 @@ Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md)
 - **Canopy mask reading settled for both tiles** ([CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md)):
   - The check: both readings were scored against WorldCover woodland, open ground and water, each tile on its own:
     - 031311031 in `ac402f7`;
-    - 031311033 in the southern checkpoint.
+    - 031311033 in `0b478e4`.
     
     0-valid is the only reading any site supports. One site was inconclusive: the southern play-square strip, which has no water samples. 255-valid leaves almost no valid pixel.
   - The approval: the owner approved 0-valid for this dataset only, conditional on that evidence.
@@ -43,8 +43,41 @@ Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md)
 - **Provisional:** α = 0.532 on the current pack (0.504 northern-only), uncalibrated until EA items 5 and 6 exist.
 - **Open data:**
   - The D-28 southern objects (031311033) are verified and in the current pack.
-  - O1 (BGS 625k) is pinned, but two transfers timed out mid-way (network; nothing published). It has not been retried since the environment collector finished.
+  - O1 (BGS 625k) acquired at 13:33 (9 s, size-pinned, `8dd247f9…`) and inspected read-only. **It also contains superficial deposits** (till, peat, alluvium), not only bedrock. See step 4.
   - EA items 5 and 6 await a decision on a cap-only download class.
+
+## Claude's thoughts for Astra
+
+These are opinions from the work above. Astra decides, and Aaron signs off scope, visuals and spending.
+
+1. **Close M2 as "ground pipeline proven, accuracy unmeasured".** Every M2 criterion that can be measured without EA LiDAR has been measured: determinism, refusals, worlds, views, classes, blend width and performance. What remains is either a judgement call (streams) or blocked on data (RMSE, §8.4 ratios, canopy bias, α). More pipeline work without EA data mostly moves numbers that cannot yet be checked.
+2. **EA items 5 and 6 are the highest-value unblock.**
+   - I lean towards the narrowly scoped cap-only class (Finding/Unresolved sources, option a): exact URIs, a 110 MB cap, a full zip CRC check, and SHA-256 and size recorded on receipt.
+   - CRC catches transfer corruption. What it does not give is provenance pinning before transfer, and that is a policy choice for Astra and Aaron.
+   - Bandwidth is no longer the problem: with the collector finished, transfers ran at about 0.6–1.8 MB/s today.
+   - Once acquired, α calibration at Holme Wood, the 60 m RMSE, the §8.4 ratios and the canopy bias can all be computed against `m2-relief-south-C.json`, which already holds the baked side per class.
+3. **The stream target as written may be measuring the wrong thing.**
+   - OS Open Rivers maps fewer, larger watercourses than a 9 ha-initiation D8 network draws: 2.6 km against 6.4 km in the play square.
+   - Even channels draining ≥ 1–2 km² only reach 43–44 %, so the issue is position as well as density.
+   - My suggestion: decide the comparison explicitly. Either set the initiation area so the model length matches OS, then measure position, or compare only above a stated catchment.
+   - In parallel, treat D∞ or MFD routing as an M3 item. I did not tune anything to the target.
+4. **The seam gap is a small engine fix worth doing before M3.** It is deterministic (0.11608 mm) and comes from float32 vertex positions relative to a far-away origin. Making tile vertices relative to a per-tile origin, or snapping shared border vertices bit-identically, should clear it. Re-run L-E on both backends afterwards. It is invisible today, but M3 vegetation and collision will sit on those seams.
+5. **O1 is more useful than expected.**
+   - Its superficial layer maps 25 ha of peat in the 2 km play square, yet the relief classifier finds about 0 ha of "wet" ground there (1 cell).
+   - This suggests the wetness rule (TWI ≥ 12 with slope < 3°) is too strict for fell peat, which sits on slopes.
+   - A rocky/steep against bedrock and superficial cross-table is a cheap next validation (scratch `o1_inspect.py` shows how to read the layers; a committed tool would need tests).
+   - Keep O1 validation-only, as D-20 requires: the production pipeline must work where no such map exists.
+6. **Material gaps are the main M3 risk, not the pipeline.**
+   - The 1,011-material library is all CC0 and intact, but it has nothing for bracken, heather, peat or bog, or dry-stone wall, and little for slate or scree. Those are exactly the Lake District look.
+   - Options: owner photos (D-10 already suggests Aaron's own Lake District photos), photogrammetry, or a targeted CC0 search. Aaron needs to choose.
+   - The library's biome labels are unreliable, so any shortlist needs eyes on the images.
+7. **Far terrain.** Aaron asked today whether flying up would show the real shape of the UK. The answer is not yet: the brief limits M2 to the pilot and a 600 m radius. His interest suggests the post-M2 far-terrain proposal the brief mentions is wanted soon. A coarse GLO-30 or GLO-90 plus coastline layer at low LOD beyond the pilot would give that view without generalising the pilot pack.
+8. **Housekeeping.** Before the next measurement round, delete the following under `D:\WorldForge\tests`:
+   - the smoke outputs (`m2-smoke-*`, fake item-4 digests);
+   - the empty `m2-ground-south-A` and `-B`;
+   - older packs (A, B, C, E, F), once nothing still references them.
+   
+   Keep D and south-C/D as references.
 
 ## Where to continue
 
@@ -73,13 +106,12 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
      | msk | `afc687a435b6bd58086538ba114eb9a159e4bdce2f356236999ce5185a4890e6` |
      | geojson | `f414e85bf6d40681f16b2d19864936a6af8586b0e0b9a28d2da130881c5110da` |
 
-4. **O1 check (validation only).** Open the GeoPackage read-only, list its layers and coverage over the analysis window, and check them against O1. Do not infer superficial deposits.
-   - It is not downloaded yet. Two attempts stalled (read timeout after 721 s and after 181 s). There is no resume: one run must carry all 16.7 MB.
-   - BGS honours `Range` (206 with `Content-Range: bytes 0-0/16680428`) but sends no ETag. A resume would therefore need an integrity decision, such as a ZIP CRC check after a size-pinned resume.
-   - Otherwise rerun at a quieter time:
-   ```
-   python -B scripts\guard.py --timeout 3500 --memory-mib 384 --cpu-percent 18 -- PYTHON -I -B scripts\worldforge\fetch_m2_data.py --fetch --slice-seconds 3300 --datasets O1
-   ```
+4. **O1 check (validation only): done** (13:33; report `D:\WorldForge\tests\m2-o1-inspect.json`, `6df187d6…`; see EVIDENCE_INDEX).
+   - **Contents.** One GeoPackage, `625k_V5_Geology_UK_EPSG27700.gpkg`, in EPSG:27700, with layers BEDROCK, DYKES, FAULTS (lines) and **SUPERFICIAL**. The brief's caution was right to ask: the layer is there, and it is used here only as read.
+   - **Bedrock:** 100 % coverage of the window.
+   - **Superficial:** 49 % of the window and 62 % of the play square. Till, peat, alluvium, glacial sand and gravel, and some "drift not mapped".
+   - **Licence:** no licence file in the archive. OGL per the BGS product page. Confirm the attribution wording ("Contains British Geological Survey materials © UKRI [year]") before any use is shown to players.
+   - **Tool:** the inspection script is scratch (`C:\Users\Work\AppData\Local\Temp\claude\s\037881515607\scratchpad\o1_inspect.py`, not committed). Commit it with tests if O1 becomes a routine check.
 5. **Still open from the brief:**
    - the 60 m low-pass RMSE against EA, the §8.4 believability ratios and the canopy bias, all of which need items 5 and 6. Once the EA rasters exist, the baked side is already computed per class in `D:\WorldForge\tests\m2-relief-south-C.json`, the current pack;
    - the seam-gap fix (Finding 6).
@@ -108,7 +140,7 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
 | `b981ec7` | Two-tile canopy mosaic: `verified_inputs(south=True)`, `canopy_samples(extra=…)` with overlap refusal, `bake_ground.py --south` | check_bake_ground 20/20, check_loweswater 9/9; default bake re-run byte-identical to A; `--south` refuses while the objects are absent |
 | `ac402f7` | `validate_canopy_mask.py` (both readings against WorldCover); `canopy_mask.json` replaces `MASK_VALID`; `bake_ground.mask_convention` refuses unlisted or changed tiles before writing; config hash in both manifests | check_validate_canopy_mask 13/13 (three mutations caught); check_bake_ground 26/26; whole M2 set 110/110; re-bake D matches C in all tiles and rasters |
 | `a963c49` | `relief.py` and `validate_relief.py` (classes, blend weights, baked-side §8.4 metrics on the lattice); `scripts/worldforge/m2_perf.py`; RELIEF_VALIDATION, M2_PERFORMANCE and MATERIAL_LIBRARY_INVENTORY docs | check_relief 15/15 (three mutations caught); relief report repeated byte-identical; bake E = D; perf on both backends |
-| (southern checkpoint) | `canopy_mask.json` lists 031311033 after its own check. Fixes: `validate_canopy_mask.tabulate_window` returns empty counts for a site wholly in another tile; `bake_ground._coords` reads footprint nesting from the structure, so MultiPolygons with parts of different vertex counts work. [CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md) "Southern tile" | check_validate_canopy_mask 14/14, check_bake_ground 27/27 (each new test red first); northern mask report re-run byte-identical; bakes south-C = D; northern-only F matches D in every tile; worlds and views PASS on both backends |
+| `0b478e4` | `canopy_mask.json` lists 031311033 after its own check. Fixes: `validate_canopy_mask.tabulate_window` returns empty counts for a site wholly in another tile; `bake_ground._coords` reads footprint nesting from the structure, so MultiPolygons with parts of different vertex counts work. [CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md) "Southern tile" | check_validate_canopy_mask 14/14, check_bake_ground 27/27 (each new test red first); northern mask report re-run byte-identical; bakes south-C = D; northern-only F matches D in every tile; worlds and views PASS on both backends |
 
 ## Findings that need a decision
 
@@ -152,7 +184,7 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
 | 4 south (031311033), D-28 | verified (production), 12:38: tif `266f6ed2…`, msk `afc687a4…`, geojson `f414e85b…`. The gap is confirmed: 73,502 of 176,400 analysis points and 240 of 10,000 play points lie south of tile 031311031, and the official footprint run agrees. Not usable in a bake until its own mask check lists it in `canopy_mask.json` |
 | 7 OSGM15, 8 OSTN15, 9 OS Open Rivers | verified (validation) |
 | 5, 6 EA LiDAR | endpoints resolved (public, no login); unsized, no resume; awaits a decision (see below) |
-| O1 BGS 625k bedrock | pinned (`0f77705`), validation. Two transfers stalled (read timeouts); nothing published |
+| O1 BGS 625k | verified (validation), 13:33: 16,680,428 B, `8dd247f9…`. Contains bedrock, dykes, faults **and superficial** layers (see step 4) |
 
 ## Unresolved sources
 
@@ -171,7 +203,7 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
     - **(b)** Wait for a sized distribution.
   - **Bandwidth.** Without resume, each ZIP must finish within one guard run (3,600 s maximum). That needs up to about 31 KB/s per ZIP. M2 transfers got 10–30 KB/s overnight while the environment collector was running.
   - Sources: [EA DTM 1 m](https://environment.data.gov.uk/dataset/13787b9a-26a4-4775-8523-806d13af58fc), [EA first-return DSM 1 m](https://environment.data.gov.uk/dataset/9ba4d5ac-d596-445a-9056-dae3ddec0178) (OGL per the provider records).
-- **BGS 625k bedrock (O1): resolved.** `https://www.bgs.ac.uk/download/bgs-geology-625k-bedrock/?wpdmdl=115345` returns `BGS_Geology_625k_bedrock_gpkg.zip` directly (no redirect). It is 16,680,428 B by `Content-Range`, with no ETag or MD5; OGL per the product page; validation only. It is bedrock only: do not infer superficial deposits.
+- **BGS 625k bedrock (O1): resolved.** `https://www.bgs.ac.uk/download/bgs-geology-625k-bedrock/?wpdmdl=115345` returns `BGS_Geology_625k_bedrock_gpkg.zip` directly (no redirect). It is 16,680,428 B by `Content-Range`, with no ETag or MD5; OGL per the product page; validation only. Despite the name, the archive also holds a superficial-deposits layer (checked by reading it, 13:33).
 
 ## Notes
 

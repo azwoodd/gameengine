@@ -28,7 +28,7 @@
   - Canopy mask reading settled for both tiles: 0 is valid, by WorldCover evidence, checked tile by tile, and approved by the owner for this dataset only ([CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md), `tools/worldforge_bake/canopy_mask.json`). GDAL's general convention is unchanged.
   - Still provisional: α = 0.532 (EA items 5 and 6 unresolved).
   - The stream target fails on the current bake (25.5 % against ≥ 90 %).
-  - O1 is pinned but not yet transferred.
+  - O1 acquired and inspected (validation only). It includes a superficial layer: 25 ha of peat in the play square, where the relief classes find almost no wet ground.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.
 - Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine`; `third_party/checkouts` is a junction to the V1.5 worktree's checkouts (D-16, read-only use). The V1.5 worktree and the protected V1.4 checkout are untouched.
 - Data: `D:\WorldForge\` — `logs\` (builds, tests, WP0), `baseline\` (legacy synthetic world + benchmark reports and minidumps), `tests\m1b\` and `tests\m1b-perf\` (route and performance runs, deletable), `downloads\` (SQLite zip, Poly Haven material zips), `worlds\` (the launcher's default world is created here on first launch)
@@ -43,7 +43,7 @@
    - the seam-gap fix (an engine change);
    - visual sign-off of the eight view frames of the current pack (`D:\WorldForge\tests\m2-views-south-C-d3d11\d3d11` and `…-d3d12\d3d12`).
 2. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md):
-   - check O1 against its requirement (validation only);
+   - a rocky/steep/wet cross-check against O1 bedrock and superficial layers (validation only);
    - once items 5 and 6 exist, the EA comparisons.
 
    Keep the synthetic world intact.
