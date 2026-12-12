@@ -1,6 +1,6 @@
 # Expedition UI source art
 
-Original PNGs generated with the built-in OpenAI Image Generation tool for this project on 12 December 2026. No resizing or cropping has been applied. Both files decoded fully in the local Python environment. They are source art for the next visual pass. The current executable and launcher do not load them.
+Original PNGs generated with the built-in OpenAI Image Generation tool for this project on 12 December 2026. No resizing or cropping has been applied. Both files decoded fully in the local Python environment. They are source art for the next visual pass. The launcher uses both originals. The runtime build copies the item atlas next to the executable and verifies its hash before decoding it.
 
 ## [items.png](items.png)
 

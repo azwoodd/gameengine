@@ -16,6 +16,14 @@ Guarded evidence in `D:\WorldForge\logs\expedition-1212` (exit 0 for both runs)
 - `atlas-source.log` SHA-256 `be5a19f23814a0008135818220ee1423baab9bdbaa8637a1fa3734c5c2fcd3bb`
 - `inspect-inputs.log` SHA-256 `1bdfffb6e15f1d5c390aba9ae2401d68f3aaf164c17a0e7f3b115fda6d132aed`
 
+## Expedition presentation, 2026-12-12
+
+The launcher displays the pinned Blue Marble texture and Natural Earth place records above. The habitat inset decodes the selected landing's local field. Both interfaces use the original project art linked above. The build copies only the original item sheet into the executable directory. Windows supplies Georgia and Segoe UI at runtime. No font files are distributed.
+
+The traveller is an original lofted and skinned mesh in ExpeditionArt.cpp, driven by the built-in procedural ozz rig. No external body, clothing, animation, Blender extension or Meshy data was imported. The model and its materials have no external art inputs.
+
+The forest floor, outcrop, grass, bank and trunk materials retain the pilot sources below. Existing shelter and cut surfaces use the verified local [Wood 094](https://ambientcg.com/view?id=Wood094), [Tree End 002](https://ambientcg.com/view?id=TreeEnd002) and [Roof Planks](https://polyhaven.com/a/roof_planks) from the owner's timber library as recorded in [Expedition](EXPEDITION.md). The SHA-256 pins in expedition_ground.py and ExpeditionArt.cpp cover the original albedos and the derived mip chains respectively. This visual pass does not acquire additional materials.
+
 ## Loweswater visual pilot, 2026-12-12
 
 The local CC0 library at `D:\Downloads\environmentassets` was verified in [the inventory](MATERIAL_LIBRARY_INVENTORY.md). The pilot selects Poly Haven 2K albedo, OpenGL normal and ARM maps. Each is resized to 512 px and mipmapped for the pilot. The derived world's `nature/manifest.json` records source and output hashes. The library remains read-only.
