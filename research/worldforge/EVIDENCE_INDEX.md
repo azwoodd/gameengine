@@ -264,3 +264,16 @@ Same environment as M1a plus RTX 3070 for runtime runs. Full WP0 table: [MILESTO
 | Mesh vs heightfield collision | M1b commit | guarded `worldforge_collision_bench.exe <json>` | measured | mesh ≤ 0.6 mm error, 24 ms build; heightfield 42–65 mm, 0.57 ms | MEASURED; mesh kept | `evidence/m1b/collision_bench.json` |
 | Screenshots (actual engine frames) | M1b commit | taken by routes A and B | edits visible, saved state shown | after edits and after restart, both backends | OWNER REVIEW | `evidence/m1b/*.png` |
 | Python suite | M1b commit | guarded `python -B -m unittest discover -s tests -v` | no new failures | 628 run, 4 F, 0 E, 25 skipped; all 4 recorded; 9 new encoding-guard hits in WorldForge scripts fixed, guard back to the original 12 | PASS (no unrecorded failure) | `m1b-python-suite.log` |
+
+## Atlas systems by Claude Code, 8327cf5 to 4eabf99 (2026-12-12, night)
+
+Globe search, item wheel, survival state, landing continuity and timber cut lists, all headless. Commands, exits, hashes and planted faults: [CLAUDE_ATLAS_RESULTS.md](CLAUDE_ATLAS_RESULTS.md#verification). Logs: `D:\WorldForge\logs\atlas-1212`.
+
+| Test / check | Commit | Expected | Actual | Result | Artifact |
+|---|---|---|---|---|---|
+| forge_tests full | 4eabf99 | all pass | 124 passed, 0 failed | PASS | `final-native2.log` [737eaf23] |
+| map_probe against the real camera | 4eabf99 | 0 failed | 589 checks, 0 failed | PASS | `final-map-probe.log` [be7ca54a] |
+| check_globe, check_landing, check_expedition | 4eabf99 and the encoding fix after it | all pass | 25, 20 and 5 pass | PASS | `final-globe.log` [8ed7d2ad], `final-landing2.log` [57722d23], `final-expedition.log` [203b4c50] |
+| Landing overlaps, 27 pairs | 2afdb28 | measured | ground 0.0004 to 0.138 m RMSE; 39 to 72 % of trees shared | MEASURED | [landing-continuity.json](evidence/landing-continuity.json) |
+| Encoding guard | 4eabf99 and the fix after it | known locations only | 12 known, 2 new in `check_expedition.py` | FAIL (reported) | `final-encoding2.log` [ff1c2251] |
+| Guard self-test and audit, after | 4eabf99 | pass | pass | PASS | `final-after-selftest.log` [3227d1fc], `final-after-audit.log` [87c82728] |

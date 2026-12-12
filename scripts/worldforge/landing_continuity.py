@@ -213,7 +213,7 @@ def save(landing, folder):
     landing.habitat.tofile(folder/"habitat.rgba")
     (folder/"world.json").write_text(json.dumps(dict(
         anchor=dict(lat_deg=landing.lat, lon_deg=landing.lon), pin=[landing.lat, landing.lon],
-        terrain=dict(generator="terrain.expedition", major=1, minor=0, sha256=earth.digest(folder/"ground.i32")))))
+        terrain=dict(generator="terrain.expedition", major=1, minor=0, sha256=earth.digest(folder/"ground.i32")))), encoding="utf8")
     return folder
 
 
