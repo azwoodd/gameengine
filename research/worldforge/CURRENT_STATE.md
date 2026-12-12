@@ -1,13 +1,16 @@
 # WorldForge — current state
 
-**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` (overnight, up to `5f52fc9` and the docs commit) and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
+**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` (overnight and morning, up to `3c08045` and the docs commit) and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
 
 - Updated 2026-12-12 morning. M2 remains open.
-  - Items 1–3 and 7–9 are verified.
-  - Item 4 (Meta/WRI canopy) is transferring in guarded slices. No real canopy-corrected bake exists yet.
-  - The pack reader, terrain pin, bake driver, hydrology, stream validation and world and view runners are committed. They are proven on a dry-run pack and on smoke bakes (synthetic canopy).
-  - The stream target fails on smoke ground (15.3 % against ≥ 90 %). α is provisional (items 5 and 6 unresolved).
-  - The D-28 southern objects are pinned and await the footprint check.
+  - Items 1–4 and 7–9 are verified.
+  - A real canopy-corrected ground pack was baked twice, byte-identical (pack manifest `75f6ead2…9ea1`, 644 tiles).
+  - The Loweswater world passes on D3D11 and D3D12 (RTX 3070): refusals, edit, walk, save, identical restart, substitution refused.
+  - The four views pass on both backends. Aaron has not yet reviewed the visuals.
+  - Holme Wood is confirmed by WorldCover and canopy coverage. Spawn candidate 1 is the world anchor.
+  - Provisional and awaiting the owner: the canopy mask reading (`MASK_VALID = (0,)`) and α = 0.504 (EA items 5 and 6 unresolved).
+  - The stream target fails on the real bake (23.1 % against ≥ 90 %).
+  - The D-28 southern gap is confirmed and its objects are transferring; the bake does not use them yet. O1 is pinned.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.
 - Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine`; `third_party/checkouts` is a junction to the V1.5 worktree's checkouts (D-16, read-only use). The V1.5 worktree and the protected V1.4 checkout are untouched.
 - Data: `D:\WorldForge\` — `logs\` (builds, tests, WP0), `baseline\` (legacy synthetic world + benchmark reports and minidumps), `tests\m1b\` and `tests\m1b-perf\` (route and performance runs, deletable), `downloads\` (SQLite zip, Poly Haven material zips), `worlds\` (the launcher's default world is created here on first launch)
@@ -16,20 +19,21 @@
 
 ## Next actions
 
-1. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md), in order:
-   1. finish item 4;
-   2. inspect it, then set `MASK_VALID` and `DATE_KEY`;
-   3. run the D-28 footprint check;
-   4. bake twice and compare;
-   5. validate;
-   6. choose the spawn;
-   7. run the world and views on both backends.
-2. Decide on the stream target finding and resolve items 5, 6 and O1. Keep the synthetic world intact.
+1. Owner decisions, listed in the handoff's "Findings": the canopy mask reading, the stream target, a cap-only download class for EA items 5 and 6, and visual sign-off of the eight view frames.
+2. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md):
+   1. finish the D-28 southern objects;
+   2. add a two-tile canopy mosaic, then re-bake twice and compare;
+   3. check O1 against its requirement (validation only);
+   4. evaluate the relief-class criteria;
+   5. compare against M1b settings.
+
+   Keep the synthetic world intact.
 
 ## Last completed work
 
 | Task | Result | Evidence |
 |---|---|---|
+| M2 real bake (Claude Code): item 4 inspected and used; real canopy-corrected pack baked twice; Loweswater world and views on both backends | Bakes byte-identical; world PASS and views 4/4 on D3D11 and D3D12; streams 23.1 % (FAIL, reported) | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-real-canopy-bake-by-claude-code-054b24d3c08045-2026-12-12-morning) |
 | M2 overnight (Claude Code): pack reader and terrain pin, canopy pipeline, bake driver, lake-outlet hydrology, stream validation, world and view runners, items 7–9 | Dry-run world PASS on D3D11 and D3D12; smoke bakes byte-identical; streams 15.3 % (FAIL, reported) | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-overnight-work-by-claude-code-e6d29255f52fc9-2026-12-12) |
 | M2 WP1 recovered on the original checkout, Python and freshly linked C++ bridge | 17/17 checks passed on fixtures. Live acquisition started separately | [Integrated checks](M2_OFFLINE_CHECKS.md#integrated-checks) |
 | WP0 baseline: dependency integrity, runtime build + CTest, materials (P-005), legacy world publish, D3D11/D3D12 benchmarks | PASS (legacy D3D11 crash 2 of 3 runs: pre-existing, P-007) | MILESTONE_LEDGER §M1b WP0 |
