@@ -14,7 +14,7 @@ import shutil
 import sys
 import tempfile
 import time
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 import xml.etree.ElementTree as ET
 
@@ -33,11 +33,17 @@ MULTIPART = {
     "4/031311031.geojson": "f69c424bbdc8e2b7d11324b1d02f9b0e-5",
 }
 ROLES = {"1": "production", "2": "production", "3": "production", "4": "production",
-         "7": "validation", "8": "validation"}
+         "7": "validation", "8": "validation", "9": "validation"}
 DEFERRED = {"5": "verify EA DTM ZIP endpoint and terms, NY12sw and NY11nw, 110 MB each",
             "6": "verify EA first return ZIP endpoint, same tiles and caps",
-            "9": "verify OS Open Rivers release, URL, MD5 and redirect target, cap 80 MB",
             "O1": "verify BGS 625k GeoPackage distribution URL and terms, cap 200 MB"}
+# OS Downloads API, release 2026-10 (requeried 2026-12-12: GB GeoPackage 52461242 bytes, MD5 below).
+OS_RIVERS = "https://api.os.uk/downloads/v1/products/OpenRivers/downloads?area=GB&format=GeoPackage&redirect"
+# The only sources allowed one redirect: exact HTTPS host and exact object path of the reviewed release.
+# The signed query of the destination is temporary: never logged, printed or stored.
+REVIEWED_REDIRECTS = {OS_RIVERS: ("omseprd1stdstordownload.blob.core.windows.net",
+                                  "/downloads/OpenRivers/2026-10/allGB/Geopackage/oprvrs_gpkg_gb.zip")}
+PROVIDER_MD5 = {"9/oprvrs_gpkg_gb.zip": "dd777b3f966fb814ae2352d9c2076cd4"}
 
 
 @dataclass(frozen=True)
@@ -46,10 +52,11 @@ class Source:
     url: str
     size: int
     kind: str
+    filename: str = ""
 
     @property
     def name(self):
-        return self.url.rsplit("/", 1)[1]
+        return self.filename or self.url.rsplit("/", 1)[1]
 
     @property
     def key(self):
@@ -70,6 +77,7 @@ def sources():
     yield Source("4", META+"metadata/031311031.geojson", 38629966, "json")
     yield Source("7", PROJ+"uk_os_OSGM15_GB.tif", 1540925, "tiff")
     yield Source("8", PROJ+"uk_os_OSTN15_NTv2_OSGBtoETRS.tif", 3035814, "tiff")
+    yield Source("9", OS_RIVERS, 52461242, "zip", "oprvrs_gpkg_gb.zip")
 
 
 def southern_sources():
@@ -96,7 +104,41 @@ class DirectOnly(HTTPRedirectHandler):
         raise ValueError("redirect requires source review")
 
 
+class ReviewedRedirect(HTTPRedirectHandler):
+    """At most one redirect, only for a reviewed source, only to its exact HTTPS host and object path.
+    Messages name scheme, host and path only, never the signed query."""
+    def __init__(self, url):
+        super().__init__()
+        if url not in REVIEWED_REDIRECTS:
+            raise ValueError("redirect requires source review")
+        self.host, self.path = REVIEWED_REDIRECTS[url]
+        self.used = False
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        u = urlsplit(newurl)
+        where = f"{u.scheme}://{u.hostname}{u.path}"
+        try:
+            port = u.port
+        except ValueError:
+            port = -1
+        if (self.used or code not in (301, 302, 303, 307, 308) or u.scheme != "https" or
+                u.hostname != self.host or u.path != self.path or u.username or u.password or
+                port not in (None, 443)):
+            raise ValueError("redirect destination not reviewed: " + where)
+        self.used = True
+        return Request(newurl, headers={"Accept-Encoding": "identity"})
+
+
 def request(url):
+    if url in REVIEWED_REDIRECTS:
+        handler = ReviewedRedirect(url)
+        response = build_opener(handler).open(Request(url, headers={"Accept-Encoding": "identity"}), timeout=40)
+        final = urlsplit(response.geturl())
+        if (response.status != 200 or not handler.used or final.hostname != handler.host or
+                final.path != handler.path or response.headers.get("Content-Encoding", "identity") != "identity"):
+            response.close()
+            raise ValueError("unexpected HTTP response")
+        return response
     response = build_opener(DirectOnly()).open(Request(url, headers={"Accept-Encoding": "identity"}), timeout=40)
     if response.status != 200 or response.geturl() != url or response.headers.get("Content-Encoding", "identity") != "identity":
         response.close()
@@ -130,7 +172,8 @@ def checked_bytes(stream, spec, dest=None):
             marker = chunk.lstrip(b"\xef\xbb\xbf \r\n\t")
             valid = {"tiff": chunk[:4] in (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+"),
                      "xml": marker.startswith(b"<") and b"<html" not in marker[:512].lower(),
-                     "json": marker.startswith(b"{"), "pdf": chunk.startswith(b"%PDF-")}
+                     "json": marker.startswith(b"{"), "pdf": chunk.startswith(b"%PDF-"),
+                     "zip": chunk.startswith(b"PK\x03\x04")}
             if not valid[spec.kind]:
                 raise ValueError("unexpected file header")
         sha.update(chunk)
@@ -224,6 +267,13 @@ def acquire(root, spec, records, opener=request, *, deadline=None, recover=None)
         raise ValueError("insufficient free storage")
     target.parent.mkdir(exist_ok=True)
     def publish(part, sha):
+        if spec.key in PROVIDER_MD5:
+            md5 = hashlib.md5(usedforsecurity=False)
+            with part.open("rb") as f:
+                while block := f.read(1024**2):
+                    md5.update(block)
+            if md5.hexdigest() != PROVIDER_MD5[spec.key]:
+                raise ValueError("provider MD5 mismatch")
         if old and (old.get("sha256") != sha or any(old.get(k) != v for k, v in identity.items())):
             raise ValueError("source changed since earlier acquisition")
         records["files"][spec.key] = {**identity, "sha256": sha,

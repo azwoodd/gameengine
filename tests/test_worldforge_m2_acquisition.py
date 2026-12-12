@@ -7,6 +7,8 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
+from urllib.request import Request
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"scripts"/"worldforge"))
@@ -37,12 +39,57 @@ class Acquisition(unittest.TestCase):
 
     def test_envelope(self):
         all_files = list(fetch.sources())
-        self.assertEqual(len(set(s.key for s in all_files)), 14)
+        self.assertEqual(len(set(s.key for s in all_files)), 15)
         self.assertEqual(sum(s.size for s in all_files if fetch.ROLES[s.dataset] == "production"), 360887874)
         self.assertEqual([s.name for s in all_files if s.dataset == "4"],
                          ["031311031.tif", "031311031.tif.msk", "031311031.geojson"])
-        self.assertEqual({s.dataset for s in all_files}, {"1", "2", "3", "4", "7", "8"})
+        self.assertEqual({s.dataset for s in all_files}, {"1", "2", "3", "4", "7", "8", "9"})
         self.assertTrue(all(s.url.startswith("https://") for s in all_files))
+        rivers, = [s for s in all_files if s.dataset == "9"]
+        self.assertEqual((rivers.key, rivers.size, fetch.ROLES["9"]), ("9/oprvrs_gpkg_gb.zip", 52461242, "validation"))
+        self.assertEqual(fetch.PROVIDER_MD5[rivers.key], "dd777b3f966fb814ae2352d9c2076cd4")
+        self.assertNotIn("9", fetch.DEFERRED)
+        self.assertEqual(fetch.REVIEWED_REDIRECTS[rivers.url],
+                         ("omseprd1stdstordownload.blob.core.windows.net",
+                          "/downloads/OpenRivers/2026-10/allGB/Geopackage/oprvrs_gpkg_gb.zip"))
+
+    def test_reviewed_redirect_is_narrow_and_quiet(self):
+        api = "https://api.example.invalid/downloads?area=GB&redirect"
+        with patch.dict(fetch.REVIEWED_REDIRECTS, {api: ("blob.example.invalid", "/x/rivers.zip")}):
+            ok = fetch.ReviewedRedirect(api).redirect_request(
+                Request(api), None, 307, "", {}, "https://blob.example.invalid/x/rivers.zip?sig=SECRET")
+            self.assertEqual(urlsplit(ok.full_url).hostname, "blob.example.invalid")
+            for target in ["http://blob.example.invalid/x/rivers.zip?sig=SECRET",
+                           "https://other.example.invalid/x/rivers.zip?sig=SECRET",
+                           "https://blob.example.invalid/x/other.zip?sig=SECRET",
+                           "https://blob.example.invalid/y/x/rivers.zip?sig=SECRET",
+                           "https://blob.example.invalid.evil/x/rivers.zip?sig=SECRET",
+                           "https://user@blob.example.invalid/x/rivers.zip?sig=SECRET",
+                           "https://blob.example.invalid:8443/x/rivers.zip?sig=SECRET"]:
+                with self.subTest(target=target), self.assertRaisesRegex(ValueError, "redirect") as caught:
+                    fetch.ReviewedRedirect(api).redirect_request(Request(api), None, 302, "", {}, target)
+                self.assertNotIn("SECRET", str(caught.exception))
+            handler = fetch.ReviewedRedirect(api)
+            handler.redirect_request(Request(api), None, 302, "", {}, "https://blob.example.invalid/x/rivers.zip?s=1")
+            with self.assertRaisesRegex(ValueError, "redirect"):
+                handler.redirect_request(Request(api), None, 302, "", {}, "https://blob.example.invalid/x/rivers.zip?s=2")
+        with self.assertRaisesRegex(ValueError, "redirect"):
+            fetch.ReviewedRedirect("https://example.invalid/unreviewed")
+
+    def test_provider_md5_checked_before_publication(self):
+        data = b"PK\x03\x04rivers"
+        spec = fetch.Source("9", "https://api.example.invalid/downloads?redirect", len(data), "zip", "rivers.zip")
+        with patch.dict(fetch.PROVIDER_MD5, {spec.key: hashlib.md5(b"other", usedforsecurity=False).hexdigest()}):
+            with self.assertRaisesRegex(ValueError, "MD5"):
+                fetch.acquire(self.root, spec, self.records, lambda url: Response(data))
+            self.assertFalse((self.root/spec.key).exists())
+            self.assertFalse((self.root/"manifest.json").exists())
+        with patch.dict(fetch.PROVIDER_MD5, {spec.key: hashlib.md5(data, usedforsecurity=False).hexdigest()}):
+            self.assertEqual(fetch.acquire(self.root, spec, self.records, lambda url: Response(data)), "downloaded")
+        record = json.loads((self.root/"manifest.json").read_text(encoding="utf-8"))["files"][spec.key]
+        self.assertEqual(record["url"], spec.url)
+        with self.assertRaisesRegex(ValueError, "header"):
+            fetch.checked_bytes(io.BytesIO(b"<html>no zip"), fetch.Source("9", "https://x.invalid/a", 12, "zip", "a.zip"))
 
     def test_retry_verifies_and_skips(self):
         self.assertEqual(self.acquire(self.data), "downloaded")
