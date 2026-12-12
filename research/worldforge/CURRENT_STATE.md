@@ -1,6 +1,6 @@
 # WorldForge — current state
 
-**Claude Code, start with [the current M2 instructions](CLAUDE_M2_HANDOFF.md).** Use [HANDOFF.md](HANDOFF.md) for earlier background.
+**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
 
 - Updated 2026-12-12. M2 remains open. The live surface and drainage previews reproduced at `82b3ed4`. Eight objects for items 1 and 2 verified. Item 3 has an 8 MiB interrupted prefix. No active acquisition. Item 4's southern extension requires evidence per D-28.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.
