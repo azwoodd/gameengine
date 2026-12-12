@@ -40,7 +40,7 @@ if(TARGET volk::volk_headers)
   target_link_libraries(bobbin_runtime PRIVATE volk::volk_headers)  # Vulkan memory-budget/driver queries
 endif()
 
-add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp)  # WorldForge: opt-in (--worldforge)
+add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp app/WorldForgePack.cpp)  # WorldForge: opt-in (--worldforge)
 target_link_libraries(BobbinMill PRIVATE bobbin_runtime bobbin_forge)
 # the six built-in window rooms, next to the executable
 add_custom_command(TARGET BobbinMill POST_BUILD
@@ -79,3 +79,8 @@ target_include_directories(BobbinMillExplorer PRIVATE "${BOBBIN_TP}/stb")  # V1.
 # WorldForge M1b measurement (not a test): terrain collision, mesh versus heightfield. Physics is unchanged.
 add_executable(worldforge_collision_bench ../tests/native/worldforge_collision_bench.cpp)
 target_link_libraries(worldforge_collision_bench PRIVATE bobbin_runtime bobbin_forge)
+
+# WorldForge M2 pack reader and terrain identity. No renderer or physics linkage.
+add_executable(worldforge_pack_tests ../tests/native/worldforge_pack_tests.cpp app/WorldForgePack.cpp)
+target_link_libraries(worldforge_pack_tests PRIVATE bobbin_core bobbin_forge)
+add_test(NAME worldforge_pack_tests COMMAND worldforge_pack_tests "${CMAKE_BINARY_DIR}/worldforge_pack_tests.scratch")

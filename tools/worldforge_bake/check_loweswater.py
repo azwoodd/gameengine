@@ -154,6 +154,32 @@ class Region(unittest.TestCase):
             pack.write_tiles(out, args.exe, keys, evaluate, {}, purpose="surface-preview")
         self.assertFalse((out/"manifest.json").exists())
 
+    def test_production_pack_needs_notices_and_corrections(self):
+        """The runtime accepts only "production" packs. A plain DSM must never be labelled one."""
+        keys = [pack.tile_id(4, i, 101) for i in (120, 121)]
+        def evaluate(data):
+            return bytes(pack.HEIGHTS.size), bytes(pack.COUNT*2)
+        bad = [{}, {"inputs": {"notices": []}, "corrections": ["canopy"]},
+               {"inputs": {"notices": ["N", ""]}, "corrections": ["canopy"]},
+               {"inputs": {"notices": ["N"]}, "corrections": []}]
+        for n, recipe in enumerate(bad):
+            out = self.root/f"bad{n}"
+            with self.assertRaisesRegex(ValueError, "production"):
+                pack.write_tiles(out, args.exe, keys, evaluate, recipe, purpose="production")
+            self.assertFalse(out.exists())
+        out = self.root/"good"
+        recipe = {"inputs": {"notices": ["N"]}, "corrections": ["canopy"]}
+        sha = pack.write_tiles(out, args.exe, keys, evaluate, recipe, purpose="production")
+        raw = (out/"manifest.json").read_bytes()
+        manifest = json.loads(raw)
+        self.assertEqual(pack.digest(raw), sha)
+        self.assertEqual(manifest["purpose"], "production")
+        self.assertEqual(manifest["fields"], {"height": {"type": "int32-le", "unit": "mm", "nodata": None},
+                                              "blend": {"type": "uint16-le", "unit": "1/65535", "nodata": None}})
+        self.assertEqual(sorted(manifest["tiles"]), [f"{k:016x}" for k in sorted(keys)])
+        for name, fields in manifest["tiles"].items():
+            self.assertEqual(set(fields), {"height", "blend"})
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

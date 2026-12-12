@@ -1,4 +1,5 @@
 #include "app/WorldForgeRuntime.hpp"
+#include "app/WorldForgePack.hpp"
 
 #include "core/Core.hpp"
 #include "forge/geo/Geodesy.hpp"
@@ -79,7 +80,11 @@ struct WorldForgeRuntime::Impl {
     std::uint64_t seed = 0;
     double lat_deg = 20.0, lon_deg = 44.995;
     forge::LocalFrame anchor;
-    std::unique_ptr<forge::SyntheticHeight> base;
+    std::unique_ptr<forge::HeightSource> base;  // synthetic (M1b) or a verified production pack (M2)
+    std::string template_digest;
+    std::string pack_sha256;                    // empty for synthetic worlds
+    std::size_t pack_tiles = 0;
+    std::vector<std::string> notices;           // provider attribution carried by the pack
     std::unique_ptr<forge::EditJournal> journal;
     std::unique_ptr<forge::TileStreamer> streamer;
     forge::StreamConfig stream_cfg;
@@ -512,27 +517,32 @@ std::unique_ptr<WorldForgeRuntime> WorldForgeRuntime::open(const fs::path& dir, 
         std::ofstream(wj, std::ios::binary) << j.dump(2);
         BM_INFO("worldforge: created %s", wj.string().c_str());
     }
+    forge::StoreConfig sc;
     try {
         d.world_json = json::parse(read_text(wj, 1 << 20));
         if (d.world_json.value("format", "") != "worldforge-world") throw std::runtime_error("not a worldforge-world file");
-        const auto& t = d.world_json.at("terrain");
-        if (t.at("generator").get<std::string>() != forge::SyntheticHeight::kGenerator)
-            throw std::runtime_error("unsupported terrain generator");
-        d.seed = std::stoull(t.at("seed").get<std::string>(), nullptr, 16);
+        // Synthetic worlds keep their M1b identity exactly. Baked worlds load only a pinned production pack.
+        WorldTerrain terrain = open_world_terrain(d.world_json, dir);
+        d.seed = terrain.seed;
+        d.base = std::move(terrain.base);
+        d.template_digest = terrain.template_digest;
+        d.pack_sha256 = terrain.pack_manifest_sha256;
+        d.pack_tiles = terrain.pack_tiles;
+        d.notices = std::move(terrain.notices);
+        sc.template_digest = terrain.template_digest;
+        sc.generators = std::move(terrain.generators);
         d.lat_deg = d.world_json.at("anchor").at("lat_deg").get<double>();
         d.lon_deg = d.world_json.at("anchor").at("lon_deg").get<double>();
     } catch (const std::exception& e) {
         err = "world.json: " + std::string(e.what());
         return nullptr;
     }
+    if (!d.pack_sha256.empty()) {
+        BM_INFO("worldforge: terrain pack %s (%zu tiles)", d.pack_sha256.c_str(), d.pack_tiles);
+        for (const auto& n : d.notices) BM_INFO("worldforge: notice: %s", n.c_str());
+    }
     d.anchor = forge::LocalFrame::at_geodetic(forge::deg2rad(d.lat_deg), forge::deg2rad(d.lon_deg), 0.0);
-    d.base = std::make_unique<forge::SyntheticHeight>(d.seed);
-    forge::StoreConfig sc;
-    sc.template_digest = "worldforge:" + d.world_json.value("name", std::string("world")) + ":seed=" +
-                         d.world_json["terrain"]["seed"].get<std::string>() + ":v1";
     sc.world_seed = d.seed;
-    sc.generators = {{forge::SyntheticHeight::kGenerator, forge::SyntheticHeight::kMajor, forge::SyntheticHeight::kMinor},
-                     {"terrain.mesh", 1, 0}};
     const auto t0 = Clock::now();
     d.journal = forge::EditJournal::open(dir / d.world_json.value("save", std::string("saves/world.wfsave")), sc, *d.base, 64, err);
     if (!d.journal) {
@@ -876,6 +886,8 @@ json WorldForgeRuntime::report() const {
     const auto st = d.streamer->stats();
     return json{{"world", d.world_json.value("name", std::string())},
                 {"anchor", {{"lat_deg", d.lat_deg}, {"lon_deg", d.lon_deg}}},
+                {"terrain", {{"template", d.template_digest}, {"pack_manifest_sha256", d.pack_sha256},
+                             {"pack_tiles", d.pack_tiles}, {"notices", d.notices}}},
                 {"save", {{"opened_ops", d.opened_ops}, {"opened_hash", format("%016llx", (unsigned long long)d.opened_hash)},
                           {"open_ms", d.open_ms}, {"accepted", js.accepted}, {"committed", js.committed}, {"refused", js.refused},
                           {"queued", js.queued}, {"max_queued", js.max_queued}, {"failed", js.failed}, {"error", js.error},

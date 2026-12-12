@@ -78,10 +78,25 @@ def encode(obj):
     return (json.dumps(obj, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
 
 
+def check_production(recipe):
+    """The runtime loads only "production" packs. Each must carry its provider notices and at least one
+    recorded correction, so an uncorrected surface model can never be published under that label."""
+    inputs = recipe.get("inputs") if isinstance(recipe, dict) else None
+    notices = inputs.get("notices") if isinstance(inputs, dict) else None
+    if (not isinstance(notices, list) or not notices or
+            not all(isinstance(n, str) and n for n in notices)):
+        raise ValueError("production pack needs nonempty provider notices")
+    corrections = recipe.get("corrections")
+    if not isinstance(corrections, list) or not corrections:
+        raise ValueError("production pack needs at least one recorded correction")
+
+
 def write_tiles(directory, exe, keys, evaluate, recipe, *, purpose):
     """Publish immutable tiles, checking shared samples before committing the manifest."""
-    if purpose not in ("fixture", "surface-preview"):
+    if purpose not in ("fixture", "surface-preview", "production"):
         raise ValueError("unsupported bake purpose")
+    if purpose == "production":
+        check_production(recipe)
     keys = sorted(keys)
     if not keys or len(keys) > 8192 or len(set(keys)) != len(keys):
         raise ValueError("expected a bounded nonempty set of distinct tiles")
@@ -95,7 +110,7 @@ def write_tiles(directory, exe, keys, evaluate, recipe, *, purpose):
     # Only shared border identities are retained, not full geometry or interior rasters.
     # Visit each shared address once per incident tile. No coordinate rounding for joins.
     borders = {}
-    if purpose == "surface-preview":
+    if purpose != "fixture":
         manifest["fields"]["blend"] = {"type": "uint16-le", "unit": "1/65535", "nodata": None}
     for key, data in lattice_blocks(exe, keys):
         payload, blend = evaluate(data)
