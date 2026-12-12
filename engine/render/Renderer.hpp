@@ -118,6 +118,7 @@ struct Lighting {
     bool far_terrain = false;  // V1.5: the world has base terrain; haze thins with distance
     bool volumetric_clouds = false;  // V1.5 county sky; bounded sky-only volume integration
     bool ambient_occlusion = false;  // V1.5 county worlds: screen-space occlusion of the opaque scene (needs MSAA)
+    bool expedition = false;  // pin-local fog, shore shading and weather
     float wetness = 0.0f;  // V1.4: 0 dry .. 1 soaked (darker porous materials, glossier surfaces, puddles)
 };
 

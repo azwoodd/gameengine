@@ -471,12 +471,12 @@ bool Renderer::Impl::create_pipelines() {
     }
 
     std::string common = shaders::kCommon;
-    auto vs_mesh = shader(SHADER_TYPE_VERTEX, "mesh VS", common + shaders::kMeshVS);
+    auto vs_mesh = shader(SHADER_TYPE_VERTEX, "mesh VS", common + shaders::kWind + shaders::kMeshVS);
     auto ps_mesh = shader(SHADER_TYPE_PIXEL, "mesh PS", common + shaders::kMeshPS, false);
     auto ps_mask = shader(SHADER_TYPE_PIXEL, "mesh mask PS", common + shaders::kMeshPS, true);
     auto ps_terrain = shader(SHADER_TYPE_PIXEL, "terrain PS", common + shaders::kMeshPS, false, true);
     auto ps_window = shader(SHADER_TYPE_PIXEL, "window PS", common + shaders::kMeshPS, false, false, true);
-    auto vs_shadow = shader(SHADER_TYPE_VERTEX, "shadow VS", shaders::kShadowVS);
+    auto vs_shadow = shader(SHADER_TYPE_VERTEX, "shadow VS", std::string(shaders::kWind) + shaders::kShadowVS);
     auto ps_shadow_mask = shader(SHADER_TYPE_PIXEL, "shadow mask PS", shaders::kShadowMaskPS);
     auto vs_sky = shader(SHADER_TYPE_VERTEX, "sky VS", shaders::kSkyVS);
     auto ps_sky = shader(SHADER_TYPE_PIXEL, "sky PS", common + shaders::kSkyPS);
@@ -1258,7 +1258,7 @@ void Renderer::Impl::shadow_pass() {
                     for (Uint32 j = 0; j < n; ++j) {
                         const auto& di = draws[list[consumed + j]];
                         std::memcpy(m[filled + j].rows, di.rows, sizeof(di.rows));
-                        std::memset(m[filled + j].extra, 0, sizeof(di.extra));
+                        std::memcpy(m[filled + j].extra, di.extra, sizeof(di.extra));
                     }
                     pending.push_back({ordered[oi].first, filled, n});
                     filled += n;
@@ -1649,7 +1649,7 @@ void Renderer::end_frame() {
         cb->camera_pos[0] = float(cam.position.x);
         cb->camera_pos[1] = float(cam.position.y);
         cb->camera_pos[2] = float(cam.position.z);
-        cb->camera_pos[3] = 1.f;
+        cb->camera_pos[3] = L.expedition ? 0.f : 1.f;
         cb->weather[0] = std::max(0.f, std::min(1.f, L.wetness));
         cb->weather[1] = d.settings.shadow_blend ? 0.15f : 0.f;
         cb->weather[2] = L.far_terrain ? 1.f : 0.f;

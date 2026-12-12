@@ -15,14 +15,14 @@ namespace bm {
 namespace {
 namespace play = forge::play;
 using Color = ImU32;
-constexpr Color ink=IM_COL32(17,13,10,219), black=IM_COL32(6,4,3,230), paper=IM_COL32(255,241,211,255),
-    brass=IM_COL32(178,142,96,255), muted=IM_COL32(213,195,166,255), gold=IM_COL32(255,187,76,255),
+constexpr Color ink=IM_COL32(4,3,2,231), black=IM_COL32(1,1,1,237), paper=IM_COL32(255,241,211,255),
+    brass=IM_COL32(125,78,37,255), muted=IM_COL32(213,195,166,255), gold=IM_COL32(255,138,19,255),
     green=IM_COL32(195,229,145,255), red=IM_COL32(255,138,105,255);
 
 DdsImage surface(unsigned side) {
     DdsImage im;
     im.width=im.height=side;
-    im.format=DxgiFormat::R8G8B8A8_UNORM;
+    im.format=DxgiFormat::R8G8B8A8_UNORM_SRGB;
     im.data.resize(4*side*side);
     im.mips.push_back({side,side,0,im.data.size(),side*4});
     return im;
@@ -109,8 +109,8 @@ void Expedition::hud() const {
     auto panel=[&](float x,float y,float w,float h,bool hot=false){
         if (hot) for (int i=6;i>0;--i) fill(x-i,y-i,w+2*i,h+2*i,IM_COL32(255,139,30,20),6);
         fill(x-2,y-2,w+4,h+5,black,7);
-        fill(x,y,w,h,hot?IM_COL32(86,46,19,245):ink,5);
-        d->AddRectFilledMultiColor(pt(x+2,y+2),pt(x+w-2,y+h-2),0x24c4e4ff,0x08a2b4de,0x31040200,0x20040200);
+        fill(x,y,w,h,hot?IM_COL32(46,19,4,245):ink,5);
+        d->AddRectFilledMultiColor(pt(x+2,y+2),pt(x+w-2,y+h-2),0x0c355c94,0x07273a53,0x41040200,0x20040200);
         d->AddRect(pt(x,y),pt(x+w,y+h),hot?gold:brass,5,0,(hot?2.f:1.f)*s);
         d->AddRect(pt(x+3,y+3),pt(x+w-3,y+h-3),hot?0x773ea4ff:0x493e7093,4);
         line(x+7,y,x+w-7,y,hot?paper:0xa6bde1fc);
@@ -165,7 +165,7 @@ void Expedition::hud() const {
     label(W-27,55,store.failed?"Save error":store.pending()?"Saving camp...":"Camp saved",16,store.failed?red:green,1);
     // Vitals use the real fractional levels. Only the adjacent number is rounded.
     const play::Meter meters[]={status.health,status.hunger,status.thirst,status.energy};
-    constexpr Color colors[]={0xff5253d6,0xff57a7e2,0xffdcad4f,0xff68b1a4};
+    constexpr Color colors[]={0xff1618bd,0xff1854c5,0xffc67012,0xff237655};
     for (int i=0;i<4;++i) {
         auto m=meters[i];
         float y=H-179+44*i;
@@ -193,6 +193,23 @@ void Expedition::hud() const {
         v.uv={.5f+float((feet.x+(v.pos.x/s-mx)*span/r)/4104),.5f+float((feet.z+(v.pos.y/s-my)*span/r)/4104)};
     }
     d->PopTexture();
+    // Ink the streamed trees over the relief. Cull by squared distance before
+    // consulting the simulation. A felled tree vanishes from the chart too.
+    if (!wideMap) {
+        const float scale=r/float(span);
+        for (const auto& [key,cluster]:clusters) {
+            auto delta=cluster.center-feet;
+            if (delta.x*delta.x+delta.z*delta.z>(span+200)*(span+200)) continue;
+            for (const auto& tree:cluster.sites) {
+                auto q=local(tree.anchor.ecef)-feet;
+                if (q.x*q.x+q.z*q.z>(span-6)*(span-6)) continue;
+                if (sim.state_of(tree.key())!=play::TreeState::Standing) continue;
+                float x=mx+float(q.x)*scale,y=my+float(q.z)*scale;
+                float h=std::clamp(tree.dims.height_mm*.00017f,1.2f,3.5f);
+                d->AddTriangleFilled(pt(x,y-h),pt(x-h*.54f,y),pt(x+h*.54f,y),IM_COL32(2,7,2,170));
+            }
+        }
+    }
     ring(mx,my,r+1,brass,2);
     ring(mx,my,r+4,0x97879fb3);
     for (int i=0;i<4;++i) {
@@ -201,7 +218,7 @@ void Expedition::hud() const {
     }
     auto mark=[&](DVec3 pos,int art){
         auto p=play::map_mark(feet.x,feet.z,pos.x,pos.z,span);
-        if (!p.visible || (!p.inside && art==10) || p.distance_m<.13*span) return;
+        if (!p.visible || (!p.inside && art==10) || (art==8 && p.distance_m<.13*span)) return;
         float x=mx+float(p.x)*r,y=my+float(p.y)*r;
         circle(x,y,11,ink);
         icon(art,x,y,19);
@@ -210,24 +227,27 @@ void Expedition::hud() const {
     for (const auto& hut:huts) mark(hut.p,10);
     float angle=float(bearing)*kPi/180;
     auto arrow=[&](float dx,float dy){return pt(mx+dx*std::cos(angle)-dy*std::sin(angle),my+dy*std::cos(angle)+dx*std::sin(angle));};
-    d->AddTriangleFilled(arrow(0,-17),arrow(-11,12),arrow(11,12),black);
-    d->AddTriangleFilled(arrow(0,-13),arrow(-8,9),arrow(8,9),gold);
+    d->AddTriangleFilled(arrow(0,-13),arrow(-9,9),arrow(9,9),black);
+    d->AddTriangleFilled(arrow(0,-10),arrow(-6,6),arrow(6,6),gold);
     label(mx,H-23,format("%s   /   %d m",region.c_str(),int(span)),15,paper);
 
     auto qty=[&](Tool item){
-        if (item==Timber) return format("%.1f L",stock()*.001);
+        if (item==Timber) return stock()<100 ? format("%lld mL",(long long)stock()) : format("%.1f L",stock()*.001);
         if ((item>=Berries && item<=Water) || item==Bundles) return std::to_string(count(item));
         return std::string{};
     };
+    auto carried=hotbar();
     panel(X-423,H-118,846,98);
     for (int i=0;i<10;++i) {
         float x=X+(i-4.5f)*83;
         const auto& slot=belt[i];
-        bool chosen=selection.held_slot==i;
+        bool chosen=carried[i]>0 && selection.held_slot==i;
         panel(x-39,H-111,78,84,chosen);
-        icon(slot.art,x,H-68,61,slot.id==Hands || count(slot.id)>0);
-        label(x-31,H-100,std::to_string((i+1)%10),16,chosen?gold:paper,0);
-        label(x+31,H-40,qty(slot.id),16,paper,1);
+        if (carried[i]>0) {
+            icon(slot.art,x,H-68,61);
+            label(x+31,H-40,qty(slot.id),16,paper,1);
+        }
+        label(x-31,H-100,std::to_string((i+1)%10),16,chosen?gold:muted,0);
     }
     if (selection.open) {
         const float x=W-245,y=307;
@@ -240,17 +260,20 @@ void Expedition::hud() const {
             float a=i*kPi/5,dx=std::sin(a),dy=-std::cos(a);
             bool hot=selection.hover==i;
             if (hot) {
+                auto flags=d->Flags;
+                d->Flags &= ~ImDrawListFlags_AntiAliasedFill;
                 for (int j=-18;j<18;++j) {
                     float p=a+j*kPi/180, q=p+kPi/180;
                     auto point=[&](float b,float radius){return pt(x+radius*std::sin(b),y-radius*std::cos(b));};
-                    d->AddQuadFilled(point(p,104),point(p,214),point(q,214),point(q,104),0xba205e9a);
+                    d->AddQuadFilled(point(p,104),point(p,214),point(q,214),point(q,104),0xdf072151);
                 }
+                d->Flags=flags;
                 d->PathArcTo(pt(x,y),214*s,a-.6f*kPi,a-.4f*kPi,18);
                 d->PathStroke(gold,0,3*s);
             }
             float b=a-kPi/10;
             line(x+std::sin(b)*104,y-std::cos(b)*104,x+std::sin(b)*213,y-std::cos(b)*213,brass);
-            icon(slot.art,x+dx*154,y+dy*154,57,slot.id==Hands || count(slot.id)>0);
+            icon(slot.art,x+dx*154,y+dy*154,65,slot.id==Hands || count(slot.id)>0);
             label(x+dx*194,y+dy*194,std::to_string((i+1)%10),16,hot?gold:paper);
         }
         circle(x,y,104,black);
@@ -268,22 +291,31 @@ void Expedition::hud() const {
         label(x+86,158,"I   Close",16,gold,0);
         line(x+21,184,x+364,184,brass);
         int j=0;
-        for (auto item:{Timber,Bundles,Berries,Bandage,Water}) {
-            const auto& slot=belt[int(item)-1];
+        for (int i=0;i<play::kWheelSlots;++i) {
+            if (carried[i]<=0) continue;
+            const auto& slot=belt[i];
+            auto item=slot.id;
             float y=211+42*j++;
             icon(slot.art,x+43,y,38);
             label(x+75,y,slot.name,18,paper,0);
             label(x+358,y,qty(item),18,gold,1);
         }
+        if (!j) {
+            label(x+192,258,"Your pack is empty",24,paper,.5f,true);
+            label(x+192,300,"Fell a tree with empty hands.",18,muted);
+            label(x+192,329,"Press E by the fallen trunk to gather.",17,muted);
+        }
         line(x+21,414,x+364,414,brass);
         label(x+24,445,format("C    Split wood   /   %lld bundles available",(long long)(stock()/unit)),17,muted,0);
         label(x+24,476,format("B    Shelter   /   %d of 16 bundles",kits()),18,paper,0);
         label(x+24,505,format("3 x 3 m     /     %d built",int(huts.size())),16,muted,0);
-        label(x+24,540,"Food, water and bandages last one trip.",16,gold,0);
+        label(x+24,540,"One bundle takes 50 L of timber.",16,gold,0);
     }
     if (!selection.open && !book) {
-        ring(X,H*.5f,16,0x94ffffff,1.5f);
-        circle(X,H*.5f,2,paper);
+        if (aim || gatherSite || build) {
+            ring(X,H*.5f,16,0x94ffffff,1.5f);
+            circle(X,H*.5f,2,paper);
+        }
         const auto& slot=belt[selection.held_slot];
         int art=slot.art;
         std::string prompt;
@@ -315,7 +347,7 @@ void Expedition::hud() const {
             }
         }
         label(X,H-141,build?"R   Rotate      B   Cancel      WASD   Move":
-              controlsActive?"Q   Item wheel      1 - 0   Select      E   Gather      I   Pack":"Click to capture mouse      /      Tab to release",16,paper);
+              controlsActive?"Q   Wheel      0   Empty hands      E   Gather      I   Pack":"Click to capture mouse      /      Tab to release",16,paper);
     }
 }
 } // namespace bm

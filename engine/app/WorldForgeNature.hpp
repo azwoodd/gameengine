@@ -27,6 +27,7 @@ public:
                      double latitude, double longitude, const forge::HeightSource* grid = nullptr);
     const std::uint8_t* field(double x, double z) const;
     const forge::play::TreeSim* sim = nullptr;
+    float windTime=0, windStrength=0;
     std::shared_ptr<GpuTexture> timber;
     void scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const;
     void draw(const NatureTile& tile, Renderer& r, const Camera& cam, DVec3 offset) const;

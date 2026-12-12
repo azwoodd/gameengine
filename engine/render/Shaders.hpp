@@ -22,7 +22,7 @@ cbuffer cbFrame
     float4   g_LightPos[32];    // xyz camera-relative position, w radius (m)
     float4   g_LightColor[32];  // rgb colour x intensity
     float4   g_LightDir[32];    // xyz spot direction, w cos outer angle (< -1: point light)
-    float4   g_CameraPos;       // V1.3: camera world position (runtime axes, m) - world-space terrain tiling
+    float4   g_CameraPos;       // xyz camera position in metres, w 0 for an expedition, 1 otherwise
     float4   g_Weather;         // V1.4: x wetness 0..1, y shadow cascade blend band (fraction of a cascade, 0 = off)
                                 // V1.5: z 1 = base terrain world, seen for kilometres
 };
@@ -68,7 +68,32 @@ float3 LandscapeFog(float3 color, float3 wpos)
     float3 dir = wpos / max(distanceM, 1e-3);
     float f = 1.0 - exp(-distanceM * 0.00165);
     f = lerp(f, 1.0, smoothstep(320.0, 565.0, distanceM));
-    return lerp(color, SkyColor(dir), f);
+    float3 result = lerp(color, SkyColor(dir), f);
+    if (g_CameraPos.w < 0.5) {
+        // Relative height keeps haze in the valley even at a high Alpine landing.
+        float thickness = exp(clamp(-wpos.y * 0.009, -0.9, 0.48));
+        float mist = 1.0 - exp(-distanceM * g_Params.w * thickness);
+        float3 air = lerp(g_SkyHorizon.rgb, SkyColor(dir), 0.32);
+        float light = pow(saturate(dot(dir, g_SunDir.xyz)), 7.0) * saturate(g_SunDir.w);
+        air += light * float3(0.29,0.17,0.055);
+        float fade = smoothstep(306.0,565.0,distanceM);
+        result = lerp(lerp(color,air,mist),SkyColor(dir),fade);
+    }
+    return result;
+}
+)";
+
+// Same root-anchored bend in the colour and shadow passes. The instance carries
+// the two horizontal displacements. Existing meshes have no displacement.
+inline constexpr const char* kWind = R"(
+float3 WindOffset(float3 pos, float4 extra)
+{
+    float3 offset = float3(0, 0, 0);
+    if (extra.w < -1.5) {
+        float h = extra.w < -2.5 ? saturate(pos.y * 1.65) : saturate((pos.y - 1.5) * 0.095);
+        offset = float3(extra.x, 0, extra.y) * h * h;
+    }
+    return offset;
 }
 )";
 
@@ -96,7 +121,7 @@ struct PSIn
 void main(in VSIn i, out PSIn o)
 {
     float4 p = float4(i.Pos, 1.0);
-    float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p));
+    float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p)) + WindOffset(i.Pos, i.Extra);
     float3 n = float3(dot(i.R0.xyz, i.Nrm), dot(i.R1.xyz, i.Nrm), dot(i.R2.xyz, i.Nrm));
     float3 t = float3(dot(i.R0.xyz, i.Tan.xyz), dot(i.R1.xyz, i.Tan.xyz), dot(i.R2.xyz, i.Tan.xyz));
     o.Pos = mul(float4(w, 1.0), g_ViewProj);
@@ -104,7 +129,7 @@ void main(in VSIn i, out PSIn o)
     o.Nrm = normalize(n);
     o.Tan = float4(normalize(t), i.Tan.w);
     o.UV = i.UV;
-    o.Extra = i.Extra;
+    o.Extra = i.Extra.w < -1.5 ? float4(0,0,0,i.Extra.w) : i.Extra;
 }
 )";
 
@@ -317,6 +342,13 @@ float4 Shade(PSIn i, bool frontFace)
     float3 sw = g_Base.SampleLevel(g_Base_sampler, suv, 0).rgb;
     int layers = (int)g_LayerInfo.x;
     float4 w = float4(saturate(1.0 - sw.r - sw.g - sw.b), sw.r, sw.g, sw.b);
+    if (g_CameraPos.w < 0.5 && i.Extra.w < -0.5) {
+        float2 groundXZ = (i.WPos + g_CameraPos.xyz).xz;
+        float gravel = VarNoise(groundXZ*.47,846u)-.5;
+        float margin = smoothstep(.025,.78,sw.b + gravel*.35*saturate(sw.b*5.0));
+        w.xyz *= 1.0 - margin*.85;
+        w.w = margin;
+    }
     if (layers < 4) w.w = 0.0;
     if (layers < 3) w.z = 0.0;
     if (layers < 2) w = float4(1, 0, 0, 0);
@@ -347,6 +379,11 @@ float4 Shade(PSIn i, bool frontFace)
     }
     float ao = ormSum.r;
     float rough = clamp(ormSum.g, 0.045, 1.0);
+    if (g_CameraPos.w < 0.5 && i.Extra.w < -0.5) {
+        float bank = saturate(sw.b);
+        base.rgb *= lerp(float3(1.04,.83,.91),float3(.54,.51,.46),bank);
+        rough = lerp(rough,.38,bank);
+    }
     float metal = saturate(ormSum.b);
     float2 nxy = nxySum;
     float3 nt = float3(nxy, sqrt(saturate(1.0 - dot(nxy, nxy))));
@@ -381,6 +418,16 @@ float4 Shade(PSIn i, bool frontFace)
     float3 B = cross(N, T) * i.Tan.w;
     float3 Ngeo = N;
     N = normalize(T * nt.x + B * nt.y + N * nt.z);
+    // The traveller's UVs follow the cloth through the gait and strike poses.
+    if (g_CameraPos.w < 0.5 && i.Extra.w > 1.5) {
+        float2 cloth = i.UV * float2(33.0, 56.0);
+        float fibre = VarNoise(cloth * 3.5, 87u) - .5;
+        float wear = VarFbm(cloth * .42, 113u);
+        float crease = sin(i.UV.y * 96.0 + 4.3 * sin(i.UV.x * 19.0) + wear * 4.0);
+        base.rgb *= (.83 + .39*wear + .42*fibre + .09*crease);
+        rough = saturate(rough + fibre * .28);
+        N = normalize(N + T * (.14*fibre) + B * (.11*crease));
+    }
     if (dot(g_Var[0], 1.0.xxxx) > 0.0)
         SurfaceVariation(i.WPos, Ngeo, base.rgb, rough, N);
 #endif
@@ -440,6 +487,14 @@ float4 Shade(PSIn i, bool frontFace)
             color *= lerp(float3(0.38,0.42,0.31), float3(1.32,1.18,0.97), saturate(1.0-i.UV.y));
     }
 #endif
+    if (g_CameraPos.w < 0.5 && i.Extra.w < -1.5) {
+        float moss = dot(color,float3(.27,.62,.11));
+        color = lerp(color,moss.xxx,.17) * float3(1.02,.89,.84);
+    }
+    if (g_CameraPos.w < 0.5 && i.Extra.w > 1.5) {
+        float rim = pow(1.0 - saturate(dot(N,V)), 3.0);
+        color += (.09*albedo + .055*rim*g_SkyHorizon.rgb) * (1.0 - g_SunColor.w);
+    }
     color += albedo * g_Material.w * g_SunColor.w;  // emissive (street lamps, lit windows): on at night
     color += i.Extra.rgb;  // editor/debug highlight
     color = i.Extra.w < -0.5 ? LandscapeFog(color, i.WPos) : ApplyFog(color, i.WPos);
@@ -735,7 +790,7 @@ struct PSIn
 void main(in VSIn i, out PSIn o)
 {
     float4 p = float4(i.Pos, 1.0);
-    float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p));
+    float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p)) + WindOffset(i.Pos, i.Extra);
     o.Pos = mul(float4(w, 1.0), g_LightViewProj);
     o.UV = i.UV;
 }
@@ -982,16 +1037,27 @@ float4 main(in PSIn i) : SV_TARGET
     float t = g_Params2.z;
     float2 g = float2(Noise(p * 0.35 + t * 0.12) - Noise(p * 0.35 + float2(3.1, 7.7) - t * 0.09),
                       Noise(p * 0.8 + float2(5.2, 1.3) + t * 0.2) - Noise(p * 0.8 - t * 0.17));
+    bool expedition = g_CameraPos.w < 0.5 && i.Extra.w < -0.5;
+    float shallow = expedition ? 1.0 - smoothstep(0.0,1.0,i.UV.x) : 0.0;
+    if (expedition) {
+        float wave = sin(dot(p,float2(1.8,.72)) - t*1.2 + g.x*1.5);
+        float ripple = Noise(p*float2(1.3,5.0) + float2(t*.4,-t*.52));
+        g = (g*.63 + float2(.13*wave,.29*ripple)) * (1.0+.55*g_Weather.x) * (1.0-.5*shallow);
+    }
     float3 N = normalize(float3(g.x * 0.12, 1.0, g.y * 0.12));
     float3 V = normalize(-i.WPos);
     float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(N, V)), 5.0);
     float3 refl = SkyColor(reflect(-V, N));
     float3 H = normalize(V + g_SunDir.xyz);
     float spec = pow(saturate(dot(N, H)), 400.0) * 6.0 * g_SunDir.w;
-    float3 deep = g_BaseColor.rgb;
+    float3 deep = lerp(g_BaseColor.rgb,float3(.091,.157,.111),shallow);
+    if (expedition) {
+        fres = .095 + .84*pow(1.0-saturate(dot(N,V)),3.5);
+        spec *= .55;
+    }
     float3 color = lerp(deep * (0.3 + 0.7 * saturate(g_SunDir.y)), refl, fres) + g_SunColor.rgb * spec;
     color = i.Extra.w < -0.5 ? LandscapeFog(color, i.WPos) : ApplyFog(color, i.WPos);
-    return float4(Tonemap(color), lerp(g_BaseColor.a, 1.0, fres));
+    return float4(Tonemap(color), lerp(g_BaseColor.a - shallow*.54, 1.0, fres));
 }
 )";
 

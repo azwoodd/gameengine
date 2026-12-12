@@ -299,6 +299,8 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
         auto first = std::uint32_t(lake.mesh.vertices.size());
         for (int i = 0; i < n; ++i) {
             auto p = dst[i];
+            // Preserve the interpolated shoreline weight before replacing Y with lake height.
+            float inland=std::clamp(p.y/164.f,0.f,1.f);
             p.y = -(p.x*p.x + p.z*p.z)/12742000.f;
             if (grid) {
                 double fx = 256+p.x/8., fz = 256+p.z/8.;
@@ -312,7 +314,7 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
                 float u = float(fx-x), v = float(fz-z);
                 p.y += (1-v)*((1-u)*h(k)+u*h(k+1))+v*((1-u)*h(k+513)+u*h(k+514))+.14f-174.448f;
             }
-            lake.vertex(p,Up,0,0);
+            lake.vertex(p,Up,inland,0);
         }
         lake.mesh.indices.insert(lake.mesh.indices.end(), {first,first+1,first+2});
         if (n == 4) lake.mesh.indices.insert(lake.mesh.indices.end(), {first,first+2,first+3});
@@ -401,9 +403,18 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
         DrawInstance di;
         di.mesh = model.mesh.get();
         di.extra[3] = s.species == Boulder ? -1.f : tree ? -2.f : -3.f;
+        if (sim && s.species!=Boulder) {
+            // Phase stays anchored across streaming rings. Only living plants move.
+            float phase=float((offset.x+s.local.x)*.213+(offset.z+s.local.z)*.097);
+            float t=windTime*(tree?1.55f:2.45f);
+            float gust=.46f+.38f*std::sin(phase-t)+.16f*std::sin(phase*.46f-t*.35f);
+            float sway=scale*windStrength*gust;
+            di.extra[0]=sway*(tree?.13f:.084f);
+            di.extra[1]=di.extra[0]*(.39f+.22f*std::sin(t+phase));
+        }
         di.materials = &model.slots;
         di.center = p + s.up*(scale*model.mesh->bounds.center().y);
-        di.radius = model.mesh->radius*scale;
+        di.radius = model.mesh->radius*scale+std::abs(di.extra[0])*1.3f;
         di.visible = cam.frustum.sphere_visible(di.center,di.radius);
         di.cast_shadow = dist < (tree ? 113.f : 23.f);
         if (!di.visible && !di.cast_shadow) return;

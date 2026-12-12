@@ -816,7 +816,10 @@ int main(int argc, char** argv) {
     Lighting ui_light;
     ui_light.debug_view = opt.debug_view;
     ui_light.wetness = opt.wetness;
-    if (opt.time_of_day >= 0) game.set_time_of_day(opt.time_of_day);
+    if (opt.time_of_day >= 0) {
+        game.set_time_of_day(opt.time_of_day);
+        if (trip) trip->setHour(opt.time_of_day);
+    }
     Camera cam;
     std::FILE* camera_trace = nullptr;
     if (!opt.camera_trace.empty()) {
@@ -1174,7 +1177,7 @@ int main(int argc, char** argv) {
                 studio_panel.geography.render(*renderer,cam,*world.revision(),store.root().parent_path());
             world.render(*renderer, cam);
             if (wf) wf->render(*renderer, cam);
-            game.render(*renderer, cam, alpha, trip && game.animator().parts().size()==18);
+            game.render(*renderer, cam, alpha, trip && game.animator().parts().size()==18 && game.animator().joint_count()==17);
             if (trip) trip->draw(*renderer,cam,game,alpha);
             if (ui.physics_debug)
                 physics.debug_draw(inspecting ? cam.position : game.focus(), 60.f,  // Studio: around the inspection camera

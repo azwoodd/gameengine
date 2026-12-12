@@ -1,5 +1,6 @@
 #include "app/Expedition.hpp"
 #include "gameplay/Game.hpp"
+#include "anim/SkinnedMesh.hpp"
 #include <algorithm>
 #include <array>
 
@@ -43,12 +44,155 @@ MeshData primitive(int kind) {
     m.lods.push_back({0,{{0,unsigned(m.indices.size())}}});
     return m;
 }
+
+// Bind points of CharacterAnim's built-in rig, in metres. Its public model
+// matrices are in semantic order, even when ozz reorders the animation tracks.
+constexpr Vec3 bind[]={
+    {0,.98f,0},{0,1.10f,0},{0,1.34f,0},{0,1.56f,0},{0,1.64f,0},
+    {-.2f,1.51f,0},{-.2f,1.22f,0},{-.2f,.96f,0},
+    {.2f,1.51f,0},{.2f,1.22f,0},{.2f,.96f,0},
+    {-.1f,.92f,0},{-.1f,.48f,0},{-.1f,.06f,0},
+    {.1f,.92f,0},{.1f,.48f,0},{.1f,.06f,0}
+};
+
+struct Section {
+    float y, width, depth;
+    int joint;
+    float z=0, blend=0; // blend towards next joint
+    float offset=0;
+};
+
+SkinnedMesh outfitter() {
+    SkinnedMesh body;
+    auto& mesh=body.base;
+    std::array<std::vector<unsigned>,Brass+1> groups;
+    // Connected cross sections, with soft rectangular profiles on the leatherwork.
+    auto loft=[&](int material,float x,std::initializer_list<Section> sections,float exponent=1.f,float fold=0.f){
+        constexpr int sides=24;
+        auto profile=[&](const Section& row,int i) {
+            float theta=(i%sides)*2*kPi/sides;
+            auto curve=[&](float v){return std::copysign(std::pow(std::abs(v),exponent),v);};
+            float wrinkle=fold*(.6f*std::sin(theta*6+row.y*16)+.4f*std::sin(theta*9-row.y*29));
+            return Vec3{x+row.offset+curve(std::cos(theta))*(row.width+wrinkle),row.y,
+                        row.z+curve(std::sin(theta))*(row.depth+wrinkle)};
+        };
+        for (auto it=sections.begin();it!=sections.end();++it) {
+            const auto& row=*it;
+            auto base=unsigned(mesh.vertices.size());
+            for (int i=0;i<=sides;++i) {
+                Vec3 p=profile(row,i);
+                Vec3 across=normalize(profile(row,i+1)-profile(row,i-1));
+                Vec3 along=profile(it+1!=sections.end()?it[1]:row,i)-profile(it!=sections.begin()?it[-1]:row,i);
+                Vec3 n=normalize(cross(along,across));
+                mesh.bounds.add(p);
+                mesh.vertices.push_back({p.x,p.y,p.z,n.x,n.y,n.z,across.x,across.y,across.z,1.f,i/24.f,row.y});
+                body.joints.push_back({std::uint16_t(row.joint),std::uint16_t(row.joint+1),0,0});
+                body.weights.push_back({1-row.blend,row.blend,0,0});
+                if (it==sections.begin() || i==sides) continue;
+                auto a=base+i,b=a+1;
+                constexpr int stride=sides+1;
+                groups[material].insert(groups[material].end(),{a-stride,a,b,a-stride,b,b-stride});
+            }
+        }
+    };
+    // Storm coat, vented hem, gathered waist and high collar.
+    loft(Coat,0,{{.852f,.18f,.114f,0},{.86f,.222f,.155f,0},{.885f,.222f,.153f,0},
+        {.965f,.207f,.141f,0},{1.035f,.185f,.132f,0,0,.35f},{1.082f,.174f,.12f,1},
+        {1.103f,.183f,.128f,1},{1.126f,.187f,.13f,1},{1.14f,.178f,.127f,1},
+        {1.24f,.183f,.126f,1,0,.48f},{1.35f,.204f,.134f,2,-.006f},
+        {1.432f,.215f,.14f,2,-.007f},{1.49f,.229f,.12f,2},{1.525f,.212f,.104f,2},
+        {1.553f,.119f,.09f,2},{1.57f,.083f,.07f,3}},.86f,.006f);
+    loft(Boot,0,{{1.032f,.193f,.137f,0,0,.35f},{1.04f,.195f,.139f,0,0,.4f},
+                 {1.083f,.183f,.128f,1},{1.09f,.18f,.124f,1}},.83f);
+    loft(Scarf,0,{{1.484f,.112f,.136f,2,-.01f},{1.52f,.142f,.15f,2,-.006f},
+        {1.56f,.117f,.114f,3},{1.581f,.128f,.117f,3},{1.62f,.106f,.106f,3},
+        {1.652f,.099f,.098f,3}},1.f,.005f);
+    // Jaw, cheeks, brow and weatherproof hood. The back edge hangs over the scarf.
+    loft(Skin,0,{{1.616f,.037f,.049f,4,-.045f},{1.635f,.063f,.082f,4,-.028f},
+        {1.68f,.081f,.094f,4,-.017f},{1.71f,.087f,.096f,4,-.019f},
+        {1.731f,.084f,.09f,4,-.018f},{1.746f,.088f,.096f,4,-.018f},
+        {1.78f,.091f,.093f,4,-.017f},{1.818f,.067f,.072f,4},{1.84f,.01f,.02f,4}});
+    loft(Hair,0,{{1.608f,.033f,.04f,4,-.065f},{1.622f,.061f,.063f,4,-.054f},
+        {1.655f,.08f,.08f,4,-.033f},{1.68f,.085f,.088f,4,-.018f}},1,.002f);
+    loft(Coat,0,{{1.543f,.125f,.09f,3,.056f},{1.568f,.15f,.115f,3,.06f,.26f},
+        {1.60f,.126f,.103f,3,.047f,.55f},{1.64f,.109f,.095f,4,.044f},
+        {1.714f,.109f,.112f,4,.023f},{1.77f,.112f,.132f,4,.002f},
+        {1.815f,.098f,.111f,4},{1.846f,.069f,.084f,4,.004f},{1.858f,.035f,.05f,4},
+        {1.862f,.001f,.001f,4}},.9f,.003f);
+    for (int side:{-1,1}) {
+        int arm=side<0?5:8, elbow=arm+1,hand=arm+2;
+        float a=side*.209f;
+        loft(Coat,a,{{.972f,.051f,.049f,elbow},{1.017f,.056f,.055f,elbow},
+            {1.031f,.067f,.071f,elbow},{1.055f,.061f,.064f,elbow},{1.136f,.073f,.073f,elbow},
+            {1.181f,.066f,.066f,arm,0,.84f},{1.21f,.074f,.075f,arm,0,.6f},
+            {1.24f,.073f,.073f,arm,0,.31f},{1.263f,.069f,.071f,arm,0,.12f},
+            {1.32f,.077f,.08f,arm},{1.416f,.084f,.086f,arm},{1.47f,.083f,.092f,arm},
+            {1.51f,.078f,.087f,arm,0,0,-side*.011f},{1.54f,.052f,.06f,arm,0,0,-side*.022f},
+            {1.55f,.015f,.018f,arm,0,0,-side*.04f}},1,.0035f);
+        loft(Boot,a,{{.84f,.013f,.025f,hand,-.015f},{.856f,.034f,.049f,hand,-.01f},
+            {.908f,.041f,.055f,hand},{.949f,.037f,.044f,elbow,0,.65f},
+            {.989f,.058f,.058f,elbow},{1.017f,.061f,.063f,elbow},{1.023f,.057f,.054f,elbow}},.85f);
+        loft(Trim,a,{{.99f,.059f,.061f,elbow},{1.f,.061f,.062f,elbow}});
+        int hip=side<0?11:14,knee=hip+1,foot=hip+2;
+        float x=side*.10f;
+        loft(Dark,x,{{.235f,.058f,.061f,knee},{.286f,.067f,.064f,knee},
+            {.303f,.076f,.08f,knee},{.321f,.069f,.069f,knee},{.369f,.071f,.078f,knee},
+            {.416f,.066f,.066f,hip,0,.91f},{.446f,.075f,.073f,hip,-.005f,.76f},
+            {.48f,.079f,.081f,hip,-.009f,.5f},{.51f,.078f,.078f,hip,-.009f,.27f},
+            {.556f,.084f,.088f,hip,-.004f,.06f},{.64f,.088f,.097f,hip},{.763f,.097f,.115f,hip},
+            {.864f,.105f,.12f,hip},{.948f,.091f,.1f,hip}},.92f,.005f);
+        loft(Boot,x,{{.016f,.066f,.139f,foot,-.056f},{.04f,.068f,.139f,foot,-.056f},
+            {.074f,.067f,.129f,foot,-.047f},{.086f,.064f,.092f,knee,-.017f,.78f},
+            {.115f,.058f,.068f,knee,-.004f,.3f},{.137f,.064f,.072f,knee},
+            {.15f,.059f,.068f,knee},{.24f,.072f,.078f,knee},{.267f,.078f,.083f,knee},
+            {.279f,.082f,.085f,knee},{.293f,.081f,.084f,knee},{.298f,.067f,.065f,knee}},.8f);
+        loft(Hair,x,{{.001f,.001f,.001f,foot},{.002f,.07f,.143f,foot,-.056f},
+            {.025f,.071f,.144f,foot,-.056f},{.031f,.066f,.14f,foot,-.056f}},.72f);
+        for (float y:{.139f,.239f}) {
+            float w=y>.2f?.076f:.067f;
+            loft(Canvas,x,{{y,w,w+.006f,knee},{y+.017f,w+.002f,w+.008f,knee}},.8f);
+        }
+        // Shoulder harness and side pockets.
+        loft(Boot,side*.133f,{{1.087f,.016f,.104f,1},{1.19f,.021f,.12f,1,0,.33f},
+            {1.36f,.023f,.14f,2},{1.47f,.023f,.13f,2},{1.532f,.023f,.088f,2},
+            {1.552f,.018f,.047f,2},{1.554f,.004f,.004f,2}},.7f);
+        loft(Boot,side*.162f,{{1.081f,.03f,.045f,2,.196f},{1.097f,.045f,.069f,2,.196f},
+            {1.246f,.045f,.068f,2,.196f},{1.259f,.034f,.056f,2,.196f},
+            {1.26f,.001f,.001f,2,.196f}},.48f);
+    }
+    loft(Canvas,0,{{1.029f,.01f,.01f,2,.198f},{1.043f,.131f,.08f,2,.198f},
+        {1.078f,.16f,.10f,2,.2f},{1.256f,.16f,.104f,2,.194f},
+        {1.357f,.15f,.089f,2,.187f},{1.387f,.128f,.073f,2,.193f},
+        {1.39f,.01f,.01f,2,.2f}},.51f,.003f);
+    loft(Boot,0,{{1.232f,.144f,.099f,2,.203f},{1.247f,.168f,.11f,2,.204f},
+        {1.329f,.16f,.116f,2,.196f},{1.377f,.154f,.10f,2,.189f},
+        {1.407f,.105f,.071f,2,.178f},{1.41f,.01f,.01f,2,.18f}},.46f);
+    mesh.lods.push_back({0,{}});
+    for (unsigned i=0;i<groups.size();++i) if (!groups[i].empty()) {
+        mesh.material_slots.push_back(i);
+        mesh.lods.front().submeshes.push_back({unsigned(mesh.indices.size()),unsigned(groups[i].size())});
+        mesh.indices.insert(mesh.indices.end(),groups[i].begin(),groups[i].end());
+    }
+    mesh.radius=1.5f;
+    return body;
+}
+
 Quat point(Vec3 dir) {
     return Quat::axis_angle(cross(up,dir),std::acos(std::clamp(dir.y,-1.f,1.f)));
 }
 }
 
+struct Expedition::Traveller {
+    SkinnedMesh skin=outfitter();
+    std::shared_ptr<GpuMesh> mesh;
+    std::vector<const GpuMaterial*> materials;
+    std::vector<Mat4> pose;
+    std::vector<MeshVertex> posed;
+};
+
 void Expedition::art(Renderer& r, const fs::path& dir) {
+    traveller=std::make_shared<Traveller>();
+    traveller->mesh=r.create_mesh(traveller->skin.base,"Traveller coat and gear",true);
     cube = r.create_mesh(primitive(0),"hewn wood");
     ball = r.create_mesh(primitive(1),"traveller");
     log = r.create_mesh(primitive(2),"cut stem");
@@ -72,19 +216,21 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
             joinery[i]=r.create_texture(img,"expedition timber",0);
         }
     }
-    const Vec3 colors[] = {{.62f,.34f,.20f},{.045f,.145f,.116f},{.042f,.056f,.075f},{.108f,.051f,.023f},
-        {.046f,.027f,.015f},{.67f,.152f,.032f},{.37f,.175f,.061f},{.76f,.51f,.25f},{.91f,.55f,.13f},
+    const Vec3 colors[] = {{.62f,.34f,.20f},{.067f,.105f,.084f},{.046f,.044f,.039f},{.085f,.034f,.015f},
+        {.046f,.027f,.015f},{.385f,.081f,.025f},{.253f,.119f,.046f},{.46f,.31f,.145f},{.91f,.55f,.13f},
         {.84f,.59f,.40f},{.82f,.65f,.43f},{.45f,.31f,.19f},{.50f,.41f,.35f},{.22f,.85f,.58f},{.85f,.16f,.10f},
         {.98f,.82f,.6f},{.94f,.83f,.62f}};
     for (auto c : colors) {
         MaterialDef m;
         for (int i=0;i<3;++i) m.base_color[i]=c[i];
-        m.roughness=.78f;
         int id=int(mats.size());
+        m.roughness=id==Boot ? .53f : id==Brass ? .35f : .78f;
+        if (id==Brass) m.metallic=.65f;
         auto tex=id==Bark ? nature.timber : id==Grain||id==Sapwood||id==Beam ? joinery[0] :
                  id==Slate ? joinery[1] : id==Cut ? joinery[2] : nullptr;
         mats.push_back(r.create_material(m,tex,nullptr,nullptr));
         slots.push_back({mats.back().get()});
+        traveller->materials.push_back(mats.back().get());
     }
 }
 
@@ -198,65 +344,72 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     const auto& parts=anim.parts();
     if (parts.size()!=18) return;
     auto joint = [&](int i) {return joints[parts[i].joint]*world;};
-    auto oval = [&](int index,Vec3 pos,Vec3 half,int mat) {
-        draw(ball,mat,Mat4::translation(pos)*joint(index),half);
-    };
-    auto strap = [&](Vec3 pos,Vec3 half,int mat) {
-        draw(cube,mat,Mat4::translation(pos)*joint(2),half);
-    };
-    // Fitted layers follow the procedural ozz skeleton and both feet keep its slope IK.
-    oval(0,{0,.008f,0},{.186f,.135f,.133f},Dark);
-    oval(1,{0,.096f,0},{.205f,.245f,.147f},Coat);
-    oval(2,{0,.071f,0},{.241f,.196f,.155f},Coat);
-    oval(0,{0,.067f,0},{.207f,.043f,.156f},Boot);
-    oval(3,{0,.018f,0},{.164f,.078f,.168f},Scarf);
-    oval(4,{0,.105f,-.019f},{.106f,.145f,.112f},Skin);
-    oval(4,{0,.14f,.033f},{.119f,.137f,.104f},Hair);
-    oval(4,{0,.198f,.008f},{.131f,.101f,.141f},Coat);
-    oval(4,{0,.167f,.008f},{.138f,.046f,.147f},Dark);
-    oval(4,{0,.083f,-.129f},{.018f,.027f,.017f},Skin);
-    oval(4,{0,.026f,-.063f},{.09f,.057f,.074f},Hair);
-    for (float s : {-1.f,1.f}) {
-        oval(4,{s*.102f,.088f,0},{.023f,.032f,.02f},Skin);
-        oval(4,{s*.044f,.113f,-.119f},{.013f,.009f,.008f},Dark);
-        oval(2,{s*.143f,.075f,.001f},{.026f,.196f,.158f},Boot);
-        oval(2,{s*.142f,.033f,-.122f},{.025f,.035f,.027f},Brass);
-    }
-    // A canvas rucksack, rolled blanket, fasteners and side pockets.
-    oval(2,{0,.006f,.157f},{.184f,.222f,.099f},Boot);
-    oval(2,{0,.008f,.172f},{.173f,.212f,.104f},Canvas);
-    oval(2,{0,.096f,.218f},{.17f,.111f,.065f},Trim);
-    oval(2,{0,.191f,.18f},{.232f,.069f,.066f},Dark);
-    for (float s : {-1.f,1.f}) {
-        oval(2,{s*.169f,-.044f,.166f},{.042f,.094f,.055f},Canvas);
-        strap({s*.09f,.084f,.269f},{.016f,.127f,.011f},Boot);
-        strap({s*.09f,.01f,.284f},{.021f,.021f,.007f},Brass);
-        oval(2,{s*.11f,.192f,.181f},{.02f,.069f,.065f},Boot);
-    }
-    for (int i : {12,15}) {
-        oval(i,{0,-.19f,0},{.091f,.302f,.094f},Dark);
-        oval(i,{0,-.403f,0},{.071f,.10f,.076f},Dark);
-        oval(i+1,{0,-.163f,0},{.076f,.258f,.079f},Dark);
-        oval(i+1,{0,-.335f,0},{.083f,.121f,.082f},Boot);
-        oval(i+2,{0,-.022f,-.049f},{.079f,.078f,.149f},Boot);
-        oval(i+2,{0,-.066f,-.053f},{.083f,.035f,.151f},Hair);
-    }
-    float phase = float(now-lastSwing)+alpha;
-    float punch = phase<9 ? phase/9 : std::max(0.f,(25-phase)/16);
+    auto& model=*traveller;
+    if (joints.size()!=std::size(bind)) return;
+    model.pose.resize(joints.size());
+    for (size_t i=0;i<joints.size();++i)
+        model.pose[i]=Mat4::translation(-bind[i])*joints[i];
+    // Keep the rig's gait and foot IK. Reach from the animated shoulder on a strike.
+    float phase=float(now-lastSwing)+alpha;
+    float punch=phase<9 ? phase/9 : std::max(0.f,(25-phase)/16);
     punch=punch*punch*(3-2*punch);
-    for (int i : {6,9}) {
-        auto a=joint(i).transform_point({}), b=joint(i+1).transform_point({}), c=joint(i+2).transform_point({0,-.05f,0});
-        float side = i==6 ? -1.f:1.f;
-        bool active = (i==9)==(serial%2==1);
-        b=lerp(b,a+world.transform_dir({side*.016f,-.085f,-.31f}),active?punch:.24f*punch);
-        c=lerp(c,a+world.transform_dir({-side*.136f,-.055f,-.68f}),active?punch:.29f*punch);
-        auto sleeve = [&](Vec3 p,Vec3 q,float width,int mat) {
-            draw(ball,mat,Mat4::trs((p+q)*.5f,point(normalize(q-p)),1),{width,length(q-p)*.69f,width});
-        };
-        sleeve(a,b,.087f,Coat);
-        sleeve(b,c,.067f,Coat);
-        sleeve(lerp(b,c,.64f),lerp(b,c,.86f),.066f,Boot);
-        draw(ball,Skin,Mat4::translation(c),{.06f,.078f,.061f});
+    for (int arm:{5,8}) {
+        bool active=(arm==8)==(serial%2==1);
+        float blend=active?punch:.25f*punch;
+        if (blend<=0) continue;
+        float side=arm==5?-1.f:1.f;
+        Vec3 shoulder=joints[arm].transform_point({});
+        Quat upper=Quat::axis_angle({1,0,0},1.40f)*Quat::axis_angle(up,side*.13f);
+        Quat fore=Quat::axis_angle({1,0,0},1.72f)*Quat::axis_angle(up,side*.24f);
+        auto elbow=shoulder+upper.rotate({0,-.29f,0});
+        auto hand=elbow+fore.rotate({0,-.26f,0});
+        for (int i=arm;i<=arm+2;++i) {
+            Mat4 reach=Mat4::translation(-bind[i])*Mat4::trs(i==arm?shoulder:i==arm+1?elbow:hand,i==arm?upper:fore,1);
+            for (int j=0;j<4;++j) for (int k=0;k<3;++k) {
+                auto& entry=model.pose[i].m[j][k];
+                entry+=(reach.m[j][k]-entry)*blend;
+            }
+        }
+    }
+    skin_vertices(model.skin,model.pose,model.posed);
+    r.update_mesh_vertices(*model.mesh,model.posed.data(),model.posed.size());
+    DrawInstance di;
+    di.mesh=model.mesh.get();
+    di.extra[3]=2.f; // skinned cloth and leather, with bind-space UVs
+    di.materials=&model.materials;
+    di.center=world.transform_point({0,1,0});
+    di.radius=1.5f;
+    di.cast_shadow=true;
+    di.visible=cam.frustum.sphere_visible(di.center,di.radius);
+    for (int j=0;j<3;++j) for (int k=0;k<4;++k) di.rows[4*j+k]=world.m[k][j];
+    r.submit(di);
+
+    auto detail=[&](int bone,Vec3 pos,Vec3 size,int mat) {
+        draw(cube,mat,Mat4::translation(pos)*joint(bone),size);
+    };
+    auto roll=[&](float x,float half,float radius,int mat) {
+        draw(log,mat,Mat4::trs({x,.12f,.205f},Quat::axis_angle({0,0,1},kPi*.5f),1)*joint(2),{radius,half,radius});
+    };
+    roll(0,.215f,.067f,Dark);
+    for (float s:{-1.f,1.f}) {
+        roll(s*.111f,.014f,.07f,Boot);
+        roll(s*.194f,.005f,.068f,Canvas);
+        detail(2,{s*.094f,-.092f,.31f},{.013f,.121f,.009f},Boot);
+        detail(2,{s*.094f,-.134f,.323f},{.021f,.018f,.004f},Brass);
+        detail(2,{s*.094f,-.134f,.328f},{.014f,.011f,.003f},Boot);
+        detail(2,{s*.094f,-.154f,.332f},{.008f,.032f,.002f},Canvas);
+        detail(4,{s*.037f,.091f,-.101f},{.014f,.005f,.005f},Hair);
+        detail(4,{s*.038f,.107f,-.109f},{.023f,.005f,.006f},Hair);
+    }
+    detail(2,{0,-.025f,-.145f},{.01f,.143f,.005f},Boot);
+    for (int i=0;i<4;++i) detail(2,{0,-.13f+i*.072f,-.152f},{.006f,.006f,.003f},Brass);
+    draw(ball,Skin,Mat4::translation({0,.063f,-.112f})*joint(4),{.012f,.023f,.014f});
+    // Stitched binding on the rear flap and a folded seam down the hood.
+    for (int i=-6;i<=6;++i)
+        detail(2,{i*.018f,-.097f,.314f},{.005f,.0017f,.0018f},Trim);
+    for (int i=0;i<12;++i) {
+        float t=i/11.f;
+        detail(4,{0,.009f+t*.16f,.137f-.029f*t*t},{.003f,.007f,.003f},Dark);
     }
 }
 

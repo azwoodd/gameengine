@@ -33,14 +33,14 @@ play::Uuid Expedition::Ids::make(std::uint64_t, std::int64_t) {
 Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const forge::HeightSource& g,
                        forge::LocalFrame f, std::uint64_t seed, const fs::path& dir, const TripJson& doc)
     : physics(pw), nature(n), ground(g), frame(f), sim(rules(),{},ids),
-      survival({},[&]{
+      survival(play::SurvivalRules{.start_hour=0},[&]{
           play::Climate c;
           c.elevation_m=std::clamp(int(groundY(0,0)),-500,9000);
           c.southern=doc.at("pin")[0].get<double>()<0;
           return c;
       }(),seed,{{Berries,{0,15000,0,0},40},{Bandage,{20000,0,0,0},90},{Water,{0,0,25000,0},50}}) {
     for (int i=0;i<play::kWheelSlots;++i) wheel.assign(i,belt[i].id);
-    status=survival.snapshot();
+    setHour(8);
     const bool home = doc.at("terrain").at("generator")=="terrain.baked";
     boundary = home ? 800 : 1050;
     region = home ? "HOLME WOOD" : format("%.4f   %.4f",doc.at("pin")[0].get<double>(),doc.at("pin")[1].get<double>());
@@ -285,6 +285,17 @@ std::int64_t Expedition::count(play::ItemId id) const {
     return id==Split || id==Compass || id==Plan || id==Survey; // reusable commands
 }
 
+// Only physical stock reaches the bar. Selection permissions for Q commands
+// (split, compass, shelter, survey) must never be interpreted as owned items.
+Expedition::Hotbar Expedition::hotbar() const {
+    Hotbar result{};
+    for (int i=0;i<play::kWheelSlots;++i) {
+        auto item=belt[i].id;
+        if (item==Timber || item==Bundles || (item>=Berries && item<=Water)) result[i]=count(item);
+    }
+    return result;
+}
+
 void Expedition::event(const SDL_Event& e, bool captured) {
     if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button==SDL_BUTTON_LEFT) {
         newCapture |= !captured;
@@ -311,6 +322,7 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
     newCapture=false;
     route.dx=route.dy=0;
     route.numbers=0;
+    route.active=true; // capture transitions withhold the click for one frame
     controlsActive=keys.active;
     bool bag=bool(keys.actions&play::kBag);
     bool closing=book && keys.active && ((bag && !bagDown) || keys.escape);
@@ -320,6 +332,12 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         if (!selection.open && !book && build) toggle=true;
         in.toggle_cursor=in.escape=false;
     } else if (keys.escape) keys.active=false;
+    // Blank number keys cannot silently equip a command. 0 always frees the hands.
+    if (keys.numbers && !selection.open && !keys.wheel) {
+        auto stockNow=hotbar();
+        for (int i=0;i<play::kWheelSlots;++i)
+            if (!stockNow[i] && belt[i].id!=Hands) keys.numbers&=~(1u<<i);
+    }
     selection=wheel.update(keys,[this](auto item){return count(item);});
     if (closing) book=false;
     if (!selection.look || selection.open || keys.menu || !keys.active) in.look_x=in.look_y=0;
@@ -335,6 +353,18 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
     }
     if (selection.outcome==Refused) notify("None in your pack");
     if (selection.outcome==RanOut) notify("Out of stock");
+}
+
+// Both --time and the existing route command change the survival clock itself.
+void Expedition::setHour(double hour) {
+    require(std::isfinite(hour),"Non-finite expedition hour");
+    auto state=survival.state();
+    constexpr std::int64_t dayTicks=86400*play::kSurvivalHz;
+    const double h=std::fmod(hour,24.);
+    state.elapsed=state.elapsed/dayTicks*dayTicks+std::llround((h<0?h+24:h)*3600*play::kSurvivalHz);
+    std::string err;
+    if (!survival.restore(state,err)) throw DataError(err);
+    status=survival.snapshot();
 }
 
 void Expedition::needs(Game& game, bool use) {
@@ -365,6 +395,9 @@ void Expedition::needs(Game& game, bool use) {
 
 void Expedition::atmosphere(Lighting& l) const {
     float cloud=status.weather.cloud_pct*.01f, rain=status.weather.rain_pct*.01f;
+    l.expedition=true;
+    nature.windTime=float(now%216000)/60.f;
+    nature.windStrength=.5f+.6f*cloud+.8f*rain;
     l.wetness=std::max(l.wetness,rain);
     l.sun_intensity*=1-.48f*cloud-.23f*rain;
     l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.55f*cloud);
@@ -377,7 +410,10 @@ void Expedition::tick(Game& game) {
     if (!game.spawned() || game.travelling() || game.possession()!=Possession::OnFoot) return;
     auto& ch = game.character();
     ++now;
-    if (press&play::kBag) book=true;
+    if (press&play::kBag) {
+        book=true;
+        press=down=0;
+    }
     const bool use=(press&play::kUse) && !book && !build;
     held=!book && !build && selection.held==Hands && (down&play::kUse);
     place |= build && (press&play::kUse);
@@ -438,6 +474,7 @@ void Expedition::tick(Game& game) {
     }
     if (!build && held && ch.grounded() && now-lastSwing>=30) {
         lastSwing = now;
+        ++swings;
         cmds.push_back({play::CmdKind::Swing,now,1,++serial});
     }
     if ((build || !ch.grounded() || selection.open || !controlsActive || book || selection.held!=Hands) && sim.pending_swings())
@@ -482,8 +519,8 @@ TripJson Expedition::report() const {
         falling += tree.state==play::TreeState::Falling;
         cleared += tree.state==play::TreeState::Cleared;
     }
-    return {{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",serial},
-            {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"provisions",provisions},
+    return {{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",swings},
+            {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"hotbar",hotbar()},
             {"down",down},{"falling",falling},{"cleared",cleared},{"stock_cm3",stock()},{"milled_cm3",milled},
             {"bundles",kits()},{"huts",huts.size()},{"aim",aim},{"live_bodies",trunks.size()},
             {"placement",why},{"save_failed",store.failed.load()},{"pending",store.pending()},
@@ -493,6 +530,10 @@ TripJson Expedition::report() const {
 // Test routes use the same tick commands as the keyboard. Move only the test
 // actor, without synthesizing events, bypassing stock checks or spawning trees.
 bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& results, bool& failed) {
+    if (cmd.starts_with("time ")) {
+        setHour(std::stod(cmd.substr(5)));
+        return true;
+    }
     if (!cmd.starts_with("camp ")) return false;
     auto op = cmd.substr(5);
     bool ok = true;
@@ -516,6 +557,7 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         }
     } else if (op=="hold") route.actions|=play::kUse;
     else if (op=="release") route.actions&=~play::kUse;
+    else if (op=="capture hold") { route.active=false; route.actions|=play::kUse; }
     else if (op=="wheel hold") { route.actions|=play::kUse; route.wheel=true; }
     else if (op=="wheel hands") { route.dx=-70; route.dy=-100; }
     else if (op=="wheel close") route.wheel=false;
