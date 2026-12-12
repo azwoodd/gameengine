@@ -2,6 +2,21 @@
 
 Exact measured values only. Heavy logs stay local (path + SHA-256); compact summaries here.
 
+## Expedition camp recovery | 2026-12-12
+
+Tested the actual CampStore against a synthetic stand. The probe compiles ExpeditionStore.cpp directly. Its SQLite commit hook exists only in the test process. No player data or renderer involved. The guarded parent launches a new probe per boundary with 25 s process and 8 s condition timeouts.
+
+- 18 abrupt child exits at six boundaries (fall, settle, gather, mill, shelter and a later 12-op batch), once queued, once in SQLite's commit hook and once after the writer reported durable. Every recovery matched the exact CBOR prefix. These windows do not simulate a physical device failure during sector writes.
+- Normal shutdown drained 12/12. A refused commit restored 9/12 and refused further work. With the first transaction stalled, the queue held 128 operations inclusive of the in-flight batch, refused 129 and then restored 128/128. A second exclusive writer was rejected. The 168-op case matched completely. Across these 22 opens the prefix histogram was {7:2, 8:3, 9:4, 10:3, 11:3, 12:2, 24:2, 36:1, 128:1, 168:1}. The verifier replayed each missing suffix once and rejected duplicate gathers without changing state.
+- Wrong identity, newer version, deleted middle row, deleted tail, altered payload, altered head, swapped sequence and damaged header all refused. A planted wrong row in the comparison itself failed the byte check.
+- 156 enqueues in batches of 12 measured 2.0 / 11.4 / 15.5 microseconds p50 / p95 / maximum. Median time from batch start to observed durability 201.5202 ms (max 204.7133 ms), shutdown with 12 queued 111.4478 ms. Pending state matters. This test does not prove recovery of player motion or compatibility across save schema changes.
+- `D:\WorldForge\logs\expedition-1212\camp-a.log` SHA-256 `78600F421096FECF99BD1391A92D4E23DCC3DC567F466C9CF84D4A8A77899BC0`. Probe `AD08D3383EBBFA75439F1E2B1DFEA90072BCFF9F065425B38B196D95F73CA35A`. Build and run exited 0.
+
+```powershell
+& $py -B scripts\guard.py --memory-mib 1140 --cpu-percent 23 --timeout 540 -- $cm --build --preset windows-runtime --target camp_probe --parallel 1
+& $py -B scripts\guard.py --memory-mib 760 --cpu-percent 23 --timeout 360 -- $py -I -B scripts\worldforge\check_camp.py
+```
+
 ## Expeditions, 2026-12-12 evening
 
 [Playable scope and save decision](EXPEDITION.md). Root `D:\WorldForge\logs\survival-1212`. Guard self-test and audit passed before and after. VS 18 x64 developer shell, Python 3.14, windows-runtime, one build worker. `build-e.log` links BobbinMill with exit 0 and peak job commit 1,144,946,688 B. Forge and pack tests both exited 0.

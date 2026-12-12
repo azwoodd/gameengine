@@ -85,3 +85,7 @@ target_link_libraries(worldforge_collision_bench PRIVATE bobbin_runtime bobbin_f
 add_executable(worldforge_pack_tests ../tests/native/worldforge_pack_tests.cpp app/WorldForgePack.cpp)
 target_link_libraries(worldforge_pack_tests PRIVATE bobbin_core bobbin_forge)
 add_test(NAME worldforge_pack_tests COMMAND worldforge_pack_tests "${CMAKE_BINARY_DIR}/worldforge_pack_tests.scratch")
+
+# Test the production writer in a dedicated process. SQLite hooks live only in the probe.
+add_executable(camp_probe ../tests/native/camp_probe.cpp app/ExpeditionStore.cpp)
+target_link_libraries(camp_probe PRIVATE bobbin_core forge_trees forge_sqlite3)
