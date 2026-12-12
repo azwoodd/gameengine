@@ -13,7 +13,7 @@ WorldInfo load_world_info(const fs::path& path) {
         auto j = nlohmann::json::parse(read_text(path, 1 << 20));
         w.origin_e = j.value("origin_e", 0.0);
         w.origin_n = j.value("origin_n", 0.0);
-        w.h0 = j.value("h0", nlohmann::json(0.0)).is_number() ? j["h0"].get<double>() : 0.0;
+        w.h0 = j.contains("h0") && j.at("h0").is_number() ? j.at("h0").get<double>() : 0.0;
         w.chunk_m = j.value("chunk_m", 250.0);
         w.crs = j.value("crs", std::string{});
         w.name = path.parent_path().filename().string();

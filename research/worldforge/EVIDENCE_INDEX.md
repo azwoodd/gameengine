@@ -2,6 +2,33 @@
 
 Exact measured values only. Heavy logs stay local (path + SHA-256); compact summaries here.
 
+## Expeditions, 2026-12-12 evening
+
+[Playable scope and save decision](EXPEDITION.md). Root `D:\WorldForge\logs\survival-1212`. Guard self-test and audit passed before and after. VS 18 x64 developer shell, Python 3.14, windows-runtime, one build worker. `build-e.log` links BobbinMill with exit 0 and peak job commit 1,144,946,688 B. Forge and pack tests both exited 0.
+
+| Evidence | SHA-256 | Result |
+|---|---|---|
+| forge-suite.log | `5A5ED941CA0BC455274040B4AD79551A8F45B3BBD28038228443F336049D995E` | 82 passed, 0 failed, elapsed 257.9296183 s |
+| earth-final.log | `3C505A3B0A816B954B572D3EF0404D48F7EE16A4BE8419AF03BF88D20ED75207` | 5 passed, includes network refusal, real local grid, offshore refusal and cached Swiss pair with network forbidden |
+| expedition-b.log | `87768FD5527C17F08E7A80F9950E1E52440E987E60E17C24EEFDB1377A99D8F7` | Headless integration across six processes. Fall, reopen, settle, gather twice, 728,663 cm³, 14 bundles, refusal, second tree, build, restore with 42 bundles plus 4,504 cm³. Truncated scratch DB refused with exit 6. |
+| hut-e.json | `008CD53E5B5463C7F3480FCAD76043C05981B70BEAE4F23ECBDF3F0B249865CB` | D3D11 reload, same tree hash 15052dd608b90b0e as play-d, 1 hut, 42 bundles, 4,504 cm³. Walked through entrance, final position (−7.0, 178.404327, −4.609841) m. |
+
+The first build exposed a C++ type-name collision fixed by naming the new class LandingGrid. The third route expected a second oak at spawn after the first had been cleared. The recording shows that no other nearby oak was available and the underfunded hut stayed unbuilt. The revised route walks the test forward from the original harvest site using an actor teleport, with no grants. An initial test assertion counted teleports as checks. The amended test compares the recorded camp checks only. The previous pilot started idle in a fresh headless copy with no camp database. D3D11 frames include `play-a.png`, `play-b.png`, `hut-e.png`, `district-final.png` and `alps-walk.png`. `atlas.png` shows the separate startup window. These are functional runs. No new backend comparison or performance acceptance is claimed.
+
+The N46 E007 pair totalled 41,843,318 bytes. The 46.5982, 7.9075 centre sample was 854,288 mm above the ellipsoid. A second offline bake compared equal byte for byte. `D:\WorldForge\caches\expedition-dem\Copernicus_DSM_COG_10_N46_00_E007_00_\source.json` records the hashes and acquisition times. No change to M2 field inputs, metrics or validation use.
+
+Reproduce from the existing WorldForge worktree, one guarded command at a time. Run the guard self-test and audit on their own. For the full offline Swiss check, load Bernese Alps once on this machine under D-31. The game test copies fresh immutable assets into its own disposable test directory.
+
+```powershell
+$py = "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe"
+$cm = (Get-Command cmake.exe).Source
+& $py -B scripts\guard.py --memory-mib 1140 --cpu-percent 18 --timeout 420 -- $cm --build --preset windows-runtime --target BobbinMill forge_tests worldforge_pack_tests --parallel 1
+$tmp = Join-Path 'D:\WorldForge\tests' ('exp-check-' + [guid]::NewGuid())
+& $py -B scripts\guard.py --memory-mib 920 --cpu-percent 18 --timeout 640 -- "$pwd\build\windows-runtime\engine\forge\forge_tests.exe" --golden tests\forge\golden\m1a_golden.txt --tmp $tmp
+& $py -B scripts\guard.py --memory-mib 620 --cpu-percent 18 --timeout 180 -- "$pwd\build\windows-runtime\engine\worldforge_pack_tests.exe" "$tmp-pack"
+& $py -B scripts\guard.py --memory-mib 900 --cpu-percent 18 --timeout 280 -- $py -I -B scripts\worldforge\check_expedition.py --game
+```
+
 ## Loweswater validation and nature pilot, 2026-12-12
 
 Use `D:\WorldForge\logs\loweswater-pilot-1212` for the logs below unless otherwise stated. Bracketed values are SHA-256 prefixes. See [validation](EA_GROUND_VALIDATION.md) and [visual plan](LOWESWATER_VISUAL_PLAN.md) for interpretation and reproduction.

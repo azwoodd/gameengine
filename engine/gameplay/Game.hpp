@@ -37,7 +37,7 @@ public:
     void activate(std::shared_ptr<const Revision> rev);
     void fixed_tick(float dt, const InputState& in);
     void frame(float dt, float alpha, const InputState& in, Camera& cam);
-    void render(Renderer& r, const Camera& cam, float alpha);
+    void render(Renderer& r, const Camera& cam, float alpha, bool external_player = false);
 
     // Possession and interaction.
     Possession possession() const { return possession_; }

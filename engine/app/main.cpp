@@ -5,6 +5,7 @@
 #include "app/Benchmark.hpp"
 #include "app/Diagnostics.hpp"
 #include "app/WorldForgeRuntime.hpp"
+#include "app/Expedition.hpp"
 #include "studio/Panel.hpp"
 #include "studio/Automation.hpp"
 #include "studio/StudioInbox.hpp"
@@ -777,7 +778,9 @@ int main(int argc, char** argv) {
     };
 
     ScriptRunner script;
-    if (wf) script.extra = [w = wf.get()](const std::string& a, double t, json& results, bool& failed) {
+    Expedition* trip = wf ? wf->expedition() : nullptr;
+    if (wf) script.extra = [w = wf.get(),trip,&game](const std::string& a, double t, json& results, bool& failed) {
+        if (trip && trip->action(game,a,t,results,failed)) return true;
         return w->script_action(a, t, results, failed);
     };
     if (!opt.script.empty()) {
@@ -883,6 +886,10 @@ int main(int argc, char** argv) {
             }
         }
         if (opt.studio) in.toggle_free_camera = false;
+        if (trip) {
+            in.quick_save = in.quick_load = in.toggle_free_camera = in.interact_pressed = false;
+            trip->input(input.mouse_captured() && !ui.visible, !script.steps.empty());
+        }
         if (inspecting) { in.quick_save = false; in.quick_load = false; }
         // Studio's editor: Escape clears the selection instead of grabbing the mouse (it still releases it).
         if (in.toggle_cursor && window && !(inspecting && in.escape && !input.mouse_captured()))
@@ -913,6 +920,7 @@ int main(int argc, char** argv) {
             tick_in.reset_vehicle = pending_edges.reset_vehicle;
             pending_edges.jump = pending_edges.interact_pressed = pending_edges.reset_vehicle = false;
             game.fixed_tick(float(tick), tick_in);
+            if (trip) trip->tick(game);
             if (world.revision() && (!opt.studio || studio_panel.play)) {
                 const bool* keys = SDL_GetKeyboardState(nullptr);
                 if (!scripts_loaded || (keys[SDL_SCANCODE_F7] && !reload_key)) {
@@ -1164,7 +1172,8 @@ int main(int argc, char** argv) {
                 studio_panel.geography.render(*renderer,cam,*world.revision(),store.root().parent_path());
             world.render(*renderer, cam);
             if (wf) wf->render(*renderer, cam);
-            game.render(*renderer, cam, alpha);
+            game.render(*renderer, cam, alpha, trip && game.animator().parts().size()==18);
+            if (trip) trip->draw(*renderer,cam,game,alpha);
             if (ui.physics_debug)
                 physics.debug_draw(inspecting ? cam.position : game.focus(), 60.f,  // Studio: around the inspection camera
                                    [&](const DVec3& a, const DVec3& b, std::uint32_t c) {
@@ -1178,7 +1187,8 @@ int main(int argc, char** argv) {
             const bool landscape = wf && wf->nature_active();
             if ((!opt.studio && !landscape) || ui.visible)
                 draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
-            if (wf && (!landscape || ui.visible || wf->brush_active())) wf->draw_ui();
+            if (trip && !ui.visible) trip->hud();
+            if (wf && !trip && (!landscape || ui.visible || wf->brush_active())) wf->draw_ui();
             studio_panel.gpu_ms = renderer->stats().gpu_frame_ms;
             if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured(), store.root());
             ImGui::Render();

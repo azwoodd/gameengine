@@ -1000,12 +1000,12 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
     }
 }
 
-void Game::render(Renderer& r, const Camera& cam, float alpha) {
+void Game::render(Renderer& r, const Camera& cam, float alpha, bool external_player) {
     water_.render(r, cam);
     // An authored character without a seated clip would stand through the roof: hide it while driving.
     bool hide_driver = possession_ == Possession::Driving && vehicle() &&
                        (S().vehicle->def().hide_driver || !animator_.has_clip(MoveState::Seated));
-    if (spawned_ && unit_box_ && !hide_driver) {
+    if (spawned_ && unit_box_ && !hide_driver && !external_player) {
         DVec3 feet = lerp(character_->previous_position(), character_->position(), double(alpha));
         float yaw = character_->previous_yaw() + wrap_angle(character_->yaw() - character_->previous_yaw()) * alpha;
         Mat4 world = Mat4::trs(Vec3(feet - cam.position), Quat::yaw(yaw), 1.f);

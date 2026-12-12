@@ -163,6 +163,8 @@ public:
     using CommitFn = std::function<bool(const TreeOp&)>;
 
     TreeSim(const Rules& rules, std::vector<eco::TreeSite> sites, IdSource& ids);
+    // Register on approach or replay. Only the frame thread touches the simulation.
+    void include_site(const eco::TreeSite& s);
     void set_commit(CommitFn f) { commit_ = std::move(f); }
 
     // One fixed simulation tick, t strictly increasing. Accepts the commands delivered at t (any order:

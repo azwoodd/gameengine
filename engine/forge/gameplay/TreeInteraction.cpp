@@ -320,6 +320,10 @@ TreeSim::TreeSim(const Rules& rules, std::vector<eco::TreeSite> sites, IdSource&
     for (size_t k = 0; k < sites_.size(); ++k) site_index_[sites_[k].key()] = k;
 }
 
+void TreeSim::include_site(const eco::TreeSite& s) {
+    if (site_index_.emplace(s.key(), sites_.size()).second) sites_.push_back(s);
+}
+
 const eco::TreeSite* TreeSim::site(uint64_t key) const {
     auto it = site_index_.find(key);
     return it == site_index_.end() ? nullptr : &sites_[it->second];

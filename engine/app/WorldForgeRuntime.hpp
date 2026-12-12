@@ -24,6 +24,7 @@
 #include <string>
 
 namespace bm {
+class Expedition;
 
 class WorldForgeRuntime {
 public:
@@ -45,6 +46,7 @@ public:
     std::optional<double> take_player_lift();
     void render(Renderer& r, const Camera& cam);
     bool nature_active() const;
+    Expedition* expedition() const;
     bool brush_active() const;
     void draw_ui();  // ImGui window (inside NewFrame/Render)
     // Route actions starting with "wf". Returns false if the action is not a WorldForge action.

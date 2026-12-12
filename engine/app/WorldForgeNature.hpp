@@ -2,6 +2,7 @@
 
 #include "render/Renderer.hpp"
 #include "world/Revision.hpp"
+#include "forge/gameplay/TreeInteraction.hpp"
 
 namespace bm {
 
@@ -10,17 +11,23 @@ struct NatureSite {
     Vec3 local, up;
     float scale, yaw;
     std::uint32_t species;
+    std::uint64_t key = 0;
+    float girth = 1;
 };
 
 struct NatureTile {
     std::vector<NatureSite> plants;
     std::vector<NatureSite> understory;
+    std::vector<forge::eco::TreeSite> trees;
 };
 
 class WorldForgeNature {
 public:
     WorldForgeNature(Renderer* renderer, const fs::path& world, const std::string& pin, const std::string& pack,
-                     double latitude, double longitude);
+                     double latitude, double longitude, const forge::HeightSource* grid = nullptr);
+    const std::uint8_t* field(double x, double z) const;
+    const forge::play::TreeSim* sim = nullptr;
+    std::shared_ptr<GpuTexture> timber;
     void scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const;
     void draw(const NatureTile& tile, Renderer& r, const Camera& cam, DVec3 offset) const;
     void lake(Renderer& r, const Camera& cam) const;

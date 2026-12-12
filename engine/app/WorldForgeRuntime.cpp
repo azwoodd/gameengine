@@ -1,6 +1,7 @@
 #include "app/WorldForgeRuntime.hpp"
 #include "app/WorldForgePack.hpp"
 #include "app/WorldForgeNature.hpp"
+#include "app/Expedition.hpp"
 
 #include "core/Core.hpp"
 #include "forge/geo/Geodesy.hpp"
@@ -89,6 +90,7 @@ struct WorldForgeRuntime::Impl {
     std::vector<std::string> notices;           // provider attribution carried by the pack
     std::unique_ptr<forge::EditJournal> journal;
     std::unique_ptr<WorldForgeNature> nature;
+    std::unique_ptr<Expedition> trip;
     std::unique_ptr<forge::TileStreamer> streamer;
     forge::StreamConfig stream_cfg;
     std::shared_ptr<GpuMaterial> material;
@@ -309,6 +311,7 @@ std::shared_ptr<void> WorldForgeRuntime::Impl::build_payload(const forge::TileMe
     md.lods = {MeshLod{0.f, {IndexRange{0, std::uint32_t(m.indices.size())}}}};
     md.radius = std::sqrt(r2);
     if (nature) nature->scatter(out->nature, md, out->offset, forge::tile_key(m.tile));
+    if (trip) trip->scatter(out->nature,out->offset,m.tile);
     cd.indices = m.indices;
     cd.bounds = md.bounds;
     const auto t0 = Clock::now();
@@ -347,6 +350,7 @@ void WorldForgeRuntime::Impl::edit_progress(std::uint64_t key, std::uint64_t ver
 void WorldForgeRuntime::Impl::release(std::uint64_t key, bool count_removed) {
     auto it = tiles.find(key);
     if (it == tiles.end()) return;
+    if (trip) trip->detach(key);
     if (it->second.body != 0xffffffffu) physics->remove(it->second.body);
     if (it->second.mesh) gpu_bytes -= it->second.mesh->bytes;
     for (auto k : it->second.border_keys) {
@@ -393,6 +397,7 @@ void WorldForgeRuntime::Impl::apply_result(forge::TileResult& r) {
         nt.border_keys.push_back(k);
         touched_border.push_back(k);
     }
+    if (trip) trip->attach(r.key,nt.nature,nt.offset);
     tiles[r.key] = std::move(nt);
     ++uploads;
     applied_this_frame = true;
@@ -533,7 +538,9 @@ std::unique_ptr<WorldForgeRuntime> WorldForgeRuntime::open(const fs::path& dir, 
         d.world_json = json::parse(read_text(wj, 1 << 20));
         if (d.world_json.value("format", "") != "worldforge-world") throw std::runtime_error("not a worldforge-world file");
         // Synthetic worlds keep their M1b identity exactly. Baked worlds load only a pinned production pack.
-        WorldTerrain terrain = open_world_terrain(d.world_json, dir);
+        const bool trip = d.world_json.value("expedition",0)==1;
+        const bool grid = trip && d.world_json.at("terrain").at("generator")=="terrain.expedition";
+        WorldTerrain terrain = grid ? expedition_terrain(d.world_json,dir) : open_world_terrain(d.world_json, dir);
         d.seed = terrain.seed;
         d.base = std::move(terrain.base);
         d.template_digest = terrain.template_digest;
@@ -546,8 +553,13 @@ std::unique_ptr<WorldForgeRuntime> WorldForgeRuntime::open(const fs::path& dir, 
         d.lon_deg = d.world_json.at("anchor").at("lon_deg").get<double>();
         if (d.world_json.contains("nature")) {
             d.nature = std::make_unique<WorldForgeNature>(renderer,dir,d.world_json.at("nature").get<std::string>(),
-                                                         d.pack_sha256,d.lat_deg,d.lon_deg);
-            BM_INFO("worldforge: Loweswater nature pilot enabled, CC0 surfaces from Poly Haven");
+                                                         d.pack_sha256,d.lat_deg,d.lon_deg,grid ? d.base.get() : nullptr);
+            BM_INFO("worldforge: nature enabled, CC0 surfaces from Poly Haven");
+        }
+        if (trip) {
+            require(d.nature && !d.pack_sha256.empty() && d.world_json.at("save")=="saves/world.wfsave","missing expedition data");
+            auto frame = forge::LocalFrame::at_geodetic(forge::deg2rad(d.lat_deg),forge::deg2rad(d.lon_deg),0);
+            d.trip = std::make_unique<Expedition>(physics,renderer,*d.nature,*d.base,frame,d.seed,dir,d.world_json);
         }
     } catch (const std::exception& e) {
         err = "world.json: " + std::string(e.what());
@@ -638,7 +650,7 @@ void WorldForgeRuntime::update(const DVec3& focus, const Camera& cam, double fra
     auto& d = *d_;
     const auto t0 = Clock::now();
     d.clock_s += frame_dt;
-    d.brush_input(cam, frame_dt, mouse_captured, ui_wants_mouse);
+    if (!d.trip) d.brush_input(cam, frame_dt, mouse_captured, ui_wants_mouse);
     d.streamer->update(F(focus), d.journal->edits());
     for (auto key : d.streamer->take_unloads()) {
         d.staged.erase(key);
@@ -719,6 +731,7 @@ void WorldForgeRuntime::update(const DVec3& focus, const Camera& cam, double fra
 std::optional<double> WorldForgeRuntime::take_player_lift() { return std::exchange(d_->lift_y, std::nullopt); }
 
 bool WorldForgeRuntime::nature_active() const { return d_->nature != nullptr; }
+Expedition* WorldForgeRuntime::expedition() const { return d_->trip.get(); }
 bool WorldForgeRuntime::brush_active() const { return d_->brush_mode; }
 
 void WorldForgeRuntime::render(Renderer& r, const Camera& cam) {
@@ -790,6 +803,7 @@ bool WorldForgeRuntime::script_action(const std::string& action, double t, json&
     std::string cmd, what;
     ss >> cmd;
     if (cmd != "wf") return false;
+    if (d_->trip) return false;
     ss >> what;
     auto& d = *d_;
     auto expect = [&](bool ok, const json& detail) {
@@ -911,6 +925,7 @@ json WorldForgeRuntime::report() const {
     const auto js = d.journal->stats();
     const auto st = d.streamer->stats();
     return json{{"world", d.world_json.value("name", std::string())},
+                {"expedition", d.trip ? d.trip->report() : json(nullptr)},
                 {"nature_manifest_sha256", d.world_json.value("nature", std::string())},
                 {"anchor", {{"lat_deg", d.lat_deg}, {"lon_deg", d.lon_deg}}},
                 {"terrain", {{"template", d.template_digest}, {"pack_manifest_sha256", d.pack_sha256},
@@ -955,6 +970,7 @@ void WorldForgeRuntime::shutdown() {
     for (auto k : keys) d.release(k, false);
     d.materials.clear();
     d.material.reset();
+    d.trip.reset();
     d.nature.reset();
     d.journal.reset();
     if (d.journal_log) std::fclose(d.journal_log);

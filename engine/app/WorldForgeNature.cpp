@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 #include <stdexcept>
 
 namespace bm {
@@ -200,7 +201,7 @@ void require(bool valid) {
 }  // namespace
 
 WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, const std::string& pin,
-                                   const std::string& pack, double lat, double lon) {
+                                   const std::string& pack, double lat, double lon, const forge::HeightSource* grid) {
     auto base = fs::canonical(world)/"nature";
     auto read = [&](const std::string& file, const std::string& digest, std::size_t cap) {
         auto p = base/file;
@@ -210,8 +211,9 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
         return bytes;
     };
     auto manifest = nlohmann::json::parse(read("manifest.json",pin,65536));
-    require(pack == "c11b4e53095d02b6ddc0a379f0ee4a8e685e0b81ed10b6c4f7fd91f5cd5c73bd" &&
-            manifest.at("version") == 2 && manifest.at("pack") == pack &&
+    require((grid ? manifest.at("version") == 3 :
+            (pack == "c11b4e53095d02b6ddc0a379f0ee4a8e685e0b81ed10b6c4f7fd91f5cd5c73bd" &&
+             manifest.at("version") == 2)) && manifest.at("pack") == pack &&
             manifest.at("anchor") == nlohmann::json::array({lat,lon}));
     auto load = [&](const std::string& name, size_t size) {
         auto bytes = read(name,manifest.at("sha256").at(name).get<std::string>(),size);
@@ -258,6 +260,7 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
         return materials_.back().get();
     };
     auto leaf = plant[0];
+    timber = plant[1];
     auto bark = material({.63f,.47f,.34f},plant[1],false);
     auto stem = material({.13f,.24f,.036f});
     auto add = [&](MeshData mesh, std::vector<const GpuMaterial*> slots) {
@@ -274,6 +277,11 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
     add(groundcover(Fern),{material({.09f,.21f,.029f})});
     add(groundcover(Reeds),{material({.28f,.32f,.065f})});
 
+    Bytes elevation;
+    if (grid) {
+        elevation = read_file(world/"ground.i32",513*513*4);
+        require(elevation.size() == 513*513*4 && to_hex(sha256(elevation)) == pack);
+    }
     Geometry lake;
     lake.lod(0);
     // Clip the shoreline triangles to a continuous contour of the lake mask.
@@ -292,22 +300,37 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
         for (int i = 0; i < n; ++i) {
             auto p = dst[i];
             p.y = -(p.x*p.x + p.z*p.z)/12742000.f;
+            if (grid) {
+                double fx = 256+p.x/8., fz = 256+p.z/8.;
+                int x = std::min(511,int(fx)), z = std::min(511,int(fz));
+                auto h = [&](int k) {
+                    std::int32_t mm;
+                    std::memcpy(&mm, elevation.data()+4*k,4);
+                    return float(mm)*.001f;
+                };
+                int k = x+513*z;
+                float u = float(fx-x), v = float(fz-z);
+                p.y += (1-v)*((1-u)*h(k)+u*h(k+1))+v*((1-u)*h(k+513)+u*h(k+514))+.14f-174.448f;
+            }
             lake.vertex(p,Up,0,0);
         }
         lake.mesh.indices.insert(lake.mesh.indices.end(), {first,first+1,first+2});
         if (n == 4) lake.mesh.indices.insert(lake.mesh.indices.end(), {first,first+2,first+3});
     };
-    for (int z = 0; z < Side-1; ++z)
-        for (int x = 0; x < Side-1; ++x) {
+    int step = grid ? 4 : 1;
+    for (int z = 0; z < Side-1; z+=step)
+        for (int x = 0; x < Side-1; x+=step) {
             int i = (z*Side+x)*4+3;
-            if (habitat_[i]+habitat_[i+4]+habitat_[i+Side*4]+habitat_[i+Side*4+4] < 91) continue;
+            int dx = 4*step, dz = Side*dx;
+            if (habitat_[i]+habitat_[i+dx]+habitat_[i+dz]+habitat_[i+dz+dx] < 91) continue;
             float u = float(4*x)-Span*.5f, v = float(4*z)-Span*.5f;
-            Vec3 a{u,habitat_[i]-91.f,v}, b{u,habitat_[i+Side*4]-91.f,v+4};
-            Vec3 c{u+4,habitat_[i+Side*4+4]-91.f,v+4}, d{u+4,habitat_[i+4]-91.f,v};
+            Vec3 a{u,habitat_[i]-91.f,v}, b{u,habitat_[i+dz]-91.f,v+dx};
+            Vec3 c{u+dx,habitat_[i+dz+dx]-91.f,v+dx}, d{u+dx,habitat_[i+dx]-91.f,v};
             waterTriangle(a,b,c);
             waterTriangle(a,c,d);
-            require(lake.mesh.vertices.size() < 500000);
+            require(lake.mesh.vertices.size() < (grid ? 530000u : 500000u));
         }
+    if (grid && lake.mesh.indices.empty()) return;
     require(!lake.mesh.indices.empty());
     lake.slot(0);
     lake_ = renderer->create_mesh(lake.mesh,"Loweswater surface");
@@ -315,6 +338,11 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
     water_ = renderer->create_water_material(color);
 }
 
+
+const std::uint8_t* WorldForgeNature::field(double x, double z) const {
+    int i = std::clamp(int(std::round(x/4))+512,0,1024), j = std::clamp(int(std::round(z/4))+512,0,1024);
+    return &habitat_[4*(i+Side*j)];
+}
 
 void WorldForgeNature::scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const {
     for (auto& v : ground.vertices) {
@@ -343,13 +371,13 @@ void WorldForgeNature::scatter(NatureTile& tile, MeshData& ground, DVec3 offset,
             if (sample[3] > 90) continue;
             float size = .69f+.58f*rand(), angle = rand.angle();
             bool bank = sample[3] > 28;
-            if (!bank && rock < .47f && normal.y > .78f && x*x+z*z > 64 &&
+            if (!sim && !bank && rock < .47f && normal.y > .78f && x*x+z*z > 64 &&
                 rand() < (.009f+.146f*wood*wood)*(1-beach)) {
                 float species = rand();
                 unsigned id = species < .46f ? Oak : species < .74f ? Birch : species < .88f ? Hazel : Sapling;
                 float scale = size*(id == Hazel ? .46f : id == Sapling ? .31f : 1.f);
                 tile.plants.push_back({p,Up,scale,angle,id});
-            } else if (rand() < .018f+.26f*rock+.1f*beach) {
+            } else if ((!sim || x*x+z*z > 36) && rand() < .018f+.26f*rock+.1f*beach) {
                 tile.plants.push_back({p,normal,(.23f+1.92f*rock+.55f*beach)*size,angle,Boulder});
             }
             if (rand() < rock*.94f || normal.y < .68f) continue;
@@ -364,6 +392,7 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
     auto draw = [&](const NatureSite& s, float limit) {
         Vec3 p = origin+s.local;
         if (dot(p,p) > limit*limit) return;
+        if (s.key && sim && sim->state_of(s.key) != forge::play::TreeState::Standing) return;
         const auto& model = models_[s.species];
         const bool tree = s.species < Boulder;
         float dist = length(p);
@@ -381,9 +410,9 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
         di.lod = tree ? unsigned(dist > 39.f) + unsigned(dist > 105.f) : 0;
         Vec3 z = normalize(cross(radial(s.yaw),s.up)), x = cross(s.up,z);
         for (int k = 0; k < 3; ++k) {
-            di.rows[4*k] = x[k]*scale;
+            di.rows[4*k] = x[k]*scale*s.girth;
             di.rows[4*k+1] = s.up[k]*scale;
-            di.rows[4*k+2] = z[k]*scale;
+            di.rows[4*k+2] = z[k]*scale*s.girth;
             di.rows[4*k+3] = p[k];
         }
         r.submit(di);
@@ -394,6 +423,7 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
 }
 
 void WorldForgeNature::lake(Renderer& r, const Camera& cam) const {
+    if (!lake_) return;
     const auto& p = cam.position;
     // 120.5 m orthometric + 53.868 m median EGM2008 undulation + 8 cm render bias.
     const float rows[12] = {1,0,0,float(-p.x), 0,1,0,float(174.448-p.y), 0,0,1,float(-p.z)};

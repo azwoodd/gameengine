@@ -41,7 +41,8 @@ if(TARGET volk::volk_headers)
 endif()
 
 add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp app/WorldForgePack.cpp app/WorldForgeNature.cpp)  # WorldForge: opt-in (--worldforge)
-target_link_libraries(BobbinMill PRIVATE bobbin_runtime bobbin_forge)
+target_sources(BobbinMill PRIVATE app/Expedition.cpp app/ExpeditionArt.cpp app/ExpeditionStore.cpp)
+target_link_libraries(BobbinMill PRIVATE bobbin_runtime bobbin_forge forge_trees forge_sqlite3)
 # the six built-in window rooms, next to the executable
 add_custom_command(TARGET BobbinMill POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/../blender_addon/textures/window"

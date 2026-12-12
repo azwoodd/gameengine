@@ -1,6 +1,6 @@
 # WorldForge — current state
 
-**Next session** — see [Loweswater next stage](LOWESWATER_NEXT_STAGE.md). Claude's [nonvisual assignment](CLAUDE_NONVISUAL_HANDOFF.md) is a headless proof for tree identity, felling, gathering and recovery. Codex retains the visual work and Meshy character rig. This is a plan. The playable checkpoint remains `11967f3`.
+**Play the new expedition** using [play_survival.cmd](../../scripts/worldforge/play_survival.cmd). Read [controls, scope, save decision and verification](EXPEDITION.md). [Claude's tree results](CLAUDE_TREE_RESULTS.md) have been integrated into this opt-in mode. M2 accuracy and owner visual review remain open. Codex owns the character, art and gameplay integration. The earlier nature pilot below is still available.
 
 Start with the [ground comparison](EA_GROUND_VALIDATION.md) and [Loweswater visual plan](LOWESWATER_VISUAL_PLAN.md). [Claude's report](CODEX_HANDOFF_FROM_CLAUDE.md) describes the earlier two-tile bake. D-29 and D-30 cover the parallel visual pilot and EA acquisition.
 
