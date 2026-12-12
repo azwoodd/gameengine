@@ -151,6 +151,7 @@ class Command(unittest.TestCase):
                              timeout=120)
         self.assertEqual(run.returncode, 0, run.stderr[-400:])
         self.assertIn("--out", run.stdout)
+        self.assertIn("--south", run.stdout)
 
 
 class Notices(unittest.TestCase):
@@ -216,6 +217,49 @@ class CanopySamples(unittest.TestCase):
         self.assertEqual(share[0, 0], 0.)
         self.assertAlmostEqual(share[0, 1], .5)
         self.assertAlmostEqual(h[0, 1], np.arange(0, 5).mean()/10, places=4)
+
+    def south_tile(self, top, value=7.):
+        """A second tile of constant canopy, all valid, whose top edge is at y = top."""
+        import rasterio
+        from rasterio.transform import from_origin
+        kw = dict(driver="GTiff", width=200, height=200, count=1, crs=3857, transform=from_origin(self.x0, top, 1., 1.))
+        chm, msk = self.chm.with_name("south.tif"), self.chm.with_name("south.tif.msk")
+        with rasterio.open(chm, "w", dtype="float32", nodata=-1, **kw) as f:
+            f.write(np.full((200, 200), value, dtype=np.float32), 1)
+        with rasterio.open(msk, "w", dtype="uint8", **kw) as f:
+            f.write(np.full((200, 200), 255, dtype=np.uint8), 1)
+        return chm, msk
+
+    def test_second_tile_serves_points_outside_the_first(self):
+        extra = [self.south_tile(self.y0-200.)]
+        to_lonlat = lambda e, n: self.lonlat.transform(e, n)
+        # Cell 0 straddles the shared edge (5 sample rows in each tile); cell 1 lies in the south tile;
+        # cell 2 lies below both tiles.
+        east = np.full((3, 1), self.x0+20.)
+        north = np.array([[self.y0-200.], [self.y0-300.], [self.y0-420.]])
+        h, share = bg.canopy_samples(self.chm, self.msk, to_lonlat, east, north, step=10., sub=10,
+                                     mask_valid=(255,), extra=extra)
+        self.assertEqual(share[0, 0], 1.)
+        self.assertAlmostEqual(h[0, 0], (np.arange(15, 25).mean()/10+7.)/2, places=4)
+        self.assertEqual(share[1, 0], 1.)
+        self.assertAlmostEqual(h[1, 0], 7., places=4)
+        self.assertEqual(share[2, 0], 0.)
+        self.assertTrue(np.isnan(h[2, 0]))
+
+    def test_without_extra_tiles_the_south_stays_invalid(self):
+        self.south_tile(self.y0-200.)
+        to_lonlat = lambda e, n: self.lonlat.transform(e, n)
+        h, share = bg.canopy_samples(self.chm, self.msk, to_lonlat, np.array([[self.x0+20.]]),
+                                     np.array([[self.y0-300.]]), step=10., sub=10, mask_valid=(255,))
+        self.assertEqual(share[0, 0], 0.)
+
+    def test_overlapping_tiles_refused(self):
+        extra = [self.south_tile(self.y0-150.)]  # rows y0-150..y0-200 lie in both tiles
+        to_lonlat = lambda e, n: self.lonlat.transform(e, n)
+        east, north = np.array([[self.x0+20.]]), np.array([[self.y0-175.]])
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            bg.canopy_samples(self.chm, self.msk, to_lonlat, east, north, step=10., sub=10, mask_valid=(255,),
+                              extra=extra)
 
     def write_sidecar(self, width):
         """The real Meta/WRI .tif.msk: a GDAL mask sidecar with no CRS and no geotransform."""

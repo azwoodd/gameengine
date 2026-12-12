@@ -19,7 +19,7 @@ Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md)
 - **Reported failure:** streams. 23.1 % of model stream length is within 30 m of OS Open Rivers; the target is ≥ 90 %. See [Findings](#findings-that-need-a-decision).
 - **Provisional, owner to confirm:** the canopy quality-mask reading (`MASK_VALID = (0,)`, the inverse of GDAL's convention) and α = 0.504, which is uncalibrated until EA items 5 and 6 exist.
 - **Open data:**
-  - The D-28 southern objects (031311033) are authorised by the confirmed gap and transfer in slices; the bake does not use them yet (no mosaic).
+  - The D-28 southern objects (031311033) are authorised by the confirmed gap and transfer in slices. `bake_ground.py --south` will use them once all three are verified.
   - O1 (BGS 625k) is pinned, but two transfers timed out mid-way (network; nothing published).
   - EA items 5 and 6 await a decision on a cap-only download class.
 
@@ -36,9 +36,13 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
    - The msk (6.2 MB) has no resume.
    - Claude started this loop at 09:03 from its session scratchpad (`C:\Users\Work\AppData\Local\Temp\claude\s\037881515607\scratchpad\south_loop.ps1`). Creating `south_loop.pause` in that folder pauses it between slices. It may still be running: each slice holds the project lock for up to about 15 minutes, followed by a 120 s gap.
    - It moves at about 13 KB/s, roughly 6 hours for all three objects.
-3. **Use 031311033 in the bake.** This needs a mosaic in `bake_ground.canopy_samples`, which does not exist yet.
-   - Sample each point from whichever tile holds it, mask sidecar by pixel grid as now, with points in neither tile invalid.
-   - Add the second tile's keys to the verified inputs and the record, then re-bake twice and compare.
+3. **Use 031311033 in the bake.** Once all three southern objects are in the manifest, bake twice with `--south` into fresh folders and compare:
+   ```
+   python -B scripts\guard.py --timeout 1800 --memory-mib 2048 --cpu-percent 50 -- PYTHON -I -B tools\worldforge_bake\bake_ground.py --exe <abs>\build\windows\engine\forge\worldforge_lattice.exe --out D:\WorldForge\tests\m2-ground-south-A --south
+   ```
+   - The mosaic exists (`d2aa44f` onwards; see the commit table). Each point is read from the one tile that holds it, and overlap is refused.
+   - First inspect the southern mask the same way as the northern one, adding the 031311033 keys to `inspect_canopy.py`. Confirm that its values follow the same 0-is-valid pattern before trusting `MASK_VALID` for it.
+   - Then re-run the streams, worlds and views on the new pack, which will have a new digest.
    - Until then, southern woody cells are explicit UNKNOWN and keep the DSM.
    - In the play square that is only 5 cells: 78 play cells lack canopy samples, and the other 73 are not woody. Across the analysis window it is about 2,890 cells.
 4. **O1 check (validation only).** Open the GeoPackage read-only, list its layers and coverage over the analysis window, and check them against O1. Do not infer superficial deposits.
@@ -73,7 +77,8 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
 | `054b24d` | Item 4 inspected. The `.tif.msk` sidecar (no CRS, identity transform) is read through the canopy raster's pixel grid. `MASK_VALID = (0,)` (provisional) and `DATE_KEY = "acq_date"`. Fixed double-encoded © in two notices | check_bake_ground 16/16; whole M2 Python set 86/86 |
 | `3c08045` | `bake_ground.py` starts under `python -I`. The documented command had failed at import before writing anything | check_bake_ground 17/17 |
 | `7338d60` | Docs: real bake, worlds, views, streams; handoff | — |
-| this commit | Docs: O1 transfer stalls; D-28 loop started, official footprint recorded | — |
+| `d2aa44f` | Docs: O1 transfer stalls; D-28 loop started, official footprint recorded | — |
+| this commit | Two-tile canopy mosaic: `verified_inputs(south=True)`, `canopy_samples(extra=…)` with overlap refusal, `bake_ground.py --south` | check_bake_ground 20/20, check_loweswater 9/9; default bake re-run byte-identical to A; `--south` refuses while the objects are absent |
 
 ## Findings that need a decision
 

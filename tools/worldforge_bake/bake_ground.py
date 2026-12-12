@@ -1,5 +1,6 @@
 """WP4 ground bake driver (glue). See ground.py for the pack and canopy.py for the correction."""
 import argparse
+from contextlib import ExitStack
 from datetime import date
 import json
 from pathlib import Path
@@ -147,34 +148,59 @@ def spawn_candidates(slope_deg, eligible, wood, east, north, *, near_cells, limi
              "cells_from_wood": int(dist[rows[k], cols[k]])} for k in order[:limit]]
 
 
-def canopy_samples(chm_path, mask_path, to_lonlat, east, north, *, step, sub, mask_valid):
+def _open_tile(chm_path, mask_path, stack):
+    chm = stack.enter_context(rasterio.open(chm_path, driver="GTiff"))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", rasterio.errors.NotGeoreferencedWarning)
+        msk = stack.enter_context(rasterio.open(mask_path, driver="GTiff"))
+    same_size = (msk.width, msk.height) == (chm.width, chm.height)
+    # The provider's .tif.msk is a GDAL mask sidecar: no CRS, identity transform, pixel-aligned.
+    sidecar = msk.crs is None and msk.transform == Affine.identity()
+    if msk.count != 1 or not same_size or not (sidecar or (msk.crs == chm.crs and msk.transform == chm.transform)):
+        raise ValueError("quality mask grid differs from the canopy raster")
+    return chm, msk, (chm if sidecar else None)
+
+
+def _inside(src, lon, lat):
+    """Whether each WGS84 point falls in a pixel of src (the same rule as cover.sample_points)."""
+    x, y = (np.asarray(v, dtype=np.float64) for v in cover._to_source(src, np.ravel(lon), np.ravel(lat)))
+    t = src.transform
+    col, row = np.floor((x - t.c) / t.a), np.floor((y - t.f) / t.e)
+    return ((col >= 0) & (row >= 0) & (col < src.width) & (row < src.height)).reshape(np.shape(lon))
+
+
+def canopy_samples(chm_path, mask_path, to_lonlat, east, north, *, step, sub, mask_valid, extra=()):
     """Mean canopy height over valid samples and the valid share of each cell. A sample is valid when
     the canopy raster has data there and the same-grid quality mask holds one of mask_valid. Cells
     without any valid sample get NaN height and zero share (explicit unknown, never filled).
-    Sibling files are not auto-attached: the mask is applied here, explicitly. Points beyond the tile
-    are invalid samples (the D-28 southern gap stays explicit)."""
+    Sibling files are not auto-attached: the mask is applied here, explicitly. extra: further
+    (canopy, mask) tiles, such as the D-28 southern tile; each point is read from the one tile that
+    holds it, and tiles that both hold a point are refused. Points beyond every tile are invalid
+    samples (the southern gap stays explicit without the southern tile)."""
     east, north = np.asarray(east, dtype=np.float64), np.asarray(north, dtype=np.float64)
     height = np.full(east.shape, np.nan)
     share = np.zeros(east.shape)
-    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO"):
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", rasterio.errors.NotGeoreferencedWarning)
-            msk = rasterio.open(mask_path, driver="GTiff")
-        with rasterio.open(chm_path, driver="GTiff") as chm, msk:
-            same_size = (msk.width, msk.height) == (chm.width, chm.height)
-            # The provider's .tif.msk is a GDAL mask sidecar: no CRS, identity transform, pixel-aligned.
-            sidecar = msk.crs is None and msk.transform == Affine.identity()
-            if msk.count != 1 or not same_size or not (sidecar or (msk.crs == chm.crs and msk.transform == chm.transform)):
-                raise ValueError("quality mask grid differs from the canopy raster")
-            grid = chm if sidecar else None
-            for r in range(east.shape[0]):
-                pe, pn = cover.cell_points(east[r], north[r], step=step, sub=sub)
-                lon, lat = to_lonlat(pe, pn)
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO"), ExitStack() as stack:
+        tiles = [_open_tile(c, m, stack) for c, m in [(chm_path, mask_path), *extra]]
+        for r in range(east.shape[0]):
+            pe, pn = cover.cell_points(east[r], north[r], step=step, sub=sub)
+            lon, lat = to_lonlat(pe, pn)
+            total = np.zeros(np.shape(lon))
+            valid = np.zeros(np.shape(lon), dtype=bool)
+            held = np.zeros(np.shape(lon), dtype=bool)
+            for chm, msk, grid in tiles:
+                if len(tiles) > 1:
+                    inside = _inside(chm, lon, lat)
+                    if (held & inside).any():
+                        raise ValueError("canopy tiles overlap")
+                    held |= inside
                 values, ok = cover.sample_points(chm, lon, lat, outside="invalid")
                 flags, flag_ok = cover.sample_points(msk, lon, lat, outside="invalid", grid=grid)
                 values = values.astype(np.float64)
-                valid = ok & flag_ok & np.isin(flags, mask_valid) & np.isfinite(values)
-                height[r], share[r] = cover.mean_valid(np.where(valid, values, 0.), valid)
+                good = ok & flag_ok & np.isin(flags, mask_valid) & np.isfinite(values)
+                total = np.where(good, values, total)
+                valid |= good
+            height[r], share[r] = cover.mean_valid(np.where(valid, total, 0.), valid)
     return height, share
 
 
@@ -196,6 +222,8 @@ MASK_VALID = (0,)   # quality-mask values that mark a valid canopy pixel
 DATE_KEY = "acq_date"  # footprint property holding the imagery date (all 24 footprints, ISO dates)
 COVER_KEY = "3/ESA_WorldCover_10m_2021_v200_N54W006_Map.tif"
 CHM_KEY, MASK_KEY, DATES_KEY = "4/031311031.tif", "4/031311031.tif.msk", "4/031311031.geojson"
+# D-28 southern tile, used only with --south (all three objects verified like the rest of item 4).
+SOUTH_CHM_KEY, SOUTH_MASK_KEY, SOUTH_DATES_KEY = "4/031311033.tif", "4/031311033.tif.msk", "4/031311033.geojson"
 COVER_NOTICE = ("© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by "
                 "ESA WorldCover consortium (CC BY 4.0; Zanaga et al. 2022, doi:10.5281/zenodo.7254221)")
 CANOPY_NOTICE = ("Meta and World Resources Institute (WRI), 2024. High Resolution Canopy Height Maps. Source imagery "
@@ -229,14 +257,14 @@ def _rings(geometry):
     raise ValueError("imagery footprint must be a polygon")
 
 
-def run(out, exe, *, mask_valid, date_key):
+def run(out, exe, *, mask_valid, date_key, south=False):
     tr = lw.projection()
     root = lw.acquisition.ROOT
     out.mkdir()
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO",
                       GDAL_NUM_THREADS="1", GDAL_CACHEMAX=64*1024**2):
         surface, geoid, evidence = lw.load_sources(root, tr)
-        digests = lw.verified_inputs(root, {"3", "4"})
+        digests = lw.verified_inputs(root, {"3", "4"}, south=south)
         east, north = ground.analysis_centres()
         lon, lat = tr.transform(east, north, errcheck=True)
         dsm = surface.sample(lon, lat)
@@ -246,9 +274,14 @@ def run(out, exe, *, mask_valid, date_key):
         shares = ground.cover_shares(root/COVER_KEY, tr, east, north, sub=COVER_SUB)
         to_lonlat = lambda e, n: tr.transform(e, n, errcheck=True)
         to_bng = lambda x, y: tr.transform(x, y, direction=TransformDirection.INVERSE, errcheck=True)
+        extra = [(root/SOUTH_CHM_KEY, root/SOUTH_MASK_KEY)] if south else []
         chm_m, chm_valid = canopy_samples(root/CHM_KEY, root/MASK_KEY, to_lonlat, east, north,
-                                          step=STEP, sub=CHM_SUB, mask_valid=mask_valid)
-        feats, total = footprints(root/DATES_KEY, (lon.min()-.01, lon.max()+.01), (lat.min()-.01, lat.max()+.01))
+                                          step=STEP, sub=CHM_SUB, mask_valid=mask_valid, extra=extra)
+        window = (lon.min()-.01, lon.max()+.01), (lat.min()-.01, lat.max()+.01)
+        feats, total = footprints(root/DATES_KEY, *window)
+        if south:
+            more, more_total = footprints(root/SOUTH_DATES_KEY, *window)
+            feats, total = feats+more, total+more_total
         y0, y1 = imagery_years(feats, to_bng, east, north, date_key=date_key)
         gap = date_gap(y0, y1, epoch=DEM_EPOCH, unknown=UNKNOWN_GAP)
         woody, open_ = alpha_masks(shares["tree"], shares["built"], shares["water"], chm_m, chm_valid)
@@ -300,6 +333,9 @@ def run(out, exe, *, mask_valid, date_key):
                          "imagery_date_property": date_key, "elevation_epoch_years": list(DEM_EPOCH),
                          "unknown_date_gap_years": UNKNOWN_GAP, "footprints_in_window": len(feats),
                          "footprints_in_file": total}
+        if south:  # recorded only for the two-tile bake, so the one-tile record stays byte-identical
+            canopy_inputs["canopy_tiles"] = [[CHM_KEY, MASK_KEY, DATES_KEY],
+                                             [SOUTH_CHM_KEY, SOUTH_MASK_KEY, SOUTH_DATES_KEY]]
         record = {"format": "worldforge-analysis", "version": 1, "purpose": "ground-analysis",
                   "inputs": dict(evidence, canopy=canopy_inputs), "crs": "EPSG:27700",
                   "transform_to_wgs84": tr.definition, "extent": [308000, 517000, 316400, 525400],
@@ -332,12 +368,14 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--exe", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--south", action="store_true",
+                    help="also use the verified D-28 southern canopy tile 031311033 (mask read the same way)")
     a = ap.parse_args()
     out = a.out.resolve()
     if out.exists() or not out.is_relative_to(Path(r"D:\WorldForge\tests").resolve(strict=True)):
         ap.error("use a fresh directory under D:\\WorldForge\\tests")
     if MASK_VALID is None or DATE_KEY is None:
         ap.error("inspect the verified item 4 mask and footprint files first; MASK_VALID and DATE_KEY are unset")
-    rep = run(out, a.exe, mask_valid=MASK_VALID, date_key=DATE_KEY)
+    rep = run(out, a.exe, mask_valid=MASK_VALID, date_key=DATE_KEY, south=a.south)
     print(json.dumps({k: rep[k] for k in ("pack_manifest_sha256", "pack_tiles", "analysis_manifest_sha256",
                                           "alpha")}, indent=1))

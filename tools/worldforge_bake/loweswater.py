@@ -64,10 +64,13 @@ def keys_for(exe, tr):
     return pack.rectangle([pack.locate(exe, lat, lon) for lon, lat in corners(tr, PLAY+BAND)])
 
 
-def verified_inputs(root, datasets):
-    """Accept only the exact production allowlist. Re-read bytes before opening any raster."""
+def verified_inputs(root, datasets, *, south=False):
+    """Accept only the exact production allowlist. Re-read bytes before opening any raster.
+    south=True also requires the D-28 southern canopy objects (dataset 4), verified the same way."""
     if not set(datasets) <= {"1", "2", "3", "4"}:
         raise ValueError("validation or unapproved input")
+    if south and "4" not in datasets:
+        raise ValueError("the southern canopy objects belong to dataset 4")
     root = root.resolve(strict=True)
     manifest = root/"manifest.json"
     if manifest.is_symlink() or manifest.stat().st_size > 1024**2:
@@ -76,7 +79,8 @@ def verified_inputs(root, datasets):
     if record.get("version") != 1:
         raise ValueError("unknown acquisition version")
     hashes = {}
-    for spec in acquisition.sources():
+    specs = list(acquisition.sources()) + (list(acquisition.southern_sources()) if south else [])
+    for spec in specs:
         if spec.dataset not in datasets:
             continue
         path = root/spec.key

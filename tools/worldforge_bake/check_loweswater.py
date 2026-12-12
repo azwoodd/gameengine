@@ -113,6 +113,31 @@ class Region(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "digest"):
                 lw.verified_inputs(self.root, {"1"})
 
+    def test_southern_objects_verified_only_on_request(self):
+        raw = b"II*\0canopy"
+        north = lw.acquisition.Source("4", "https://example.invalid/031311031.tif", len(raw), "tiff")
+        south = lw.acquisition.Source("4", "https://example.invalid/031311033.tif", len(raw), "tiff")
+        files = {}
+        for src in (north, south):
+            path = self.root/src.key
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(raw)
+            files[src.key] = dict(role="production", url=src.url, bytes=len(raw), dataset="4",
+                                  sha256=pack.digest(raw))
+        def save():
+            (self.root/"manifest.json").write_bytes(pack.encode({"version": 1, "files": files}))
+        save()
+        with patch.object(lw.acquisition, "sources", return_value=[north]), \
+                patch.object(lw.acquisition, "southern_sources", return_value=[south]):
+            self.assertEqual(set(lw.verified_inputs(self.root, {"4"})), {north.key})
+            self.assertEqual(set(lw.verified_inputs(self.root, {"4"}, south=True)), {north.key, south.key})
+            with self.assertRaisesRegex(ValueError, "south"):
+                lw.verified_inputs(self.root, {"1"}, south=True)
+            del files[south.key]
+            save()
+            with self.assertRaisesRegex(ValueError, "identity"):
+                lw.verified_inputs(self.root, {"4"}, south=True)
+
     def test_preview_repeat_and_seams(self):
         tr = lw.projection()
         h = self.raster("dem.tif", 101.125, lw.H)

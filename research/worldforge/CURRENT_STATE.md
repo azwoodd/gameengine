@@ -22,7 +22,7 @@
 1. Owner decisions, listed in the handoff's "Findings": the canopy mask reading, the stream target, a cap-only download class for EA items 5 and 6, and visual sign-off of the eight view frames.
 2. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md):
    1. finish the D-28 southern objects;
-   2. add a two-tile canopy mosaic, then re-bake twice and compare;
+   2. inspect the southern mask, then re-bake twice with `--south` (the mosaic exists) and compare;
    3. check O1 against its requirement (validation only);
    4. evaluate the relief-class criteria;
    5. compare against M1b settings.
