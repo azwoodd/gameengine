@@ -3,12 +3,14 @@ import argparse
 from datetime import date
 import json
 from pathlib import Path
+import warnings
 
 import numpy as np
 from pyproj.enums import TransformDirection
 import rasterio
 from rasterio import features as rfeatures
-from rasterio.transform import from_origin
+import rasterio.errors
+from rasterio.transform import Affine, from_origin
 from scipy import ndimage
 
 import analyse_loweswater as al
@@ -153,15 +155,21 @@ def canopy_samples(chm_path, mask_path, to_lonlat, east, north, *, step, sub, ma
     height = np.full(east.shape, np.nan)
     share = np.zeros(east.shape)
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO"):
-        with rasterio.open(chm_path, driver="GTiff") as chm, rasterio.open(mask_path, driver="GTiff") as msk:
-            if (msk.count != 1 or msk.crs != chm.crs or msk.transform != chm.transform or
-                    (msk.width, msk.height) != (chm.width, chm.height)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", rasterio.errors.NotGeoreferencedWarning)
+            msk = rasterio.open(mask_path, driver="GTiff")
+        with rasterio.open(chm_path, driver="GTiff") as chm, msk:
+            same_size = (msk.width, msk.height) == (chm.width, chm.height)
+            # The provider's .tif.msk is a GDAL mask sidecar: no CRS, identity transform, pixel-aligned.
+            sidecar = msk.crs is None and msk.transform == Affine.identity()
+            if msk.count != 1 or not same_size or not (sidecar or (msk.crs == chm.crs and msk.transform == chm.transform)):
                 raise ValueError("quality mask grid differs from the canopy raster")
+            grid = chm if sidecar else None
             for r in range(east.shape[0]):
                 pe, pn = cover.cell_points(east[r], north[r], step=step, sub=sub)
                 lon, lat = to_lonlat(pe, pn)
                 values, ok = cover.sample_points(chm, lon, lat, outside="invalid")
-                flags, flag_ok = cover.sample_points(msk, lon, lat, outside="invalid")
+                flags, flag_ok = cover.sample_points(msk, lon, lat, outside="invalid", grid=grid)
                 values = values.astype(np.float64)
                 valid = ok & flag_ok & np.isin(flags, mask_valid) & np.isfinite(values)
                 height[r], share[r] = cover.mean_valid(np.where(valid, values, 0.), valid)
@@ -177,15 +185,19 @@ DEM_EPOCH = (2011., 2015.)  # TanDEM-X acquisition years behind GLO-30 (Copernic
 COVER_SUB = 6               # 5 m samples of the 10 m WorldCover inside each 30 m cell
 CHM_SUB = 15                # 2 m samples of the ~1.2 m canopy raster inside each 30 m cell
 UNKNOWN_GAP = 99.
-# Set from the verified item 4 files (see the 2026-12-12 inspection in EVIDENCE_INDEX), never guessed.
-MASK_VALID = None   # quality-mask values that mark a valid canopy pixel
-DATE_KEY = None     # footprint property holding the imagery date
+# Set from the verified item 4 files (inspect_canopy.py, 2026-12-12, see EVIDENCE_INDEX), never guessed.
+# The .tif.msk is a GDAL per-dataset mask sidecar (INTERNAL_MASK_FLAGS_1=2), but its values are the
+# inverse of GDAL's 255-is-valid convention: 0 covers 99.86 % of the tile and every pixel of the
+# in-tile analysis window, holding real canopy (Holme Wood p90 19 m); 255 marks 14 patches (~290 ha,
+# none in the window) of zero canopy. The provider documents no meaning. Provisional: owner to confirm.
+MASK_VALID = (0,)   # quality-mask values that mark a valid canopy pixel
+DATE_KEY = "acq_date"  # footprint property holding the imagery date (all 24 footprints, ISO dates)
 COVER_KEY = "3/ESA_WorldCover_10m_2021_v200_N54W006_Map.tif"
 CHM_KEY, MASK_KEY, DATES_KEY = "4/031311031.tif", "4/031311031.tif.msk", "4/031311031.geojson"
-COVER_NOTICE = ("Â© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by "
+COVER_NOTICE = ("© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by "
                 "ESA WorldCover consortium (CC BY 4.0; Zanaga et al. 2022, doi:10.5281/zenodo.7254221)")
 CANOPY_NOTICE = ("Meta and World Resources Institute (WRI), 2024. High Resolution Canopy Height Maps. Source imagery "
-                 "for CHM Â© 2016 Maxar. Tolan et al. 2024, Remote Sensing of Environment (CC BY 4.0)")
+                 "for CHM © 2016 Maxar. Tolan et al. 2024, Remote Sensing of Environment (CC BY 4.0)")
 # Holme Wood, Loweswater: Old Cumbria Gazetteer NY 1215 2127 (NY 125 215 at 1 km). Seed only; the wood
 # itself is the WorldCover tree cluster through the nearest tree cell, reported with its distance.
 HOLME_WOOD_BNG = (312150., 521270.)

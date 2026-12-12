@@ -143,6 +143,13 @@ class Spawn(unittest.TestCase):
         self.assertEqual(picks, bg.spawn_candidates(slope, eligible, wood, east, north, near_cells=(1, 3), limit=3))
 
 
+class Notices(unittest.TestCase):
+    def test_attribution_text_is_not_double_encoded(self):
+        for notice in (bg.COVER_NOTICE, bg.CANOPY_NOTICE):
+            self.assertIn("©", notice)
+            self.assertNotIn("Â", notice)
+
+
 class CanopySamples(unittest.TestCase):
     """A 1 m EPSG:3857 canopy raster with nodata, plus a same-grid quality mask."""
     def setUp(self):
@@ -199,6 +206,32 @@ class CanopySamples(unittest.TestCase):
         self.assertEqual(share[0, 0], 0.)
         self.assertAlmostEqual(share[0, 1], .5)
         self.assertAlmostEqual(h[0, 1], np.arange(0, 5).mean()/10, places=4)
+
+    def write_sidecar(self, width):
+        """The real Meta/WRI .tif.msk: a GDAL mask sidecar with no CRS and no geotransform."""
+        import warnings
+        import rasterio
+        msk = np.full((200, width), 255, dtype=np.uint8)
+        msk[:, 160:] = 0
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            with rasterio.open(self.msk, "w", driver="GTiff", width=width, height=200, count=1, dtype="uint8") as f:
+                f.write(msk, 1)
+
+    def test_ungeoreferenced_sidecar_mask_is_pixel_aligned(self):
+        self.write_sidecar(200)
+        east, north, to_lonlat = self.cells([self.x0+20., self.x0+160.])
+        h, share = bg.canopy_samples(self.chm, self.msk, to_lonlat, east, north, step=10., sub=10,
+                                     mask_valid=(255,))
+        self.assertEqual(share[0, 0], 1.)
+        self.assertAlmostEqual(share[0, 1], .5)
+        self.assertAlmostEqual(h[0, 1], np.arange(155, 160).mean()/10, places=4)
+
+    def test_ungeoreferenced_sidecar_of_other_size_refused(self):
+        self.write_sidecar(199)
+        east, north, to_lonlat = self.cells([self.x0+20.])
+        with self.assertRaisesRegex(ValueError, "mask"):
+            bg.canopy_samples(self.chm, self.msk, to_lonlat, east, north, step=10., sub=10, mask_valid=(255,))
 
     def test_mask_grid_must_match(self):
         import rasterio

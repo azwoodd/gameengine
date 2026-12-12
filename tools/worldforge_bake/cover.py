@@ -18,10 +18,15 @@ def _to_source(src, lon, lat):
     return mapper.transform(lon, lat, errcheck=True)
 
 
-def sample_points(src, lon, lat, *, band_rows=512, max_window=1 << 25, outside="error"):
+def sample_points(src, lon, lat, *, band_rows=512, max_window=1 << 25, outside="error", grid=None):
     """Value and validity of the containing pixel at each WGS84 point. By default all points must be
-    inside; with outside="invalid" a point beyond the raster is reported invalid (value 0)."""
-    t = src.transform
+    inside; with outside="invalid" a point beyond the raster is reported invalid (value 0).
+    grid: a reference raster whose CRS and transform locate the pixels, for an ungeoreferenced src of
+    exactly the same size (a GDAL .msk sidecar); values are still read from src."""
+    ref = src if grid is None else grid
+    if grid is not None and (grid.width, grid.height) != (src.width, src.height):
+        raise ValueError("grid reference differs in size from the sampled raster")
+    t = ref.transform
     if src.count != 1 or t.b != 0 or t.d != 0 or t.a <= 0 or t.e >= 0:
         raise ValueError("expected a single-band north-up raster")
     if band_rows < 1:
@@ -31,7 +36,7 @@ def sample_points(src, lon, lat, *, band_rows=512, max_window=1 << 25, outside="
     lon, lat = np.broadcast_arrays(np.asarray(lon, dtype=np.float64), np.asarray(lat, dtype=np.float64))
     if not (np.isfinite(lon).all() and np.isfinite(lat).all()):
         raise ValueError("points must be finite")
-    x, y = (np.asarray(v, dtype=np.float64) for v in _to_source(src, lon.ravel(), lat.ravel()))
+    x, y = (np.asarray(v, dtype=np.float64) for v in _to_source(ref, lon.ravel(), lat.ravel()))
     col = np.floor((x - t.c) / t.a).astype(np.int64)
     row = np.floor((y - t.f) / t.e).astype(np.int64)
     inside = (col >= 0) & (row >= 0) & (col < src.width) & (row < src.height)
