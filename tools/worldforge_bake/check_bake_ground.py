@@ -143,6 +143,16 @@ class Spawn(unittest.TestCase):
         self.assertEqual(picks, bg.spawn_candidates(slope, eligible, wood, east, north, near_cells=(1, 3), limit=3))
 
 
+class Command(unittest.TestCase):
+    def test_cli_starts_in_isolated_mode(self):
+        import subprocess
+        script = Path(__file__).resolve().parent/"bake_ground.py"
+        run = subprocess.run([sys.executable, "-I", "-B", str(script), "--help"], capture_output=True, text=True,
+                             timeout=120)
+        self.assertEqual(run.returncode, 0, run.stderr[-400:])
+        self.assertIn("--out", run.stdout)
+
+
 class Notices(unittest.TestCase):
     def test_attribution_text_is_not_double_encoded(self):
         for notice in (bg.COVER_NOTICE, bg.CANOPY_NOTICE):

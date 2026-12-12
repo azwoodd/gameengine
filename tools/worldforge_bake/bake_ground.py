@@ -3,8 +3,10 @@ import argparse
 from datetime import date
 import json
 from pathlib import Path
+import sys
 import warnings
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run as a script under python -I
 import numpy as np
 from pyproj.enums import TransformDirection
 import rasterio
