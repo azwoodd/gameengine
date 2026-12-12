@@ -101,3 +101,128 @@ The stand is a 250 m square centred on the (1, 1) corner of the chunk tile under
 All three were test-side and are fixed. No engine code needed changing.
 
 **Caveat (T-14):** the digests are bit-exact within one build. Foot points use the lattice's tangent warp, so another compiler could move a borderline exclusion decision. Keys and candidate coordinates are integer-only and portable.
+
+Commit: `9fe027e`.
+
+## Checkpoint 2: empty-hand interaction as a pure simulation
+
+Files:
+- [TreeInteraction.hpp](../../engine/forge/gameplay/TreeInteraction.hpp);
+- [Timber.hpp](../../engine/forge/gameplay/Timber.hpp);
+- [Uuid7.hpp](../../engine/forge/gameplay/Uuid7.hpp);
+- tests in [test_tree_interaction.cpp](../../tests/forge/test_tree_interaction.cpp).
+
+### Model
+
+- **Lifecycle.** A site goes Standing → Falling → Downed → Cleared. Downed and Cleared keep a stump; stump and root removal are left for later. An untouched site is Standing by definition and has no record.
+- **Ticks.** There is a fixed 60 Hz tick, and commands carry the tick they were issued on. Display rate never enters the simulation.
+- **Rules.** These are the editable test values (`Rules`):
+
+  | Rule | Value |
+  |---|---|
+  | Contacts to fell | 8 |
+  | Minimum interval between swing starts | 30 ticks (0.5 s) |
+  | Contact marker | 9 ticks after the swing starts |
+  | Stale after | 6 ticks |
+  | Reach, strike origin to trunk surface | 0.9 m |
+  | Strike origin | 1.3 m above the feet |
+  | Facing limit | ±60° |
+  | Gather reach | 2.5 m |
+  | Cut height | 0.3 m |
+  | Inventory | 12 slots |
+
+- **Targeting.**
+  - The trunk is finite: a cylinder of the base diameter from the root up the clear bole, along the tree's up axis.
+  - The target must be within reach and in front of the actor, with clear line of sight through an injected blocker distance.
+  - The nearest eligible trunk wins. Ties go to the smaller key.
+- **Swings.**
+  - A swing's target is chosen at the start. At the contact tick, *that* target is revalidated: still standing, still in reach, still in front, not blocked. A failure is a miss and is never transferred to another tree.
+  - These are refused: duplicate ids (at or below the actor's applied or session maximum), too-early, stale, future-dated and cancelled swings. Each swing id yields at most one contact.
+- **Felling.** The eighth contact is one `tree.fell` op: pivot at root + up × 0.3 m, direction away from the actor on the tree's tangent plane.
+  - If the actor stands on the axis, the direction falls back to the actor's facing, then to the site's body X.
+  - The event carries the source key, pivot, dimensions (on the record), direction and start tick.
+- **Settling.** A separate, idempotent command: a repeated or delayed settle is ignored, and there is never a second stem.
+  - It takes its pose from a fixture.
+  - It creates a stump id, a stem id and the timber pieces.
+- **Gathering.**
+  - It is a separate command with an increasing per-actor request id. Duplicate request ids are refused; this guard survives restarts.
+  - It moves as many pieces as fit. A full inventory is refused and the stock stays on the stem. Collecting while standing or falling is refused.
+  - When the stem is empty the site is Cleared, with the stump kept.
+  - The last punch awards nothing.
+- **Timber** is integer throughout. The stem is a cone from the cut to the tip, through the DBH at 1.3 m. It is cut into 2 m frustum pieces (minimum 0.5 m) up to a 70 mm top, with π as 355/113 and volumes in cm³. For every tree, total = recovered + remainder + waste exactly.
+- **Inventory items** keep species, piece dimensions, source site and piece id.
+- **Owned ids** (stump, stem, pieces) are UUIDv7 from an injected `IdSource`. Fixtures derive them from (site, kind, index), so a retry reproduces them; replays reuse the logged ids.
+- **Authority.**
+  - Each state change is an op: `tree.contact`, `tree.fell`, `tree.settle` or `tree.gather` (versioned binary, exact doubles).
+  - An op is offered to a commit callback first and applied only if it commits.
+  - `apply()` is the single transition for live play and replay, and it re-validates every op.
+- **Ordering.** Simultaneous commands are processed by (issue tick, actor, kind, id), and simultaneous contacts by (actor, swing). Delivery order therefore never changes the outcome.
+
+### Evidence
+
+Eleven tests cover:
+- **Targeting:** miss, behind the actor, range limit (in at an axis distance of 1.18 m, out at 1.20 m), the 50°/70° facing cases, blocking terrain, the finite trunk seen from 5 m up a bank, nearer tree, exact tie and crossing a tile edge.
+- **Swing rules and felling:** duplicate, too-early, stale, future-dated and cancelled swings; a missed hit not transferred; eight contacts to one fall; settle once; repeated, delayed or premature settle.
+- **Gathering:** too far, partial gather into a full inventory, duplicate request, a second actor taking the rest, then Cleared.
+- **No double pay:** simultaneous final hits and simultaneous gathers, in both delivery orders.
+- **Ops:** round trip, replay and refused invalid ops.
+- **Display rate:** the same pilot session at 30, 60 and 144 frames per second.
+
+The C++ timber cut matches an independent Python implementation (scratch `timber_ref.py`):
+
+| Stem (height, DBH) | Total cm³ | Pieces | Waste cm³ |
+|---|---|---|---|
+| 17 m, 500 mm | 1,232,747 | 7 | 7,998 |
+| 5.5 m, 120 mm | 29,819 | 2 | 3,215 |
+| 4 m, 80 mm | 11,508 | 1 | 3,133 |
+
+All 5,243 accepted stand sites balance exactly: 4,127 m³ of stem in 30,063 pieces.
+
+**Pilot fixture.** The oak nearest the stand centre is struck from the side away from its nearest neighbour, at the same tick schedule for 30, 60 and 144 fps.
+- The state hash is `0xf36c0c120d3743ec` at all three rates, with identical traces and equal recovered stock.
+- 8 pieces were recovered: 1,555,667 cm³ recovered and 8,080 cm³ waste.
+- Only the struck site has a record, so the neighbours are unchanged.
+- The trace has 24 events (`trees_pilot_trace_60fps.jsonl`, SHA-256 `c2100c2a70c4a0be6897f46a33496789caa8ebaac6e36b44fefb40a8dd05e762`). Each `v` is the contact count, the scheduled contact tick or the number of pieces:
+
+```
+{"t":10,"ev":"swing","actor":1,"ref":1,"site":"333ba98d390c5efe","v":19}
+{"t":19,"ev":"contact","actor":1,"ref":1,"site":"333ba98d390c5efe","v":1}
+{"t":40,"ev":"swing","actor":1,"ref":2,"site":"333ba98d390c5efe","v":49}
+{"t":49,"ev":"contact","actor":1,"ref":2,"site":"333ba98d390c5efe","v":2}
+{"t":70,"ev":"swing","actor":1,"ref":3,"site":"333ba98d390c5efe","v":79}
+{"t":79,"ev":"contact","actor":1,"ref":3,"site":"333ba98d390c5efe","v":3}
+{"t":95,"ev":"swing_refused","actor":1,"ref":4,"why":"too_early"}
+{"t":100,"ev":"swing_refused","actor":1,"ref":3,"why":"duplicate"}
+{"t":100,"ev":"swing","actor":1,"ref":4,"site":"333ba98d390c5efe","v":109}
+{"t":109,"ev":"contact","actor":1,"ref":4,"site":"333ba98d390c5efe","v":4}
+{"t":130,"ev":"swing","actor":1,"ref":5,"site":"333ba98d390c5efe","v":139}
+{"t":133,"ev":"cancel","actor":1,"ref":5,"site":"333ba98d390c5efe"}
+{"t":160,"ev":"swing","actor":1,"ref":6,"site":"333ba98d390c5efe","v":169}
+{"t":169,"ev":"contact","actor":1,"ref":6,"site":"333ba98d390c5efe","v":5}
+{"t":190,"ev":"swing","actor":1,"ref":7,"site":"333ba98d390c5efe","v":199}
+{"t":199,"ev":"contact","actor":1,"ref":7,"site":"333ba98d390c5efe","v":6}
+{"t":220,"ev":"swing","actor":1,"ref":8,"site":"333ba98d390c5efe","v":229}
+{"t":229,"ev":"contact","actor":1,"ref":8,"site":"333ba98d390c5efe","v":7}
+{"t":250,"ev":"swing","actor":1,"ref":9,"site":"333ba98d390c5efe","v":259}
+{"t":259,"ev":"contact","actor":1,"ref":9,"site":"333ba98d390c5efe","v":8}
+{"t":259,"ev":"fall","actor":1,"ref":9,"site":"333ba98d390c5efe","v":259}
+{"t":290,"ev":"settled","site":"333ba98d390c5efe","v":8}
+{"t":291,"ev":"settle_ignored","site":"333ba98d390c5efe","why":"already_settled"}
+{"t":310,"ev":"gathered","actor":1,"ref":1,"site":"333ba98d390c5efe","v":8}
+```
+
+**The tests can fail.** I planted three faults, each in a copy of `TreeInteraction.cpp`, and each was caught by the test aimed at it (`trees-c2-mutant-r` [4036cbcf]: 18 passed, 3 failed):
+- no revalidation at contact;
+- no duplicate-gather guard;
+- `apply` accepting a second settle.
+
+The source was then restored byte-identical.
+
+**Logs:**
+- build `trees-c2-b4` [87f74180];
+- focused run `trees-c2-r1` [3a01f067], 21/21 tree tests;
+- **complete native forge suite `trees-c2-full2` [2c036a75]: 76 passed, 0 failed** (241 s).
+
+**Failure on the way:** `trees-c2-full` [a0211e6c] still ran the mutant object, because restoring the file with `Copy-Item` kept its older timestamp and Ninja did not recompile it. I touched the file, it recompiled, and the suite passed.
+
+**Not covered** (left to Codex's live integration): collision and Jolt bodies for falling stems, animation contact markers, input priority, sound, and visible motion. The settle pose comes from a fixture.

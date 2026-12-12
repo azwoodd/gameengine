@@ -40,6 +40,7 @@ endif()
 # runtime, launchers and every playable build are unchanged.
 add_library(forge_trees STATIC
   ecology/NaturalSite.cpp ecology/TreeStand.cpp
+  gameplay/Uuid7.cpp gameplay/Timber.cpp gameplay/TreeInteraction.cpp
 )
 target_link_libraries(forge_trees PUBLIC bobbin_forge)
 if(MSVC)
@@ -56,6 +57,7 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_store.cpp"
   "${WF_REPO}/tests/forge/test_runtime.cpp"
   "${WF_REPO}/tests/forge/test_tree_sites.cpp"
+  "${WF_REPO}/tests/forge/test_tree_interaction.cpp"
 )
 target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_sqlite3)  # tests craft hostile save files
 if(MSVC)
