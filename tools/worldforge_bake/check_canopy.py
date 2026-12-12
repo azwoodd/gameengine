@@ -122,5 +122,43 @@ class Canopy(unittest.TestCase):
             correct(**grid(), alpha=.5, params={**canopy.DEFAULTS, "surprise": 1})
 
 
+class Interpolation(unittest.TestCase):
+    """The 30 m correction grid reaches the lattice through cubic convolution, clamped to the local
+    4x4 data range so a woodland edge neither digs below open ground nor overshoots the canopy."""
+    E0, N0, STEP = 1000., 5000., 30.
+
+    def at(self, grid, e, n):
+        return canopy.interpolate_grid(grid, self.E0, self.N0, self.STEP, np.asarray(e, float), np.asarray(n, float))
+
+    def test_nodes_exact_and_planes_reproduced(self):
+        r, c = np.indices((12, 14))
+        plane = .1*c+.2*r+3.
+        np.testing.assert_allclose(self.at(plane, self.E0+5*30, self.N0-4*30), plane[4, 5])
+        rng = np.random.default_rng(3)
+        e = self.E0+rng.uniform(1*30, 12*30, 50)
+        n = self.N0-rng.uniform(1*30, 10*30, 50)
+        expected = .1*(e-self.E0)/30+.2*(self.N0-n)/30+3.
+        np.testing.assert_allclose(self.at(plane, e, n), expected, atol=1e-9)
+
+    def test_step_edge_never_goes_negative(self):
+        grid = np.zeros((10, 10))
+        grid[:, 5:] = 9.
+        e = self.E0+np.linspace(1.01*30, 7.99*30, 400)
+        values = self.at(grid, e, np.full(e.shape, self.N0-150.))
+        self.assertGreaterEqual(values.min(), 0.)
+        self.assertLessEqual(values.max(), 9.)
+        self.assertTrue((np.diff(values) >= -1e-12).all())  # monotone across a monotone edge
+
+    def test_outside_halo_or_nan_support_fails(self):
+        grid = np.zeros((8, 8))
+        with self.assertRaisesRegex(ValueError, "halo"):
+            self.at(grid, self.E0+10., self.N0-100.)
+        with self.assertRaisesRegex(ValueError, "halo"):
+            self.at(grid, self.E0+100., self.N0-6.5*30)
+        grid[3, 3] = np.nan
+        with self.assertRaisesRegex(ValueError, "support"):
+            self.at(grid, self.E0+3*30+5, self.N0-3*30-5)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

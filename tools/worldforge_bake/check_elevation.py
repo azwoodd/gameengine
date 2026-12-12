@@ -52,6 +52,16 @@ class Elevation(unittest.TestCase):
             with self.assertRaises(ValueError):
                 corrected_mm(n,h,self.xyz)
 
+    def test_ground_correction_before_rounding(self):
+        h = window(H, .003, lambda x, y: 100.0006+0*x)
+        n = window(N, .008, lambda x, y: 50.+0*x)
+        np.testing.assert_array_equal(corrected_mm(h, n, self.xyz), 150001)
+        lower = np.full(len(self.xyz), .0003)
+        np.testing.assert_array_equal(corrected_mm(h, n, self.xyz, lower_m=lower), 150000)
+        for bad in (-lower, lower[:-1], np.full(len(self.xyz), np.nan)):
+            with self.assertRaisesRegex(ValueError, "correction"):
+                corrected_mm(h, n, self.xyz, lower_m=bad)
+
     def test_halo_and_nodata(self):
         h = window(H, .003, lambda x,y: x+y)
         with self.assertRaisesRegex(ValueError, "halo"):

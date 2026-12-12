@@ -12,6 +12,7 @@ import rasterio
 from rasterio.transform import from_origin
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import ground
 import loweswater as lw
 import pack
 
@@ -153,6 +154,36 @@ class Region(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "shared"):
             pack.write_tiles(out, args.exe, keys, evaluate, {}, purpose="surface-preview")
         self.assertFalse((out/"manifest.json").exists())
+
+    def test_ground_pack_lowered_by_correction_and_repeatable(self):
+        tr = lw.projection()
+        h = self.raster("dem.tif", 101.125, lw.H)
+        tags = {"TYPE": "VERTICAL_OFFSET_GEOGRAPHIC_TO_VERTICAL",
+                "TIFFTAG_IMAGEDESCRIPTION": "WGS 84 to EGM2008 height"}
+        n = self.raster("geoid.tif", 49.25, lw.N, delta=.008, tags=tags)
+        lon, lat = tr.transform(lw.CENTRE[0]+1250, lw.CENTRE[1])
+        face, i, j = pack.tile_parts(pack.locate(args.exe, lat, lon))
+        keys = [pack.tile_id(face, i+dx, j+dy) for dx in (0, 1) for dy in (0, 1)]
+        grid = np.full((ground.CELLS, ground.CELLS), 2.)
+        evidence = {"fixture": True, "notices": ["Fixture notice"]}
+        record = {"alpha": .5, "alpha_status": "fixture"}
+        a, b = self.root/"g1", self.root/"g2"
+        sha = ground.write_ground(a, args.exe, tr, keys, h, n, grid, evidence, record)
+        self.assertEqual(sha, ground.write_ground(b, args.exe, tr, keys[::-1], h, n, grid, evidence, record))
+        for file in a.iterdir():
+            self.assertEqual(file.read_bytes(), (b/file.name).read_bytes())
+        manifest = json.loads((a/"manifest.json").read_bytes())
+        self.assertEqual(manifest["purpose"], "production")
+        canopy_record, = manifest["source"]["corrections"]
+        self.assertEqual((canopy_record["name"], canopy_record["alpha"]), ("canopy", .5))
+        self.assertEqual(canopy_record["grid"]["sha256"], pack.digest(grid.astype("<f8").tobytes()))
+        for name in manifest["tiles"]:
+            heights = np.fromfile(a/(name+".i32"), dtype="<i4")
+            np.testing.assert_array_equal(heights, np.full(pack.COUNT, 150375-2000))
+        for bad in (grid[:-1], -grid, np.full_like(grid, np.nan)):
+            with self.assertRaisesRegex(ValueError, "correction"):
+                ground.write_ground(self.root/"bad", args.exe, tr, keys, h, n, bad, evidence, record)
+        self.assertFalse((self.root/"bad").exists())
 
     def test_production_pack_needs_notices_and_corrections(self):
         """The runtime accepts only "production" packs. A plain DSM must never be labelled one."""

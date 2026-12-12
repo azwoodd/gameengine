@@ -61,12 +61,18 @@ class GeographicWindow:
         return out
 
 
-def corrected_mm(surface, geoid, xyz):
-    """Apply h=H+N once. No vertical adjustment is applied to an existing ellipsoid height."""
+def corrected_mm(surface, geoid, xyz, *, lower_m=None):
+    """Apply h=H+N once. No vertical adjustment is applied to an existing ellipsoid height.
+    An optional nonnegative ground correction (metres, per point) is subtracted before rounding."""
     if (surface.datum, geoid.datum) != ("EGM2008 orthometric m", "EGM2008 undulation m"):
         raise ValueError("incorrect height quantities")
     lon, lat = lon_lat(xyz)
     h = surface.sample(lon, lat) + geoid.sample(lon, lat)
+    if lower_m is not None:
+        lower = np.asarray(lower_m, dtype=np.float64)
+        if lower.shape != h.shape or not np.isfinite(lower).all() or (lower < 0).any():
+            raise ValueError("invalid ground correction")
+        h = h - lower
     mm = np.rint(h*1000)
     if not np.isfinite(mm).all() or np.any((mm < -(2**31)) | (mm >= 2**31)):
         raise ValueError("invalid millimetre heights")

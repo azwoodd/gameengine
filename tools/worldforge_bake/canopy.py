@@ -36,6 +36,33 @@ DEFAULTS = {
 }
 
 
+def interpolate_grid(grid, east0, north0, step, east, north):
+    """Cardinal cubic convolution of a north-up cell-centre grid (row 0 at north0, column 0 at east0),
+    clamped to the range of each point's 4x4 support. Exact at nodes and on planes; no new extremes."""
+    from elevation import _weights  # the same kernel the DSM uses
+    g = np.asarray(grid, dtype=np.float64)
+    if g.ndim != 2 or min(g.shape) < 4 or not step > 0:
+        raise ValueError("expected a 2-D grid of at least 4x4 cells and a positive step")
+    east, north = np.broadcast_arrays(np.asarray(east, dtype=np.float64), np.asarray(north, dtype=np.float64))
+    u, v = (east-east0)/step, (north0-north)/step
+    if not (np.isfinite(u).all() and np.isfinite(v).all()) or np.any(
+            (u < 1) | (u >= g.shape[1]-2) | (v < 1) | (v >= g.shape[0]-2)):
+        raise ValueError("incomplete interpolation halo")
+    i, j = np.floor(u).astype(np.int64), np.floor(v).astype(np.int64)
+    wx, wy = _weights(u-i), _weights(v-j)
+    out = np.zeros(u.shape)
+    lo = np.full(u.shape, np.inf)
+    hi = np.full(u.shape, -np.inf)
+    for y in range(4):
+        for x in range(4):
+            s = g[j+y-1, i+x-1]
+            out += s*wx[x]*wy[y]
+            lo, hi = np.minimum(lo, s), np.maximum(hi, s)
+    if not (np.isfinite(out).all() and np.isfinite(lo).all() and np.isfinite(hi).all()):
+        raise ValueError("nodata inside interpolation support")
+    return np.clip(out, lo, hi)
+
+
 def _fraction(name, a):
     if not (np.isfinite(a).all() and (a >= 0).all() and (a <= 1).all()):
         raise ValueError(f"{name} must be a finite fraction in [0, 1]")
