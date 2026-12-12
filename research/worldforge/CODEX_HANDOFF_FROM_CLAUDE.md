@@ -8,7 +8,7 @@ Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md)
 - **Done and tested:** the production pack reader and terrain pin in the runtime, the canopy correction pipeline, the bake driver, hydrology on corrected ground, stream validation and the Loweswater world and view runners. All were proven on a dry-run pack and on smoke bakes (real items 1–3, synthetic canopy).
 - **Blocked on data:** item 4 (Meta/WRI canopy 031311031) was still transferring in guarded slices at handoff, at 10–30 KB/s because the environment collector shares the line. No real canopy-corrected bake exists yet.
 - **Reported failure:** the stream target. On smoke ground, 15.3 % of model stream length is within 30 m of OS Open Rivers; the target is ≥ 90 %. See [Findings](#findings-that-need-a-decision).
-- **Still unresolved:** items 5 and 6 (EA LiDAR) and O1 (BGS). α stays provisional until 5 and 6 exist.
+- **Items 5 and 6 (EA LiDAR):** the public endpoints are resolved, but the ZIPs have no size, digest or resume, so acquisition awaits a decision. O1 (BGS) is unresolved. α stays provisional until 5 and 6 exist.
 
 ## Where to continue
 
@@ -81,14 +81,26 @@ Work in order. Recheck headroom first, and run one guarded job at a time. Python
 | 4 Meta/WRI 031311031 | transferring: tif 111.5 MB of 164.7 MB at 05:28; msk and geojson not started |
 | 7 OSGM15, 8 OSTN15, 9 OS Open Rivers | verified (validation) |
 | 4 south (031311033) | conditional on step 3 (D-28); pinned, not started |
-| 5, 6 EA LiDAR; O1 BGS 625k | unresolved |
+| 5, 6 EA LiDAR | endpoints resolved (public, no login); unsized, no resume; acquisition awaits a decision (see below) |
+| O1 BGS 625k | unresolved |
 
 ## Unresolved sources
 
-- **EA LiDAR Composite 2022 1 m (items 5 and 6).** No direct ZIP host is confirmed. The tile index on `environment.data.gov.uk/geoservices/.../ogc/features` gives `processed_relative_path` values such as `COMPOSITE_LIDAR\2022\Zip_Files\1m\DTM\LIDAR-DTM-1m-2022-NY12sw.zip`.
-  - Next step: record the survey portal's actual download request (host, path, size, headers) for NY12sw.
-  - If it needs a login, a non-public key, or a host outside `*.data.gov.uk` or `*.defra.gov.uk`, pause for Aaron.
-  - Sources: [EA DTM 1 m](https://environment.data.gov.uk/dataset/13787b9a-26a4-4775-8523-806d13af58fc), [EA first-return DSM 1 m](https://environment.data.gov.uk/dataset/9ba4d5ac-d596-445a-9056-dae3ddec0178).
+- **EA LiDAR Composite 2022 1 m (items 5 and 6): the endpoint is resolved; acquisition needs a decision.**
+  - **Where the URIs come from.** The survey portal's own client (read in the built-in browser, nothing downloaded) posts a GeoJSON polygon to `https://environment.data.gov.uk/tiles/collections/survey/search`. It needs no login or key. Each result carries an official `uri`.
+  - **The four URIs:**
+    - `https://environment.data.gov.uk/tiles/collections/survey/lidar_composite_dtm/2022/1/NY1020` (NY12sw DTM)
+    - `…/lidar_composite_first_return_dsm/2022/1/NY1020` (NY12sw first-return DSM)
+    - `…/lidar_composite_dtm/2022/1/NY1015` (NY11nw DTM)
+    - `…/lidar_composite_first_return_dsm/2022/1/NY1015` (NY11nw first-return DSM)
+  - **What the server returns** (guarded header probes, no body read; logs `m2-probe-ea`, `m2-probe-ea2`):
+    - HEAD gets 405. GET gets `200 application/zip` directly, with no redirect, and `Content-Disposition: attachment; filename="lidar_composite_dtm-2022-1-NY12sw.zip"` (and the like).
+    - Transfer is chunked, with **no Content-Length, ETag or MD5**. A `Range: bytes=0-0` request still gets 200, so **there is no resume**. The portal says the ZIPs are prepared on request.
+  - **Why it is blocked.** `fetch_m2_data.py` pins an exact size, plus ETag or MD5, before transfer. These objects cannot be pinned. Claude did not add a weaker mode, because that changes an integrity rule. Options for Aaron or Codex:
+    - **(a)** A narrowly scoped cap-only class for these four URIs: refuse anything over 110,000,000 bytes, require a valid ZIP whose member CRCs all pass (`zipfile.testzip`), and record SHA-256 and size on receipt.
+    - **(b)** Wait for a sized distribution.
+  - **Bandwidth.** Without resume, each ZIP must finish within one guard run (3,600 s maximum). That needs up to about 31 KB/s per ZIP. M2 transfers got 10–30 KB/s tonight while the environment collector was running.
+  - Sources: [EA DTM 1 m](https://environment.data.gov.uk/dataset/13787b9a-26a4-4775-8523-806d13af58fc), [EA first-return DSM 1 m](https://environment.data.gov.uk/dataset/9ba4d5ac-d596-445a-9056-dae3ddec0178) (OGL per the provider records).
 - **BGS 625k bedrock (O1).** `https://www.bgs.ac.uk/download/bgs-geology-625k-bedrock/` (`BGS_Geology_625k_bedrock_gpkg.zip`), 200 MB cap. Check the actual layers against O1; do not infer superficial deposits.
 
 ## Notes

@@ -24,6 +24,8 @@ Same machine. Every job ran under `scripts/guard.py` with one heavy job at a tim
 | Streams vs OS (smoke ground) | `5f52fc9` | **FAIL**: 15.3 % of 6,617 m model length within 30 m of OS (target ≥ 90 %); 34.3 % of 2,641 m OS within 30 m of the model; 32 % for catchments ≥ 1 km². Not tuned | `m2-smoke-streams-C` [9961ce67] |
 | Four-view runner on the smoke pack, D3D11 | `5f52fc9` | 4/4 screenshots; landed error ≤ 0.01 m; 0 holes. No water rendering yet, so the shore view shows flat ground. The car travels with the player | `m2-smoke-views-d3d11` [8f690b93] |
 
+EA Survey endpoints for items 5 and 6, header-only (no body read). Search `POST https://environment.data.gov.uk/tiles/collections/survey/search`, no login. Tiles NY1020 (NY12sw) and NY1015 (NY11nw), `lidar_composite_dtm` and `lidar_composite_first_return_dsm`, 2022, 1 m. GET gives 200 application/zip with no redirect; transfer is chunked with no Content-Length, ETag or MD5; HEAD gives 405; `Range` is ignored (200). Logs `m2-probe-ea` [64e6f852], `m2-probe-ea2` [8acae8a9].
+
 Item 4 (031311031: tif 164,740,478 B, msk 6,126,889 B, geojson 38,629,966 B) was still transferring in guarded 1,200 s slices at handoff. See CODEX_HANDOFF_FROM_CLAUDE.md.
 
 ## M2 live diagnostics at `82b3ed4`, 2026-12-12
