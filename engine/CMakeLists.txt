@@ -89,3 +89,7 @@ add_test(NAME worldforge_pack_tests COMMAND worldforge_pack_tests "${CMAKE_BINAR
 # Test the production writer in a dedicated process. SQLite hooks live only in the probe.
 add_executable(camp_probe ../tests/native/camp_probe.cpp app/ExpeditionStore.cpp)
 target_link_libraries(camp_probe PRIVATE bobbin_core forge_trees forge_sqlite3)
+
+# HUD bearings against the real CameraRig. Headless, no physics world or renderer.
+add_executable(map_probe ../tests/native/map_probe.cpp gameplay/CameraRig.cpp)
+target_link_libraries(map_probe PRIVATE bobbin_core forge_systems)
