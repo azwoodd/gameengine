@@ -38,9 +38,8 @@ MULTIPART = {
 }
 ROLES = {"1": "production", "2": "production", "3": "production", "4": "production",
          "7": "validation", "8": "validation", "9": "validation", "O1": "validation"}
-DEFERRED = {"5": "EA Survey DTM, NY12sw and NY11nw, 110 MB each: public URI resolved 2026-12-12 but served "
-                 "unsized (chunked, no ETag or MD5, Range ignored); awaits a decision on a cap-only class",
-            "6": "EA Survey first-return DSM, same tiles, caps and state as 5"}
+DEFERRED = {"5": "EA Survey DTM (validation only), use fetch_ea_validation.py for the approved unsized ZIPs",
+            "6": "EA Survey first-return DSM (validation only), use fetch_ea_validation.py"}
 # BGS Geology 625k GeoPackage (OGL), validation only (D-20). Download page
 # https://www.bgs.ac.uk/download/bgs-geology-625k-bedrock/ (created 2024-12-05). Served directly with no
 # redirect, ranges accepted, no ETag or MD5; the size is from Content-Range, 2026-12-12. The page's
@@ -345,7 +344,7 @@ def main():
     if args.recover_part and (not args.slice_seconds or args.object not in MULTIPART):
         parser.error("--recover-part requires --slice-seconds and a pinned multipart --object")
     deadline = time.monotonic()+args.slice_seconds if args.slice_seconds else None
-    print("Pending validation endpoints:", DEFERRED)
+    print("Separate validation endpoints:", DEFERRED)
     if args.south_if_needed and "4" not in args.datasets:
         parser.error("--south-if-needed requires dataset 4")
     if not args.fetch:
