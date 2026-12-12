@@ -20,7 +20,7 @@ Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md)
 - **Provisional, owner to confirm:** the canopy quality-mask reading (`MASK_VALID = (0,)`, the inverse of GDAL's convention) and α = 0.504, which is uncalibrated until EA items 5 and 6 exist.
 - **Open data:**
   - The D-28 southern objects (031311033) are authorised by the confirmed gap and transfer in slices; the bake does not use them yet (no mosaic).
-  - O1 (BGS 625k) is pinned. Its first transfer timed out mid-way (network, nothing published); Claude started a retry.
+  - O1 (BGS 625k) is pinned, but two transfers timed out mid-way (network; nothing published).
   - EA items 5 and 6 await a decision on a cap-only download class.
 
 ## Where to continue
@@ -34,14 +34,17 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
    ```
    - Each run re-verifies 031311031 and prints its footprint, then resumes the tif and geojson from `.partial`.
    - The msk (6.2 MB) has no resume.
-   - Claude's loop ran from its session scratchpad (`south_loop.ps1`). A file named `south_loop.pause` in that folder pauses it between slices.
+   - Claude started this loop at 09:03 from its session scratchpad (`C:\Users\Work\AppData\Local\Temp\claude\s\037881515607\scratchpad\south_loop.ps1`). Creating `south_loop.pause` in that folder pauses it between slices. It may still be running: each slice holds the project lock for up to about 15 minutes, followed by a 120 s gap.
+   - It moves at about 13 KB/s, roughly 6 hours for all three objects.
 3. **Use 031311033 in the bake.** This needs a mosaic in `bake_ground.canopy_samples`, which does not exist yet.
    - Sample each point from whichever tile holds it, mask sidecar by pixel grid as now, with points in neither tile invalid.
    - Add the second tile's keys to the verified inputs and the record, then re-bake twice and compare.
    - Until then, southern woody cells are explicit UNKNOWN and keep the DSM.
    - In the play square that is only 5 cells: 78 play cells lack canopy samples, and the other 73 are not woody. Across the analysis window it is about 2,890 cells.
 4. **O1 check (validation only).** Open the GeoPackage read-only, list its layers and coverage over the analysis window, and check them against O1. Do not infer superficial deposits.
-   - If `O1/BGS_Geology_625k_bedrock_gpkg.zip` is not yet in the manifest, fetch it first. There is no resume: one run must carry all 16.7 MB. Rerun on network errors:
+   - It is not downloaded yet. Two attempts stalled (read timeout after 721 s and after 181 s). There is no resume: one run must carry all 16.7 MB.
+   - BGS honours `Range` (206 with `Content-Range: bytes 0-0/16680428`) but sends no ETag. A resume would therefore need an integrity decision, such as a ZIP CRC check after a size-pinned resume.
+   - Otherwise rerun at a quieter time:
    ```
    python -B scripts\guard.py --timeout 3500 --memory-mib 384 --cpu-percent 18 -- PYTHON -I -B scripts\worldforge\fetch_m2_data.py --fetch --slice-seconds 3300 --datasets O1
    ```
@@ -69,7 +72,8 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
 | `0f77705` | O1 pinned: BGS Geology 625k bedrock GeoPackage, 16,680,428 B, role validation | acquisition 13/13 |
 | `054b24d` | Item 4 inspected. The `.tif.msk` sidecar (no CRS, identity transform) is read through the canopy raster's pixel grid. `MASK_VALID = (0,)` (provisional) and `DATE_KEY = "acq_date"`. Fixed double-encoded © in two notices | check_bake_ground 16/16; whole M2 Python set 86/86 |
 | `3c08045` | `bake_ground.py` starts under `python -I`. The documented command had failed at import before writing anything | check_bake_ground 17/17 |
-| this commit | Docs: real bake, worlds, views, streams; handoff | — |
+| `7338d60` | Docs: real bake, worlds, views, streams; handoff | — |
+| this commit | Docs: O1 transfer stalls; D-28 loop started, official footprint recorded | — |
 
 ## Findings that need a decision
 
@@ -96,10 +100,10 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
 |---|---|
 | 1 GLO-30, 2 EGM2008, 3 WorldCover | verified (production) |
 | 4 Meta/WRI 031311031 | verified (production): tif `259a39da…`, msk `43a8cc9c…`, geojson `9c784315…` |
-| 4 south (031311033), D-28 | gap confirmed: 73,502 of 176,400 analysis points and 240 of 10,000 play points lie south of the tile. Claude's loop transfers them after O1; check the manifest for the state |
+| 4 south (031311033), D-28 | gap confirmed: 73,502 of 176,400 analysis points and 240 of 10,000 play points lie south of the tile. The official footprint run agrees. Transfer started 09:03 in guarded 900 s slices; check the manifest for the state |
 | 7 OSGM15, 8 OSTN15, 9 OS Open Rivers | verified (validation) |
 | 5, 6 EA LiDAR | endpoints resolved (public, no login); unsized, no resume; awaits a decision (see below) |
-| O1 BGS 625k bedrock | pinned (`0f77705`), validation. First transfer timed out after 721 s (nothing published); retry started |
+| O1 BGS 625k bedrock | pinned (`0f77705`), validation. Two transfers stalled (read timeouts); nothing published |
 
 ## Unresolved sources
 
