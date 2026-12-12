@@ -31,6 +31,10 @@ MULTIPART = {
     "3/ESA_WorldCover_10m_2021_v200_N54W006_Map.tif": "868aecf9c2b731a6bb888747e6152080-5",
     "4/031311031.tif": "c1acf39c40d65e99dde8dc0d34befd66-20",
     "4/031311031.geojson": "f69c424bbdc8e2b7d11324b1d02f9b0e-5",
+    # D-28 southern objects, read by HEAD only on 2026-12-12 (no transfer). Used only if the actual
+    # 031311031 raster confirms a southern gap.
+    "4/031311033.tif": "1caf76e68c432f53cfcd0374c4fe8dc1-26",
+    "4/031311033.geojson": "d97ba94bcb8473b709fdb19ec4a6249c-5",
 }
 ROLES = {"1": "production", "2": "production", "3": "production", "4": "production",
          "7": "validation", "8": "validation", "9": "validation"}
@@ -43,7 +47,9 @@ OS_RIVERS = "https://api.os.uk/downloads/v1/products/OpenRivers/downloads?area=G
 # The signed query of the destination is temporary: never logged, printed or stored.
 REVIEWED_REDIRECTS = {OS_RIVERS: ("omseprd1stdstordownload.blob.core.windows.net",
                                   "/downloads/OpenRivers/2026-10/allGB/Geopackage/oprvrs_gpkg_gb.zip")}
-PROVIDER_MD5 = {"9/oprvrs_gpkg_gb.zip": "dd777b3f966fb814ae2352d9c2076cd4"}
+PROVIDER_MD5 = {"9/oprvrs_gpkg_gb.zip": "dd777b3f966fb814ae2352d9c2076cd4",
+                # Single-part S3 object: its ETag (HEAD, 2026-12-12) is the MD5 of the bytes.
+                "4/031311033.tif.msk": "dc127580d539ba21572502ca57c3cd61"}
 
 
 @dataclass(frozen=True)

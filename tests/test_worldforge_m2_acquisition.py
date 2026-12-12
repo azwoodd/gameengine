@@ -53,6 +53,14 @@ class Acquisition(unittest.TestCase):
                          ("omseprd1stdstordownload.blob.core.windows.net",
                           "/downloads/OpenRivers/2026-10/allGB/Geopackage/oprvrs_gpkg_gb.zip"))
 
+    def test_conditional_southern_objects_resume_with_pinned_tags(self):
+        south = {s.key: s for s in fetch.southern_sources()}
+        self.assertEqual(fetch.MULTIPART["4/031311033.tif"], "1caf76e68c432f53cfcd0374c4fe8dc1-26")
+        self.assertEqual(fetch.MULTIPART["4/031311033.geojson"], "d97ba94bcb8473b709fdb19ec4a6249c-5")
+        self.assertEqual(fetch.PROVIDER_MD5["4/031311033.tif.msk"], "dc127580d539ba21572502ca57c3cd61")
+        self.assertEqual(sum(s.size for s in south.values()), 257776506)
+        self.assertNotIn("4/031311033.tif", {s.key for s in fetch.sources()})  # still conditional only
+
     def test_reviewed_redirect_is_narrow_and_quiet(self):
         api = "https://api.example.invalid/downloads?area=GB&redirect"
         with patch.dict(fetch.REVIEWED_REDIRECTS, {api: ("blob.example.invalid", "/x/rivers.zip")}):

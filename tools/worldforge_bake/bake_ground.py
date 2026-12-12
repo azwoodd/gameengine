@@ -1,15 +1,22 @@
 """WP4 ground bake driver (glue). See ground.py for the pack and canopy.py for the correction."""
+import argparse
 from datetime import date
+import json
+from pathlib import Path
 
 import numpy as np
+from pyproj.enums import TransformDirection
 import rasterio
 from rasterio import features as rfeatures
 from rasterio.transform import from_origin
 from scipy import ndimage
 
+import analyse_loweswater as al
 import canopy
 import cover
 from drainage import drainage
+import ground
+import loweswater as lw
 
 STEP = 30.
 INITIATION = 90000.
@@ -157,3 +164,163 @@ def canopy_samples(chm_path, mask_path, to_lonlat, east, north, *, step, sub, ma
                 valid = ok & flag_ok & np.isin(flags, mask_valid) & np.isfinite(values)
                 height[r], share[r] = cover.mean_valid(np.where(valid, values, 0.), valid)
     return height, share
+
+
+# ---------------------------------------------------------------------------------------------
+# The bake. Run with guarded Python -I -B:
+#   python tools/worldforge_bake/bake_ground.py --exe <worldforge_lattice.exe> --out D:/WorldForge/tests/<new>
+# Writes <out>/pack (production height pack), <out>/analysis (30 m fields) and <out>/report.json.
+
+DEM_EPOCH = (2011., 2015.)  # TanDEM-X acquisition years behind GLO-30 (Copernicus DEM product handbook)
+COVER_SUB = 6               # 5 m samples of the 10 m WorldCover inside each 30 m cell
+CHM_SUB = 15                # 2 m samples of the ~1.2 m canopy raster inside each 30 m cell
+UNKNOWN_GAP = 99.
+# Set from the verified item 4 files (see the 2026-12-12 inspection in EVIDENCE_INDEX), never guessed.
+MASK_VALID = None   # quality-mask values that mark a valid canopy pixel
+DATE_KEY = None     # footprint property holding the imagery date
+COVER_KEY = "3/ESA_WorldCover_10m_2021_v200_N54W006_Map.tif"
+CHM_KEY, MASK_KEY, DATES_KEY = "4/031311031.tif", "4/031311031.tif.msk", "4/031311031.geojson"
+COVER_NOTICE = ("Â© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by "
+                "ESA WorldCover consortium (CC BY 4.0; Zanaga et al. 2022, doi:10.5281/zenodo.7254221)")
+CANOPY_NOTICE = ("Meta and World Resources Institute (WRI), 2024. High Resolution Canopy Height Maps. Source imagery "
+                 "for CHM Â© 2016 Maxar. Tolan et al. 2024, Remote Sensing of Environment (CC BY 4.0)")
+# Holme Wood, Loweswater: Old Cumbria Gazetteer NY 1215 2127 (NY 125 215 at 1 km). Seed only; the wood
+# itself is the WorldCover tree cluster through the nearest tree cell, reported with its distance.
+HOLME_WOOD_BNG = (312150., 521270.)
+ALPHA_STATUS = ("provisional: median edge estimate from the GLO-30 DSM itself (canopy.estimate_alpha); "
+                "not calibrated against EA DSM - DTM (items 5 and 6 unresolved)")
+
+
+def footprints(path, lon_range, lat_range):
+    """Imagery footprint features whose bounding box meets the window (lon/lat)."""
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    if doc.get("type") != "FeatureCollection":
+        raise ValueError("expected a GeoJSON FeatureCollection of imagery footprints")
+    keep = []
+    for f in doc["features"]:
+        pts = np.asarray([p for ring in _rings(f["geometry"]) for p in ring], dtype=np.float64)
+        if (pts[:, 0].max() >= lon_range[0] and pts[:, 0].min() <= lon_range[1] and
+                pts[:, 1].max() >= lat_range[0] and pts[:, 1].min() <= lat_range[1]):
+            keep.append(f)
+    return keep, len(doc["features"])
+
+
+def _rings(geometry):
+    if geometry["type"] == "Polygon":
+        return geometry["coordinates"]
+    if geometry["type"] == "MultiPolygon":
+        return [ring for poly in geometry["coordinates"] for ring in poly]
+    raise ValueError("imagery footprint must be a polygon")
+
+
+def run(out, exe, *, mask_valid, date_key):
+    tr = lw.projection()
+    root = lw.acquisition.ROOT
+    out.mkdir()
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO",
+                      GDAL_NUM_THREADS="1", GDAL_CACHEMAX=64*1024**2):
+        surface, geoid, evidence = lw.load_sources(root, tr)
+        digests = lw.verified_inputs(root, {"3", "4"})
+        east, north = ground.analysis_centres()
+        lon, lat = tr.transform(east, north, errcheck=True)
+        dsm = surface.sample(lon, lat)
+        undulation = geoid.sample(lon, lat)
+        wbm = al.nearest(root/next(k for k in evidence["sha256"] if k.endswith("_WBM.tif")), lon, lat)
+        play = (np.abs(east-lw.CENTRE[0]) <= lw.PLAY) & (np.abs(north-lw.CENTRE[1]) <= lw.PLAY)
+        shares = ground.cover_shares(root/COVER_KEY, tr, east, north, sub=COVER_SUB)
+        to_lonlat = lambda e, n: tr.transform(e, n, errcheck=True)
+        to_bng = lambda x, y: tr.transform(x, y, direction=TransformDirection.INVERSE, errcheck=True)
+        chm_m, chm_valid = canopy_samples(root/CHM_KEY, root/MASK_KEY, to_lonlat, east, north,
+                                          step=STEP, sub=CHM_SUB, mask_valid=mask_valid)
+        feats, total = footprints(root/DATES_KEY, (lon.min()-.01, lon.max()+.01), (lat.min()-.01, lat.max()+.01))
+        y0, y1 = imagery_years(feats, to_bng, east, north, date_key=date_key)
+        gap = date_gap(y0, y1, epoch=DEM_EPOCH, unknown=UNKNOWN_GAP)
+        woody, open_ = alpha_masks(shares["tree"], shares["built"], shares["water"], chm_m, chm_valid)
+        estimate = canopy.estimate_alpha(dsm, chm_m, woody, open_)
+        alpha = float(np.clip(estimate["alpha"], 0., 1.))
+        result, summary = canopy.correct(dsm, chm_m, chm_valid, shares["tree"], shares["built"], shares["water"],
+                                         gap, alpha=alpha)
+        fields, hydro = hydrology(result["ground_m"], wbm, play)
+
+        # Holme Wood: the WorldCover tree cluster through the tree cell nearest the gazetteer point.
+        d2 = (east-HOLME_WOOD_BNG[0])**2+(north-HOLME_WOOD_BNG[1])**2
+        d2 = np.where(shares["tree"] >= .5, d2, np.inf)
+        seed = np.unravel_index(int(np.argmin(d2)), d2.shape)
+        wood = woodland_component(shares["tree"], seed)
+        in_wood = lambda a: a[wood]
+        status = result["status"]
+        holme = {"seed_cell": [int(seed[0]), int(seed[1])], "seed_distance_m": float(np.sqrt(d2[seed])),
+                 "cells": int(wood.sum()), "area_ha": float(wood.sum()*STEP*STEP/1e4),
+                 "bng_bounds_m": [float(east[wood].min()), float(north[wood].min()),
+                                  float(east[wood].max()), float(north[wood].max())],
+                 "tree_share_mean": float(in_wood(shares["tree"]).mean()),
+                 "canopy_valid_share_mean": float(in_wood(chm_valid).mean()),
+                 "canopy_height_m_p10_p50_p90": np.nanpercentile(in_wood(chm_m), [10, 50, 90]).tolist()
+                 if np.isfinite(in_wood(chm_m)).any() else None,
+                 "imagery_years": sorted({round(float(v), 2) for v in in_wood(y0) if np.isfinite(v)} |
+                                         {round(float(v), 2) for v in in_wood(y1) if np.isfinite(v)}),
+                 "status_cells": {k: int((in_wood(status) == v).sum()) for k, v in
+                                  (("measured", canopy.MEASURED), ("corrected", canopy.CORRECTED),
+                                   ("unknown", canopy.UNKNOWN))},
+                 "correction_m_mean_corrected": float(in_wood(result["correction_m"])[in_wood(status) == canopy.CORRECTED].mean())
+                 if (in_wood(status) == canopy.CORRECTED).any() else 0.}
+
+        # Spawn: flattest measured land in the play area, 1-5 cells from the wood, off water and streams.
+        near_lake = ndimage.binary_dilation(fields["pilot_lake"] | (wbm != 0), iterations=3)
+        eligible = (play & (status == canopy.MEASURED) & ~near_lake & (fields["strahler"] == 0) &
+                    (shares["built"] == 0))
+        picks = spawn_candidates(fields["slope_deg"], eligible, wood, east, north, near_cells=(1, 5))
+        for p in picks:
+            p["lon"], p["lat"] = (float(v) for v in tr.transform(p["bng_e"], p["bng_n"], errcheck=True))
+
+        fields.update(dsm_orthometric_m=dsm, ground_orthometric_m=result["ground_m"], geoid_m=undulation,
+                      canopy_correction_m=result["correction_m"], canopy_status=status,
+                      canopy_unknown_reason=result["unknown_reason"], canopy_height_m=chm_m,
+                      canopy_valid_share=chm_valid, tree_share=shares["tree"], built_share=shares["built"],
+                      water_share=shares["water"], imagery_year_min=y0, imagery_year_max=y1,
+                      water_body_mask=wbm, play=play, holme_wood=wood)
+        canopy_inputs = {"sha256": digests, "cover_samples_per_cell": COVER_SUB**2,
+                         "canopy_samples_per_cell": CHM_SUB**2, "mask_valid_values": list(mask_valid),
+                         "imagery_date_property": date_key, "elevation_epoch_years": list(DEM_EPOCH),
+                         "unknown_date_gap_years": UNKNOWN_GAP, "footprints_in_window": len(feats),
+                         "footprints_in_file": total}
+        record = {"format": "worldforge-analysis", "version": 1, "purpose": "ground-analysis",
+                  "inputs": dict(evidence, canopy=canopy_inputs), "crs": "EPSG:27700",
+                  "transform_to_wgs84": tr.definition, "extent": [308000, 517000, 316400, 525400],
+                  "spacing_m": STEP, "play_centre": lw.CENTRE, "play_half_size_m": lw.PLAY,
+                  "layout": "row-major cell centres from NW, columns east, rows south",
+                  "routing": "priority flood on corrected ground, D8 clockwise from N=0, 255 outlet",
+                  "initiation_m2": INITIATION, "canopy": dict(summary, alpha_estimate=estimate, alpha_status=ALPHA_STATUS),
+                  "hydrology": hydro, "holme_wood": holme, "spawn_candidates": picks}
+        nodata = {"canopy_height_m": "NaN", "imagery_year_min": "NaN", "imagery_year_max": "NaN"}
+        analysis_sha = al.write_analysis(out/"analysis", fields, record, nodata=nodata)
+
+        notices = list(evidence["notices"])+[COVER_NOTICE, CANOPY_NOTICE]
+        pack_evidence = dict(evidence, notices=notices, sha256=dict(evidence["sha256"], **digests))
+        correction_record = {"alpha": alpha, "alpha_status": ALPHA_STATUS, "alpha_estimate": estimate,
+                             "parameters": summary["parameters"], "cells": summary["cells"],
+                             "unknown_reasons": summary["unknown_reasons"], "canopy_inputs": canopy_inputs,
+                             "analysis_manifest_sha256": analysis_sha}
+        keys = lw.keys_for(exe, tr)
+        pack_sha = ground.write_ground(out/"pack", exe, tr, keys, surface, geoid, result["correction_m"],
+                                       pack_evidence, correction_record)
+    report = {"pack_manifest_sha256": pack_sha, "pack_tiles": len(keys), "analysis_manifest_sha256": analysis_sha,
+              "alpha": alpha, "alpha_estimate": estimate, "canopy": summary, "hydrology": hydro,
+              "holme_wood": holme, "spawn_candidates": picks, "notices": notices}
+    (out/"report.json").write_text(json.dumps(report, indent=1, sort_keys=True)+"\n", encoding="utf-8")
+    return report
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--exe", type=Path, required=True)
+    ap.add_argument("--out", type=Path, required=True)
+    a = ap.parse_args()
+    out = a.out.resolve()
+    if out.exists() or not out.is_relative_to(Path(r"D:\WorldForge\tests").resolve(strict=True)):
+        ap.error("use a fresh directory under D:\\WorldForge\\tests")
+    if MASK_VALID is None or DATE_KEY is None:
+        ap.error("inspect the verified item 4 mask and footprint files first; MASK_VALID and DATE_KEY are unset")
+    rep = run(out, a.exe, mask_valid=MASK_VALID, date_key=DATE_KEY)
+    print(json.dumps({k: rep[k] for k in ("pack_manifest_sha256", "pack_tiles", "analysis_manifest_sha256",
+                                          "alpha")}, indent=1))
