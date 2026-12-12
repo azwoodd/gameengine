@@ -1,10 +1,14 @@
 # WorldForge — current state
 
-**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` (overnight and morning, up to `3c08045` and the docs commit) and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
+**Codex: read [Claude's handoff back to you](CODEX_HANDOFF_FROM_CLAUDE.md) first.** It lists what Claude Code did after `2d9f9bf` (2026-12-12, overnight to afternoon) and where to continue. [The M2 instructions](CLAUDE_M2_HANDOFF.md) still govern. Use [HANDOFF.md](HANDOFF.md) for earlier background.
 
-- Updated 2026-12-12 midday. M2 remains open.
-  - Items 1–4 and 7–9 are verified.
-  - A real canopy-corrected ground pack was baked twice, byte-identical (pack manifest `75f6ead2…9ea1`, 644 tiles). With the mask configuration recorded, the current pack is `e5475677…`, again baked twice (D and E) with 0 differing files.
+- Updated 2026-12-12 afternoon. M2 remains open.
+  - Items 1–4 (both canopy tiles) and 7–9 are verified.
+  - **Current ground pack: `c11b4e53…73bd`** (`D:\WorldForge\tests\m2-ground-south-C`, baked twice, byte-identical, 644 tiles). It uses both canopy tiles: 031311031 and the D-28 southern tile 031311033.
+    - Against the northern-only pack, UNKNOWN cells fall from 3,171 to 278 (built-up only).
+    - α moves from 0.504 to 0.532.
+    - Worlds pass on both backends, the views pass, streams still fail at 25.5 %.
+  - Earlier northern-only packs: `75f6ead2…` (A/B), `e5475677…` (D/E) and `29b7343a…` (F, the same tiles with the two-tile configuration hash).
   - Relief classes evaluated on the real bake ([RELIEF_VALIDATION.md](RELIEF_VALIDATION.md)):
     - classes and blend weights PASS: transitions at least 96.7 m wide, against ≥ 60 m required;
     - the baked ground has no sub-30 m geometry (reconstruction is off), so no class relief was added;
@@ -12,7 +16,8 @@
   - Performance against matched M1b settings ([M2_PERFORMANCE.md](M2_PERFORMANCE.md)), RTX 3070:
     - frame times equal to the synthetic world on both backends;
     - Loweswater's soak fails the engine's seam-consistency limit (0.116 mm against 0.1 mm; float32 tile vertices);
-    - the durable-save tail is longer on Loweswater.
+    - the same on the current pack (re-run 13:01–13:31; the seam gap is identical);
+    - the durable-save tail is intermittent and appears in both worlds (one synthetic D3D12 run reached 207 ms).
   - The environment material library has been verified read-only ([MATERIAL_LIBRARY_INVENTORY.md](MATERIAL_LIBRARY_INVENTORY.md)):
     - files match their listings, 0 problems;
     - all CC0;
@@ -20,10 +25,10 @@
   - The Loweswater world passes on D3D11 and D3D12 (RTX 3070): refusals, edit, walk, save, identical restart, substitution refused.
   - The four views pass on both backends. Aaron has not yet reviewed the visuals.
   - Holme Wood is confirmed by WorldCover and canopy coverage. Spawn candidate 1 is the world anchor.
-  - Canopy mask reading settled for tile 031311031: 0 is valid, by WorldCover evidence and owner approval for this dataset only ([CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md), `tools/worldforge_bake/canopy_mask.json`). The southern tile needs its own check. GDAL's general convention is unchanged.
-  - Still provisional: α = 0.504 (EA items 5 and 6 unresolved).
-  - The stream target fails on the real bake (23.1 % against ≥ 90 %).
-  - The D-28 southern gap is confirmed and its objects are transferring; the bake does not use them yet. O1 is pinned.
+  - Canopy mask reading settled for both tiles: 0 is valid, by WorldCover evidence, checked tile by tile, and approved by the owner for this dataset only ([CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md), `tools/worldforge_bake/canopy_mask.json`). GDAL's general convention is unchanged.
+  - Still provisional: α = 0.532 (EA items 5 and 6 unresolved).
+  - The stream target fails on the current bake (25.5 % against ≥ 90 %).
+  - O1 is pinned but not yet transferred.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.
 - Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine`; `third_party/checkouts` is a junction to the V1.5 worktree's checkouts (D-16, read-only use). The V1.5 worktree and the protected V1.4 checkout are untouched.
 - Data: `D:\WorldForge\` — `logs\` (builds, tests, WP0), `baseline\` (legacy synthetic world + benchmark reports and minidumps), `tests\m1b\` and `tests\m1b-perf\` (route and performance runs, deletable), `downloads\` (SQLite zip, Poly Haven material zips), `worlds\` (the launcher's default world is created here on first launch)
@@ -36,11 +41,10 @@
    - the stream target;
    - a cap-only download class for EA items 5 and 6;
    - the seam-gap fix (an engine change);
-   - visual sign-off of the eight view frames.
+   - visual sign-off of the eight view frames of the current pack (`D:\WorldForge\tests\m2-views-south-C-d3d11\d3d11` and `…-d3d12\d3d12`).
 2. Follow "Where to continue" in [CODEX_HANDOFF_FROM_CLAUDE.md](CODEX_HANDOFF_FROM_CLAUDE.md):
-   1. finish the D-28 southern objects;
-   2. run `validate_canopy_mask.py --tile 031311033`, list the tile in `canopy_mask.json` only if its verdict is `zero_valid`, then re-bake twice with `--south` and compare;
-   3. check O1 against its requirement (validation only).
+   - check O1 against its requirement (validation only);
+   - once items 5 and 6 exist, the EA comparisons.
 
    Keep the synthetic world intact.
 
@@ -48,6 +52,7 @@
 
 | Task | Result | Evidence |
 |---|---|---|
+| M2 afternoon (Claude Code): southern canopy tile 031311033 acquired, its mask checked on its own, baked twice and run through streams, relief, worlds and views | Mask zero_valid on its own evidence; two fixes were needed (site outside the tile; ragged footprint MultiPolygons), each with a test seen failing first. Bakes C = D byte-identical; the northern-only regression F matches D in every tile. Worlds and views PASS on both backends; streams FAIL at 25.5 % | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-southern-canopy-tile-031311033-by-claude-code-2026-12-12-afternoon) |
 | M2 midday (Claude Code): canopy mask reading checked against WorldCover and configured per dataset; relief classes; performance against M1b; material library inventory | Mask: zero_valid at every site. Classes PASS; EA comparisons BLOCKED. Performance equal on both backends; seam check FAIL in the Loweswater soak. Library 0 problems, all CC0, category gaps listed | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-relief-classes-material-library-and-performance-by-claude-code-2026-12-12-midday) |
 | M2 real bake (Claude Code): item 4 inspected and used; real canopy-corrected pack baked twice; Loweswater world and views on both backends | Bakes byte-identical; world PASS and views 4/4 on D3D11 and D3D12; streams 23.1 % (FAIL, reported) | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-real-canopy-bake-by-claude-code-054b24d3c08045-2026-12-12-morning) |
 | M2 overnight (Claude Code): pack reader and terrain pin, canopy pipeline, bake driver, lake-outlet hydrology, stream validation, world and view runners, items 7–9 | Dry-run world PASS on D3D11 and D3D12; smoke bakes byte-identical; streams 15.3 % (FAIL, reported) | [EVIDENCE_INDEX](EVIDENCE_INDEX.md#m2-overnight-work-by-claude-code-e6d29255f52fc9-2026-12-12) |

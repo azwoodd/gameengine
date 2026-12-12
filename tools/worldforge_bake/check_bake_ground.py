@@ -84,6 +84,19 @@ class ImageryDates(unittest.TestCase):
         self.assertTrue(np.isnan(lo[3, 0]) and np.isnan(hi[3, 0]))   # no imagery date: explicit unknown
         self.assertAlmostEqual(lo[3, 5], 2016., places=6)
 
+    def test_multipolygon_with_rings_of_different_lengths(self):
+        # The provider's footprints include MultiPolygons whose parts differ in vertex count (031311033).
+        to_bng = lambda x, y: (np.asarray(x, dtype=float), np.asarray(y, dtype=float))
+        part1 = [[[980, 4990], [1040, 4990], [1040, 5020], [980, 5020], [980, 4990]]]                 # (0,0), (0,1)
+        part2 = [[[1100, 4900], [1130, 4900], [1160, 4900], [1160, 4950], [1100, 4950], [1100, 4900]]]  # rows 2-3, cols 4-5
+        feat = {"type": "Feature", "properties": {"date": "2017-01-01"},
+                "geometry": {"type": "MultiPolygon", "coordinates": [part1, part2]}}
+        lo, hi = bg.imagery_years([feat], to_bng, self.east, self.north, date_key="date")
+        for rc in ((0, 0), (0, 1), (2, 4), (2, 5), (3, 4), (3, 5)):
+            self.assertAlmostEqual(lo[rc], 2017., places=6)
+            self.assertAlmostEqual(hi[rc], 2017., places=6)
+        self.assertEqual(int(np.isfinite(lo).sum()), 6)
+
     def test_bad_date_refused(self):
         to_bng = lambda x, y: (np.asarray(x, dtype=float), np.asarray(y, dtype=float))
         with self.assertRaisesRegex(ValueError, "date"):

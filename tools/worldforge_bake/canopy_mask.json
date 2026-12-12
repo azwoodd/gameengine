@@ -14,6 +14,14 @@
       "verdict": "zero_valid",
       "check": "tools/worldforge_bake/validate_canopy_mask.py --tile 031311031 --stride 4 (report D:/WorldForge/tests/m2-mask-check-031311031.json)",
       "check_sha256": "7937efb99182acaa187b0e731b642f8f305a43e457066a77379e5b688c02eca5"
+    },
+    "4/031311033.tif": {
+      "mask": "4/031311033.tif.msk",
+      "raster_sha256": "266f6ed284dbf67d95457a66529388baa03e84501c8a2a95217a584ca669c4f5",
+      "mask_sha256": "afc687a435b6bd58086538ba114eb9a159e4bdce2f356236999ce5185a4890e6",
+      "verdict": "zero_valid",
+      "check": "tools/worldforge_bake/validate_canopy_mask.py --tile 031311033 --stride 4 (report D:/WorldForge/tests/m2-mask-check-031311033.json)",
+      "check_sha256": "a4f2b834e18a0fde5ba618055c2f54871e158be6eabfe5dea930b9f7934f5c30"
     }
   }
 }

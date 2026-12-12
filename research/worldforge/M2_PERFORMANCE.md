@@ -92,6 +92,33 @@ Claude Code, 2026-12-12. This covers Codex M2 §3: compare timings, RAM, VRAM, j
   
   Then re-run L-E on both backends.
 
+## Re-run on the pack with both canopy tiles (2026-12-12, 13:01–13:31)
+
+- **Setup:** the same runner and settings, on pack `c11b4e53…` (`D:\WorldForge\tests\m2-ground-south-C`) with the same anchor.
+- **Outputs:**
+  - `D:\WorldForge\tests\m2-perf-south-C\d3d11\perf.json`, SHA-256 `3002b2f0bfe5edcab44a80314e6b0339d8f9d14ab1e773d99b169e361743b55b`, log `m2-perf-south-C-d3d11` [2202d032];
+  - `…\d3d12\perf.json`, SHA-256 `6aa43f7ecebb210925960e0b75911ec8f7e19dadb35f82075dabd3569906236d`, log `m2-perf-south-C-d3d12` [8a744961].
+
+| Backend | Run | Exit | p50 / p95 / p99 / max (ms) | > 33 / > 50 ms | Peak commit (MB) | GPU local (MB) | Edit → durable p50 / p95 / max (ms) |
+|---|---|---|---|---|---|---|---|
+| D3D11 | M-A | 0 | 2.75 / 5.30 / 5.51 / 21.7 | 0 / 0 | 409.3 | 224.0 | 28.8 / 37.1 / 48.0 |
+| D3D11 | L-A | 0 | 2.52 / 5.34 / 5.63 / 23.6 | 0 / 0 | 434.5 | 209.8 | 28.8 / 121.4 / 268.0 |
+| D3D11 | M-E | 0 | 2.54 / 5.31 / 5.36 / 58.6 | 1 / 1 | 412.7 | 222.8 | — |
+| D3D11 | L-E | **10** | 2.71 / 5.32 / 5.59 / 250.0 | 1 / 1 | 454.0 | 209.8 | — |
+| D3D12 | M-A | 0 | 3.06 / 5.05 / 5.25 / 156.7 | 2 / 1 | 551.2 | 236.5 | 27.9 / 35.9 / 206.7 |
+| D3D12 | L-A | 0 | 2.99 / 5.02 / 5.28 / 36.7 | 1 / 0 | 588.2 | 219.9 | 28.1 / 39.5 / 57.3 |
+| D3D12 | M-E | 0 | 2.92 / 5.05 / 5.25 / 192.1 | 5 / 5 | 549.9 | 235.4 | — |
+| D3D12 | L-E | **10** | 2.93 / 5.06 / 5.17 / 107.8 | 14 / 1 | 599.8 | 222.3 | — |
+
+- **Seam check still fails (FAIL).** L-E ends with the same seam gap on both backends: 0.11608 mm, identical to the northern-only runs. It is deterministic and independent of the canopy data, which fits the float32 explanation above.
+- **Frame times and memory:** the same as on the northern-only pack.
+- **The durable-save tail is not specific to Loweswater.** It varies from run to run and backend to backend:
+  - this time the D3D12 Loweswater p95 was 39.5 ms, while the synthetic D3D12 run reached a 207 ms maximum;
+  - only D3D11 Loweswater repeated a long tail (p95 121 ms).
+  
+  Treat it as intermittent fsync latency on the hard disk until a journal profile says otherwise.
+- **Long frames vary between runs too.** D3D12 L-E had 14 frames over 33 ms, and M-E had 5 over 50 ms. The cause is still undiagnosed.
+
 ## Reproduce
 
 ```

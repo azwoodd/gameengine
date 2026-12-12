@@ -110,10 +110,31 @@ The wet class depends almost entirely on the wetness threshold. WorldCover maps 
 ## Failures and uncertain areas
 
 - **Streams (FAIL).** The derived network is denser than OS Open Rivers: 6,206 m in the play square against 2,641 m of OS. The channel class inherits this and covers 16.8 % of the window. The stream target and initiation area are open owner questions.
-- **Canopy.** 3,171 window cells have unknown canopy correction: invalid mask 2,898, unknown imagery date 2,900, built-up 278 (the causes overlap). 78 play cells lie south of tile 031311031 and have no canopy samples; the southern tile is still transferring and needs its own mask check first. Woodland there comes from WorldCover tree share alone.
+- **Canopy.** In bake D, 3,171 window cells have unknown canopy correction: invalid mask 2,898, unknown imagery date 2,900, built-up 278 (the causes overlap). 78 play cells lie south of tile 031311031 and have no canopy samples. Woodland there comes from WorldCover tree share alone. The southern pack below resolves all but the 278 built-up cells.
 - **Wet ground.** It is almost absent, and its extent depends on the wetness threshold (2 to 707 cells).
 - **Rocky versus steep.** The split rests on the 35° repose rule and WorldCover 60, which is rare here. Scree and outcrop cannot be told apart without LiDAR or imagery.
 - **Thresholds.** None were tuned against measured data. Every class boundary is provisional until EA validation.
+
+## Re-run on the pack with both canopy tiles (2026-12-12 afternoon)
+
+- **The run.** The same script and rules on `D:\WorldForge\tests\m2-ground-south-C` (pack `c11b4e53…`, which adds tile 031311033 after its own mask check). Report `D:\WorldForge\tests\m2-relief-south-C.json`, SHA-256 `a69e5da4dacd1a06a71b70ce9aa78509962d7e3b5771541ec62af27c3ec36e29`. Log `m2-relief-south-C`.
+- **Analysis window:**
+  - woodland rises from 5,694 to 5,866 cells (7.3 → 7.5 %), now that southern canopy heights are known;
+  - the other classes change by at most 82 cells each:
+
+    | Class | Change (cells) |
+    |---|---|
+    | Rolling | −82 |
+    | Steep | −49 |
+    | Rocky | −19 |
+    | Channel | −10 |
+    | Lake shore | −7 |
+    | Valley floor | −7 |
+    | Wet | +2 |
+    | Water | 0 |
+  - the play square changes by ±3 cells per class.
+- **Unchanged:** the blend width (96.7 m) and every conclusion above. The lattice metrics are the same within rounding: RMS slope is identical at 2, 5 and 10 m, and the spectral slope is −4.9 to −7.1.
+- **Canopy unknowns:** 278 cells, all built-up.
 
 ## Reproduce
 

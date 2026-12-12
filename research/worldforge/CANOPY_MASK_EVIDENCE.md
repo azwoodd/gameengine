@@ -8,7 +8,7 @@ In this dataset, the `.tif.msk` sidecar marks **valid canopy pixels with 0**. GD
 
 The owner approved reading 0 as valid for this dataset on 2026-12-12, on condition that empirical evidence supported it. The evidence below meets that condition for tile 031311031.
 
-The southern tile 031311033 is not covered yet. It needs its own check (see "Southern tile").
+The southern tile 031311033 was checked on its own once it arrived, and the evidence supports the same reading there (see "Southern tile").
 
 ## Question and method
 
@@ -80,7 +80,9 @@ At all three sites the 255-valid reading leaves no valid sample in any class. If
   
   The six `MaskConvention` tests in `check_bake_ground.py` cover these cases, plus the real northern-tile entry.
 - **The canopy sampler stays generic.** `canopy_samples` reads no hard-coded mask convention: the caller passes the valid values in. Its own tests still use the GDAL reading (255).
-- **Recorded in every bake.** The configuration's SHA-256 is written to the pack and analysis manifests as `canopy_inputs.mask_convention_sha256` (currently `e9d2329156567e98b4a6e1065251132cbcd656946f15bd4dd3a8d232da77166d`).
+- **Recorded in every bake.** The configuration's SHA-256 is written to the pack and analysis manifests as `canopy_inputs.mask_convention_sha256`.
+  - With both tiles listed it is `4a519b97e2c64f8b174cb8fe0c9ec13243209d1cf8f1fc565f42161200c07170`.
+  - It was `e9d23291…` with the northern tile alone, as in bakes D and E. Adding the southern entry therefore changes the manifests of any later northern-only bake, but not its tiles or rasters.
 
 **Regression:** the northern bake was re-run with the configuration in place (`D:\WorldForge\tests\m2-ground-D`) and compared with bake C:
 
@@ -88,23 +90,63 @@ At all three sites the 255-valid reading leaves no valid sample in any class. If
 - Only `pack/manifest.json`, `analysis/manifest.json` and `report.json` differ. The only differences are the new hash field and the two manifest hashes it changes.
 - New pack manifest: `e5475677242a9882a663110d6b909b275bf262b0462bcfe48f30c4b91c9f3274`.
 
-## Southern tile (031311033)
+## Southern tile (031311033): checked on its own, 2026-12-12 12:41
 
-- **The bake refuses it for now.** `bake_ground.py --south` stops before writing anything until the tile has its own entry. Its transfer was paused during this work and resumes afterwards.
-- **What to run once it is published:**
-  ```
-  validate_canopy_mask.py --tile 031311033 --out D:\WorldForge\tests\m2-mask-check-031311033.json
-  ```
-- **Coverage:** the WorldCover overlap is again west of 3° W, which includes the southern strip of the play and analysis areas.
-- **If the verdict is `zero_valid`:** add the tile's entry, with its own hashes and report digest.
-- **Any other verdict:** leave the tile out and report back to the owner. The 0-valid reading is not carried over to it.
+The southern objects were published at 12:38. Each passed its whole-file provider check first: the multipart ETag for the tif and geojson, the MD5 for the msk.
+
+The tile was then scored with the same script and the same fixed criteria. Nothing was carried over from the northern tile.
+
+**Inputs:**
+
+| Input | SHA-256 |
+|---|---|
+| canopy `4/031311033.tif` | `266f6ed284dbf67d95457a66529388baa03e84501c8a2a95217a584ca669c4f5` |
+| mask `4/031311033.tif.msk` | `afc687a435b6bd58086538ba114eb9a159e4bdce2f356236999ce5185a4890e6` |
+| WorldCover | the same file as above |
+
+**Report:** `D:\WorldForge\tests\m2-mask-check-031311033.json`, SHA-256 `a4f2b834e18a0fde5ba618055c2f54871e158be6eabfe5dea930b9f7934f5c30`. A second run (`…-r2.json`) is byte-identical. Logs: `m2-mask-check-031311033-a` and `-b`. Guarded, 21 s, peak commit 346 MB.
+
+**Whole tile** (every 4th pixel, 196,853,760 samples west of 3° W):
+
+| Reading | Woodland (27.1 M) | Open ground (131.9 M) | Water (35.4 M) | Verdict |
+|---|---|---|---|---|
+| 0 valid | coverage 99.84 %; ≥ 3 m 61.7 %; median 6 m, p90 17 m | coverage 99.88 %; ≥ 3 m 0.97 % | coverage 99.92 %; median 0 m | **all checks pass** |
+| 255 valid | coverage 0.16 % | coverage 0.12 % | coverage 0.08 % | fails coverage and woodland canopy |
+
+**Mask 255 in this tile.** 272,846 samples (0.14 %) carry mask 255, in a different spread from the north:
+
+| WorldCover class | Mask-255 samples |
+|---|---|
+| Open ground | 159,815 |
+| Built-up | 42,413 |
+| Woodland | 42,737 |
+| Water | 27,881 |
+
+Their canopy has median 0 m, and only 3.1 % is ≥ 3 m. Under the 0-valid reading these pixels count as no data, so the bake marks them UNKNOWN and does not treat them as bare.
+
+**Named sites** (every pixel; the mask is 0 at every pixel of each site):
+
+| Site | Samples | Woodland ≥ 3 m / median / p90 | Open ≥ 3 m | Water | Verdict |
+|---|---|---|---|---|---|
+| Analysis window (southern part) | 63,850,339 | 44.4 % / 1 m / 13 m | 1.16 % | ≥ 3 m 0.13 % | 0 valid |
+| Play square (southern strip) | 285,083 | 44.0 % / 1 m / 10 m | 0.59 % | none in the strip | inconclusive: 0 water samples, below the 1,000 minimum. Woodland and open-ground checks pass |
+| Holme Wood | 0 | — | — | — | no samples: it lies in the northern tile |
+
+- **The woodland margin is thinner here.** In the southern analysis window, woodland ≥ 3 m is 44.4 % against the 40 % threshold, with a median of 1 m, against 62–86 % in the north. Many WorldCover tree cells there hold low canopy, such as young plantation, scrub or clear-fell. Woodland is still 38 times the open-ground share, and under 255-valid no sample is valid at all.
+- **The tile verdict is `zero_valid`.** No site supports the other reading. This tile is now listed in `canopy_mask.json` with its own hashes and report digest.
+
+**Fix needed to run this check:** the first southern run stopped at Holme Wood. That box lies wholly in the other tile, and `rasterio`'s window intersection raises on an empty overlap. `tabulate_window` now returns empty counts in that case, which the report already records as "no samples".
+
+- The new test `test_bounds_wholly_outside_the_tile_give_no_samples` was seen failing first. The suite is now 14/14.
+- The northern report re-run after the fix is byte-identical to the one on record (`7937efb9…`, `m2-mask-check-031311031-r3`).
 
 ## Reproduce
 
 All runs go through `scripts/guard.py` with the M2 thread settings (`PROJ_NETWORK=OFF`, one GDAL/OMP/BLAS thread):
 
 ```
-python -I -B tools/worldforge_bake/check_validate_canopy_mask.py     # 13 tests
+python -I -B tools/worldforge_bake/check_validate_canopy_mask.py     # 14 tests
 python -I -B tools/worldforge_bake/check_bake_ground.py              # 26 tests
 python -I -B tools/worldforge_bake/validate_canopy_mask.py --tile 031311031 --out <new json under D:\WorldForge\tests>
+python -I -B tools/worldforge_bake/validate_canopy_mask.py --tile 031311033 --out <new json under D:\WorldForge\tests>
 ```

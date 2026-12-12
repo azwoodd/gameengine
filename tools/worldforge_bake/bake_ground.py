@@ -74,8 +74,14 @@ def _year(text):
 
 
 def _coords(coords, to_bng):
-    a = np.asarray(coords, dtype=np.float64)
-    if a.ndim == 2:
+    """GeoJSON coordinates of any nesting mapped to BNG. Nesting is read from the structure, not by
+    converting the whole tree to one array: the parts of a MultiPolygon differ in vertex count."""
+    if not isinstance(coords, list) or not coords:
+        raise ValueError("malformed imagery footprint coordinates")
+    if isinstance(coords[0], list) and coords[0] and not isinstance(coords[0][0], list):
+        a = np.asarray(coords, dtype=np.float64)    # a ring: a list of positions
+        if a.ndim != 2 or a.shape[1] < 2:
+            raise ValueError("malformed imagery footprint ring")
         e, n = to_bng(a[:, 0], a[:, 1])
         return np.column_stack([e, n]).tolist()
     return [_coords(c, to_bng) for c in coords]

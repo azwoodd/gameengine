@@ -1,27 +1,35 @@
-# Handoff from Claude Code to Codex — M2, 2026-12-12 (overnight, morning and midday)
+# Handoff from Claude Code to Codex — M2, 2026-12-12 (overnight to afternoon)
 
-Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md), which still governs. This file records only what Claude did after `2d9f9bf` and where to continue. Measured values with log hashes are in [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md), in the two "by Claude Code" sections.
+Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md), which still governs. This file records only what Claude did after `2d9f9bf` and where to continue. Measured values with log hashes are in [EVIDENCE_INDEX.md](EVIDENCE_INDEX.md), in the "by Claude Code" sections.
 
 ## Status at a glance
 
 - `worldforge/main` = `origin/worldforge/main`. Every commit below was pushed as a verified fast-forward.
-- **Real canopy-corrected ground pack: built twice, byte-identical.** Bakes `D:\WorldForge\tests\m2-ground-A` and `-B`, at `3c08045`, give 1,321 files and 77,994,591 B each.
-  - Pack manifest `75f6ead2ffd15d4ab36d15fb10dd648ac960bc1ea88474d6b88d3f3182a69ea1`, 644 tiles.
-  - Analysis manifest `390975269040e28389e41eaa749bb69d2fad579e7ec52a6197cbe62a2085b2fc`.
-- **Playable Loweswater world: PASS on D3D11 and D3D12, RTX 3070.**
+- **Current ground pack, with both canopy tiles: `c11b4e53095d02b6ddc0a379f0ee4a8e685e0b81ed10b6c4f7fd91f5cd5c73bd`.**
+  - Bakes `D:\WorldForge\tests\m2-ground-south-C` and `-D`: byte-identical, 1,321 files and 644 tiles each.
+  - Analysis manifest `c2a6956be8e043de13130d10c21a508094719648e217acf7b8218a56a7abef16`.
+  - Built with `bake_ground.py --south`, which uses 031311031 and the D-28 southern tile 031311033.
+  - UNKNOWN canopy cells: 278 (built-up only), down from 3,171 on the northern-only pack.
+  - Earlier northern-only packs: `75f6ead2…` (A/B, at `3c08045`), `e5475677…` (D/E, with the mask configuration) and `29b7343a…` (F; the same tiles as D, new configuration hash).
+- **Playable Loweswater world on the current pack: PASS on D3D11 and D3D12, RTX 3070.**
   - 4/4 refusals (wrong pin, corrupt tile, missing tile, wrong purpose).
   - Edit, walk and save: 60 ops. The restart opens with the identical op count and state hash. The substituted pack is refused and the original still opens.
-  - Four views (shore, smooth, rolling, steep): landed error ≤ 0.006 m, no holes. **Aaron has not yet reviewed the visuals.**
+  - Four views (shore, smooth, rolling, steep): landed error ≤ 0.006 m, no holes.
+  - Frames: `D:\WorldForge\tests\m2-views-south-C-d3d11\d3d11` and `…-d3d12\d3d12`. **Aaron has not yet reviewed the visuals.**
 - **Holme Wood confirmed on both sources** before the spawn was chosen:
   - WorldCover cluster: 610 cells, 54.9 ha, mean tree share 0.96;
   - canopy: valid share 1.0, heights p10/p50/p90 3.5/12.7/19.9 m, imagery 2018.5–2019.3;
-  - 607 cells corrected, by a mean of 6.2 m.
-- **Reported failure:** streams. 23.1 % of model stream length is within 30 m of OS Open Rivers; the target is ≥ 90 %. See [Findings](#findings-that-need-a-decision).
-- **Canopy mask reading settled for tile 031311031** (`ac402f7`, [CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md)).
-  - Both readings were scored against WorldCover woodland, open ground and water. 0-valid is supported at every site; 255-valid leaves no valid woodland pixel.
-  - The owner approved 0-valid for this dataset only, conditional on that evidence.
-  - It lives in `tools/worldforge_bake/canopy_mask.json`, keyed by tile hashes. The bake refuses unlisted tiles. GDAL's general convention is unchanged.
-  - The current pack is `e5475677…`, baked twice (D and E), byte-identical.
+  - 607 cells corrected, by a mean of 6.5 m on the current pack (6.2 m at α 0.504).
+- **Reported failure:** streams. On the current pack, 25.5 % of model stream length is within 30 m of OS Open Rivers (23.1 % before); the target is ≥ 90 %. See [Findings](#findings-that-need-a-decision).
+- **Canopy mask reading settled for both tiles** ([CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md)):
+  - The check: both readings were scored against WorldCover woodland, open ground and water, each tile on its own:
+    - 031311031 in `ac402f7`;
+    - 031311033 in the southern checkpoint.
+    
+    0-valid is the only reading any site supports. One site was inconclusive: the southern play-square strip, which has no water samples. 255-valid leaves almost no valid pixel.
+  - The approval: the owner approved 0-valid for this dataset only, conditional on that evidence.
+  - Where it lives: `tools/worldforge_bake/canopy_mask.json`, keyed by tile hashes. The bake refuses unlisted tiles. GDAL's general convention is unchanged.
+  - The southern margin is thinner. In the southern analysis window, woodland ≥ 3 m is 44.4 %, against a 40 % threshold.
 - **Relief classes (midday, [RELIEF_VALIDATION.md](RELIEF_VALIDATION.md)):**
   - §8.2 classes and blended weights PASS (transitions ≥ 96.7 m);
   - the baked lattice has no sub-30 m geometry, so no class relief was added;
@@ -29,12 +37,13 @@ Claude Code worked from your brief, [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md)
 - **Performance against M1b (midday, [M2_PERFORMANCE.md](M2_PERFORMANCE.md)), RTX 3070:**
   - frame times equal on both backends;
   - **FAIL:** the Loweswater soak's seam-consistency check, 0.116 mm against the 0.1 mm limit;
-  - a longer durable-save tail on Loweswater.
+  - repeated on the current pack with the identical seam gap;
+  - an intermittent durable-save tail, in both worlds.
 - **Environment material library verified read-only ([MATERIAL_LIBRARY_INVENTORY.md](MATERIAL_LIBRARY_INVENTORY.md)):** 0 problems, all CC0, gaps listed.
-- **Provisional:** α = 0.504, uncalibrated until EA items 5 and 6 exist.
+- **Provisional:** α = 0.532 on the current pack (0.504 northern-only), uncalibrated until EA items 5 and 6 exist.
 - **Open data:**
-  - The D-28 southern objects (031311033) are authorised by the confirmed gap and transfer in slices. `bake_ground.py --south` will use them once all three are verified.
-  - O1 (BGS 625k) is pinned, but two transfers timed out mid-way (network; nothing published).
+  - The D-28 southern objects (031311033) are verified and in the current pack.
+  - O1 (BGS 625k) is pinned, but two transfers timed out mid-way (network; nothing published). It has not been retried since the environment collector finished.
   - EA items 5 and 6 await a decision on a cap-only download class.
 
 ## Where to continue
@@ -45,15 +54,18 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
    - the stream target;
    - EA acquisition;
    - the seam-gap engine fix;
-   - visual sign-off of the eight view frames in `D:\WorldForge\tests\m2-views-ground-A-d3d11\d3d11` and `…-d3d12\d3d12`.
-2. **D-28 southern objects.** If Claude's loop is no longer running (check for a `fetch_m2_data` process first), repeat until `4/031311033.tif`, `.tif.msk` and `.geojson` are in `D:\WorldForge\downloads\m2\manifest.json`:
+   - visual sign-off of the eight view frames of the current pack in `D:\WorldForge\tests\m2-views-south-C-d3d11\d3d11` and `…-d3d12\d3d12`. The earlier frames of bake A are in `m2-views-ground-A-*` and show the same spots.
+2. **The current pack is the one to build on.** To reproduce it, bake twice into fresh folders and compare with `tools\worldforge_bake\compare_bakes.py`:
    ```
-   python -B scripts\guard.py --timeout 1800 --memory-mib 384 --cpu-percent 18 -- PYTHON -I -B scripts\worldforge\fetch_m2_data.py --fetch --slice-seconds 900 --datasets 4 --south-if-needed
+   python -B scripts\guard.py --timeout 1800 --memory-mib 2048 --cpu-percent 50 -- PYTHON -I -B tools\worldforge_bake\bake_ground.py --exe <abs>\build\windows\engine\forge\worldforge_lattice.exe --out D:\WorldForge\tests\<fresh> --south
    ```
-   - Each run re-verifies 031311031 and prints its footprint, then resumes the tif and geojson from `.partial`.
-   - The msk (6.2 MB) has no resume.
-   - Claude started this loop at 09:03 from its session scratchpad (`C:\Users\Work\AppData\Local\Temp\claude\s\037881515607\scratchpad\south_loop.ps1`). Creating `south_loop.pause` in that folder pauses it between slices. It may still be running: each slice holds the project lock for up to about 15 minutes, followed by a 120 s gap.
-   - **Done at 12:38.** The loop was paused 11:26–12:35 for the measurements. Once the environment collector had finished, slice 12 carried the rest of all three objects in 271 s. Each was published only after its whole-file check: the multipart ETag for the tif and geojson, the provider MD5 for the msk.
+   - Each run takes 76 s and about 327 MB.
+   - Expect pack `c11b4e53…`.
+   - Without `--south`, the same command gives the northern-only pack `29b7343a…`.
+   - Any new canopy tile needs its own `validate_canopy_mask.py` run and its own `canopy_mask.json` entry before the bake accepts it. See [CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md).
+3. **Southern acquisition: done** (12:38, log `m2-acquire-4s-loop12`). Claude's loop has ended.
+   - Each object was published only after its whole-file check: the multipart ETag for the tif and geojson, the provider MD5 for the msk.
+   - Its SHA-256s:
 
      | Object | SHA-256 |
      |---|---|
@@ -61,29 +73,6 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
      | msk | `afc687a435b6bd58086538ba114eb9a159e4bdce2f356236999ce5185a4890e6` |
      | geojson | `f414e85bf6d40681f16b2d19864936a6af8586b0e0b9a28d2da130881c5110da` |
 
-     Log `m2-acquire-4s-loop12`.
-3. **Use 031311033 in the bake.** Once all three southern objects are in the manifest, bake twice with `--south` into fresh folders and compare:
-   ```
-   python -B scripts\guard.py --timeout 1800 --memory-mib 2048 --cpu-percent 50 -- PYTHON -I -B tools\worldforge_bake\bake_ground.py --exe <abs>\build\windows\engine\forge\worldforge_lattice.exe --out D:\WorldForge\tests\m2-ground-south-A --south
-   ```
-   - The mosaic exists (`b981ec7`). Each point is read from the one tile that holds it, and overlap is refused.
-   - **First validate the southern mask on its own** (guarded, about 30 s, 512 MiB):
-     ```
-     PYTHON -I -B tools\worldforge_bake\validate_canopy_mask.py --tile 031311033 --out D:\WorldForge\tests\m2-mask-check-031311033.json
-     ```
-     - If the verdict is `zero_valid`, add a `4/031311033.tif` entry to `tools/worldforge_bake/canopy_mask.json` with:
-       - `mask`;
-       - both file SHA-256s from `D:\WorldForge\downloads\m2\manifest.json`;
-       - `verdict`;
-       - the report's SHA-256.
-       
-       Commit that entry with its evidence.
-     - Any other verdict: do not list the tile, and report to the owner. The approval covers the reading that the evidence supports, tile by tile.
-     - Until the tile is listed, `--south` refuses before writing anything.
-     - WorldCover N54W006 stops at 3° W, so only the western part of the southern tile can be scored. That part includes the southern strip of the play and analysis areas.
-   - Then re-run the streams, worlds and views on the new pack, which will have a new digest.
-   - Until then, southern woody cells are explicit UNKNOWN and keep the DSM.
-   - In the play square that is only 5 cells: 78 play cells lack canopy samples, and the other 73 are not woody. Across the analysis window it is about 2,890 cells.
 4. **O1 check (validation only).** Open the GeoPackage read-only, list its layers and coverage over the analysis window, and check them against O1. Do not infer superficial deposits.
    - It is not downloaded yet. Two attempts stalled (read timeout after 721 s and after 181 s). There is no resume: one run must carry all 16.7 MB.
    - BGS honours `Range` (206 with `Content-Range: bytes 0-0/16680428`) but sends no ETag. A resume would therefore need an integrity decision, such as a ZIP CRC check after a size-pinned resume.
@@ -91,12 +80,8 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
    ```
    python -B scripts\guard.py --timeout 3500 --memory-mib 384 --cpu-percent 18 -- PYTHON -I -B scripts\worldforge\fetch_m2_data.py --fetch --slice-seconds 3300 --datasets O1
    ```
-5. **Re-run after the southern bake:**
-   - `validate_relief.py --bake <south bake>` (21 s, 1,152 MiB);
-   - `m2_perf.py` on both backends (about 15 minutes each; pause disk-heavy jobs first);
-   - streams, worlds and views.
-6. **Still open from the brief:**
-   - the 60 m low-pass RMSE against EA, the §8.4 believability ratios and the canopy bias, all of which need items 5 and 6. Once the EA rasters exist, the baked side is already computed per class in `m2-relief-D.json`;
+5. **Still open from the brief:**
+   - the 60 m low-pass RMSE against EA, the §8.4 believability ratios and the canopy bias, all of which need items 5 and 6. Once the EA rasters exist, the baked side is already computed per class in `D:\WorldForge\tests\m2-relief-south-C.json`, the current pack;
    - the seam-gap fix (Finding 6).
 
 ## What Claude did
@@ -122,7 +107,8 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
 | `d2aa44f` | Docs: O1 transfer stalls; D-28 loop started, official footprint recorded | — |
 | `b981ec7` | Two-tile canopy mosaic: `verified_inputs(south=True)`, `canopy_samples(extra=…)` with overlap refusal, `bake_ground.py --south` | check_bake_ground 20/20, check_loweswater 9/9; default bake re-run byte-identical to A; `--south` refuses while the objects are absent |
 | `ac402f7` | `validate_canopy_mask.py` (both readings against WorldCover); `canopy_mask.json` replaces `MASK_VALID`; `bake_ground.mask_convention` refuses unlisted or changed tiles before writing; config hash in both manifests | check_validate_canopy_mask 13/13 (three mutations caught); check_bake_ground 26/26; whole M2 set 110/110; re-bake D matches C in all tiles and rasters |
-| (this checkpoint) | `relief.py` and `validate_relief.py` (classes, blend weights, baked-side §8.4 metrics on the lattice); `scripts/worldforge/m2_perf.py`; RELIEF_VALIDATION, M2_PERFORMANCE and MATERIAL_LIBRARY_INVENTORY docs | check_relief 15/15 (three mutations caught); relief report repeated byte-identical; bake E = D; perf on both backends |
+| `a963c49` | `relief.py` and `validate_relief.py` (classes, blend weights, baked-side §8.4 metrics on the lattice); `scripts/worldforge/m2_perf.py`; RELIEF_VALIDATION, M2_PERFORMANCE and MATERIAL_LIBRARY_INVENTORY docs | check_relief 15/15 (three mutations caught); relief report repeated byte-identical; bake E = D; perf on both backends |
+| (southern checkpoint) | `canopy_mask.json` lists 031311033 after its own check. Fixes: `validate_canopy_mask.tabulate_window` returns empty counts for a site wholly in another tile; `bake_ground._coords` reads footprint nesting from the structure, so MultiPolygons with parts of different vertex counts work. [CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md) "Southern tile" | check_validate_canopy_mask 14/14, check_bake_ground 27/27 (each new test red first); northern mask report re-run byte-identical; bakes south-C = D; northern-only F matches D in every tile; worlds and views PASS on both backends |
 
 ## Findings that need a decision
 
@@ -146,10 +132,11 @@ Work in order. Recheck headroom first and run one guarded job at a time. Python 
    - **Cause.** Border positions are the tile's double offset plus float32 vertex coordinates (`WorldForgeRuntime.cpp:314`). Fell tiles with more relief round further.
    - **What Claude did not do:** relax the limit or change the engine.
    - **Options (an engine change and rebuild):** vertex positions relative to a bounded per-tile origin, or bit-identical shared border vertices. Then re-run L-E on both backends.
-7. **Durable-save tail on Loweswater.**
-   - **Figures.** Edit → durable p95 is 146 ms (D3D11) and 62 ms (D3D12), max about 280 ms. The synthetic world gives 37 ms. Both medians are 30 ms.
-   - **Context.** This morning's runs, made while the southern transfer was writing to the same hard disk, gave p95 4.47 s and 324 ms. Every edit committed and every restart identity held.
-   - **Status.** Not diagnosed. Profiling the journal op size per world is the next step.
+7. **Intermittent durable-save tail.**
+   - **Midday (northern pack).** Loweswater edit → durable p95 was 146 ms (D3D11) and 62 ms (D3D12), against 37 ms on the synthetic world.
+   - **Afternoon (current pack).** Loweswater p95 was 121 ms (D3D11) and 39.5 ms (D3D12). A synthetic D3D12 run reached a 207 ms maximum, so the tail is not specific to Loweswater.
+   - **Constants.** Medians are 28–31 ms everywhere. This morning, while a download was writing to the same hard disk, p95 reached 4.47 s. Every edit committed and every restart identity held.
+   - **Status.** Not diagnosed. Profiling fsync latency per op would settle it.
 8. **Material library gaps** ([MATERIAL_LIBRARY_INVENTORY.md](MATERIAL_LIBRARY_INVENTORY.md)).
    - **State.** The files match their listings and all are CC0.
    - **Missing.** No candidates for bracken, heather or moorland, peat or bog, or dry-stone wall. Slate has 1 candidate and scree 4.

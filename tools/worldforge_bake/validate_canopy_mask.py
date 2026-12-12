@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # run as a script unde
 import numpy as np
 import pyproj
 import rasterio
-from rasterio.windows import Window, from_bounds
+from rasterio.windows import Window, from_bounds, intersect
 
 import bake_ground as bg
 
@@ -149,8 +149,12 @@ def tabulate_window(chm_path, mask_path, cover_path, *, bounds=None, stride=1, b
         if t.b or t.d or t.a <= 0 or t.e >= 0 or ct.b or ct.d or ct.a <= 0 or ct.e >= 0:
             raise ValueError("expected north-up rasters")
         whole = Window(0, 0, chm.width, chm.height)
-        win = whole if bounds is None else \
-            from_bounds(*bounds, transform=t).round_offsets().round_lengths().intersection(whole)
+        win = whole
+        if bounds is not None:
+            site = from_bounds(*bounds, transform=t).round_offsets().round_lengths()
+            if not intersect(site, whole):
+                return counts               # the site lies wholly in another tile: no samples here
+            win = site.intersection(whole)
         rows = np.arange(int(win.row_off), int(win.row_off+win.height), stride)
         cols = np.arange(int(win.col_off), int(win.col_off+win.width), stride)
         xs, ys = t.c+(cols+.5)*t.a, t.f+(rows+.5)*t.e

@@ -153,6 +153,13 @@ class Window(unittest.TestCase):
         self.assertGreater(int(want.sum()), 0)
         np.testing.assert_array_equal(got, want)
 
+    def test_bounds_wholly_outside_the_tile_give_no_samples(self):
+        # A site in the neighbouring tile (Holme Wood, seen from 031311033): empty counts, no error.
+        north = (self.x0, self.y0+10*self.px, self.x0+30*self.px, self.y0+30*self.px)
+        got = vcm.tabulate_window(*self.paths, bounds=north)
+        self.assertEqual(got.shape, vcm.empty_counts().shape)
+        self.assertEqual(int(got.sum()), 0)
+
     def test_mask_of_another_size_refused(self):
         import warnings
         import rasterio
