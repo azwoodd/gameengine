@@ -36,6 +36,18 @@ if(MSVC)
   target_compile_options(worldforge_lattice PRIVATE /W4 /permissive- /utf-8)
 endif()
 
+# Headless tree identity and interaction proof (M3/M4 preparation). Linked only by forge_tests: the
+# runtime, launchers and every playable build are unchanged.
+add_library(forge_trees STATIC
+  ecology/NaturalSite.cpp ecology/TreeStand.cpp
+)
+target_link_libraries(forge_trees PUBLIC bobbin_forge)
+if(MSVC)
+  target_compile_options(forge_trees PRIVATE /W4 /permissive- /utf-8)
+else()
+  target_compile_options(forge_trees PRIVATE -Wall -Wextra)
+endif()
+
 add_executable(forge_tests
   "${WF_REPO}/tests/forge/forge_tests.cpp"
   "${WF_REPO}/tests/forge/test_geo.cpp"
@@ -43,8 +55,9 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_terrain.cpp"
   "${WF_REPO}/tests/forge/test_store.cpp"
   "${WF_REPO}/tests/forge/test_runtime.cpp"
+  "${WF_REPO}/tests/forge/test_tree_sites.cpp"
 )
-target_link_libraries(forge_tests PRIVATE bobbin_forge forge_sqlite3)  # tests craft hostile save files
+target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_sqlite3)  # tests craft hostile save files
 if(MSVC)
   target_compile_options(forge_tests PRIVATE /W4 /permissive- /utf-8)
 endif()
