@@ -8,7 +8,8 @@
   - The Loweswater world passes on D3D11 and D3D12 (RTX 3070): refusals, edit, walk, save, identical restart, substitution refused.
   - The four views pass on both backends. Aaron has not yet reviewed the visuals.
   - Holme Wood is confirmed by WorldCover and canopy coverage. Spawn candidate 1 is the world anchor.
-  - Provisional and awaiting the owner: the canopy mask reading (`MASK_VALID = (0,)`) and α = 0.504 (EA items 5 and 6 unresolved).
+  - Canopy mask reading settled for tile 031311031: 0 is valid, by WorldCover evidence and owner approval for this dataset only ([CANOPY_MASK_EVIDENCE.md](CANOPY_MASK_EVIDENCE.md), `tools/worldforge_bake/canopy_mask.json`). The southern tile needs its own check. GDAL's general convention is unchanged.
+  - Still provisional: α = 0.504 (EA items 5 and 6 unresolved).
   - The stream target fails on the real bake (23.1 % against ≥ 90 %).
   - The D-28 southern gap is confirmed and its objects are transferring; the bake does not use them yet. O1 is pinned.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.

@@ -6,8 +6,9 @@ Prints CRS, dtype, nodata and tags of the canopy raster, and of its quality mask
 .msk sidecar with no CRS or transform, pixel-aligned with the raster, so it is read through the
 raster's pixel windows. Also prints mask value counts and canopy statistics per mask value over
 the analysis window (every 8th pixel), the Holme Wood window at full resolution, and the GeoJSON
-property keys. Use it to set bake_ground.MASK_VALID (the mask values that mean valid) and
-bake_ground.DATE_KEY (the footprint property holding the imagery date) before a bake.
+property keys. Use it to find bake_ground.DATE_KEY (the footprint property holding the imagery date).
+Which mask values mean valid is decided per tile by validate_canopy_mask.py and recorded in
+canopy_mask.json, not here.
 """
 import json
 import sys

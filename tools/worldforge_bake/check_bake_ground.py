@@ -161,6 +161,60 @@ class Notices(unittest.TestCase):
             self.assertNotIn("Â", notice)
 
 
+class MaskConvention(unittest.TestCase):
+    """The dataset-specific quality-mask reading: only for listed tiles whose files match the validated
+    hashes, and only with the values the recorded verdict names."""
+    def setUp(self):
+        import json
+        import tempfile
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name)/"canopy_mask.json"
+        self.digests = {"4/a.tif": "11", "4/a.tif.msk": "22", "4/b.tif": "33", "4/b.tif.msk": "44"}
+        self.doc = {"format": "worldforge-canopy-mask-convention", "version": 1, "dataset": "test",
+                    "valid_values": [0],
+                    "tiles": {"4/a.tif": {"mask": "4/a.tif.msk", "raster_sha256": "11", "mask_sha256": "22",
+                                          "verdict": "zero_valid", "check_sha256": "ff"}}}
+        self.write = lambda: self.path.write_text(json.dumps(self.doc), encoding="utf-8")
+        self.write()
+
+    def test_listed_tile_gives_the_configured_values(self):
+        values, digest = bg.mask_convention(self.path, self.digests, [("4/a.tif", "4/a.tif.msk")])
+        self.assertEqual(values, (0,))
+        import hashlib
+        self.assertEqual(digest, hashlib.sha256(self.path.read_bytes()).hexdigest())
+
+    def test_tile_not_validated_refused(self):
+        with self.assertRaisesRegex(ValueError, "not validated for 4/b.tif"):
+            bg.mask_convention(self.path, self.digests, [("4/a.tif", "4/a.tif.msk"), ("4/b.tif", "4/b.tif.msk")])
+
+    def test_changed_files_refused(self):
+        for key in ("4/a.tif", "4/a.tif.msk"):
+            digests = dict(self.digests, **{key: "99"})
+            with self.assertRaisesRegex(ValueError, "differs from the validated"):
+                bg.mask_convention(self.path, digests, [("4/a.tif", "4/a.tif.msk")])
+
+    def test_verdict_must_name_the_configured_values(self):
+        for verdict in ("gdal_255_valid", "inconclusive"):
+            self.doc["tiles"]["4/a.tif"]["verdict"] = verdict
+            self.write()
+            with self.assertRaisesRegex(ValueError, "verdict"):
+                bg.mask_convention(self.path, self.digests, [("4/a.tif", "4/a.tif.msk")])
+
+    def test_malformed_values_refused(self):
+        for values in ([], [0, 0], [256], [True], "0"):
+            self.doc["valid_values"] = values
+            self.write()
+            with self.assertRaisesRegex(ValueError, "valid_values"):
+                bg.mask_convention(self.path, self.digests, [("4/a.tif", "4/a.tif.msk")])
+
+    def test_repository_configuration_covers_the_northern_tile(self):
+        digests = {bg.CHM_KEY: "259a39da37ef656d54bb9ef0d649658d250e50b8eeb5d8b67822915785ecddf8",
+                   bg.MASK_KEY: "43a8cc9c09f3da9a4066bddfe03496812ef8127d4853a1835dd5febfb7406f57"}
+        values, _ = bg.mask_convention(bg.MASK_CONFIG, digests, [(bg.CHM_KEY, bg.MASK_KEY)])
+        self.assertEqual(values, (0,))
+
+
 class CanopySamples(unittest.TestCase):
     """A 1 m EPSG:3857 canopy raster with nodata, plus a same-grid quality mask."""
     def setUp(self):

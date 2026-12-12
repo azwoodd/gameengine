@@ -1,0 +1,19 @@
+{
+  "format": "worldforge-canopy-mask-convention",
+  "version": 1,
+  "dataset": "Meta/WRI High Resolution Canopy Height Maps v1 (alsgedi_global_v6_float), chm/<quadkey>.tif with msk/<quadkey>.tif.msk sidecar",
+  "scope": "Applies only to the Meta/WRI canopy tiles listed below. GDAL's general mask convention (RFC 15: 0 no data, non-zero valid) is unchanged for every other raster.",
+  "valid_values": [0],
+  "approval": "Owner approved reading 0 as valid for this dataset on 2026-12-12, conditional on empirical evidence; the evidence met the condition.",
+  "evidence": "research/worldforge/CANOPY_MASK_EVIDENCE.md",
+  "tiles": {
+    "4/031311031.tif": {
+      "mask": "4/031311031.tif.msk",
+      "raster_sha256": "259a39da37ef656d54bb9ef0d649658d250e50b8eeb5d8b67822915785ecddf8",
+      "mask_sha256": "43a8cc9c09f3da9a4066bddfe03496812ef8127d4853a1835dd5febfb7406f57",
+      "verdict": "zero_valid",
+      "check": "tools/worldforge_bake/validate_canopy_mask.py --tile 031311031 --stride 4 (report D:/WorldForge/tests/m2-mask-check-031311031.json)",
+      "check_sha256": "7937efb99182acaa187b0e731b642f8f305a43e457066a77379e5b688c02eca5"
+    }
+  }
+}

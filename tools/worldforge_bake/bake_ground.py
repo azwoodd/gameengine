@@ -2,6 +2,7 @@
 import argparse
 from contextlib import ExitStack
 from datetime import date
+import hashlib
 import json
 from pathlib import Path
 import sys
@@ -213,12 +214,12 @@ DEM_EPOCH = (2011., 2015.)  # TanDEM-X acquisition years behind GLO-30 (Copernic
 COVER_SUB = 6               # 5 m samples of the 10 m WorldCover inside each 30 m cell
 CHM_SUB = 15                # 2 m samples of the ~1.2 m canopy raster inside each 30 m cell
 UNKNOWN_GAP = 99.
-# Set from the verified item 4 files (inspect_canopy.py, 2026-12-12, see EVIDENCE_INDEX), never guessed.
-# The .tif.msk is a GDAL per-dataset mask sidecar (INTERNAL_MASK_FLAGS_1=2), but its values are the
-# inverse of GDAL's 255-is-valid convention: 0 covers 99.86 % of the tile and every pixel of the
-# in-tile analysis window, holding real canopy (Holme Wood p90 19 m); 255 marks 14 patches (~290 ha,
-# none in the window) of zero canopy. The provider documents no meaning. Provisional: owner to confirm.
-MASK_VALID = (0,)   # quality-mask values that mark a valid canopy pixel
+# The quality-mask reading is dataset-specific configuration, not a constant: canopy_mask.json lists
+# each Meta/WRI tile whose .tif.msk sidecar was checked against WorldCover (validate_canopy_mask.py)
+# and the values its verdict supports. A tile not listed there is refused. GDAL's general convention
+# (RFC 15: 0 no data, non-zero valid) is unchanged everywhere else; canopy_samples takes the values.
+MASK_CONFIG = Path(__file__).resolve().parent/"canopy_mask.json"
+MASK_READINGS = {"zero_valid": (0,), "gdal_255_valid": (255,)}  # verdict name -> mask values read as valid
 DATE_KEY = "acq_date"  # footprint property holding the imagery date (all 24 footprints, ISO dates)
 COVER_KEY = "3/ESA_WorldCover_10m_2021_v200_N54W006_Map.tif"
 CHM_KEY, MASK_KEY, DATES_KEY = "4/031311031.tif", "4/031311031.tif.msk", "4/031311031.geojson"
@@ -233,6 +234,31 @@ CANOPY_NOTICE = ("Meta and World Resources Institute (WRI), 2024. High Resolutio
 HOLME_WOOD_BNG = (312150., 521270.)
 ALPHA_STATUS = ("provisional: median edge estimate from the GLO-30 DSM itself (canopy.estimate_alpha); "
                 "not calibrated against EA DSM - DTM (items 5 and 6 unresolved)")
+
+
+def mask_convention(path, digests, tiles):
+    """Mask values read as valid for these (raster key, mask key) canopy tiles, and the digest of the
+    configuration that says so. Each tile must be listed with the verified hashes of both files and a
+    check verdict that names exactly the configured values."""
+    raw = Path(path).read_bytes()
+    doc = json.loads(raw.decode("utf-8"))
+    if doc.get("format") != "worldforge-canopy-mask-convention" or doc.get("version") != 1:
+        raise ValueError("unrecognised canopy mask configuration")
+    values = doc.get("valid_values")
+    if (not isinstance(values, list) or not values or len(set(values)) != len(values) or
+            any(type(v) is not int or not 0 <= v <= 255 for v in values)):
+        raise ValueError("canopy mask valid_values must be distinct integers 0..255")
+    listed = doc.get("tiles") or {}
+    for chm_key, mask_key in tiles:
+        entry = listed.get(chm_key)
+        if entry is None:
+            raise ValueError(f"canopy mask reading not validated for {chm_key}")
+        if (entry.get("mask") != mask_key or entry.get("raster_sha256") != digests.get(chm_key) or
+                entry.get("mask_sha256") != digests.get(mask_key)):
+            raise ValueError(f"canopy tile {chm_key} differs from the validated files")
+        if tuple(MASK_READINGS.get(entry.get("verdict"), ())) != tuple(values):
+            raise ValueError(f"check verdict for {chm_key} does not name the configured mask values")
+    return tuple(values), hashlib.sha256(raw).hexdigest()
 
 
 def footprints(path, lon_range, lat_range):
@@ -257,14 +283,16 @@ def _rings(geometry):
     raise ValueError("imagery footprint must be a polygon")
 
 
-def run(out, exe, *, mask_valid, date_key, south=False):
+def run(out, exe, *, date_key, south=False, mask_config=MASK_CONFIG):
     tr = lw.projection()
     root = lw.acquisition.ROOT
+    tiles = [(CHM_KEY, MASK_KEY)] + ([(SOUTH_CHM_KEY, SOUTH_MASK_KEY)] if south else [])
+    digests = lw.verified_inputs(root, {"3", "4"}, south=south)
+    mask_valid, mask_config_sha = mask_convention(mask_config, digests, tiles)  # refuses before any output
     out.mkdir()
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_PAM_ENABLED="NO",
                       GDAL_NUM_THREADS="1", GDAL_CACHEMAX=64*1024**2):
         surface, geoid, evidence = lw.load_sources(root, tr)
-        digests = lw.verified_inputs(root, {"3", "4"}, south=south)
         east, north = ground.analysis_centres()
         lon, lat = tr.transform(east, north, errcheck=True)
         dsm = surface.sample(lon, lat)
@@ -330,6 +358,7 @@ def run(out, exe, *, mask_valid, date_key, south=False):
                       water_body_mask=wbm, play=play, holme_wood=wood)
         canopy_inputs = {"sha256": digests, "cover_samples_per_cell": COVER_SUB**2,
                          "canopy_samples_per_cell": CHM_SUB**2, "mask_valid_values": list(mask_valid),
+                         "mask_convention_sha256": mask_config_sha,
                          "imagery_date_property": date_key, "elevation_epoch_years": list(DEM_EPOCH),
                          "unknown_date_gap_years": UNKNOWN_GAP, "footprints_in_window": len(feats),
                          "footprints_in_file": total}
@@ -369,13 +398,12 @@ if __name__ == "__main__":
     ap.add_argument("--exe", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--south", action="store_true",
-                    help="also use the verified D-28 southern canopy tile 031311033 (mask read the same way)")
+                    help="also use the verified D-28 southern canopy tile 031311033; its mask reading must be "
+                         "validated on its own and listed in canopy_mask.json")
     a = ap.parse_args()
     out = a.out.resolve()
     if out.exists() or not out.is_relative_to(Path(r"D:\WorldForge\tests").resolve(strict=True)):
         ap.error("use a fresh directory under D:\\WorldForge\\tests")
-    if MASK_VALID is None or DATE_KEY is None:
-        ap.error("inspect the verified item 4 mask and footprint files first; MASK_VALID and DATE_KEY are unset")
-    rep = run(out, a.exe, mask_valid=MASK_VALID, date_key=DATE_KEY, south=a.south)
+    rep = run(out, a.exe, date_key=DATE_KEY, south=a.south)
     print(json.dumps({k: rep[k] for k in ("pack_manifest_sha256", "pack_tiles", "analysis_manifest_sha256",
                                           "alpha")}, indent=1))

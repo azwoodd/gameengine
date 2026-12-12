@@ -2,6 +2,18 @@
 
 Exact measured values only. Heavy logs stay local (path + SHA-256); compact summaries here.
 
+## M2 canopy mask reading by Claude Code, 2026-12-12 late morning
+
+Same machine, rules and hash convention as the next section. The full evidence is in `CANOPY_MASK_EVIDENCE.md`.
+
+| Check | Commit | Result | Log [SHA-256 prefix] |
+|---|---|---|---|
+| `validate_canopy_mask.py` tests | mask checkpoint | 13/13. Mutations each caught: always-zero mask (2 failures), cover row rounded up (3), bounds ignored (1); the original was restored by hash | `m2-check-vcm` [c7d58ca0], `m2-check-vcm-mutA-always-zero` [23dceea5], `-mutB-cover-row-ceil` [c2f76625], `-mutC-bounds-ignored` [0546b1d1], `m2-check-validate-canopy-mask-green` [2055f97c] |
+| **Mask readings vs WorldCover, tile 031311031** | mask checkpoint | Verdict **zero_valid** at every scale. Tile (every 4th pixel, 196,853,760 samples): with 0 valid, woodland ≥ 3 m 60.3 %, open 1.46 %, water median 0 m, coverage ≥ 99.4 %. With 255 valid: no valid woodland sample, open coverage 0.11 %, water 0.60 %. 255 occurs at 379,140 samples, on open ground and water only. Analysis window, play square and Holme Wood are mask 0 at every pixel; woodland ≥ 3 m 62.2 / 78.4 / 86.0 %. Report `D:\WorldForge\tests\m2-mask-check-031311031.json` sha256 `7937efb99182acaa187b0e731b642f8f305a43e457066a77379e5b688c02eca5` (the first run, `[c9eacb3b]`, wrote CRLF, so its file did not match the printed digest; it was deleted and re-run) | `m2-mask-check-031311031-r2` [7e416acd] |
+| Dataset-specific configuration | mask checkpoint | `canopy_mask.json` (sha256 `e9d2329156567e98b4a6e1065251132cbcd656946f15bd4dd3a8d232da77166d`). check_bake_ground red (6 errors: no `mask_convention`), then 26/26 | `m2-check-bake-ground-red` [cb6fcfc9], `m2-check-bake-ground-green` [c90d72dc] |
+| Whole M2 Python set | mask checkpoint | bake_ground 26, validate_canopy_mask 13, canopy 18, acquisition 13, loweswater 9, cover 8, lattice 6, elevation 5, validate_streams 5, drainage 4, ground 3: 110/110 | `m2-check-ground-r` [c3d81397], `-canopy-r` [ca0d5078], `-cover-r` [8ccb2357], `-validate-streams-r` [d1258272], `-drainage-r` [07769c86], `-lattice-r2` [ded04111], `-elevation-r2` [ba66f198], `-loweswater-r2` [a16bb08f], `m2-test-acquisition-r2` [605d1019] |
+| Northern re-bake with the configuration (`D:\WorldForge\tests\m2-ground-D`) | mask checkpoint | exit 0, 51 s, peak 308 MB. Vs bake C: 1,318 of 1,321 files identical (all 644 tiles and every analysis raster). Only the two manifests and report.json differ, by `mask_convention_sha256` and the manifest hashes it changes. Pack manifest `e5475677242a9882a663110d6b909b275bf262b0462bcfe48f30c4b91c9f3274`, analysis `9b5246697c3a884cbaf2ebb0e7491030e473d9894d8dab93743bf6b504bdd613` | `m2-ground-D` [f1cb15d8] |
+
 ## M2 real canopy bake by Claude Code, `054b24d`..`3c08045`, 2026-12-12 morning
 
 Same machine and rules as the section below. Logs are in `D:\WorldForge\logs`. Each hash is the SHA-256 prefix of the `.log` followed by its `.log.err`. For the world and view orchestrators, which guard each engine run themselves, the hash is of their `summary.json`.
