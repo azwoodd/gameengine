@@ -1,5 +1,21 @@
 # WorldForge asset and data provenance
 
+## Expedition atlas and interface, 2026-12-12
+
+Aaron approved both atlas sources under D-33. Source bytes and individual `.json` acquisition records stay under `D:\WorldForge\downloads\atlas`. HTTPS, redirects disabled, 4,322,578 bytes of 35,000,000 combined. SHA-256 recorded on receipt for reproducibility. No provider signatures. Both sources are staged for offline use. Neither changes playable terrain or supplies biome or street address data.
+
+| File and direct source | Bytes | SHA-256 | Validation and intended use |
+|---|---:|---|---|
+| [bluemarble-2048.png](https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a002900/a002915/bluemarble-2048.png) | 1511379 | `ae6214b078ed0864c96f74bcb10ae3021f6eb116f8059797efe0fa9ea8b89d35` | PNG verified, 2048 × 1024 RGB. Globe colour only. Credit Reto Stockli, NASA/GSFC, [Blue Marble](https://science.nasa.gov/svs/blue-marble-a-seamless-image-mosaic-of-the-earth-wms/). Keep local for development. Review [NASA media guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/) before distribution. |
+| [ne_10m_populated_places.zip](https://naturalearth.s3.amazonaws.com/10m_cultural/ne_10m_populated_places.zip) | 2811199 | `cd149186f03d2603e0410da399b980a4357d0ac32d3a2305a49ed3dffcc41d7b` | [Natural Earth populated places](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/10m-populated-places/) 5.1.2, [public domain](https://www.naturalearthdata.com/about/terms-of-use/). ZIP CRC passed, UTF-8 DBF header reports 7,342 records. Read directly from ZIP. |
+
+The [interface art and original prompts](../../scripts/worldforge/art/README.md) document two separate project illustrations, generated through the built-in image tool and committed as source assets. Only the illustrations go in Git. Aaron has excluded the Meshy model. No player asset from it may be used.
+
+Guarded evidence in `D:\WorldForge\logs\expedition-1212` (exit 0 for both runs)
+
+- `atlas-source.log` SHA-256 `be5a19f23814a0008135818220ee1423baab9bdbaa8637a1fa3734c5c2fcd3bb`
+- `inspect-inputs.log` SHA-256 `1bdfffb6e15f1d5c390aba9ae2401d68f3aaf164c17a0e7f3b115fda6d132aed`
+
 ## Loweswater visual pilot, 2026-12-12
 
 The local CC0 library at `D:\Downloads\environmentassets` was verified in [the inventory](MATERIAL_LIBRARY_INVENTORY.md). The pilot selects Poly Haven 2K albedo, OpenGL normal and ARM maps. Each is resized to 512 px and mipmapped for the pilot. The derived world's `nature/manifest.json` records source and output hashes. The library remains read-only.

@@ -51,6 +51,8 @@ These decisions supersede conflicting instructions in earlier plans. Source for 
 | D-30 | Owner approved the four EA Survey URLs in Claude's handoff on 2026-12-12. | HTTPS without redirects, 110,000,000 bytes per file, ZIP CRC and raster checks, SHA-256 on receipt, validation only. All other sources keep their previous checks. |
 | D-31 | On 2026-12-12 Aaron requested real Earth landings with procedural vegetation and approved on-demand Copernicus GLO-30 DEM and WBM from copernicus-dem-30m.s3.amazonaws.com. | HTTPS only, no redirects, inspect each raster, record hashes and sources, maximum 65,000,000 bytes per tile pair, four tile pairs per landing and 2,000,000,000 bytes of download cache. Decline unavailable or unsafe landings. Other data approvals stay unchanged. |
 | D-32 | On 2026-12-12 Aaron approved retaining trees, wood and huts after restart in the new survival mode only. | [Camp v1 decision](EXPEDITION.md#camp-v1-decision). Separate background save per pin. Preserve old stores, launchers and builds' world formats. The shared WorldStore schema 2 proposal stays open. |
+| D-33 | On 2026-12-12 Aaron approved one NASA Blue Marble texture and Natural Earth populated places for the globe and offline search. | Local only, 35,000,000 bytes combined. [Pinned resources](ASSET_PROVENANCE.md#expedition-atlas-and-interface-2026-12-12) acquired. Never transmit search text. No online geocoding or other sources approved. |
+| D-34 | Aaron ruled out the inspected Meshy FBX for the player. | Leave it untouched and out of WorldForge. The next character needs continuous clothing and body surfaces on the existing rig. No new character packs or extensions approved. |
 
 ## Technical architecture (approved by the owner as A-10, 2026-12-11)
 
