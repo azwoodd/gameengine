@@ -1,8 +1,8 @@
 # WorldForge — current state
 
-Read this first every session. Do not claim tests passed without evidence. **New assistant with no context: read [HANDOFF.md](HANDOFF.md) first.**
+**Claude Code, start with [the current M2 instructions](CLAUDE_M2_HANDOFF.md).** Use [HANDOFF.md](HANDOFF.md) for earlier background.
 
-- Updated 2026-12-12. M2 and Loweswater approved. M2-D2 covers items 1-9 and O1 within their original limits. No M2 data transferred during offline checks.
+- Updated 2026-12-12. M2 remains open. The live surface and drainage previews reproduced at `82b3ed4`. Eight objects for items 1 and 2 verified. Item 3 has an 8 MiB interrupted prefix. No active acquisition. Item 4's southern extension requires evidence per D-28.
 - Repository `github.com/azwoodd/gameengine`, branch `worldforge/main`. M1b completed by automated routes, owner manual acceptance partial. Launcher fix `fa62dbb`.
 - Worktree: `C:\Users\Work\.codex\worktrees\worldforge\gameengine`; `third_party/checkouts` is a junction to the V1.5 worktree's checkouts (D-16, read-only use). The V1.5 worktree and the protected V1.4 checkout are untouched.
 - Data: `D:\WorldForge\` — `logs\` (builds, tests, WP0), `baseline\` (legacy synthetic world + benchmark reports and minidumps), `tests\m1b\` and `tests\m1b-perf\` (route and performance runs, deletable), `downloads\` (SQLite zip, Poly Haven material zips), `worlds\` (the launcher's default world is created here on first launch)
@@ -11,8 +11,8 @@ Read this first every session. Do not claim tests passed without evidence. **New
 
 ## Next actions
 
-1. Resume approved acquisition from the verified records in `D:\WorldForge\downloads\m2\manifest.json`. Verify datum, extents, licence notices and southern canopy support before using the datasets.
-2. Continue WP2-WP6 using M2_PROPOSAL. Validate production packs and both backends independently. Keep the synthetic world intact.
+1. Use the WorldCover recovery command in [CLAUDE_M2_HANDOFF.md](CLAUDE_M2_HANDOFF.md). Then check actual canopy coverage, resolve remaining validation sources and measure corrections.
+2. Use the shifted BNG centre (312300, 521450). Finish WP3–WP6 against M2_PROPOSAL. Production ground, loader, save pinning and both backends remain open. Keep the synthetic world intact.
 
 ## Last completed work
 

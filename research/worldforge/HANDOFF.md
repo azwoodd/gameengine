@@ -1,5 +1,7 @@
 # Handoff — BobbinMill / WorldForge (written 2026-12-11)
 
+**Returning Claude Code session, 2026-12-12** — Start with [Codex's M2 handoff](CLAUDE_M2_HANDOFF.md). It supersedes the acquisition status, play centre and next actions below.
+
 This is for an assistant with **no prior context**, taking over on the same Windows machine with the same file, shell and web access. Read it fully before acting. Then read the files it points to, which are the source of truth. This page only summarises them.
 
 ## 1. What the project is

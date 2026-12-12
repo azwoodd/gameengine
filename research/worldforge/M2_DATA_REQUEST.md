@@ -4,6 +4,8 @@
 
 ## Region and extents (M2-D1, approved: Loweswater 2 × 2 km)
 
+**2026-12-12 adjustment within the approved allowance.** The table below preserves the original request. Use BNG E 311300–313300 and N 520450–522450 for play, centred on (312300, 521450), a shift of 269.26 m. The 500 m blend and the original 8.4 km analysis window stay fixed in size. All 689 sampled lake cells now fall inside play. See [measurements](MILESTONE_LEDGER.md).
+
 Coordinates are in British National Grid (EPSG:27700), with WGS84 converted by pyproj.
 
 | Extent | BNG (E, N) | WGS84 | Purpose |

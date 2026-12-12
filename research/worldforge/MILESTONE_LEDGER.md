@@ -2,6 +2,14 @@
 
 One section per milestone: scope, approved acceptance tests, changes, commit IDs, blockers, next steps, reproducible commands and evidence.
 
+## M2 live surface checkpoint, 2026-12-12
+
+`eded96c` recovered the continuation patch. `82b3ed4` added real H + N surface previews, first-pass regional drainage, the D-28 condition and an isolated C++ height source. See [Claude's next actions and scope](CLAUDE_M2_HANDOFF.md) and [evidence](EVIDENCE_INDEX.md).
+
+- M2-D1 adjustment after the first diagnostic moved the play centre 100 m east and 250 m north. Lake cell centres inside the play area increased from 647/689 to 689/689. The approved analysis window is unchanged. Both revised outputs repeated byte for byte. The global canopy parameter, hydrology validation and reconstruction remain open.
+- The original 1,800 s guarded acquisition ended at its time limit with code 125. The eight complete objects were rehashed and the WorldCover prefix preserved. Range continuation has offline coverage only. No guard change.
+- Targeted checks passed 29 Python and two native tests. The runtime still opens synthetic terrain only. No new full-suite, gameplay, performance or owner acceptance claims.
+
 ## M2 offline development, 2026-12-12
 
 Recovered and verified the WP1 fixture bridge in the authoritative worktree. See [integrated checks](M2_OFFLINE_CHECKS.md#integrated-checks) for commands, caps and results. The following paragraph describes the earlier standalone stage.

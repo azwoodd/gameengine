@@ -2,6 +2,32 @@
 
 Exact measured values only. Heavy logs stay local (path + SHA-256); compact summaries here.
 
+## M2 live diagnostics at `82b3ed4`, 2026-12-12
+
+Windows 11, Python 3.14.5, MSVC x64. All commands below were run from the WorldForge worktree under `scripts/guard.py` at 18% CPU. Use absolute executable paths. Set `PROJ_NETWORK=OFF`, one OpenBLAS, GDAL and OMP thread. Logs and the independent comparison script live in `D:\WorldForge\logs\m2-20261212`. Use fresh output paths.
+
+- Build with CMake `--build --preset windows --target forge_tests worldforge_lattice --parallel 1` (512 MiB, 180 s). Run `build/windows/engine/forge/forge_tests.exe --golden tests/forge/golden/m1a_golden.txt --filter baked_height --tmp D:\WorldForge\tests\m2-baked` (512 MiB, 120 s). 2/2 passed.
+- Python `-I -B` (384 MiB, 120–140 s). Run `tests/test_worldforge_m2_acquisition.py -v` and `tools/worldforge_bake/check_drainage.py`. Run `check_lattice.py`, `check_elevation.py` and `check_loweswater.py` in the same tools folder with `--exe` pointing to `build/windows/engine/forge/worldforge_lattice.exe`. Add `--golden tests/forge/golden/m1a_golden.txt` for lattice. 29/29 passed.
+- Python `-I -B -u tools/worldforge_bake/loweswater.py --exe EXE --out DIR` (512 MiB, 480 s) twice into `D:\WorldForge\tests\m2-surface-A` and `m2-surface-B`. 644 tiles, 14.58 and 14.17 seconds, peaks 131,112,960 and 129,843,200 job commit bytes. Manifest SHA-256 `55624da65d7f9b35adc26017e595d5258dd073b32e14f9286b0587e42c8c57b3`.
+- Python `-I -B tools/worldforge_bake/analyse_loweswater.py --out DIR` (384 MiB, 180 s), twice into `D:\WorldForge\tests\m2-drainage-shift-A` and `m2-drainage-shift-B`. Manifest SHA-256 `545f96994657a3d40ac7fe614594b9609403a025e8950f452b7e8a7a66e575bb`. `compare_pairs.py` (192 MiB, 120 s) compared every file in both pairs and checked payload hashes, 1,289 surface and 19 analysis files per run. All matched.
+
+| Log | SHA-256 |
+|---|---|
+| acquisition-final.log | `c3c4842dc0f5c164b4e04c206d66da9b3e32f152e4ebdc60356ae1da66ffb513` |
+| baked-build.log | `cc2513acca79580b6cdb3cac6b7632ed1eadff9a0c8c3d7d488b6d16dfb9d899` |
+| baked-test.log | `492c31283cd9af891f5759371e8da94c1b5de724e877dbf6c7eeddf6dc46dd18` |
+| compare-pairs.log | `018188ca359f4ce254e7706295169e114675ed22043b81a4883a5ad1c65f9c99` |
+| data-check.log | `d43a99e1afc4ee7f9ebf8e99a1778d012f61648a7349a0847f9c51b303742ee8` |
+| download-1-4-7-8.log | `1f566a2259f4c5637f65718413f8b4dfdd4689e6d111d1eec03f1989eb22fa47` |
+| drainage-tests.log | `9d1ed0ede5ecc41c8e672e8e57206d9a1eb3f7198bf64231f2fa8946c2e3cbfe` |
+| elevation-final.log | `c171bf2c49d023737af8ad8e51621ce56b53a2b372d05241c4aa90a6dd97b2f9` |
+| lattice-final.log | `d559c4deb3b4029c6725f0bf0c607e8833b17fca1b8f53c1d54e052d9ad48270` |
+| region-tests.log | `01954afd54b3b2cc2f81ca20be72a6ccbdd6c5b67d4bc22d0a4abeca98ed8c81` |
+| wp2-realA.log | `72a05ccdcee2507787afece3290ce05fb9543f6634f63944a7e141e4b1584f06` |
+| wp2-realB.log | `1d7bc887cadf64397e530ae10fb13482879c89dc9faa7019bda38c29c0265722` |
+| wp3-shiftA.log | `2952cbde4174b123f2dd6728edfbca5a02e595cce266b9e90c499e5c4b46495a` |
+| wp3-shiftB.log | `1ea6b5853ec3e670dea0d2166a8c764f47bd0804acd7f8d545a2ec1c5a0466b4` |
+
 ## M2 offline development, 2026-12-12
 
 [Integrated checks](M2_OFFLINE_CHECKS.md#integrated-checks) passed after the earlier standalone stage below.
