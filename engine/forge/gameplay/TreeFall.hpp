@@ -8,6 +8,8 @@
 //
 // Camp v1 has no state for a lodged tree. Leave its record Falling while it hangs, and send Settle only when
 // it reaches the ground. An old reader then simply replays the fall.
+#include <functional>
+
 #include "forge/gameplay/FieldWorld.hpp"
 
 namespace forge::play {
@@ -16,7 +18,8 @@ struct Stem {  // from the cut upwards
     double length = 0, butt_radius = 0;
     double crown_radius = 0, crown_from = 0;  // where the crown starts, metres from the cut
     double mass_kg = 0;
-    double radius_at(double q) const { return std::max(.02, butt_radius * (1 - q / length)); }
+    double tip_radius = 0;
+    double radius_at(double q) const { return std::max(std::min(.02, butt_radius), butt_radius + (tip_radius - butt_radius) * q / length); }
 };
 
 struct FallRules {
@@ -50,6 +53,16 @@ struct Fall {
 
 // Laying a stem on the terrain: it rests on the highest points under it and never inside the ground.
 FallPose lay_down(const FieldWorld& w, const Stem& s, const DVec3& butt, const DVec3& direction);
+
+// A straight piece on uneven support. `need` is the height its axis must have at even steps along it, and
+// `balance` its centre of mass, 0 butt to 1 tip. It touches on either side of that and is inside nothing.
+struct RestLine { double butt = 0, rise = 0; };  // height of the butt, and how much higher the tip is
+RestLine rest_line(const std::vector<double>& need, double balance);
+
+// A felled stem slides off its stump and comes to rest ahead of it. `need(d, p)`: the height of its axis over
+// what lies at p, d metres from the butt. `pivot` is the middle of the cut.
+FallPose come_to_rest(const Stem& s, const DVec3& pivot, double stump_radius, const DVec3& direction,
+                      const std::function<double(double, const DVec3&)>& need);
 
 // `direction` is horizontal, away from the cut. Trees in `ignore` are not obstacles.
 Fall fell_tree(const FieldWorld& w, const Stem& s, const FallRules& r, const DVec3& pivot, const DVec3& direction,

@@ -15,6 +15,7 @@ struct TestWorld : FieldWorld {
     std::function<Habitat(double, double)> cover = [](double, double) { return Habitat{.35, 0, 0, 0}; };
     std::vector<Trunk> trees;
     std::vector<Boulder> rocks;
+    std::vector<Stump> stumps_left;
     bool roof = false;
     std::function<bool(double, double)> loaded = [](double, double) { return true; };
 
@@ -31,6 +32,12 @@ struct TestWorld : FieldWorld {
         std::vector<Boulder> out;
         for (const Boulder& b : rocks)
             if (std::hypot(b.centre.x - x, b.centre.z - z) <= r) out.push_back(b);
+        return out;
+    }
+    std::vector<Stump> stumps(double x, double z, double r) const override {
+        std::vector<Stump> out;
+        for (const Stump& s : stumps_left)
+            if (std::hypot(s.foot.x - x, s.foot.z - z) <= r) out.push_back(s);
         return out;
     }
     bool sheltered(const DVec3&) const override { return roof; }

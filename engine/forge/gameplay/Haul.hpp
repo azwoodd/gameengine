@@ -6,6 +6,9 @@
 // a slope rolls until something stops it. Only a log that is being moved is simulated. When it comes to
 // rest its pose is recorded once; a replay reads the pose and never runs the physics.
 //
+// Pieces lashed to each other are solved together, each with its own mass, contacts and friction. A lashing
+// holds one point of each within its length and never pushes.
+//
 // The rope has a fixed length and bends around tree trunks. It pulls with no more than the hauler's
 // strength. `pace` tells the caller how much of the walking speed is left under that load.
 #include <vector>
@@ -62,6 +65,20 @@ struct HaulTick {
     uint64_t caught_on = 0;   // trunk key, 0 for a rock
     bool at_rest = false;
 };
+struct Knot {                 // a rope between two pieces of one load
+    size_t a = 0, b = 0;      // which
+    double ua = 0, ub = 0;    // where on them, 0 butt to 1 tip
+    double length = 0;        // between the points when it is taut
+    double slack_m = 0, tension_n = 0;  // after the tick
+};
+struct HaulPart {
+    LogBody* body = nullptr;
+    double roll = 0;                 // friction across its length
+    std::vector<LogBody> neighbours; // pieces outside the load: they hold still
+};
+// One 60 Hz tick of a whole load. The hauling rope, if any, is on part `tied`.
+HaulTick haul_load(const FieldWorld& w, const HaulRules& r, std::vector<HaulPart>& parts, std::vector<Knot>& knots, Rope& rope, size_t tied,
+                   const DVec3& hand, double energy, bool wet);
 // One 60 Hz tick. `energy` 0..1. Without a rope (`rope.tied` false) the log moves on its own.
 HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope, const DVec3& hand, double energy, bool wet,
               const std::vector<LogBody>& neighbours = {});

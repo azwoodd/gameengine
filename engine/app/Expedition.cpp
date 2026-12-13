@@ -62,6 +62,7 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
 
     }
     config.rules.loan_rope=true;
+    config.rules.loan_cord=20;
     config.rules.freight=true;
     config.landing=frame;
     config.survival.start_hour=0;
@@ -225,7 +226,7 @@ void Expedition::replay(const TripJson& op) {
             const auto cut = play::cut_stem(sim.site(tree.site)->dims,sim.rules().timber);
             require(cut.total_cm3==tree.total_cm3 && cut.waste_cm3==tree.waste_cm3 &&
                     tree.pieces.size()==cut.pieces.size() && tree.rest.tick==tree.tick &&
-                    forge::length(tree.rest.base-sim.site(tree.site)->anchor.ecef)<1. &&
+                    forge::length(tree.rest.base-sim.site(tree.site)->anchor.ecef)<6. &&
                     std::abs(forge::length(tree.rest.axis)-1)<1e-6,"invalid stem");
             for (size_t i=0;i<cut.pieces.size();++i) {
                 auto piece=cut.pieces[i];
@@ -395,56 +396,53 @@ Expedition::Flight Expedition::predictFall(const Tree& tree,const play::Fall* re
     return f;
 }
 
-// A crossing log is a support. Unload the top one first so removing its
-// support can't leave a saved log floating or credit its timber twice.
+// Where a felled stem comes to rest: ahead of its stump, across the ground, rocks, other stumps and loose
+// timber on either side of its balance point. A crossing log is a support. Unload the top one first so
+// removing its support can't leave a saved log floating or credit its timber twice.
+// Sampled at prediction and again before settlement. The frozen result is shared by rendering, collision,
+// gathering and the camp record, never solved again on a replay.
 play::RestPose Expedition::rest(const Tree& tree,DVec3 dir) const {
-    auto base = local(tree.fall.pivot);
-    const double len = tree.dims.height_mm*.001-.30, radius = tree.dims.base_diameter_mm*.0005;
-    // Sample the contact surface at prediction and again before settlement. Allow
-    // the outer crown to compress. The frozen result is shared by rendering,
-    // collision, gathering and the camp record, never solved again on a replay.
-    dir.y = 0;
-    dir = normalize(dir);
-    base.y += radius*.33;
-    double slope = -.85;
+    const double len=tree.dims.height_mm*.001-.30,radius=tree.dims.base_diameter_mm*.0005;
+    play::Stem shape;
+    shape.length=len;
+    shape.butt_radius=radius;
+    const auto pivot=frame.to_local(tree.fall.pivot);
+    const auto stumps=terrain.stumps(pivot.x,pivot.z,len+2);
     // Only actual loose timber can support a new fall. The old tree journal
     // keeps its original rest pose even after the trunk has been hauled away.
     const auto& logs=session->state().logs;
-    const bool stacked=!logs.empty();
-    const int count=std::max(24,int(std::ceil(len/(stacked?.045:.19))));
-    for (int i=1;i<=count;++i) {
-        const double d = i*len/count;
-        const auto p = base+dir*d;
-        const auto y = groundY(p.x,p.z);
+    const auto need=[&](double d,const forge::DVec3& p) {
+        // The outer crown gives under the weight.
+        const double stem=radius*(1-.83*d/len),crown=std::clamp((d/len-.53)*3.,0.,1.)*std::min(len*.047,.68);
+        const double ground=groundY(p.x,p.z);
         RayHit floor;
-        const bool supported=physics.raycast({p.x,y+3,p.z},{0,-6,0},floor,false) &&
+        const bool supported=physics.raycast({p.x,ground+3,p.z},{0,-6,0},floor,false) &&
             ((floor.user>>48)==0x5746 || (floor.user>>48)==0x524f);
-        const double top=supported ? floor.point.y : y;
-        const double crown=std::clamp((d/len-.53)*3.,0.,1.)*std::min(len*.047,.68);
-        const double stem=radius*(1-.83*d/len);
+        double high=(supported?floor.point.y:ground)+std::max(stem,crown);
+        for (const auto& k:stumps) {
+            if (k.key==tree.site) continue;
+            const double side=std::hypot(p.x-k.foot.x,p.z-k.foot.z)-k.radius;
+            if (side<stem) high=std::max(high,k.foot.y+k.height+std::sqrt(stem*stem-std::pow(std::max(0.,side),2)));
+        }
         // Resolve the vertical contact with other tapered stems analytically
         // at this sample. A downward ray can miss a thin, sloping log.
-        if (stacked) for (const auto& [other,log]:logs) {
+        for (const auto& [other,log]:logs) {
             if (log.where!=play::Where::Ground) continue;
-            auto q=asLocal(metres(log.a));
-            auto delta=asLocal(metres(log.b))-q;
+            auto q=metres(log.a);
+            const auto delta=metres(log.b)-q;
             const double size=length(delta);
-            if (size<.001) continue;
-            auto u=delta/size;
-            if (flat(p-q)>size+1) continue;
+            if (size<.001 || std::hypot(p.x-q.x,p.z-q.z)>size+1) continue;
+            const auto u=delta*(1/size);
             const double s=std::clamp(((p.x-q.x)*u.x+(p.z-q.z)*u.z)/std::max(.001,1-u.y*u.y),0.,size);
-            q+=u*s;
-            const double side=flat(p-q);
+            q=q+u*s;
+            const double side=std::hypot(p.x-q.x,p.z-q.z);
             const double contact=stem+(log.timber.shape==play::Shape::Round? .0005*(log.timber.a_mm+(log.timber.b_mm-log.timber.a_mm)*s/size):play::half_thickness(log.timber))+.008;
-            if (side>=contact) continue;
-            const double tilt=(q.y+std::sqrt((contact*contact-side*side)/std::max(.1,1-u.y*u.y))-base.y)/d;
-            if (tilt>slope && d*std::hypot(1.,tilt)<=len+.02) slope=tilt;
+            if (side<contact) high=std::max(high,q.y+std::sqrt((contact*contact-side*side)/std::max(.1,1-u.y*u.y)));
         }
-        const double required=(top+std::max(stem,crown)-base.y)/d;
-        if (required>slope && d*std::hypot(1.,required)<=len+.02) slope=required;
-    }
-    auto axis = normalize(dir+DVec3{0,std::min(slope,2.5),0});
-    return {now,global(base),frame.dir_to_ecef({axis.x,axis.y,axis.z})};
+        return high;
+    };
+    const auto pose=play::come_to_rest(shape,pivot,radius,{dir.x,0,dir.z},need);
+    return {now,frame.to_ecef(pose.butt),frame.dir_to_ecef(pose.axis)};
 }
 
 void Expedition::body(const Tree& tree) {
@@ -452,6 +450,10 @@ void Expedition::body(const Tree& tree) {
     if (auto it=trunks.find(tree.site);it!=trunks.end()) {
         physics.remove(it->second);
         trunks.erase(it);
+    }
+    if (!stumpBodies.contains(tree.site) && !removedStumps.contains(tree.site)) {
+        const float r=tree.dims.base_diameter_mm*.00045f;
+        stumpBodies[tree.site]=physics.add_static(PhysicsWorld::box_shape({r,.15f,r}),local(tree.fall.pivot)-DVec3{0,.15,0},{},.7f,stumpTag);
     }
     if (tree.state!=play::TreeState::Downed || session->state().trees.contains(tree.site)) return;
     auto dir = asLocal(frame.dir_to_local(tree.rest.axis));
@@ -770,6 +772,15 @@ void Expedition::needs(Game& game) {
                 ch.place({0,terrain.ground(0,0)+.3,0},0);
                 notify("Back at the landing  /  Find warmth and water");
             } else if (r.what==play::Do::Plant) notify("Birch planted    /    Grows over 10 days");
+            else if (r.what==play::Do::Lash) {
+                const auto& all=session->state().lashings;
+                const auto made=all.find(r.made);
+                int between=0;
+                if (made!=all.end()) for (const auto& [_,l]:all)
+                    between+=std::minmax(l.a,l.b)==std::minmax(made->second.a,made->second.b);
+                notify(between>1?"Lashed firmly    /    Tie the rope to either piece to haul both":
+                    "Lashed, but it can swing    /    Lash the other end to hold it straight");
+            }
             else if (r.what==play::Do::Rest) notify(format("Awake   /   Day %lld",(long long)status.clock.day));
             else if (!r.items.empty() && r.what!=play::Do::Collect) {
                 const auto& it=r.items.back();
@@ -908,6 +919,11 @@ void Expedition::tick(Game& game) {
             o.item=tool.id;
             orders.push_back(o);
         }
+        if (!session->state().issued.contains(play::item::Cord)) {
+            play::Order o{play::Do::Collect};
+            o.item=play::item::Cord;
+            orders.push_back(o);
+        }
         notify("1  Axe     2  Saw     3  Hammer     9  Rope     G  Return tools");
     }
     wildlife(game);
@@ -936,7 +952,7 @@ void Expedition::tick(Game& game) {
     auto blocker = [&](auto from,auto to) {
         RayHit hit;
         auto start = local(from), ray = local(to)-start;
-        return physics.raycast(start,Vec3(ray),hit,false) && hit.user!=treeTag ? hit.distance : 1e6;
+        return physics.raycast(start,Vec3(ray),hit,false) && hit.user!=treeTag && hit.user!=stumpTag ? hit.distance : 1e6;
     };
     aim = hungNear = 0;
     double closest=1e6;
@@ -1114,6 +1130,20 @@ TripJson Expedition::report() const {
         for (auto& [i,body]:moving) if (i==id) p=body.a;
         pieces.push_back({id,int(l.timber.shape),l.timber.length_mm,p.x,p.z});
     }
+    double inStump=0;  // how deep any round log lies in a stump
+    for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Ground && l.timber.shape==play::Shape::Round) {
+        const auto a=metres(l.a),b=metres(l.b);
+        for (const auto& k:terrain.stumps((a.x+b.x)*.5,(a.z+b.z)*.5,l.timber.length_mm*.0005+1)) {
+            double u;
+            const double gap=play::point_gap(play::flattened(k.foot),play::flattened(a),play::flattened(b),u);
+            const double r=.0005*(l.timber.a_mm+(l.timber.b_mm-l.timber.a_mm)*u);
+            const auto axis=forge::normalize(play::flattened(b-a)),off=play::flattened(a+(b-a)*u-k.foot);
+            const double side=k.radius+(gap>1e-6?r*length(cross(off*(1/gap),axis)):r)-gap;
+            inStump=std::max(inStump,std::min(side,k.foot.y+k.height+r-(a.y+(b.y-a.y)*u)));
+        }
+    }
+    TripJson ties=TripJson::array();
+    for (auto& l:session->lashings()) ties.push_back({l.id,l.piece_a,l.piece_b,length(l.a-l.b),l.length});
     TripJson pack=TripJson::object();
     TripJson roots=TripJson::array();
     for (auto& s:plantings) roots.push_back({std::to_string(s.key()),s.anchor.ecef.x,s.anchor.ecef.y,s.anchor.ecef.z});
@@ -1124,7 +1154,7 @@ TripJson Expedition::report() const {
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
             {"wood",pieces},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
             {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"hand",view.rope.hand},{"pace",view.pace},{"strain",view.strain},{"energy",status.energy.value},
-            {"strikes",view.strikes},{"marks",session->state().marks.size()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",removedStumps.size()},
+            {"strikes",view.strikes},{"lashings",ties},{"effort",view.rope.effort},{"rope_at",view.rope.at},{"knot",{knotId,knotMm,joinId,joinMm}},{"marks",session->state().marks.size()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",removedStumps.size()},{"in_stump_m",inStump},
             {"patches",nature.patches.size()},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
             {"snow_depth_m",snowDepth(feet.x,feet.z)},{"snow_surface",snowBody!=~0u},
             {"snow_at_tool_m",snowDepth(impactAt.x,impactAt.z)},{"feet_m",feet.y},
@@ -1208,6 +1238,27 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
                 targetId=lookedAt=0;
                 ok=true;
             }
+        }
+    } else if (op.starts_with("aim ")) {
+        // Turn to the loose piece nearest this length that is not on the rope, where it comes closest.
+        size_t used=0;
+        const int want=std::stoi(op.substr(4),&used);
+        const double u=op.ends_with(" end")?.04:op.ends_with(" tip")?.96:-1;
+        const play::Log* pick=nullptr;
+        double best=1e9;
+        for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Ground && id!=view.rope.log) {
+            const double score=std::abs(l.timber.length_mm-want)+.01*length(asLocal(metres(l.a))-feet);
+            if (score<best) best=score,pick=&l;
+        }
+        ok=pick;
+        if (pick) {
+            const auto a=metres(pick->a),b=metres(pick->b);
+            double v=u;
+            if (u<0) play::point_gap({feet.x,feet.y,feet.z},a,b,v);
+            const auto at=a+(b-a)*v;
+            const double x=at.x-feet.x,z=at.z-feet.z;
+            game.camera_rig().set_yaw(float(std::atan2(-x,-z)));
+            game.camera_rig().set_pitch(float(std::atan2(at.y-feet.y-1.6,std::max(.1,std::hypot(x,z)))));
         }
     } else if (op=="survey") {
         auto data=survey();

@@ -301,6 +301,33 @@ FT_TEST(field_whole_trunk_splits_along_the_grain_the_way_it_is_turned) {
 
 // ---- boards ----
 
+FT_TEST(field_new_boards_lie_flat_with_the_widest_at_the_bottom) {
+    FieldRules rules;
+    rules.freight = true;
+    Camp c(rules);
+    c.tools();
+    const Report cut = c.cut(trunk(c, 1206, 400, 15'000), 2200);
+    DONE(cut);
+    c.wait(200);
+    DONE(c.act(Do::Mill, cut.made));
+    const auto boards = sawn(c);
+    CHECK_MSG(boards.size() >= 10, boards.size());
+    for (uint32_t id : boards) {
+        const Log& l = c.wood(id);
+        const DVec3 a = metres(l.a), b = metres(l.b);
+        CHECK_MSG(std::abs(a.y - b.y) < .005, "board " << id << " leans by " << b.y - a.y);
+        double gap = a.y - l.timber.b_mm * .0005;  // down to the ground, or to the board below
+        for (uint32_t other : boards) {
+            const Log& m = c.wood(other);
+            const double up = a.y - metres(m.a).y, apart = std::abs(a.z - metres(m.a).z);
+            if (other == id || up < .005 || apart > .02) continue;
+            gap = std::min(gap, up - (l.timber.b_mm + m.timber.b_mm) * .0005);
+            CHECK_MSG(m.timber.a_mm >= l.timber.a_mm, l.timber.a_mm << " mm lies on " << m.timber.a_mm);
+        }
+        CHECK_MSG(std::abs(gap) < .004, "board " << id << " has " << gap << " under it");
+    }
+}
+
 FT_TEST(field_board_stacks_stay_put_and_come_apart_from_the_top) {
     FieldRules rules;
     rules.freight = true;

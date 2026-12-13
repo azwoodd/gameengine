@@ -152,7 +152,7 @@ void Expedition::camera(Camera& cam,Game& game,float alpha) const {
 double Expedition::floorAt(DVec3 p,double guess) const {
     RayHit hit;
     if (physics.raycast({p.x,guess+1.5,p.z},{0,-3.f,0},hit,false) && hit.normal.y>.50f &&
-        hit.user!=treeTag && hit.user!=(0x4855ull<<48)) return hit.point.y;
+        hit.user!=treeTag && hit.user!=stumpTag && hit.user!=(0x4855ull<<48)) return hit.point.y;
     return guess;
 }
 
@@ -356,6 +356,10 @@ void Expedition::fieldWork() {
             if ((tree.state!=forge::play::TreeState::Cleared && !session->state().trees.contains(key)) || removedStumps.contains(key)) continue;
             if (length(target-local(tree.fall.pivot))<1.26) {
                 removedStumps.insert(key);
+                if (auto it=stumpBodies.find(key);it!=stumpBodies.end()) {
+                    physics.remove(it->second);
+                    stumpBodies.erase(it);
+                }
                 return notify("Stump cut flush");
             }
         }

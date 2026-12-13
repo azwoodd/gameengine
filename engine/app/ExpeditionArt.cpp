@@ -602,15 +602,16 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     auto cable=[&](Vec3 a,Vec3 b,float rad,int mat) {
         if (length(b-a)>.0001f) cylinder(a,b,rad,mat);
     };
-    auto loop=[&](Vec3 mid,Vec3 side,Vec3 high) {
+    auto loop=[&](Vec3 mid,Vec3 side,Vec3 high,int mat=Trim,float thick=.012f) {
         Vec3 p=mid+side;
         for (int i=1;i<=16;++i) {
             float t=i*kPi/8;
             auto q=mid+side*std::cos(t)+high*std::sin(t);
-            cable(p,q,.012f,Trim);
+            cable(p,q,thick,mat);
             p=q;
         }
     };
+    const auto lashes=session->lashings();
     if (field && !session->state().issued.contains(item::Rope) && length(bench-cam.position)<35)
         for (int j=0;j<4;++j) loop(Vec3(bench-cam.position)+Vec3{.86f,.8f,.14f+j*.022f},{.112f,0,0},{0,.174f,0});
     auto timber=[&](const wood::Timber& t,Vec3 a,Vec3 b,uint32_t id,bool branches,int paint) {
@@ -690,32 +691,37 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             else if (cutMode==CutMode::Boards) for (int k=-2;k<=2;++k) sheet(kPi*.5f,k*high*.36f,wide+.012f,.003f,Brass);
             else if (cutMode==CutMode::Beam) for (float s:{-1.f,1.f}) { sheet(0,s*.05f,.05f,.004f,Brass); sheet(kPi*.5f,s*.05f,.05f,.004f,Brass); }
         }
-        if (rope.tied && rope.log==id && !rope.path.empty()) {
-            const bool tip=length(here(rope.path.back())-b)<length(here(rope.path.back())-a);
-            const float inset=std::min(.2f,.22f/len);
-            for (float u:{inset,1.f-inset}) {
-                if (!plank && (u>.5f)!=tip) continue;
-                float radius=ra+(rb-ra)*u;
-                auto mid=a+(b-a)*u;
-                if ((u>.5f)==tip) {
-                    float high=plank?rb*(2*rope.load.size()-1):radius*(split?.5f:1);
-                    hitch=mid+q.rotate({0,0,-high-.016f});
-                    hitched=true;
-                    draw(ball,Trim,Mat4::trs(hitch,q,1),{.029f,.046f,.029f});
-                }
-                if (!plank && !split) {
-                    for (float shift:{-.012f,.012f}) loop(mid+dir*shift,q.rotate({radius+.018f,0,0}),q.rotate({0,0,radius+.018f}));
-                } else {
-                    float x=plank?ra:radius*(quarter?.5f:1),z=plank?rb:radius*.5f;
-                    float high=plank?z*(2*rope.load.size()-1):z;
-                    auto p=mid+q.rotate({-x,0,z});
-                    for (auto corner:{Vec3{x,0,z},Vec3{x,0,-high},Vec3{-x,0,-high},Vec3{-x,0,z}}) {
-                        auto next=mid+q.rotate(corner);
-                        cable(p,next,.014f,Trim);
-                        p=next;
-                    }
+        // Rope round the piece at `u`. Returns the top of it, where a knot goes.
+        auto wrap=[&](float u,int mat,float thick,size_t stack=1) {
+            const float radius=ra+(rb-ra)*u;
+            const auto mid=a+(b-a)*u;
+            const float high=plank?rb*(2*stack-1):radius*(split?.5f:1);
+            if (!plank && !split) {
+                for (float shift:{-1.f,1.f}) loop(mid+dir*(shift*thick),q.rotate({radius+thick*1.5f,0,0}),q.rotate({0,0,radius+thick*1.5f}),mat,thick);
+            } else {
+                const float x=(plank?ra:radius*(quarter?.5f:1))+thick*.6f,z=(plank?rb:radius*.5f)+thick*.6f,top=high+thick*.6f;
+                auto p=mid+q.rotate({-x,0,z});
+                for (auto corner:{Vec3{x,0,z},Vec3{x,0,-top},Vec3{-x,0,-top},Vec3{-x,0,z}}) {
+                    const auto next=mid+q.rotate(corner);
+                    cable(p,next,thick*1.15f,mat);
+                    p=next;
                 }
             }
+            return mid+q.rotate({0,0,-high-.016f});
+        };
+        const float inset=std::min(.2f,.22f/len);
+        if (id && paint<0 && !branches) {
+            if (id==knotId) wrap(std::clamp(float(knotMm)/t.length_mm,inset*.3f,1-inset*.3f),Valid,.009f);
+            if (id==joinId) wrap(std::clamp(float(joinMm)/t.length_mm,inset*.3f,1-inset*.3f),Valid,.009f);
+            for (const auto& l:lashes) if (l.piece_a==id || l.piece_b==id)
+                wrap(std::clamp(dot(here(l.piece_a==id?l.a:l.b)-a,dir)/len,inset*.3f,1-inset*.3f),Trim,.011f);
+        }
+        if (rope.tied && rope.log==id && !rope.path.empty()) {
+            const float at=std::clamp(float(rope.at),inset,1-inset);
+            hitch=wrap(at,Trim,.012f,rope.stack);
+            hitched=true;
+            if (rope.stack>1) wrap(1-at,Trim,.012f,rope.stack);
+            draw(ball,Trim,Mat4::trs(hitch,q,1),{.029f,.046f,.029f});
         }
     };
     for (auto& [id,l]:session->state().logs) {
@@ -731,6 +737,23 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         }
         for (auto& [i,body]:moving) if (i==id) a=here(body.a),b=here(body.b);
         timber(l.timber,a,b,id,l.branches_cm3>0,-1);
+    }
+    for (const auto& l:lashes) {  // the turns between two pieces, hanging when there is slack
+        const Vec3 from=here(l.a),to=here(l.b);
+        const float sag=std::min(.3f,float(std::sqrt(l.slack_m*l.length*.3)));
+        for (float y:{-.035f,.035f}) {
+            Vec3 p=from+up*y;
+            for (int j=1;j<=6;++j) {
+                const float u=j/6.f;
+                const auto v=from+(to-from)*u+up*(y-4*u*(1-u)*sag);
+                cable(p,v,.010f,Trim);
+                p=v;
+            }
+        }
+    }
+    if (joinId && hitched) if (auto it=session->state().logs.find(joinId);it!=session->state().logs.end()) {
+        const auto& l=it->second;
+        cable(hitch,here(metres(l.a)+(metres(l.b)-metres(l.a))*(double(joinMm)/l.timber.length_mm)),.005f,Valid);
     }
     for (auto& [id,m]:session->state().members) timber(m.timber,here(metres(m.a)),here(metres(m.b)),id,false,-1);
     if (build && !book && !selection.open) {
@@ -790,7 +813,10 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
                 const auto end=frame.dir_to_local(path.finalPose.axis);
                 const float blend=std::clamp((u-.56f)/.44f,0.f,1.f);
                 axis=forge::play::lerp3(axis,end,blend*blend*(3-2*blend));
-                a=p+Vec3(local(path.finalPose.base)-cam.position-DVec3(p))*blend;
+                // Off the stump: the butt slides out ahead of it, then drops.
+                const auto off=Vec3(local(path.finalPose.base)-cam.position-DVec3(p));
+                const float ahead=blend*(2-blend);
+                a=p+Vec3{off.x*ahead,off.y*blend*blend*blend,off.z*ahead};
             }
             float bounce=std::max(0.f,(t-.88f)/.12f);
             dir=normalize(Vec3{float(axis.x),float(axis.y),float(axis.z)}+

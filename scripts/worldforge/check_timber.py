@@ -20,12 +20,14 @@ def exercise(out, view):
         def play(name,actions,end,render=False,walk=()):
             delay=0 if render else 360
             route=[dict(t0=t+delay,t1=t+delay+.12,action="camp "+a) for t,a in actions]
-            if walk:
-                route.append(dict(t0=walk[0]+delay,t1=walk[1]+delay,move_y=-.7))
+            if walk:    # back and to one side, or the trunk would only be pulled against its own stump
+                route.append(dict(t0=walk[0]+delay,t1=walk[1]+delay,move_y=-.2,move_x=.7))
             return trial.play(root,out,name,route,end+delay,render)
         def observations(name):
             report=json.loads((out/(name+".json")).read_bytes())
-            return [s["detail"] for s in report["script_results"]]
+            states=[s["detail"] for s in report["script_results"]]
+            assert max(s["in_stump_m"] for s in states)<.03    # no log ever lies in a stump
+            return states
         def travel(first,second):
             a,b=first["wood"][0],second["wood"][0]
             return math.dist(a[3:],b[3:])
@@ -79,7 +81,7 @@ def exercise(out, view):
                 dict(t0=3.3,t1=3.42,action="yaw 25"),dict(t0=3.6,t1=3.72,action="camp view")],6,True)
             assert back["planted"]==result["planted"] and back["pack"]==result["pack"]
             return
-        if view in ("work","build","beam","hands","split"):
+        if view in ("work","build","beam","hands","split","lash"):
             actions=steps[:8]   # felled, the tree on the ground
             clock=13.2
             walks=[]
@@ -147,6 +149,53 @@ def exercise(out, view):
                 moved=math.dist(butt(pulled[0]),butt(result))
                 print("Dragged by one end",moved,"m")
                 assert moved>.8 and result["energy"]>60000
+            elif view=="lash":  # two halves roped together at both ends, hauled by the middle, then parted
+                do("view")
+                do("slot 2",.6)
+                do("wood 12000 end",.8)
+                do("cut 3000",.4)
+                cut(7.)
+                do("slot 1",.6)
+                do("wood 3000",.8)
+                cut(6.)
+                do("slot 9",.6)
+                for end in ("end","tip"):
+                    do("wood 3000 "+end,.8)
+                    do("hold",.2)
+                    do("release",1.2)
+                    do("aim 3000 "+end,.5)
+                    do("ready")
+                    do("key c",2.2)
+                    do("ready")
+                do("wood 3000",.8)
+                do("hold",.2)
+                do("release",.8)
+                do("ready")
+                do("hold")          # too heavy to pull without heaving
+                walk(7.)
+                do("release")
+                do("ready")
+                do("key e",2.5)
+                do("wood 3000 tip",.8)
+                do("key c",2.5)
+                do("ready")
+                result=run("lash")
+                states=observations("lash")
+                firm=[s for s in states if len(s["lashings"])==2]
+                assert firm and len(result["lashings"])==1,[len(s["lashings"]) for s in states]
+                hauled=[s for s in states if len(s["rope"])==2 and 1200<s["rope_at"]*3000<1800]
+                assert len(hauled)>=2 and max(s["effort"] for s in hauled)>.8
+                halves=lambda s: {p[0]:p[3:] for p in s["wood"] if p[2]==3000}
+                first,last=halves(hauled[0]),halves(hauled[-1])
+                moved=[math.dist(first[k],last[k]) for k in first]
+                print("Both halves hauled",moved,"m")
+                assert len(moved)==2 and min(moved)>.8 and abs(moved[0]-moved[1])<.6
+                spread=[l[3]-l[4] for s in states for l in s["lashings"]]
+                assert max(spread)<.12,max(spread)      # the turns held
+                assert result["pack"]["Cord"]==firm[0]["pack"]["Cord"]+3
+                back=play("parted",[(2.6,"wood 3000"),(3,"ready"),(3.2,"view"),(3.5,"slot 9"),(4,"hold"),(4.2,"release"),
+                                    (5.4,"aim 3000 tip"),(5.8,"ready")],6.5,True)
+                assert [l[:3] for l in back["lashings"]]==[l[:3] for l in result["lashings"]]
             else:   # boards or a beam from a two metre log, sawn across and then along
                 do("view")
                 do("slot 2",.6)
@@ -230,6 +279,6 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","cuts","beam","plant","foliage","snow"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow"])
     a=p.parse_args()
     exercise(a.out,a.view)

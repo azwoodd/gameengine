@@ -12,11 +12,31 @@ using play::Where;
 using play::TargetKind;
 using play::Grip;
 
+// Where a rope goes round, at 5 cm steps and right at the end when it is close to one. A view carried past
+// the piece still ties it: the spot slides back to the first place the hands can get to.
+int Expedition::ropeSpot(const play::Log& l,double along) const {
+    auto a=metres(l.a),b=metres(l.b);
+    for (const auto& [i,m]:session->moving()) if (i==l.id) a=m.a,b=m.b;
+    const forge::DVec3 body{feet.x,feet.y+1,feet.z};
+    const double reach=session->rules().reach_m+.2;
+    double near;
+    play::point_gap(body,a,b,near);
+    const double step=.05/std::max(.05,length(b-a));
+    while (std::abs(along-near)>step && length(a+(b-a)*along-body)>reach) along+=along<near?step:-step;
+    const int len=l.timber.length_mm;
+    int mm=int(std::lround(along*len/50))*50;
+    for (int end:{0,len}) if (std::abs(mm-end)<250 && length((end?b:a)-body)<=reach) mm=end;
+    return std::clamp(mm,0,len);
+}
+
+// Where the player looks on the piece, or its nearer end when the view is elsewhere.
 Order Expedition::tieAt(const play::Log& l,bool bundle) const {
     Order o{Do::Tie};
     o.target=l.id;
     auto p=forge::DVec3{feet.x,feet.y+1,feet.z};
     o.tip=length(metres(l.b)-p)<length(metres(l.a)-p);
+    const double u=aimAlong(l);
+    o.along[0]=u<0?(o.tip?l.timber.length_mm:0):ropeSpot(l,u);
     o.count=bundle?session->rules().bundle_limit:1;
     o.mm[0]=2300;
     return o;
@@ -49,6 +69,46 @@ double Expedition::aimAlong(const play::Log& l) const {
     return gap<radius+.15 ? u : -1;
 }
 
+double Expedition::aimRank(const forge::DVec3& from,const forge::DVec3& to,const forge::DVec3& a,const forge::DVec3& b,double wide,double& along) {
+    double u;
+    if (play::segment_gap(from,to,a,b,u,along)>=wide) return -1;
+    // Pieces sawn from one stem lie end to end. The one really hit beats a near miss.
+    const auto seen=from+(to-from)*u,line=b-a;
+    const double size=length(line);
+    const double past=size>0?std::abs(dot(seen-(a+b)*.5,line)/size)-size*.5:0;
+    return u*9.+(past>0?4.+past*8.:0.);
+}
+
+// The loose piece in view, leaving out one, and where on it. Zero when the view is on none.
+uint32_t Expedition::aimPiece(uint32_t but,double& along) const {
+    if (gaze.x==0 && gaze.y==0 && gaze.z==0) return 0;
+    const forge::DVec3 from{eye.x,eye.y,eye.z},to=from+forge::DVec3{gaze.x,gaze.y,gaze.z}*9.;
+    const auto moving=session->moving();
+    uint32_t found=0;
+    double first=1e9;
+    for (const auto& [id,l]:session->state().logs) if (id!=but && l.where==Where::Ground) {
+        auto a=metres(l.a),b=metres(l.b);
+        for (const auto& [i,m]:moving) if (i==id) a=m.a,b=m.b;
+        if (length((a+b)*.5-from)>length(b-a)*.5+9) continue;
+        double v;
+        const double rank=aimRank(from,to,a,b,l.timber.a_mm*.0005+.08,v);
+        if (rank>=0 && rank<first) first=rank,found=id,along=v;
+    }
+    return found;
+}
+
+uint32_t Expedition::aimLashing() const {
+    const forge::DVec3 from{eye.x,eye.y,eye.z},to=from+forge::DVec3{gaze.x,gaze.y,gaze.z}*5.;
+    uint32_t found=0;
+    double first=.3;
+    for (const auto& l:session->lashings()) {
+        double u,v;
+        const double gap=play::segment_gap(from,to,l.a,l.b,u,v);
+        if (gap<first) first=gap,found=l.id;
+    }
+    return found;
+}
+
 bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
     using play::kBuild; using play::kUse; using play::kCraft; using play::kRotate; using play::kInteract;
     namespace item=play::item;
@@ -71,6 +131,7 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
         strikeNext=false;
     };
     haulBrace=false;
+    knotId=joinId=0;
     timberHint.clear();
     if (book || mapOpen || status.collapsed) return true;
     if (view.rope.tied) {
@@ -86,6 +147,24 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
         }
         timberHint=format("%d pc   %.0f kg    /    %s    /    E   Untie",int(rope.load.size()),rope.mass_kg,
             rope.caught?"Snagged - change angle":view.pace<.001 && haulBrace?"Stuck - change angle or trim":rope.slack_m>.02?"Walk away to take up slack":haulBrace?"Heaving":"Hold LMB to heave");
+        double along=0;
+        const auto other=rope.stack>1 || haulBrace || view.job.request?0:aimPiece(rope.log,along);
+        if (!other) return true;
+        // The rope runs from the first piece to the one in view. C makes it fast there.
+        Order lash{Do::Lash};
+        lash.target=rope.log;
+        lash.other=other;
+        lash.along[0]=int(std::lround(rope.at*s.logs.at(rope.log).timber.length_mm));
+        lash.along[1]=ropeSpot(s.logs.at(other),along);
+        const auto pre=session->preview(lash);
+        if (pre.deny==Deny::TooFar && !secondary) return true;
+        if (pre.deny!=Deny::TooFar) joinId=other,joinMm=lash.along[1];
+        if (pre.ok()) timberHint=format("C   Lash the two together  (%lld cord)    /    E   Untie",(long long)-pre.items.at(0).count);
+        else timberHint=pre.text;
+        if (secondary) {
+            if (pre.ok()) orders.push_back(lash);
+            else notify(pre.text);
+        }
         return true;
     }
     if (view.job.request) {
@@ -107,6 +186,12 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
         cutting=strikeNext=false;
     }
     uint32_t id=log?uint32_t(focus->id):0;
+    const uint32_t knot=tool==item::Rope && !build?aimLashing():0;
+    const bool undo=knot && session->preview([&]{Order o{Do::Unlash};o.target=knot;return o;}()).ok();
+    if (undo && secondary) {
+        act(Do::Unlash,knot);
+        return true;
+    }
     if (build && !s.logs.contains(uint32_t(placement.target))) build=false;
     const bool entering=!build && primary && tool==Hammer;
     const bool lifted=buildPiece && view.shoulder==buildPiece;
@@ -177,7 +262,8 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
     if (!id) {
         cutId=0;
         if (tool==item::Rope || tool==Hammer) {
-            if (primary || !focus) timberHint=tool==Hammer?"B   Build from nearby or carried timber":"Move to either end of a trunk or plank";
+            if (primary || !focus) timberHint=tool==Hammer?"B   Build from nearby or carried timber":"Look at a trunk, log or plank to tie it";
+            if (undo) timberHint="C   Undo this lashing";
             return true;
         }
         return false;
@@ -191,9 +277,17 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
     if (tool==item::Rope) {
         auto tie=tieAt(l,plank && secondary);
         auto pre=session->preview(tie);
-        timberHint=pre.ok()?name+(plank?"   LMB   Tie one    C   Lash stack":"    LMB   Tie rope    X   Next"):
-            pre.deny==Deny::TooFar?"Move closer to either end to tie the rope":pre.text;
+        if (pre.deny!=Deny::TooFar) knotId=id,knotMm=tie.along[0];
+        timberHint=pre.ok()?name+(undo?"    LMB   Tie here    C   Undo lashing":plank?"   LMB   Tie one    C   Lash stack":"    LMB   Tie the rope here"):
+            pre.deny==Deny::TooFar?"Move closer to tie the rope there":pre.text;
         if (primary || interact || (secondary && plank)) orders.push_back(tie);
+        return true;
+    }
+    if (const auto load=session->lashed_to(id);load.size()>1) {
+        double all=0;
+        for (auto piece:load) all+=log_g(s.logs.at(piece),r)*.001;
+        timberHint=format("%d pieces lashed, %.0f kg    /    9   Rope hauls them, or undoes a lashing",int(load.size()),all);
+        if (interact || primary) notify("Undo the lashing first    /    9   Rope, look at it, C");
         return true;
     }
     const auto way=session->handle(l);

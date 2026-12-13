@@ -59,6 +59,46 @@ FallPose lay_down(const FieldWorld& w, const Stem& s, const DVec3& butt, const D
     return p;
 }
 
+RestLine rest_line(const std::vector<double>& need, double balance) {
+    const int n = (int)need.size();
+    if (n < 2) return {n ? need[0] : 0, 0};
+    std::vector<int> hull;  // from above: the line rests on one of its edges
+    for (int i = 0; i < n; ++i) {
+        while (hull.size() > 1) {
+            const int a = hull[hull.size() - 2], b = hull.back();
+            if ((need[(size_t)b] - need[(size_t)a]) * (i - a) > (need[(size_t)i] - need[(size_t)a]) * (b - a)) break;
+            hull.pop_back();
+        }
+        hull.push_back(i);
+    }
+    const double at = std::clamp(balance, 0., 1.) * (n - 1);
+    size_t k = 1;
+    while (k + 1 < hull.size() && hull[k] < at) ++k;
+    const int a = hull[k - 1], b = hull[k];
+    const double slope = (need[(size_t)b] - need[(size_t)a]) / (b - a);
+    return {need[(size_t)a] - slope * a, slope * (n - 1)};
+}
+
+FallPose come_to_rest(const Stem& s, const DVec3& pivot, double stump_radius, const DVec3& direction,
+                      const std::function<double(double, const DVec3&)>& need) {
+    constexpr double kClear = .06, kBalance = .3;  // of a tapering stem with its crown
+    const DVec3 dir = normalize(flattened(direction)), from = flattened(pivot) + dir * (stump_radius + kClear);
+    const int n = std::max(24, (int)std::ceil(s.length / .05));
+    std::vector<double> heights((size_t)n + 1);
+    RestLine line;
+    double reach = s.length, slope = 0;  // in plan: shorter when it lies on a slope
+    for (int pass = 0; pass < 3; ++pass) {
+        for (int i = 0; i <= n; ++i) heights[(size_t)i] = need(s.length * i / n, from + dir * (reach * i / n));
+        line = rest_line(heights, kBalance);
+        slope = line.rise / reach;
+        reach = s.length / std::hypot(1, slope);
+    }
+    FallPose p;
+    p.butt = {from.x, line.butt, from.z};
+    p.axis = normalize(dir + DVec3{0, slope, 0});
+    return p;
+}
+
 Fall fell_tree(const FieldWorld& w, const Stem& s, const FallRules& r, const DVec3& pivot, const DVec3& direction,
                const std::vector<uint64_t>& ignore, double from_tilt) {
     Fall f;

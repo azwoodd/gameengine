@@ -40,6 +40,8 @@ const char* do_name(Do d) {
         case Do::Remove: return "Take down";
         case Do::Plant: return "Plant a birch cutting";
         case Do::Strike: return "Cut";
+        case Do::Lash: return "Lash together";
+        case Do::Unlash: return "Undo the lashing";
         case Do::Rest: return "Rest";
         case Do::ComeRound: return "Come round";
         case Do::Tie: return "Tie the rope on";
@@ -83,6 +85,16 @@ Load timber_load(const FieldState& s, const FieldRules& r) {
     return l;
 }
 
+std::vector<uint32_t> lashed_load(const FieldState& s, uint32_t id) {
+    std::vector<uint32_t> v{id};
+    if (s.lashings.empty()) return v;
+    for (size_t i = 0; i < v.size(); ++i)
+        for (const auto& [key, l] : s.lashings)
+            if (l.a == v[i] || l.b == v[i])
+                if (const uint32_t other = l.a == v[i] ? l.b : l.a; std::find(v.begin(), v.end(), other) == v.end()) v.push_back(other);
+    return v;
+}
+
 // ---- checking ----
 
 namespace {
@@ -122,6 +134,8 @@ int allowed(Do d) {
         case Do::Place: return kPack | kLogsGone | kMembers;
         case Do::Remove:
         case Do::Collapse: return kPack | kPiles | kLogs | kMembersGone;
+        case Do::Lash: return kPack;
+        case Do::Unlash: return kPack | kPiles;
         case Do::Strike:
         case Do::Drink:
         case Do::Rest:
@@ -157,6 +171,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     if (used & ~(unsigned)may) return bad("it changes something it has no business with");
     if (c.what!=Do::Plant && c.plant_at!=Spot{}) return bad("unexpected planting");
     if (c.what != Do::Strike && c.mark != Mark{}) return bad("unexpected stroke");
+    if (c.what != Do::Lash && c.what != Do::Unlash && c.lashing != Lashing{}) return bad("unexpected lashing");
     if (unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
     if (c.tick < s.tick || c.body.tick != c.tick || c.body.elapsed < s.body.elapsed) return bad("time runs backwards");
     if (c.warmth < 0 || c.warmth > kFullWarmth || c.wood_waste < 0 || c.wood_in < 0) return bad("an amount is outside its bounds");
@@ -302,6 +317,12 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         expect[item::Cord] -= m.cord;
     }
     if (!unique_ids(ids) || !unique_ids(c.members_gone)) return bad("a piece is listed twice");
+    for (const auto& [id, l] : s.lashings)
+        for (uint32_t piece : {l.a, l.b}) {
+            auto moved = std::find_if(c.logs.begin(), c.logs.end(), [&](const Log& x) { return x.id == piece; });
+            if (std::find(c.logs_gone.begin(), c.logs_gone.end(), piece) != c.logs_gone.end() || (moved != c.logs.end() && moved->where != Where::Ground))
+                return bad("it is still lashed to another piece");
+        }
 
     std::vector<uint32_t> pile_ids;
     for (const Pile& p : c.piles) {
@@ -338,6 +359,27 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
                 return bad("too many cuts were begun on one piece");
             break;
         }
+        case Do::Lash: {
+            const Lashing& l = c.lashing;
+            auto a = s.logs.find(l.a), b = s.logs.find(l.b);
+            if (!fresh(l.id) || l.a == l.b || a == s.logs.end() || b == s.logs.end() || a->second.where != Where::Ground || b->second.where != Where::Ground ||
+                a->second.branches_cm3 || b->second.branches_cm3)
+                return bad("there are no two loose pieces");
+            if (l.at_a < 0 || l.at_a > a->second.timber.length_mm || l.at_b < 0 || l.at_b > b->second.timber.length_mm || l.length_mm < 1 ||
+                l.length_mm > 10'000 || l.cord < 1 || l.cord > 16)
+                return bad("the rope is not on the pieces");
+            if (s.lashings.size() >= kMaxLashings) return bad("too many lashings");
+            if (auto load = lashed_load(s, l.a); std::find(load.begin(), load.end(), l.b) == load.end() && load.size() + lashed_load(s, l.b).size() > (size_t)r.lash_pieces)
+                return bad("too many pieces in one load");
+            expect[item::Cord] -= l.cord;
+            break;
+        }
+        case Do::Unlash: {
+            auto it = s.lashings.find(c.lashing.id);
+            if (it == s.lashings.end() || !(it->second == c.lashing)) return bad("there is no such lashing");
+            expect[item::Cord] += c.lashing.cord;
+            break;
+        }
         case Do::Pick: {
             Node n;
             const Picked& p = c.picked.empty() ? Picked{} : c.picked[0];
@@ -364,11 +406,15 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             for (const Stack& d : recipe_delta(*recipe, c.count)) expect[d.item] += d.count;
             break;
         case Do::Collect:
+            if (c.item == item::Cord && r.loan_cord > 0 && !s.issued.count(c.item)) {
+                expect[c.item] = r.loan_cord;
+                break;
+            }
             if (((c.item < item::Axe || c.item > item::Chisel) && !(r.loan_rope && c.item == item::Rope)) || s.issued.count(c.item)) return bad("that tool was already taken");
             expect[c.item] = 1;
             break;
         case Do::ReturnTool:
-            if (!s.issued.count(c.item)) return bad("that rack slot was not issued");
+            if (!s.issued.count(c.item) || c.item == item::Cord) return bad("that rack slot was not issued");
             expect[c.item] = -1;
             break;
         case Do::BuildFire:
@@ -469,6 +515,8 @@ void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
                (c.what == Do::Strike && m.log == c.mark.log && m.cut == c.mark.cut && m.at == c.mark.at);
     });
     if (c.what == Do::Strike) s.marks.push_back(c.mark);
+    if (c.what == Do::Lash) s.lashings[c.lashing.id] = c.lashing, s.next_id = std::max(s.next_id, c.lashing.id + 1);
+    if (c.what == Do::Unlash) s.lashings.erase(c.lashing.id);
     for (uint32_t id : c.members_gone) s.members.erase(id);
     for (const Log& l : c.logs) s.logs[l.id] = l, s.next_id = std::max(s.next_id, l.id + 1);
     for (const Member& m : c.members) s.members[m.id] = m;
@@ -570,6 +618,7 @@ template <class A> void put(A& a, Fire& v) {
 template <class A> void put(A& a, Timber& v) { all(a, v.id, v.shape, v.tree, v.log, v.species, v.length_mm, v.a_mm, v.b_mm, v.volume_cm3); }
 template <class A> void put(A& a, Log& v) { all(a, v.id, v.timber, v.where, v.a, v.b, v.branches_cm3, v.crown_mm, v.holder, v.held_mm); }
 template <class A> void put(A& a, Mark& v) { all(a, v.log, v.cut, v.at, v.done); }
+template <class A> void put(A& a, Lashing& v) { all(a, v.id, v.a, v.b, v.at_a, v.at_b, v.length_mm, v.cord); }
 template <class A> void put(A& a, Member& v) { all(a, v.id, v.timber, v.a, v.b, v.cord); }
 template <class A> void put(A& a, Pile& v) {
     all(a, v.id, v.at);
@@ -595,6 +644,7 @@ template <class A> void put(A& a, Change& c) {
     // Preserve the byte layout of all existing v2 actions.
     if (c.what==Do::Plant) put(a,c.plant_at);
     if (c.what==Do::Strike) put(a,c.mark);
+    if (c.what==Do::Lash || c.what==Do::Unlash) put(a,c.lashing);
 }
 
 }  // namespace
@@ -629,6 +679,7 @@ uint64_t state_hash(const FieldState& s) {
     for (const auto& [k, m] : s.members) add(m);
     for (const auto& p:s.planted) add(p.at),add(p.planted);
     for (const Mark& m : s.marks) add(m);
+    for (const auto& [k, l] : s.lashings) add(l);
     for (uint64_t t : s.trees) add(t);
     for (ItemId i : s.issued) add(i);
     for (int64_t v : {s.wood_in, s.wood_waste, s.wood_split, s.tick, s.changes, (int64_t)s.warmth, (int64_t)s.next_id, (int64_t)s.last_request}) add(v);

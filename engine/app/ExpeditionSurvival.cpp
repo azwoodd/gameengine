@@ -301,15 +301,9 @@ void Expedition::scan(bool cycle) {
                 a=metres(m->second.a),b=metres(m->second.b),timber=&m->second.timber;
             if (timber) wide=timber->a_mm*.0005+.05;
             if (wide<=0) continue;
-            double u,v;
-            const double gap=play::segment_gap(from,to,a,b,u,v);
-            if (gap>=wide) continue;
-            // Pieces sawn from one stem lie end to end. The one really hit beats a near miss.
-            const auto seen=from+(to-from)*u, line=b-a;
-            const double size=forge::length(line);
-            const double past=size>0?std::abs(forge::dot(seen-(a+b)*.5,line)/size)-size*.5:0;
-            const double rank=u*9.+(past>0?4.+past*8.:0.);
-            if (rank<first) first=rank,looked=t.id;
+            double v;
+            const double rank=aimRank(from,to,a,b,wide,v);
+            if (rank>=0 && rank<first) first=rank,looked=t.id;
         }
         if (looked && looked<=UINT32_MAX)
             if (auto it=logs.find(uint32_t(looked));it!=logs.end()) looked=session->top_board(it->second);

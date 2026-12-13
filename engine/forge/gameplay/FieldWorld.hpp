@@ -29,6 +29,11 @@ struct Trunk {  // a standing tree
     double bole = 0, crown = 0;     // clear trunk height, crown radius
     double radius_at(double h) const { return radius * (1 - 0.8 * std::clamp(h / height, 0.0, 1.0)); }
 };
+struct Stump {  // what is left of a felled tree: upright, with a flat top
+    uint64_t key = 0;
+    DVec3 foot;
+    double radius = 0, height = 0;
+};
 struct Boulder {  // a solid rock, as a sphere
     uint64_t key = 0;
     DVec3 centre;
@@ -45,6 +50,7 @@ struct FieldWorld {
     // Everything whose centre lies within `radius` metres of (x, z) in plan. Any order.
     virtual std::vector<Trunk> trunks(double, double, double) const { return {}; }
     virtual std::vector<Boulder> boulders(double, double, double) const { return {}; }
+    virtual std::vector<Stump> stumps(double, double, double) const { return {}; }
     // Something solid between two points: terrain, a rock, a wall.
     virtual bool blocked(const DVec3&, const DVec3&) const { return false; }
     // A roof overhead keeps rain off.

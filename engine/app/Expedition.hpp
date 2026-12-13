@@ -82,6 +82,7 @@ private:
     struct Cluster { DVec3 center; std::vector<Site> sites; std::vector<Rock> rocks; };
     static constexpr int cost = 16, unit = 50000, duration = 92;
     static constexpr std::uint64_t treeTag = 0x5452000000000000ULL;
+    static constexpr std::uint64_t stumpTag = 0x5354000000000000ULL;  // solid to walk into, low enough to reach over
     PhysicsWorld& physics;
     WorldForgeNature& nature;
     const forge::HeightSource& ground;
@@ -212,6 +213,7 @@ private:
     DVec3 bench{};
     int stones=0, fibre=0, cuts=0;
     std::set<std::uint64_t> removedStumps;
+    std::map<std::uint64_t,uint32_t> stumpBodies;
     static constexpr uint64_t woodTag=0x4652000000000000ULL;
     struct Solid {
         forge::play::Spot a,b;
@@ -231,6 +233,15 @@ private:
     forge::play::Order tieAt(const forge::play::Log& l,bool bundle) const;
     forge::play::Order dragEnd(const forge::play::Log& l) const;
     double aimAlong(const forge::play::Log& l) const;
+    uint32_t aimPiece(uint32_t but,double& along) const;
+    int ropeSpot(const forge::play::Log& l,double along) const;
+    uint32_t aimLashing() const;
+    // How well a ray meets a piece: its distance along the ray, worse when it only passes beyond an end. Below
+    // zero for a miss. `along` is where on the piece.
+    static double aimRank(const forge::DVec3& from,const forge::DVec3& to,const forge::DVec3& a,const forge::DVec3& b,double wide,double& along);
+    // Where the rope would go round, for the preview: on the piece in focus, and on a second one to lash to it.
+    uint32_t knotId=0, joinId=0;
+    int knotMm=0, joinMm=0;
     mutable DVec3 eye{};                     // the view last drawn
     mutable Vec3 gaze{};
     // Cutting. One press is one stroke. Holding repeats until the piece comes apart.
@@ -274,6 +285,7 @@ private:
         forge::play::Habitat habitat(double x,double z) const override;
         std::vector<forge::play::Trunk> trunks(double x,double z,double radius) const override;
         std::vector<forge::play::Boulder> boulders(double x,double z,double radius) const override;
+        std::vector<forge::play::Stump> stumps(double x,double z,double radius) const override;
         bool blocked(const forge::DVec3& a,const forge::DVec3& b) const override;
         bool sheltered(const forge::DVec3& p) const override;
     } terrain{*this};

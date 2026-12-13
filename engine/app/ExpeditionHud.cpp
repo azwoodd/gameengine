@@ -614,10 +614,10 @@ void Expedition::hud() const {
         }
         if (view.rope.tied) {
             const auto& rope=view.rope;
-            label(X,H-160,format("%.2f m slack    /    %.0f N    /    %d bends    /    Walk to pull, sidestep snags",rope.slack_m,rope.tension_n,int(rope.path.size())-2),16,gold);
+            label(X,H-160,rope.hand?std::string("Walk backwards or turn to swing it"):format("%.2f m slack    /    %.0f N    /    Look at a second piece to lash them together",rope.slack_m,rope.tension_n),16,gold);
         } else if (build) label(X,H-160,format("%s    /    %03d degrees    /    R   Post or beam    C or scroll   Rotate",horizontal?"Beam":"Post",(360-turn*15)%360),16,gold);
         else if (focus && focus->kind==play::TargetKind::Log && selection.held==play::item::Rope)
-            label(X,H-160,"E   Tie one     Hold LMB while pulling to brace     X   Next",16,gold);
+            label(X,H-160,"LMB   Tie, then walk to haul     Look at a second piece, C   Lash them together     X   Next",16,gold);
         else if (focus && focus->kind==play::TargetKind::Log && !view.job.request) {
             const bool saw=selection.held==Saw,edge=selection.held==Axe || selection.held==play::item::StoneAxe;
             label(X,H-160,saw && cutMode==CutMode::Across?"C   Next size     R   Change cut     E   Carry, drag or pack     X   Next":

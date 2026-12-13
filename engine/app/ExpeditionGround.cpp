@@ -172,6 +172,19 @@ std::vector<play::Trunk> Expedition::GroundView::trunks(double x,double z,double
     return out;
 }
 
+std::vector<play::Stump> Expedition::GroundView::stumps(double x,double z,double radius) const {
+    std::vector<play::Stump> out;
+    const double high=trip.sim.rules().timber.cut_height_mm*.001;
+    for (const auto& [id,tree]:trip.sim.records()) {
+        if (tree.state==play::TreeState::Standing || trip.removedStumps.contains(id)) continue;
+        auto p=trip.frame.to_local(tree.fall.pivot);
+        if (std::hypot(p.x-x,p.z-z)>radius) continue;
+        p.y-=high;
+        out.push_back({id,p,tree.dims.base_diameter_mm*.0005,high});
+    }
+    return out;
+}
+
 std::vector<play::Boulder> Expedition::GroundView::boulders(double x,double z,double radius) const {
     std::vector<play::Boulder> out;
     for (const auto& [key,cl]:trip.clusters) for (const auto& rock:cl.rocks) {
@@ -187,7 +200,7 @@ bool Expedition::GroundView::blocked(const forge::DVec3& a,const forge::DVec3& b
     RayHit hit;
     const auto ray=localPoint(b-a);
     return length(ray)>.08 && trip.physics.raycast(localPoint(a),Vec3(ray),hit,false) &&
-             hit.user!=woodTag && hit.user!=snowTag && hit.distance+.08<length(ray);
+             hit.user!=woodTag && hit.user!=snowTag && hit.user!=stumpTag && hit.distance+.08<length(ray);
 }
 
 bool Expedition::GroundView::sheltered(const forge::DVec3& p) const {

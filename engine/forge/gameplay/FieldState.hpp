@@ -33,6 +33,7 @@ enum class Do : uint8_t {  // what a player can order. The numbers are saved: ne
     Adopt = 20, Limb = 21, Saw = 22, Split = 23, Mill = 24, PackLog = 25, Shoulder = 26, PutDown = 27, Pull = 28, Halve = 29,
     Place = 30, Remove = 31, Plant = 32,
     Strike = 33,  // one stroke of a cut that is not through yet. Ordered as the cut itself.
+    Lash = 34, Unlash = 35,  // one rope between two loose pieces
     Rest = 40, ComeRound = 41,
     Tie = 50, Untie = 51, Cancel = 52, Drag = 53,  // never saved
     // Saved without an order:
@@ -60,6 +61,16 @@ struct Mark {
     int32_t at = 0;            // Saw: mm from the butt. Halve: how the split is turned, degrees. Mill: the width asked for.
     int32_t done = 0;          // thousandths, below 1000
     bool operator==(const Mark&) const = default;
+};
+// One rope between two loose pieces. It holds the same spot on both, however they lie. The pieces stay
+// separate: each keeps its own identity, mass and cuts.
+struct Lashing {
+    uint32_t id = 0;
+    uint32_t a = 0, b = 0;          // the pieces
+    int32_t at_a = 0, at_b = 0;     // mm from their butts
+    int32_t length_mm = 0;          // between their axes with the rope taut
+    int32_t cord = 0;               // in it, given back when it is undone
+    bool operator==(const Lashing&) const = default;
 };
 struct Pile {  // loose items on the ground
     uint32_t id = 0;
@@ -92,6 +103,7 @@ struct FieldRules {
     FallRules fall;
     ColdRules cold;
     bool loan_rope = false;
+    int32_t loan_cord = 0;           // lent once with the tools, for lashings. It is used up.
     bool freight = false;  // Expedition: only short quarters fit, every structural piece must be liftable
     int32_t plank_mm = 22, plank_width_mm = 140;
     int32_t bundle_limit = 8;
@@ -110,6 +122,11 @@ struct FieldRules {
     int32_t mark_mm = 30;             // a cut this close to a begun one carries on with it
     double stack_width_m = .6;        // boards are laid side by side up to this, then on top of each other
     int32_t stack_layers = 16;
+    double lash_span_m = 2.5;         // between the two points
+    double lash_draw_m = .6;          // a gap up to this is drawn together, a wider one is left as a tether
+    double lash_play_m = .05;         // what a hand-tied lashing gives
+    int32_t lash_apart_mm = 150;      // between two lashings of the same pair
+    int32_t lash_pair = 4, lash_pieces = 8;  // lashings of one pair, pieces in one load
     double stack_away_m = 2.4;        // how far from the log a place for them is looked for
     int32_t max_fires = 16, max_logs = 512, max_piles = 256;
     int32_t pull_mm = 750;            // a hanging butt moves this far per pull
@@ -130,6 +147,7 @@ struct Sapling {
 };
 constexpr size_t kMaxSaplings = 64;
 constexpr size_t kMaxMarks = 8;  // on one piece
+constexpr size_t kMaxLashings = 256;
 constexpr double kTreeSpacing = 3.;
 
 struct Change {
@@ -143,6 +161,7 @@ struct Change {
     std::vector<Picked> picked;
     Spot plant_at;             // only Do::Plant carries the new root position
     Mark mark;                 // only Do::Strike: the cut as it is after the stroke
+    Lashing lashing;           // only Do::Lash and Do::Unlash
     std::vector<Fire> fires;    // all of them, as they burn at this tick
     std::vector<uint32_t> fires_gone;
     std::vector<Log> logs;      // new or altered
@@ -166,6 +185,7 @@ struct FieldState {
     std::map<uint32_t, Pile> piles;
     std::map<uint32_t, Member> members;
     std::vector<Mark> marks;            // begun cuts, oldest first
+    std::map<uint32_t, Lashing> lashings;
     std::set<uint64_t> trees;           // stems taken over from the forest, once each
     std::set<ItemId> issued;            // tools taken from the rack, once each
     int64_t wood_in = 0, wood_waste = 0, wood_split = 0;  // in == lying and built + waste + split
@@ -177,6 +197,8 @@ struct FieldState {
     int64_t changes = 0;
 };
 const Mark* mark_on(const FieldState& s, uint32_t log, Do cut, int32_t at, int32_t near_by = 0);  // null: not begun
+// Every piece roped together with this one, itself first.
+std::vector<uint32_t> lashed_load(const FieldState& s, uint32_t id);
 int64_t standing_wood(const FieldState& s);  // timber and branches in logs and members
 Load timber_load(const FieldState& s, const FieldRules& r);  // timber in the pack
 uint64_t state_hash(const FieldState& s);

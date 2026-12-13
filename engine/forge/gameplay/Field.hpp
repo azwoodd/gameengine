@@ -49,6 +49,8 @@ struct Order {
     int32_t mm[3] = {};             // Saw: distance from the butt. Mill: length, width, thickness (zeroes rip planks). Tie: rope length.
                                     // Halve: mm[1] is how the split is turned, -90 to 90 degrees, 0 upright
     bool tip = false;               // Tie, Drag: at the thin end
+    uint32_t other = 0;             // Lash: the second piece
+    int32_t along[2] = {-1, -1};    // Tie: mm from the butt, or below 0 for the end `tip` names. Lash: on both pieces.
     bool force = false;             // Remove: even if other pieces come down too
 };
 
@@ -111,9 +113,19 @@ struct RopeView {
     double at = 0;                  // the knot or the hands, 0 butt to 1 tip
     double lift_kg = 0;             // weight in the hands
     double slack_m = 0, tension_n = 0;
+    DVec3 pull;                     // which way the rope leaves the hand. Zero without one.
+    double effort = 0;              // 0..1 of what the person can pull unbraced, smoothed
+    bool braced = false;
     std::vector<uint32_t> load; // lead piece followed by the lashed boards
-    double mass_kg = 0;
+    size_t stack = 1;               // boards lashed into one stack, the lead at the bottom
+    double mass_kg = 0;             // of everything that comes along
     bool caught = false;            // the log hangs on a tree or rock
+};
+struct LashView {                   // a rope between two pieces, where it is now
+    uint32_t id = 0, piece_a = 0, piece_b = 0;
+    DVec3 a, b;                     // the points on their axes
+    double length = 0;              // between them when it is taut
+    double slack_m = 0, tension_n = 0;
 };
 struct FieldView {
     Snapshot body;
@@ -186,6 +198,8 @@ public:
     const std::optional<Fall>& last_fall() const { return fall_; }  // a freed tree's path, for its animation
     const std::string& fault() const { return fault_; }  // why the last change failed its own check. Always a bug.
     std::vector<std::pair<uint32_t, LogBody>> moving() const;       // logs that slide or roll right now
+    std::vector<LashView> lashings() const;
+    std::vector<uint32_t> lashed_to(uint32_t id) const { return lashed_load(s_, id); }  // every piece of the same load, this one first
 
 private:
     struct Plan {
@@ -256,7 +270,11 @@ private:
     bool supports_timber(const Log& l, const std::vector<uint32_t>& load = {}) const;
     std::vector<uint32_t> boards_for(const Order& o) const;
     std::vector<std::pair<uint32_t,LogBody>> unpack(uint32_t lead,const LogBody& b) const;
-    bool settle(uint32_t id, const LogBody& b);
+    struct Taut { double length = 0, slack = 0, tension = 0; };
+    HaulTick haul_loose(const std::vector<uint32_t>& load, const HaulRules& r, const DVec3& hand, double energy, bool wet);
+    bool settle(const std::vector<uint32_t>& load);
+    LogBody body_now(uint32_t id) const;  // where it is while it moves
+    bool lashed(uint32_t id) const { return lashed_load(s_, id).size() > 1; }
     void check_supports(std::vector<Report>& out);
     void look_up_weather();
 
@@ -271,7 +289,7 @@ private:
     Exertion effort() const;
     int32_t felt() const;
     LogBody body_of(const Log& l) const;
-    std::vector<LogBody> neighbours(uint32_t id, const LogBody& body) const;
+    std::vector<LogBody> neighbours(const std::vector<uint32_t>& load, const LogBody& body) const;
     Stem stem_of(const Log& l) const;
 
     FieldConfig cfg_;
@@ -289,9 +307,11 @@ private:
     std::optional<Job> job_;
     uint64_t seen_ = 0;              // highest request accepted, saved or not
     std::map<uint32_t, Loose> loose_;  // logs in motion, and the one on the rope
+    std::map<uint32_t, Taut> taut_;      // the lashings of what moves now
     uint32_t tied_ = 0;
     uint64_t strikes_ = 0;
     double pace_ = 1;
+    double effort_ = 0;              // of the pull, for RopeView
     bool caught_ = false;
     std::optional<Fall> fall_;
     std::string fault_;
