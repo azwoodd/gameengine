@@ -16,7 +16,7 @@ constexpr int kCookPlaces = 3;
 
 struct FireRules {
     int32_t ring_stones = 8;
-    int32_t tinder = 1, kindling = 3;       // spent when the fire is laid
+    int32_t tinder = 1, kindling = 3;       // spent when the fire is lit, and sticks when it is laid
     int32_t build_ticks = 300, light_ticks = 360;
     int32_t max_fuel_g = 12'000;
     int32_t burn_low_g_h = 350, burn_high_g_h = 2400;  // per game hour: banked, and with a full load

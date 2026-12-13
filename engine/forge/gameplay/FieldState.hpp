@@ -1,0 +1,155 @@
+#pragma once
+// Everything the field systems own, and the single way it changes.
+//
+// A Change is one finished action: picking a stone, sawing a log, placing a beam. check_change() holds it
+// against the state before it. Items, wood and places must balance and every new piece must come from
+// something. A change is refused whole or enacted whole, and live play and replay use the same check, so a
+// saved history cannot say anything the game could not have done. Physics is never replayed: a change
+// holds where a log came to rest, not how.
+//
+// Volumes are cm^3, amounts are whole units. Positions are whole millimetres in the landing frame and are
+// written to a store as ECEF (contract A3), so no render tile, stream state or region frame is saved.
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "forge/gameplay/Campfire.hpp"
+#include "forge/gameplay/Carpentry.hpp"
+#include "forge/gameplay/Forage.hpp"
+#include "forge/gameplay/Framing.hpp"
+#include "forge/gameplay/Haul.hpp"
+#include "forge/gameplay/Survival.hpp"
+#include "forge/gameplay/TreeFall.hpp"
+
+namespace forge::play {
+
+enum class Do : uint8_t {  // what a player can order. The numbers are saved: never reuse one.
+    None = 0,
+    Pick = 1, Drink = 2, Fill = 3, Use = 4, Craft = 5, Drop = 6, Take = 7, Collect = 8,
+    BuildFire = 10, FeedFire = 11, Light = 12, Cook = 13, TakeFood = 14, Dismantle = 15,
+    Adopt = 20, Limb = 21, Saw = 22, Split = 23, Mill = 24, PackLog = 25, Shoulder = 26, PutDown = 27, Pull = 28,
+    Place = 30, Remove = 31,
+    Rest = 40, ComeRound = 41,
+    Tie = 50, Untie = 51, Cancel = 52,  // never saved
+    // Saved without an order:
+    Moved = 60, Collapse = 61, Freed = 62, Save = 63
+};
+const char* do_name(Do d);
+
+enum class Where : uint8_t { Ground = 1, Hung = 2, Shoulder = 3, Pack = 4 };
+struct Log {  // any loose piece of timber: a whole stem, a sawn log, a beam, a board
+    uint32_t id = 0;
+    Timber timber;
+    Where where = Where::Ground;
+    Spot a, b;                 // ends of the axis, butt first. Ground and Hung only.
+    int64_t branches_cm3 = 0;  // still on it. 0 once limbed.
+    int32_t crown_mm = 0;      // crown radius, for catching on trees
+    uint64_t holder = 0;       // Hung: the tree it hangs in
+    int32_t held_mm = 0;       // Hung: distance from the butt to the holder
+    bool operator==(const Log&) const = default;
+};
+struct Pile {  // loose items on the ground
+    uint32_t id = 0;
+    Spot at;
+    Stock stock;
+    bool operator==(const Pile&) const = default;
+};
+
+struct ColdRules {  // trial values, and the owner may not want this at all: see `on`
+    bool on = true;
+    int32_t comfort = 80;         // felt temperature, tenths of a degree C, at which warmth holds
+    int32_t fall_pct = 28;        // warmth units (of a million) per tick and tenth below that, times 100
+    int32_t rise_pct = 90;        // the same above it
+    int32_t walk = 30, work = 60; // tenths of a degree gained by moving
+    int32_t rain = 40;            // tenths lost in full rain without a roof
+    int32_t shelter = 20;         // tenths gained under a roof
+    int32_t harm_per_hour = 4000; // milli-points of health at no warmth
+    int32_t wake_at = 250'000;    // sleep ends below this
+};
+
+struct FieldRules {
+    ForageRules forage;
+    FireRules fire;
+    PackRules pack;
+    SawRules saw;
+    FrameRules frame;
+    HaulRules haul;
+    FallRules fall;
+    ColdRules cold;
+    double reach_m = 2.4;             // from the chest
+    double pile_m = 1.2;              // dropped things join a pile this close
+    int32_t wood_g_per_l = 800;       // all loose timber
+    int32_t stick_cm3 = 320, sticks_per_stem = 24;  // from the branches; the rest is brash
+    int32_t billet_cm3 = 2500;        // one unit of firewood, so 2 kg
+    int32_t saw_kerf_mm = 4, axe_kerf_mm = 60;
+    int32_t min_cut_mm = 200;         // shortest piece that may be cut off
+    int32_t shoulder_g = 40'000;
+    int32_t max_fires = 16, max_logs = 512, max_piles = 256;
+    int32_t pull_mm = 750;            // a hanging butt moves this far per pull
+    double pull_brace = 2.2;          // a short pull braced with a turn round a trunk, against a steady drag
+    int32_t autosave_ticks = 3600;
+    int32_t rest_hours_max = 12;
+    std::vector<Consumable> food = default_food();
+    static std::vector<Consumable> default_food();
+};
+int64_t timber_g(const Timber& t, const FieldRules& r);
+int64_t log_g(const Log& l, const FieldRules& r);  // with its branches
+
+struct Change {
+    Do what = Do::None;
+    uint64_t request = 0;  // 0 for changes nobody ordered
+    int64_t tick = 0;
+    ItemId item = kEmptyHands;  // Use, FeedFire, Collect
+    uint32_t recipe = 0;        // Craft, Cook, TakeFood
+    int32_t count = 0;          // Craft: how many times. FeedFire: units.
+    std::vector<Stack> pack;    // signed
+    std::vector<Picked> picked;
+    std::vector<Fire> fires;    // all of them, as they burn at this tick
+    std::vector<uint32_t> fires_gone;
+    std::vector<Log> logs;      // new or altered
+    std::vector<uint32_t> logs_gone;
+    std::vector<Pile> piles;    // new or altered. An empty one is gone.
+    std::vector<Member> members;
+    std::vector<uint32_t> members_gone;
+    int64_t wood_in = 0, wood_waste = 0;
+    Survival::State body;       // meters and clock at this tick
+    int32_t warmth = 0;
+    bool operator==(const Change&) const = default;
+};
+
+constexpr int32_t kFullWarmth = 1'000'000;
+struct FieldState {
+    Stock pack;
+    std::map<uint64_t, Picked> picked;  // by node key
+    std::map<uint32_t, Fire> fires;
+    std::map<uint32_t, Log> logs;
+    std::map<uint32_t, Pile> piles;
+    std::map<uint32_t, Member> members;
+    std::set<uint64_t> trees;           // stems taken over from the forest, once each
+    std::set<ItemId> issued;            // tools taken from the rack, once each
+    int64_t wood_in = 0, wood_waste = 0, wood_split = 0;  // in == lying and built + waste + split
+    Survival::State body;
+    int32_t warmth = kFullWarmth;
+    uint32_t next_id = 1;
+    uint64_t last_request = 0;
+    int64_t tick = 0;
+    int64_t changes = 0;
+};
+int64_t standing_wood(const FieldState& s);  // timber and branches in logs and members
+Load timber_load(const FieldState& s, const FieldRules& r);  // timber in the pack
+uint64_t state_hash(const FieldState& s);
+
+// The generator's answer for one place, from its record alone.
+using NodeLookup = std::function<bool(uint64_t tile, NodeKind kind, uint32_t index, Node& out)>;
+
+bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState& s, const Change& c, std::string& err);
+void enact(const NodeLookup& nodes, FieldState& s, const Change& c);  // after check_change only
+
+constexpr uint8_t kChangeFormat = 1;
+// Positions leave as ECEF doubles and come back as the same whole millimetres, or the record is refused.
+std::vector<uint8_t> encode_change(const Change& c, const LocalFrame& landing);
+bool decode_change(const uint8_t* data, size_t size, const LocalFrame& landing, Change& out);
+
+}  // namespace forge::play

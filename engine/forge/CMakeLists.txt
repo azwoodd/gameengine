@@ -53,9 +53,16 @@ endif()
 add_library(forge_systems STATIC
   gameplay/ItemWheel.cpp gameplay/Survival.cpp gameplay/MapView.cpp gameplay/Carpentry.cpp
   gameplay/Items.cpp gameplay/Forage.cpp gameplay/Campfire.cpp gameplay/TreeFall.cpp gameplay/Haul.cpp
-  gameplay/Framing.cpp gameplay/Wildlife.cpp
+  gameplay/Framing.cpp gameplay/Wildlife.cpp gameplay/FieldState.cpp gameplay/Field.cpp
 )
 target_link_libraries(forge_systems PUBLIC forge_trees)
+
+# Trial storage for the field systems. Linked only by forge_tests until the save scope is approved (D-32).
+add_library(forge_field_store STATIC EXCLUDE_FROM_ALL store/FieldStore.cpp)
+target_link_libraries(forge_field_store PUBLIC forge_systems PRIVATE forge_sqlite3)
+if(MSVC)
+  target_compile_options(forge_field_store PRIVATE /W4 /permissive- /utf-8)
+endif()
 if(MSVC)
   target_compile_options(forge_systems PRIVATE /W4 /permissive- /utf-8)
 else()
@@ -80,8 +87,11 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_field_resources.cpp"
   "${WF_REPO}/tests/forge/test_field_timber.cpp"
   "${WF_REPO}/tests/forge/test_field_wildlife.cpp"
+  "${WF_REPO}/tests/forge/test_field.cpp"
+  "${WF_REPO}/tests/forge/test_field_wood.cpp"
+  "${WF_REPO}/tests/forge/test_field_store.cpp"
 )
-target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_systems forge_sqlite3)  # tests craft hostile save files
+target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_systems forge_field_store forge_sqlite3)  # tests craft hostile save files
 if(MSVC)
   target_compile_options(forge_tests PRIVATE /W4 /permissive- /utf-8)
 endif()

@@ -1,0 +1,278 @@
+#pragma once
+// The field: gathering, crafting, fires, food and water, warmth, timber handling and building by hand, as
+// one 60 Hz authority with orders in, reports out and read-only views. No renderer, input device, file or
+// clock. The game does not use it yet; see research/worldforge/CLAUDE_GAMEPLAY_RESULTS.md.
+//
+// Orders. Each carries a rising request number. preview() answers at any time whether an order would be
+// accepted, how long it takes, what it needs and what it gives, with the same code that later carries it
+// out. An order that takes time reserves nothing: it is planned again when it finishes, so whatever is
+// gone by then is refused and nothing was spent. One thing is done at a time. Walking away stops it.
+//
+// Saving. Every finished action is one Change, offered to the store before it takes effect. If the store
+// refuses, the action is refused and nothing changes. replay() feeds the same changes back in.
+#include <functional>
+
+#include "forge/gameplay/FieldState.hpp"
+
+namespace forge::play {
+
+struct FieldConfig {
+    uint64_t world_seed = 0;
+    LocalFrame landing;                                      // ECEF to the metres used here
+    std::function<Habitat(const DVec3& foot_ecef)> habitat;  // the pinned field the places grow from
+    FieldRules rules;
+    SurvivalRules survival;
+    Climate climate;
+    uint64_t weather_seed = 0;
+};
+
+struct Walker {  // the person, once per tick
+    DVec3 feet;
+    DVec3 hand;                     // where a rope is held
+    Exertion exertion = Exertion::Still;
+};
+
+struct Order {
+    Do what = Do::None;
+    uint64_t request = 0;
+    uint64_t target = 0;            // node key, or the number of a fire, log, pile or member
+    ItemId item = kEmptyHands;      // Use, Drop, Take, FeedFire, Collect
+    uint32_t recipe = 0;            // Craft, Cook
+    int32_t count = 1;              // units. Rest: game hours. TakeFood: the place on the fire.
+    DVec3 at, dir;                  // Drink, Fill, BuildFire, PutDown, Place. Tie: dir unused.
+    int32_t mm[3] = {};             // Saw: distance from the butt. Mill: length, width, thickness. Tie: rope length.
+    bool tip = false;               // Tie: at the thin end
+    bool force = false;             // Remove: even if other pieces come down too
+};
+
+enum class Deny : uint8_t {
+    None = 0, Duplicate, Busy, Collapsed, HandsFull, TooFar, Blocked, NothingThere, Missing, NeedsTool, PackFull, NoVessel,
+    BadSite, NotNeeded, TooWet, NotLit, StillBurning, TooHeavy, TooLong, TooSmall, NotLimbed, HoldsOthers, NoFit, NotSaved, BadOrder
+};
+enum class Phase : uint8_t { Started, Done, Refused, Cancelled, Note };  // Note: something happened by itself
+
+struct Report {
+    uint64_t request = 0;
+    Do what = Do::None;
+    Phase phase = Phase::Refused;
+    Deny deny = Deny::None;
+    std::string text;               // ready to show
+    std::vector<Stack> items;       // what went in (negative) and came out
+    uint32_t made = 0;              // the first new fire, log, pile or member
+};
+struct Preview {
+    Deny deny = Deny::None;
+    std::string text;               // the reason, or empty
+    int32_t ticks = 0;
+    std::vector<Stack> items;
+    std::vector<Stack> missing;
+    bool ok() const { return deny == Deny::None; }
+};
+
+enum class TargetKind : uint8_t { Place, Water, Fire, Log, Pile, Member };
+struct Target {                     // something within reach of a prompt
+    TargetKind kind = TargetKind::Place;
+    uint64_t id = 0;
+    DVec3 at;
+    double distance = 0;            // from the feet, flat
+    std::string name;
+    ItemId item = kEmptyHands;      // what a place gives, for an icon
+    int32_t count = 0;              // units there. Fires: grams of fuel. Logs: kilograms.
+    Order order;                    // the obvious thing to do, without a request number
+    Preview preview;                // and whether that would work now
+};
+struct RecipeView {
+    const Recipe* recipe = nullptr;
+    Preview preview;                // what one run needs, gives and lacks
+};
+struct JobView {
+    Do what = Do::None;
+    uint64_t request = 0;
+    double progress = 0;            // 0..1
+    int32_t ticks_left = 0;
+};
+struct RopeView {
+    bool tied = false;
+    uint32_t log = 0;
+    std::vector<DVec3> path;        // hand to knot, bent around trunks
+    double slack_m = 0, tension_n = 0;
+    bool caught = false;            // the log hangs on a tree or rock
+};
+struct FieldView {
+    Snapshot body;
+    int32_t rain_pct = 0;
+    int32_t felt = 0;               // tenths of a degree C, with fire, wind-still shelter and effort
+    double warmth = 1;              // 0..1
+    JobView job;
+    Load pack;                      // with timber in the pack
+    uint32_t shoulder = 0;          // the log on the shoulder
+    double pace = 1;                // 0..1: how much of the walking speed the load leaves
+    RopeView rope;
+};
+
+// A stem taken over from the forest once it is down, or while it hangs in another tree.
+struct StemFact {
+    Timber timber;                  // the whole usable stem as one round piece, see whole_stem()
+    int64_t branches_cm3 = 0;
+    int32_t crown_mm = 0;
+    DVec3 butt, tip;
+    uint64_t holder = 0;            // 0: on the ground
+    double held_at = 0;             // metres from the butt
+};
+// The usable stem by the live taper, uncut. False when the tree is too thin to use.
+bool whole_stem(const eco::TreeDimensions& d, const TimberRules& r, uint64_t tree, eco::Species species, const Uuid& id, Timber& out);
+
+class Field {
+public:
+    Field(const FieldConfig& config, const FieldWorld& world, const HeightSource& heights, IdSource& ids);
+
+    // Returns false to refuse a change. Not set: everything is accepted and nothing is stored.
+    void set_commit(std::function<bool(const Change&)> f) { commit_ = std::move(f); }
+    // Once per stored change, in order, before the first step. False leaves the state as it was.
+    bool replay(const Change& c, std::string& err);
+
+    void step(const Walker& who, const std::vector<Order>& orders, std::vector<Report>& out);
+    // Runs until the job in hand ends, for resting. Returns the ticks that passed.
+    int64_t fast_forward(const Walker& who, int64_t most, std::vector<Report>& out);
+    // The rain the sky shows, when it is not the simulated weather. Nothing: use the simulated weather.
+    void set_rain(std::optional<int32_t> pct) { rain_ = pct; }
+
+    // The forest's side. adopt() hands over a stem that is ready to be worked, once per tree, at any time
+    // between steps: a job in hand goes on. Call support_changed() after
+    // a standing tree or a rock has left the FieldWorld: what hung in it or leaned on it comes down on the
+    // next step. A loaded game checks this once by itself.
+    Report adopt(const StemFact& stem);
+    void support_changed() { supports_changed_ = true; }
+    // Writes the running state: before a pause, a departure or closing. Loose logs are laid to rest first.
+    bool save();
+
+    Preview preview(const Order& o) const;             // from where the person stood last
+    Placement preview_place(uint32_t log, const DVec3& at, const DVec3& dir) const;  // for a ghost
+    std::vector<Target> nearby(double radius, size_t most = 16) const;               // nearest first
+    std::vector<RecipeView> crafting() const;          // every recipe, makeable or not
+    FieldView view() const;
+    const FieldState& state() const { return s_; }
+    const FieldRules& rules() const { return cfg_.rules; }
+    int64_t tick() const { return body_.state().tick; }
+    uint64_t next_request() const { return std::max({seen_, s_.last_request, body_.state().last_request}) + 1; }
+    bool unsaved() const { return dirty_; }            // the running state is ahead of the store
+    uint64_t hash() const { return state_hash(s_); }   // of the state as last saved
+    const std::optional<Fall>& last_fall() const { return fall_; }  // a freed tree's path, for its animation
+    const std::string& fault() const { return fault_; }  // why the last change failed its own check. Always a bug.
+    std::vector<std::pair<uint32_t, LogBody>> moving() const;       // logs that slide or roll right now
+
+private:
+    struct Plan {
+        Change change;
+        int32_t ticks = 0;
+        Deny deny = Deny::None;
+        std::string text;
+        std::vector<Stack> missing;
+        std::optional<Fall> fall;
+        std::vector<uint32_t> wake;  // logs that may roll afterwards
+        uint32_t made = 0;
+    };
+    struct Job {
+        Order order;
+        int32_t done = 0, ticks = 0;
+        DVec3 feet;
+        bool meal = false;           // Survival runs it
+    };
+    struct Loose {
+        LogBody body;
+        Rope rope;
+        bool caught = false;
+        int32_t ticks = 0;
+    };
+    struct TilePlaces {
+        std::vector<Node> nodes;
+        std::vector<DVec3> at;
+    };
+
+    Plan plan(const Order& o) const;
+    void plan_fire(const Order& o, Plan& p) const;
+    void plan_wood(const Order& o, Plan& p) const;
+    void plan_cut(const Order& o, const Log& l, Plan& p) const;
+    void plan_frame(const Order& o, Plan& p) const;
+    bool in_reach(const DVec3& at, double reach, Plan& p) const;
+    bool afford(const std::vector<Stack>& need, Plan& p) const;
+    bool carry(Plan& p, const Load& timber = {}) const;
+    void add_pile(Change& c, const DVec3& at, const std::vector<Stack>& items, uint32_t& next_id) const;
+    void drop_members(const std::vector<uint32_t>& ids, Change& c) const;
+    Uuid new_id(uint64_t request, uint32_t entity) const;
+
+    Deny commit(Change& c);
+    Report carry_out(Plan& p);
+    void begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Report>& out);
+    void finish(std::vector<Report>& out);
+    void stop(const std::string& why, std::vector<UseCommand>* meals, std::vector<Report>& out);
+    void live_body(const std::vector<UseCommand>& meals, std::vector<Report>& out);
+    void burn_fires(std::vector<Report>& out);
+    void feel_cold();
+    void move_logs(std::vector<Report>& out);
+    void wake(uint32_t id);
+    bool settle(uint32_t id, const LogBody& b);
+    void check_supports(std::vector<Report>& out);
+    void look_up_weather();
+
+    bool lookup(uint64_t tile, NodeKind kind, uint32_t index, Node& out) const;
+    const TilePlaces& places(const Tile& t) const;
+    std::vector<Tile> tiles_near(double r) const;
+    const Node* find_place(uint64_t key, DVec3& at) const;
+    const Log* shouldered() const;
+    std::vector<Member> frame() const;
+    bool still(uint32_t id) const;
+    double energy() const;
+    Exertion effort() const;
+    int32_t felt() const;
+    LogBody body_of(const Log& l) const;
+    Stem stem_of(const Log& l) const;
+
+    FieldConfig cfg_;
+    ForageConfig forage_;
+    const FieldWorld& world_;
+    const HeightSource& heights_;
+    IdSource& ids_;
+    std::function<bool(const Change&)> commit_;
+    FieldState s_;                   // fires are live, everything else as last saved
+    Survival body_;
+    int32_t warmth_ = kFullWarmth;
+    std::optional<int32_t> rain_;
+    Weather weather_;
+    Walker who_;
+    std::optional<Job> job_;
+    uint64_t seen_ = 0;              // highest request accepted, saved or not
+    std::map<uint32_t, Loose> loose_;  // logs in motion, and the one on the rope
+    uint32_t tied_ = 0;
+    double pace_ = 1;
+    bool caught_ = false;
+    std::optional<Fall> fall_;
+    std::string fault_;
+    bool dirty_ = false, save_failed_ = false, supports_changed_ = true;
+    mutable std::map<uint64_t, TilePlaces> tiles_;
+};
+
+// Leaving the field without losing anything. The wish is kept, so a key pressed while the last change is
+// still being written is not forgotten, and a failed write never lets the player go.
+struct LeaveGate {
+    enum class State : uint8_t { Stay = 0, Saving, Ready, Failed };
+    void ask() { wanted_ = true; }
+    void stay() { wanted_ = false; }
+    bool wanted() const { return wanted_; }
+    // `pending`: changes not yet on disk. `failed`: the writer has stopped. `unsaved`: call Field::save().
+    State update(bool unsaved, bool pending, bool failed) const {
+        return !wanted_ ? State::Stay : failed ? State::Failed : unsaved || pending ? State::Saving : State::Ready;
+    }
+    static const char* text(State s) {
+        switch (s) {
+            case State::Saving: return "Saving before you leave";
+            case State::Failed: return "The last changes could not be saved, so you cannot leave yet";
+            default: return "";
+        }
+    }
+
+private:
+    bool wanted_ = false;
+};
+
+}  // namespace forge::play

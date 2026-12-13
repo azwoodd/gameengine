@@ -1,0 +1,581 @@
+#include "forge/gameplay/FieldState.hpp"
+
+#include <algorithm>
+#include <bit>
+#include <cstring>
+#include <type_traits>
+
+#include "forge/geo/Hash.hpp"
+
+namespace forge::play {
+
+const char* do_name(Do d) {
+    switch (d) {
+        case Do::Pick: return "Pick up";
+        case Do::Drink: return "Drink";
+        case Do::Fill: return "Fill the vessel";
+        case Do::Use: return "Use";
+        case Do::Craft: return "Make";
+        case Do::Drop: return "Put down";
+        case Do::Take: return "Take";
+        case Do::Collect: return "Take the tool";
+        case Do::BuildFire: return "Build a fire ring";
+        case Do::FeedFire: return "Add fuel";
+        case Do::Light: return "Light the fire";
+        case Do::Cook: return "Put on the fire";
+        case Do::TakeFood: return "Take off the fire";
+        case Do::Dismantle: return "Clear the fire ring";
+        case Do::Adopt: return "Fell";
+        case Do::Limb: return "Cut the branches off";
+        case Do::Saw: return "Cut through";
+        case Do::Split: return "Split for firewood";
+        case Do::Mill: return "Saw to size";
+        case Do::PackLog: return "Put in the pack";
+        case Do::Shoulder: return "Lift onto the shoulder";
+        case Do::PutDown: return "Put the wood down";
+        case Do::Pull: return "Pull the butt back";
+        case Do::Place: return "Build in";
+        case Do::Remove: return "Take down";
+        case Do::Rest: return "Rest";
+        case Do::ComeRound: return "Come round";
+        case Do::Tie: return "Tie the rope on";
+        case Do::Untie: return "Untie the rope";
+        case Do::Cancel: return "Stop";
+        default: return "";
+    }
+}
+
+std::vector<Consumable> FieldRules::default_food() {
+    // Milli-points of health, hunger, thirst, energy. Untreated water quenches and costs a little health.
+    return {{item::Berries, {0, 6'000, 3'000, 0}, 60},
+            {item::RoastRoot, {1'000, 16'000, 0, 4'000}, 150},
+            {item::RawWater, {-1'500, 0, 14'000, 0}, 90},
+            {item::CleanWater, {0, 0, 14'000, 0}, 90},
+            {item::Bandage, {20'000, 0, 0, 0}, 240}};
+}
+
+int64_t timber_g(const Timber& t, const FieldRules& r) { return t.volume_cm3 * r.wood_g_per_l / 1000; }
+int64_t log_g(const Log& l, const FieldRules& r) { return (l.timber.volume_cm3 + l.branches_cm3) * r.wood_g_per_l / 1000; }
+
+int64_t standing_wood(const FieldState& s) {
+    int64_t v = 0;
+    for (const auto& [id, l] : s.logs) v += l.timber.volume_cm3 + l.branches_cm3;
+    for (const auto& [id, m] : s.members) v += m.timber.volume_cm3;
+    return v;
+}
+
+Load timber_load(const FieldState& s, const FieldRules& r) {
+    Load l;
+    for (const auto& [id, x] : s.logs)
+        if (x.where == Where::Pack) l.mass_g += timber_g(x.timber, r), l.bulk_cm3 += x.timber.volume_cm3;
+    return l;
+}
+
+// ---- checking ----
+
+namespace {
+
+enum Part : unsigned { kPack = 1, kPicked = 2, kPiles = 4, kLogs = 8, kLogsGone = 16, kMembers = 32, kMembersGone = 64, kFiresGone = 128 };
+
+// Which lists a kind of change may use. -1 for kinds that are never saved.
+int allowed(Do d) {
+    switch (d) {
+        case Do::Pick: return kPack | kPicked;
+        case Do::Fill:
+        case Do::Use:
+        case Do::Craft:
+        case Do::Collect:
+        case Do::BuildFire:
+        case Do::FeedFire:
+        case Do::Light:
+        case Do::Cook:
+        case Do::TakeFood: return kPack;
+        case Do::Drop:
+        case Do::Take: return kPack | kPiles;
+        case Do::Dismantle: return kPack | kPiles | kFiresGone;
+        case Do::Adopt:
+        case Do::PackLog:
+        case Do::Shoulder:
+        case Do::PutDown:
+        case Do::Pull:
+        case Do::Moved:
+        case Do::Freed: return kLogs;
+        case Do::Limb: return kLogs | kPiles;
+        case Do::Saw:
+        case Do::Mill: return kLogs | kLogsGone;
+        case Do::Split: return kLogsGone | kPiles;
+        case Do::Place: return kPack | kLogsGone | kMembers;
+        case Do::Remove:
+        case Do::Collapse: return kPack | kPiles | kLogs | kMembersGone;
+        case Do::Drink:
+        case Do::Rest:
+        case Do::ComeRound:
+        case Do::Save: return 0;
+        default: return -1;
+    }
+}
+// Changes with no request number. A tree is taken over once by its key, and may land while a job is running.
+bool unordered(Do d) { return d == Do::Adopt || d == Do::Moved || d == Do::Collapse || d == Do::Freed || d == Do::Save; }
+
+template <class T>
+bool unique_ids(std::vector<T> v) {
+    std::sort(v.begin(), v.end());
+    return std::adjacent_find(v.begin(), v.end()) == v.end();
+}
+
+bool same_place(const Log& a, const Log& b) {
+    Log x = a;
+    x.where = b.where, x.a = b.a, x.b = b.b, x.holder = b.holder, x.held_mm = b.held_mm;
+    return x == b;
+}
+
+}  // namespace
+
+bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState& s, const Change& c, std::string& err) {
+    auto bad = [&](const char* why) { err = std::string(do_name(c.what)) + (*do_name(c.what) ? ": " : "") + why; return false; };
+    const int may = allowed(c.what);
+    if (may < 0) return bad("not a kind of change that is saved");
+    const unsigned used = (c.pack.empty() ? 0u : kPack) | (c.picked.empty() ? 0u : kPicked) | (c.piles.empty() ? 0u : kPiles) |
+                          (c.logs.empty() ? 0u : kLogs) | (c.logs_gone.empty() ? 0u : kLogsGone) | (c.members.empty() ? 0u : kMembers) |
+                          (c.members_gone.empty() ? 0u : kMembersGone) | (c.fires_gone.empty() ? 0u : kFiresGone);
+    if (used & ~(unsigned)may) return bad("it changes something it has no business with");
+    if (unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
+    if (c.tick < s.tick || c.body.tick != c.tick || c.body.elapsed < s.body.elapsed) return bad("time runs backwards");
+    if (c.warmth < 0 || c.warmth > kFullWarmth || c.wood_waste < 0 || c.wood_in < 0) return bad("an amount is outside its bounds");
+    if (c.wood_in && c.what != Do::Adopt) return bad("wood appears from nowhere");
+    const int64_t elapsed = c.tick - s.tick;
+
+    uint32_t next_id = s.next_id;
+    auto fresh = [&](uint32_t id) { return id == next_id && ++next_id; };
+    std::map<ItemId, int64_t> net, expect;  // of everything in the pack and in piles
+    Stock pack = s.pack;
+    if (!add_to(pack, c.pack)) return bad("the pack does not hold that");
+    bool gained = c.what == Do::PackLog;
+    for (const Stack& d : c.pack) net[d.item] += d.count, gained |= d.count > 0;
+
+    // Fires burn between changes, so each one carries them all. Fuel may only fall, unless it was fed.
+    int built = 0, fed = 0, lit = 0, put_on = 0, taken = 0;
+    bool from_embers = false, could_be_done = false, could_be_raw = false;
+    size_t known = 0;
+    std::vector<uint32_t> fire_ids = c.fires_gone;
+    for (const Fire& f : c.fires) {
+        fire_ids.push_back(f.id);
+        if (f.heat < 0 || f.heat > 1000 || f.wet < 0 || f.wet > 1'000'000 || f.embers < 0 || f.embers > r.fire.ember_ticks || f.fuel_mg < 0 ||
+            f.fuel_mg > r.fire.max_fuel_g * 1000LL || (f.lit && !f.fuel_mg))
+            return bad("a fire is outside its bounds");
+        auto it = s.fires.find(f.id);
+        if (it == s.fires.end()) {
+            Fire blank;
+            blank.id = f.id, blank.at = f.at, blank.stones = r.fire.ring_stones;
+            blank.fuel_mg = (int64_t)r.fire.kindling * fuel_g(item::Stick) * 1000;
+            if (c.what != Do::BuildFire || !fresh(f.id) || !(f == blank)) return bad("a fire appears from nowhere");
+            ++built;
+            continue;
+        }
+        ++known;
+        const Fire& o = it->second;
+        if (!(f.at == o.at) || f.stones != o.stones) return bad("a fire ring was moved");
+        if (f.fuel_mg > o.fuel_mg) {
+            if (c.what != Do::FeedFire || f.fuel_mg > o.fuel_mg + (int64_t)c.count * fuel_g(c.item) * 1000) return bad("fuel appears from nowhere");
+            ++fed;
+        }
+        if (f.lit && !o.lit) {
+            if (c.what != Do::Light && !(c.what == Do::FeedFire && o.embers > 0)) return bad("a fire lit itself");
+            ++lit;
+            from_embers = o.embers > 0;
+        }
+        for (int i = 0; i < kCookPlaces; ++i) {
+            const CookPlace &was = o.cooking[(size_t)i], &now = f.cooking[(size_t)i];
+            if (was.recipe == now.recipe) {
+                if (now.done < was.done || now.done - was.done > elapsed) return bad("food cooked too quickly");
+            } else if (!was.recipe && c.what == Do::Cook && now.recipe == c.recipe && now.done == 0) {
+                ++put_on;
+            } else if (!now.recipe && c.what == Do::TakeFood && was.recipe == c.recipe && now.done == 0) {
+                ++taken;
+                const Recipe* recipe = find_recipe(c.recipe);
+                could_be_done = recipe && was.done + elapsed >= recipe->ticks;
+                could_be_raw = recipe && was.done < recipe->ticks;
+            } else {
+                return bad("food appears or disappears");
+            }
+        }
+    }
+    if (!unique_ids(fire_ids) || known + c.fires_gone.size() != s.fires.size()) return bad("a fire is missing from the record");
+    for (uint32_t id : c.fires_gone) {
+        auto it = s.fires.find(id);
+        if (it == s.fires.end()) return bad("no such fire");
+        for (const CookPlace& p : it->second.cooking)
+            if (p.recipe) return bad("there is food on it");
+        expect[item::Stone] += it->second.stones;
+    }
+
+    // Wood: every piece keeps its identity and size, or is cut into new ones with the loss written down.
+    std::vector<uint32_t> ids = c.logs_gone;
+    int64_t before = 0, after = 0, split = 0;
+    const Log* source = nullptr;  // the piece that was cut up
+    for (uint32_t id : c.logs_gone) {
+        auto it = s.logs.find(id);
+        if (it == s.logs.end()) return bad("no such piece of wood");
+        source = &it->second;
+        before += source->timber.volume_cm3 + source->branches_cm3;
+    }
+    for (uint32_t id : c.members_gone) {
+        auto it = s.members.find(id);
+        if (it == s.members.end()) return bad("no such member");
+        before += it->second.timber.volume_cm3;
+        expect[item::Cord] += it->second.cord;
+        auto loose = std::find_if(c.logs.begin(), c.logs.end(), [&](const Log& l) { return l.id == id; });
+        if (loose == c.logs.end() || !(loose->timber == it->second.timber) || loose->branches_cm3 || loose->where != Where::Ground)
+            return bad("a member did not come down whole");
+    }
+    int altered = 0, created = 0, on_shoulder = 0;
+    Load timber = timber_load(s, r);
+    for (const auto& [id, l] : s.logs) on_shoulder += l.where == Where::Shoulder;
+    auto weigh = [&](const Log& l, int sign) {
+        if (l.where == Where::Pack) timber.mass_g += sign * timber_g(l.timber, r), timber.bulk_cm3 += sign * l.timber.volume_cm3;
+        on_shoulder += l.where == Where::Shoulder ? sign : 0;
+    };
+    if (source) weigh(*source, -1);
+    std::set<Uuid> minted;
+    for (const Log& l : c.logs) {
+        ids.push_back(l.id);
+        after += l.timber.volume_cm3 + l.branches_cm3;
+        weigh(l, 1);
+        if (l.branches_cm3 < 0 || l.crown_mm < 0 || l.where < Where::Ground || l.where > Where::Pack ||
+            (l.where == Where::Hung ? !l.holder || l.held_mm <= 0 : l.holder || l.held_mm))
+            return bad("a piece of wood is in an impossible place");
+        if (auto it = s.logs.find(l.id); it != s.logs.end()) {
+            const Log& o = it->second;
+            ++altered;
+            before += o.timber.volume_cm3 + o.branches_cm3;
+            weigh(o, -1);
+            Log bare = o;
+            bare.branches_cm3 = 0, bare.crown_mm = 0;
+            if (!same_place(c.what == Do::Limb ? bare : o, l)) return bad("a piece of wood changed on its own");
+            const bool moves = c.what == Do::PackLog    ? o.where == Where::Ground && l.where == Where::Pack && !l.branches_cm3 && l.timber.length_mm <= r.pack.max_length_mm
+                               : c.what == Do::Shoulder ? o.where == Where::Ground && l.where == Where::Shoulder && !l.branches_cm3
+                               : c.what == Do::PutDown  ? (o.where == Where::Shoulder || o.where == Where::Pack) && l.where == Where::Ground
+                               : c.what == Do::Pull || c.what == Do::Freed ? o.where == Where::Hung && (l.where == Where::Hung || l.where == Where::Ground)
+                                                        : (c.what == Do::Moved || c.what == Do::Limb) && o.where == Where::Ground && l.where == Where::Ground;
+            if (!moves) return bad("a piece of wood cannot go there");
+        } else if (std::find(c.members_gone.begin(), c.members_gone.end(), l.id) == c.members_gone.end()) {
+            ++created;
+            if (!fresh(l.id) || !(c.what == Do::Adopt || c.what == Do::Saw || c.what == Do::Mill)) return bad("a piece of wood appears from nowhere");
+            if (!check_timber(l.timber, err)) return bad(err.c_str());
+            if (source && (l.timber.tree != source->timber.tree || l.timber.species != source->timber.species || l.timber.length_mm > source->timber.length_mm))
+                return bad("a piece does not come from that log");
+            if (l.where != Where::Ground && l.where != Where::Hung) return bad("a piece of wood cannot start there");
+            minted.insert(l.timber.id);
+        }
+    }
+    if (minted.size() != (size_t)created) return bad("two pieces share an identity");
+    if (!minted.empty()) {
+        for (const auto& [id, l] : s.logs)
+            if (minted.count(l.timber.id)) return bad("that identity is in use");
+        for (const auto& [id, m] : s.members)
+            if (minted.count(m.timber.id)) return bad("that identity is in use");
+    }
+    for (const Member& m : c.members) {
+        auto it = s.logs.find(m.id);
+        if (it == s.logs.end() || std::find(c.logs_gone.begin(), c.logs_gone.end(), m.id) == c.logs_gone.end() || !(it->second.timber == m.timber) ||
+            it->second.branches_cm3 || it->second.where == Where::Hung || m.cord < 0)
+            return bad("a member must come from a loose, limbed piece");
+        after += m.timber.volume_cm3;
+        expect[item::Cord] -= m.cord;
+    }
+    if (!unique_ids(ids) || !unique_ids(c.members_gone)) return bad("a piece is listed twice");
+
+    std::vector<uint32_t> pile_ids;
+    for (const Pile& p : c.piles) {
+        pile_ids.push_back(p.id);
+        for (const auto& [i, n] : p.stock)
+            if (const ItemDef* d = find_item(i); !d || d->liquid || n < 1 || n > 1'000'000) return bad("a pile holds something impossible");
+        auto it = s.piles.find(p.id);
+        if (it == s.piles.end() ? p.stock.empty() || !fresh(p.id) : !(p.at == it->second.at)) return bad("a pile appears or moves");
+        for (const auto& [i, n] : p.stock) net[i] += n;
+        if (it != s.piles.end())
+            for (const auto& [i, n] : it->second.stock) net[i] -= n;
+    }
+    if (!unique_ids(pile_ids)) return bad("a pile is listed twice");
+
+    // What this kind of change may do to the totals.
+    auto got = [&](ItemId i) { auto it = net.find(i); return it == net.end() ? 0 : it->second; };
+    const Recipe* recipe = c.recipe ? find_recipe(c.recipe) : nullptr;
+    switch (c.what) {
+        case Do::Pick: {
+            Node n;
+            const Picked& p = c.picked.empty() ? Picked{} : c.picked[0];
+            if (c.picked.size() != 1 || !nodes(p.tile, p.kind, p.index, n)) return bad("nothing grows there");
+            const NodeRule& rule = r.forage.of(n.kind);
+            auto old = s.picked.find(n.key);
+            const Picked* was = old == s.picked.end() ? nullptr : &old->second;
+            const int64_t units = got(rule.item);
+            if (units < 1 || units > available(n, rule, was, c.tick) || !(after_pick(n, rule, was, c.tick, (int32_t)units) == p))
+                return bad("that place does not hold so much");
+            expect[rule.item] = units;
+            break;
+        }
+        case Do::Fill:
+            expect[item::RawWater] = got(item::RawWater);
+            if (got(item::RawWater) < 1) return bad("nothing was filled");
+            break;
+        case Do::Use:
+            if (std::none_of(r.food.begin(), r.food.end(), [&](const Consumable& f) { return f.item == c.item; })) return bad("that cannot be used");
+            expect[c.item] = -1;
+            break;
+        case Do::Craft:
+            if (!recipe || recipe->station != Station::Hands || c.count < 1 || c.count > 1000) return bad("no such recipe");
+            for (const Stack& d : recipe_delta(*recipe, c.count)) expect[d.item] += d.count;
+            break;
+        case Do::Collect:
+            if (c.item < item::Axe || c.item > item::Chisel || s.issued.count(c.item)) return bad("that tool was already taken");
+            expect[c.item] = 1;
+            break;
+        case Do::BuildFire:
+            if (built != 1) return bad("one ring at a time");
+            expect[item::Stone] = -r.fire.ring_stones, expect[item::Stick] = -r.fire.kindling;
+            break;
+        case Do::FeedFire:
+            if (fed != 1 || c.count < 1 || fuel_g(c.item) < 1) return bad("no fuel was added");
+            expect[c.item] = -c.count;
+            break;
+        case Do::Light:
+            if (lit != 1) return bad("nothing was lit");
+            if (!from_embers || got(item::Tinder)) expect[item::Tinder] = -r.fire.tinder;
+            break;
+        case Do::Cook:
+            if (put_on != 1 || !recipe || recipe->station != Station::Fire) return bad("nothing was put on");
+            expect[recipe->in[0].item] = -1;
+            break;
+        case Do::TakeFood: {
+            if (taken != 1 || !recipe) return bad("nothing was taken off");
+            const ItemId raw = recipe->in[0].item, done = recipe->out[0].item;
+            if (got(done) == 1 ? !could_be_done : !could_be_raw) return bad("the food is not in that state");
+            expect[got(done) == 1 ? done : raw] = 1;
+            break;
+        }
+        case Do::Adopt:
+            if (created != 1 || altered || c.wood_in != after || !c.logs[0].timber.tree || c.logs[0].timber.shape != Shape::Round || s.trees.count(c.logs[0].timber.tree))
+                return bad("that tree was already taken over");
+            break;
+        case Do::Limb: {
+            const int64_t n = got(item::Stick);
+            if (altered != 1 || n < 0 || n > r.sticks_per_stem) return bad("one stem at a time");
+            expect[item::Stick] = n;
+            split = n * r.stick_cm3;
+            break;
+        }
+        case Do::Saw:
+            if (c.logs_gone.size() != 1 || created != 2 || altered) return bad("a cut makes two pieces of one");
+            break;
+        case Do::Split: {
+            const int64_t n = got(item::Firewood);
+            if (c.logs_gone.size() != 1 || n < 1 || source->branches_cm3 || source->timber.length_mm > r.pack.max_length_mm) return bad("one short log at a time");
+            expect[item::Firewood] = n;
+            split = n * r.billet_cm3;
+            break;
+        }
+        case Do::Mill:
+            if (c.logs_gone.size() != 1 || created < 1 || altered || source->branches_cm3 ||
+                std::any_of(c.logs.begin(), c.logs.end(), [](const Log& l) { return l.timber.shape != Shape::Sawn; }))
+                return bad("one log is sawn at a time");
+            break;
+        case Do::PackLog:
+        case Do::Shoulder:
+        case Do::PutDown:
+        case Do::Pull:
+            if (altered != 1) return bad("one piece at a time");
+            break;
+        case Do::Place:
+            if (c.members.size() != 1 || c.logs_gone.size() != 1) return bad("one piece at a time");
+            break;
+        case Do::Remove:
+        case Do::Collapse:
+            if (c.members_gone.empty() || c.logs.size() != c.members_gone.size()) return bad("nothing came down");
+            break;
+        case Do::Dismantle:
+            if (c.fires_gone.size() != 1) return bad("one ring at a time");
+            break;
+        default: break;
+    }
+    for (const auto& [i, n] : net)
+        if (n != expect[i]) return bad("items do not balance");
+    for (const auto& [i, n] : expect)
+        if (n != got(i)) return bad("items do not balance");
+    if (before + c.wood_in != after + split + c.wood_waste) return bad("wood does not balance");
+    if (on_shoulder > 1) return bad("only one log fits on the shoulder");
+    if (gained && fits(pack, r.pack, timber) != Fit::Yes) return bad("the pack cannot hold that");
+    return true;
+}
+
+void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
+    const int64_t wood = standing_wood(s);
+    add_to(s.pack, c.pack);
+    for (const Picked& p : c.picked)
+        if (Node n; nodes(p.tile, p.kind, p.index, n)) s.picked[n.key] = p;
+    for (uint32_t id : c.fires_gone) s.fires.erase(id);
+    for (const Fire& f : c.fires) s.fires[f.id] = f, s.next_id = std::max(s.next_id, f.id + 1);
+    for (uint32_t id : c.logs_gone) s.logs.erase(id);
+    for (uint32_t id : c.members_gone) s.members.erase(id);
+    for (const Log& l : c.logs) s.logs[l.id] = l, s.next_id = std::max(s.next_id, l.id + 1);
+    for (const Member& m : c.members) s.members[m.id] = m;
+    for (const Pile& p : c.piles) {
+        s.next_id = std::max(s.next_id, p.id + 1);
+        if (p.stock.empty()) s.piles.erase(p.id);
+        else s.piles[p.id] = p;
+    }
+    if (c.what == Do::Adopt) s.trees.insert(c.logs[0].timber.tree);
+    if (c.what == Do::Collect) s.issued.insert(c.item);
+    s.wood_in += c.wood_in;
+    s.wood_waste += c.wood_waste;
+    s.wood_split += wood + c.wood_in - c.wood_waste - standing_wood(s);
+    s.body = c.body;
+    s.warmth = c.warmth;
+    if (c.request) s.last_request = c.request;
+    s.tick = c.tick;
+    ++s.changes;
+}
+
+// ---- bytes ----
+// One description of each record serves writing, reading and hashing. Little-endian, no padding.
+
+namespace {
+
+struct Out {
+    std::vector<uint8_t> b;
+    const LocalFrame* frame = nullptr;  // null: positions stay local, for hashing
+    bool ok = true;
+    void bytes(void* p, size_t n) { b.insert(b.end(), (const uint8_t*)p, (const uint8_t*)p + n); }
+    size_t count(size_t n, size_t most) {
+        uint32_t v = (uint32_t)n;
+        ok &= n <= most;
+        bytes(&v, 4);
+        return n;
+    }
+    void place(Spot& s) {
+        if (!frame) return bytes(&s, sizeof s);
+        DVec3 p = frame->to_ecef(metres(s));
+        bytes(&p, sizeof p);
+    }
+};
+struct In {
+    const uint8_t* p;
+    size_t left;
+    const LocalFrame* frame;
+    bool ok = true;
+    void bytes(void* to, size_t n) {
+        if (!ok || left < n) {
+            ok = false;
+            std::memset(to, 0, n);
+            return;
+        }
+        std::memcpy(to, p, n);
+        p += n, left -= n;
+    }
+    size_t count(size_t, size_t most) {
+        uint32_t v;
+        bytes(&v, 4);
+        if (v > most || v > left) ok = false;  // every entry takes at least a byte
+        return ok ? v : 0;
+    }
+    void place(Spot& s) {
+        DVec3 ecef;
+        bytes(&ecef, sizeof ecef);
+        const DVec3 l = frame->to_local(ecef);
+        if (!ok || !(std::abs(l.x) < 2e6 && std::abs(l.y) < 2e6 && std::abs(l.z) < 2e6)) {
+            ok = false;
+            return;
+        }
+        s = spot(l);
+        ok = length(l - metres(s)) < 1e-5;  // it was written from whole millimetres
+    }
+};
+static_assert(std::endian::native == std::endian::little && sizeof(Spot) == 12 && sizeof(DVec3) == 24 && sizeof(Uuid) == 16);
+
+template <class A, class T>
+    requires(std::is_integral_v<T> || std::is_enum_v<T>)
+void put(A& a, T& v) {
+    if constexpr (std::is_same_v<T, bool>) {
+        uint8_t b = v;
+        a.bytes(&b, 1);
+        a.ok &= b <= 1;
+        v = b != 0;
+    } else {
+        a.bytes(&v, sizeof v);
+    }
+}
+template <class A> void put(A& a, Spot& v) { a.place(v); }
+template <class A> void put(A& a, Uuid& v) { a.bytes(v.b.data(), v.b.size()); }
+template <class A, class... T> void all(A& a, T&... v);
+template <class A> void put(A& a, Stack& v) { all(a, v.item, v.count); }
+template <class A> void put(A& a, Picked& v) { all(a, v.kind, v.tile, v.index, v.taken, v.tick); }
+template <class A> void put(A& a, CookPlace& v) { all(a, v.recipe, v.done); }
+template <class A> void put(A& a, Fire& v) {
+    all(a, v.id, v.at, v.stones, v.fuel_mg, v.wet, v.heat, v.embers, v.lit, v.cooking[0], v.cooking[1], v.cooking[2]);
+}
+template <class A> void put(A& a, Timber& v) { all(a, v.id, v.shape, v.tree, v.log, v.species, v.length_mm, v.a_mm, v.b_mm, v.volume_cm3); }
+template <class A> void put(A& a, Log& v) { all(a, v.id, v.timber, v.where, v.a, v.b, v.branches_cm3, v.crown_mm, v.holder, v.held_mm); }
+template <class A> void put(A& a, Member& v) { all(a, v.id, v.timber, v.a, v.b, v.cord); }
+template <class A> void put(A& a, Pile& v) {
+    all(a, v.id, v.at);
+    std::vector<Stack> list;
+    for (const auto& [i, n] : v.stock) list.push_back({i, n});
+    put(a, list);
+    Stock back;
+    for (const Stack& s : list) a.ok &= (back.empty() || back.rbegin()->first < s.item), back[s.item] = s.count;
+    v.stock = std::move(back);
+}
+template <class A> void put(A& a, Survival::State& v) {
+    all(a, v.tick, v.elapsed, v.level[0], v.level[1], v.level[2], v.level[3], v.last_request, v.active_request, v.active_item, v.active_since);
+}
+template <class A, class T> void put(A& a, std::vector<T>& v) {
+    v.resize(a.count(v.size(), 4096));
+    for (T& x : v) put(a, x);
+}
+template <class A, class... T> void all(A& a, T&... v) { (put(a, v), ...); }
+
+template <class A> void put(A& a, Change& c) {
+    all(a, c.what, c.request, c.tick, c.item, c.recipe, c.count, c.pack, c.picked, c.fires, c.fires_gone, c.logs, c.logs_gone, c.piles, c.members,
+        c.members_gone, c.wood_in, c.wood_waste, c.body, c.warmth);
+}
+
+}  // namespace
+
+std::vector<uint8_t> encode_change(const Change& c, const LocalFrame& landing) {
+    Out o;
+    o.frame = &landing;
+    o.b.push_back(kChangeFormat);
+    Change copy = c;
+    put(o, copy);
+    return o.ok ? o.b : std::vector<uint8_t>{};
+}
+
+bool decode_change(const uint8_t* data, size_t size, const LocalFrame& landing, Change& out) {
+    if (!data || size < 1 || data[0] != kChangeFormat) return false;
+    In in{data + 1, size - 1, &landing};
+    Change c;
+    put(in, c);
+    if (!in.ok || in.left) return false;
+    out = std::move(c);
+    return true;
+}
+
+uint64_t state_hash(const FieldState& s) {
+    Out o;
+    auto add = [&](auto value) { put(o, value); };
+    for (const auto& [i, n] : s.pack) add(Stack{i, n});
+    for (const auto& [k, p] : s.picked) add(k), add(p);
+    for (const auto& [k, f] : s.fires) add(f);
+    for (const auto& [k, l] : s.logs) add(l);
+    for (const auto& [k, p] : s.piles) add(p);
+    for (const auto& [k, m] : s.members) add(m);
+    for (uint64_t t : s.trees) add(t);
+    for (ItemId i : s.issued) add(i);
+    for (int64_t v : {s.wood_in, s.wood_waste, s.wood_split, s.tick, s.changes, (int64_t)s.warmth, (int64_t)s.next_id, (int64_t)s.last_request}) add(v);
+    add(s.body);
+    uint64_t h = hash_bytes(o.b.data(), o.b.size(), 0x4649'454C'4453'3031ull);  // "FIELDS01"
+    for (size_t n : {s.pack.size(), s.picked.size(), s.fires.size(), s.logs.size(), s.piles.size(), s.members.size(), s.trees.size()}) h = hash_combine(h, n);
+    return h;
+}
+
+}  // namespace forge::play
