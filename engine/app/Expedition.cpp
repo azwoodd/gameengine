@@ -98,7 +98,7 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
         walls.push_back({{s*1.06f,1.1f,1.5f},{.48f,1.1f,.075f}});
     }
     openVisit(dir/"saves",doc.dump());
-    if (r) { art(*r,dir); prepareHud(*r); }
+    if (r) { art(*r,dir); prepareHud(*r); soundscape(true); }
     std::vector<Hut> loaded;
     loaded.swap(huts);
     for (auto hut : loaded) construct(hut);
@@ -169,6 +169,7 @@ void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
     view=session->view();
     status=view.body;
     refreshPack();
+    for (auto& [_,fire]:session->state().fires) nature.patches.push_back({asLocal(metres(fire.at)),.88,false});
     session->set_commit([this](const play::Change& change) {
         return store.enqueue({{"field",TripJson::binary(play::encode_change(change,frame))}});
     });
@@ -455,6 +456,7 @@ void Expedition::event(const SDL_Event& e, bool captured) {
                 setHour(status.clock.hours()+(key==SDL_SCANCODE_RIGHT ? 1 : -1));
             if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_DOWN)
                 selectForecast(forecast+(key==SDL_SCANCODE_UP ? 1 : -1));
+            if (key==SDL_SCANCODE_K && std::abs(latitude)>=60) winterLight=!winterLight;
             if (key==SDL_SCANCODE_G) leave.ask();
             return;
         }
@@ -601,6 +603,10 @@ void Expedition::needs(Game& game) {
         if (r.phase==play::Phase::Done) {
             markGoals(r.what,r.items,status.clock.day);
             refreshPack();
+            if (r.what==play::Do::BuildFire) {
+                const auto& fires=session->state().fires;
+                if (!fires.empty()) nature.patches.push_back({asLocal(metres(fires.rbegin()->second.at)),.88,false});
+            }
             if (r.what==play::Do::ComeRound) {
                 ch.place({0,terrain.ground(0,0)+.3,0},0);
                 notify("Back at the landing  /  Find warmth and water");
@@ -614,7 +620,9 @@ void Expedition::needs(Game& game) {
     }
     if (now%8==0 || !reports.empty()) scan(false);
     if (now%20==0 || !reports.empty() || objective.empty()) guide();
-    if (snowing()) snow.cover=1.f;
+    if (snowing()) snow.cover=std::min(1.f,snow.cover+.00072f*sky().rain_pct/100.f);
+    else if (sky().temperature>0) snow.cover=std::max(0.f,snow.cover-.0000015f*sky().temperature);
+    if (snow.cover<=0) snow.count=nextMark=0;
     game.set_time_of_day(float(status.clock.hours()));
     bearing=play::bearing_from_yaw(game.camera_rig().yaw());
 }
@@ -641,9 +649,9 @@ void Expedition::selectForecast(int mode) {
     forecast=(mode+ForecastCount)%ForecastCount;
     if (forecast==Auto) session->set_sky({});
     else session->set_sky(sky());
-    // Previewing clear weather restores the local snow line. No terrain edit
-    // or climate record is written when the player changes a preview.
-    snow.cover=coldLanding || snowing() ? 1.f : 0.f;
+    // Warm weather melts existing coverage. The preview never edits the terrain.
+    if (!now && coldLanding) snow.cover=1;
+    if (forecast==Flurries) snow.cover=std::max(.38f,snow.cover);
 }
 
 void Expedition::markSnow(DVec3 p,float yaw,bool rake) {
@@ -655,7 +663,7 @@ void Expedition::markSnow(DVec3 p,float yaw,bool rake) {
 
 void Expedition::atmosphere(Lighting& l) const {
     const auto weather=sky();
-    const double day=status.clock.day+120;
+    const double day=winterLight?(latitude>0?355:172):status.clock.day+120;
     const float dec=float(.4091*std::sin(2*forge::kPi*(day-81)/365.2425));
     const float lat=float(forge::deg2rad(latitude)),h=float(forge::deg2rad((status.clock.hours()-12)*15));
     const float k=std::cos(dec)*std::cos(h);
@@ -673,6 +681,7 @@ void Expedition::atmosphere(Lighting& l) const {
     l.exposure=.85f+(1-light)*1.5f;
     l.lights_on=1-light;
     l.snow=snow;
+    l.snow.aurora=std::abs(latitude)>=60 && weather.cloud_pct<31 && light<.1f ? 1.f : 0.f;
     l.snow.tint=humid?1:dry?2:biome=="Boreal forest"?3:0;
     float cloud=weather.cloud_pct*.01f, rain=weather.rain_pct*.01f;
     l.expedition=true;
@@ -680,7 +689,7 @@ void Expedition::atmosphere(Lighting& l) const {
         auto p=asLocal(metres(f.at));
         const float heat=f.lit?.32f+.001f*f.heat:.1f;
         float wave=1.f+.08f*std::sin(float(now)*.26f)+.06f*std::sin(float(now)*.71f);
-        l.lights.push_back({p+DVec3{0,.51,0},Vec3{7.f,2.65f,.54f}*(heat*wave),5.8f});
+        l.lights.push_back({p+DVec3{0,.51,0},Vec3{2.74f,1.09f,.28f}*(heat*wave),5.8f});
     }
     nature.windTime=float(now%216000)/60.f;
     nature.windStrength=.5f+.6f*cloud+.8f*rain;
@@ -689,6 +698,7 @@ void Expedition::atmosphere(Lighting& l) const {
     l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.55f*cloud);
     l.fog_density=.00112f+.00089f*cloud+.0025f*rain+(weather.sky==play::Sky::Fog ? .013f : snowing() ? .004f : 0.f);
     if (humid) l.fog_density+=.0019f;
+    if (status.clock.hour>=5 && status.clock.hour<8 && feet.y<sessionClimate.elevation_m+12) l.fog_density+=.0016f;
     l.volumetric_clouds = weather.cloud_pct>12;
     if (cloud>.75f) {
         l.sky_horizon=lerp(l.sky_horizon,Vec3{.39f,.44f,.49f},(1-l.lights_on)*.59f);
@@ -732,11 +742,12 @@ void Expedition::tick(Game& game) {
     if (use && selection.held==Compass) wideMap=!wideMap;
     if (use && (selection.held==Timber || selection.held==Bundles)) book=true;
     feet = ch.position();
-    if (snow.cover>0 && ch.grounded() && flat(feet-lastStep)>.59) {
+    if (ch.grounded() && flat(feet-lastStep)>.59) {
         auto side=DVec3(Quat::yaw(ch.yaw()).rotate({leftStep?-.096f:.096f,0,0}));
         lastStep=feet;
         leftStep=!leftStep;
-        markSnow(feet+side,ch.yaw(),false);
+        stepTick=now;
+        if (snow.cover>0) markSnow(feet+side,ch.yaw(),false);
     }
     facing = firstPerson || selection.held==Hammer ? game.camera_rig().yaw() : ch.yaw();
     if (!hasGear && flat(feet-bench)<15) bench.y=floorAt(bench,bench.y);
@@ -821,7 +832,13 @@ void Expedition::tick(Game& game) {
         BM_INFO("camp %s",play::trace_line(e).c_str());
         if (e.kind==play::EvKind::FallStarted || e.kind==play::EvKind::Settled || e.kind==play::EvKind::Gathered)
             body(*sim.record(e.site));
-        if (e.kind==play::EvKind::Settled) landing.erase(e.site);
+        if (e.kind==play::EvKind::Settled) {
+            landing.erase(e.site);
+            const auto& t=*sim.record(e.site);
+            impactAt=local(t.rest.base+t.rest.axis*(t.dims.height_mm*.00067));
+            impactTick=now;
+            impactType=Axe;
+        }
         if (e.kind==play::EvKind::Contact) {
             play::Strike strike;
             auto& site=*sim.site(e.site);
@@ -856,7 +873,83 @@ void Expedition::tick(Game& game) {
             }
         }
     }
+    if (sound) soundscape(false,game.settings?game.settings->volume:.8f);
     toggle = collect = craft = rotate = place = false;
+}
+
+// The main thread queues a short mono stream. No callback holds references
+// to a visiting player, and a paused expedition drains to silence.
+struct Expedition::Ambience {
+    SDL_AudioStream* output=nullptr;
+    uint32_t seed=60427;
+    float gust=0,rustle=0,foot=0,knock=0,pop=0,phase=0,water=0,wind=0;
+    ~Ambience() {
+        if (output) SDL_DestroyAudioStream(output);
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+    float noise() {
+        seed^=seed<<13; seed^=seed>>17; seed^=seed<<5;
+        return float(seed>>8)*(2.f/16777216)-1;
+    }
+};
+
+void Expedition::soundscape(bool start,float volume) {
+    if (start) {
+        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+            BM_WARN("Expedition audio unavailable: %s",SDL_GetError());
+            return;
+        }
+        sound=std::make_shared<Ambience>();
+        SDL_AudioSpec spec{};
+        spec.format=SDL_AUDIO_F32;
+        spec.channels=1;
+        spec.freq=24000;
+        sound->output=SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,&spec,nullptr,nullptr);
+        if (!sound->output || !SDL_ResumeAudioStreamDevice(sound->output)) {
+            BM_WARN("Cannot open expedition audio: %s",SDL_GetError());
+            sound.reset();
+        } else BM_INFO("Expedition audio open at 24 kHz");
+        return;
+    }
+    auto& a=*sound;
+    if (stepTick==now) a.foot=1;
+    if (chipTick==now || impactTick==now) a.knock=1,a.phase=0;
+    int queued=SDL_GetAudioStreamQueued(a.output);
+    if (queued<0) { sound.reset(); return; }
+    float block[1440];
+    const int count=1440-queued/4;
+    if (count<240) return;
+    auto weather=sky();
+    float fire=0;
+    for (const auto& [_,f]:session->state().fires) if (f.lit) {
+        const double d=length(asLocal(metres(f.at))-feet);
+        fire=std::max(fire,float(.2+.0008*f.heat)*std::max(0.f,1.f-float(d)*.084f));
+    }
+    float shore=0;
+    for (auto p:waterSources) {
+        const double dx=p.x-feet.x,dz=p.z-feet.z;
+        shore=std::max(shore,1.f-float(dx*dx+dz*dz)*.006f);
+    }
+    float rain=snowing()?0:weather.rain_pct*.01f;
+    const float strength=(.04f+.0012f*weather.cloud_pct)*(.76f+.24f*std::sin(float(now)*.017f));
+    for (int i=0;i<count;++i) {
+        float n=a.noise();
+        a.gust+=.035f*(n-a.gust);
+        a.rustle+=.39f*(n-a.rustle);
+        a.wind+=.00035f*(strength-a.wind);
+        a.water+=.00027f*(shore-a.water);
+        if (a.noise()>.9991f) a.pop=1;
+        float mix=a.gust*a.wind+.041f*rain*n+.075f*a.water*a.rustle;
+        mix+=fire*(.046f*a.rustle+.145f*n*a.pop);
+        mix+=a.foot*(.32f*a.gust+(.035f+.046f*snow.cover)*a.rustle);
+        mix+=a.knock*(.15f*std::sin(a.phase)+.15f*a.rustle+.068f*a.knock*n);
+        block[i]=std::clamp(mix*volume,-.95f,.95f);
+        a.foot*=.99915f;
+        a.knock*=.99865f;
+        a.pop*=.991f;
+        a.phase+=.037f+.029f*a.knock;
+    }
+    if (!SDL_PutAudioStreamData(a.output,block,count*sizeof(float))) sound.reset();
 }
 
 TripJson Expedition::report() const {
@@ -868,7 +961,7 @@ TripJson Expedition::report() const {
     }
     TripJson pack=TripJson::object();
     for (auto [id,n]:session->state().pack) pack[play::find_item(id)->name]=n;
-    return {{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
+    return {{"audio",bool(sound)},{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
             {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
@@ -908,7 +1001,7 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         ok=key!=SDL_SCANCODE_UNKNOWN;
         if (book) menuKey(key);
         else readKeys(route,[&](auto k){return k==key;});
-    } else if (op.starts_with("seek ")) {
+    } else if (op.starts_with("seek ") || op.starts_with("look ")) {
         // Move the test actor only. Picking and crafting still require normal keys, stock and time.
         auto item=std::stoull(op.substr(5));
         auto at=item?findSource(item,{feet.x,feet.y,feet.z}):std::optional<forge::DVec3>({0,0,0});
@@ -917,11 +1010,12 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
             at->y=terrain.ground(at->x,at->z);
             for (int k=0;k<16;++k) {
                 const double a=k*forge::kPi/8;
-                const double range=item>=100 && item<120?.32:.86;
+                const double range=op.starts_with("look ")?1.05:item>=100 && item<120?.32:.86;
                 auto p=play::on_ground(terrain,at->x+range*std::sin(a),at->z+range*std::cos(a));
                 if (terrain.blocked(p+forge::DVec3{0,1,0},*at) || !terrain.trunks(p.x,p.z,.62).empty()) continue;
                 game.character().place(asLocal(p)+DVec3{0,.18,0},float(a));
                 game.camera_rig().set_yaw(float(a));
+                if (item==1 || item==103) game.camera_rig().set_pitch(-.98f);
                 targetId=0;
                 break;
             }

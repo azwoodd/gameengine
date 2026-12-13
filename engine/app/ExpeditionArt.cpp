@@ -297,14 +297,90 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             if (!fruit && !reed) draw(ball,Scarf,Mat4::translation(p+up*.087f),{.11f,.14f,.105f});
         }
     }
+    // Camera-relative quads, authored in metres. Age, drift and gravity are
+    // evaluated analytically so pausing freezes every emitter at the same instant.
     const float seconds=(float(now%36000)+alpha)/60.f;
+    enum Effect { Flame,Smoke,Spark,Steam,Chips,RockDust,Soil,Leaves,Splash,Breath,Mist,Pollen,Firefly,Powder };
+    struct Preset { int count; float life,rad,upward,gravity,spread,wind,opacity; Vec3 rgb; bool glow; };
+    static constexpr Preset effects[]={
+        {38,.59f,.079f,1.08f,.43f,.275f,.22f,.67f,{1,.243f,.016f},true},
+        {32,3.9f,.44f,.85f,0,.15f,.39f,.19f,{.31f,.32f,.34f},false},
+        {16,1.6f,.016f,1.55f,.62f,.32f,.26f,.93f,{1,.52f,.09f},true},
+        {14,1.8f,.31f,.8f,0,.21f,.33f,.25f,{.84f,.87f,.94f},false},
+        {21,.56f,.032f,1.65f,9.81f,1.8f,.12f,1,{.63f,.35f,.14f},false},
+        {23,1.f,.13f,.58f,.35f,.81f,.29f,.4f,{.52f,.45f,.36f},false},
+        {18,.64f,.059f,1.48f,9.81f,1.4f,0,1,{.24f,.11f,.045f},false},
+        {24,2.7f,.067f,.86f,2.2f,1.25f,.4f,.82f,{.37f,.47f,.083f},false},
+        {12,.48f,.042f,1.33f,9.81f,1.2f,.1f,.79f,{.69f,.86f,1},false},
+        {9,1.36f,.14f,.13f,0,.059f,.1f,.14f,{.84f,.89f,1},false},
+        {24,11.f,4.8f,.045f,0,2.2f,.92f,.063f,{.73f,.81f,.84f},false},
+        {52,7.f,.014f,.1f,.02f,1.3f,.4f,.58f,{1,.89f,.53f},false},
+        {38,9.f,.026f,.22f,.04f,1.45f,.25f,.78f,{.74f,1,.29f},true},
+        {14,.81f,.11f,.75f,2.6f,.7f,.4f,.45f,{.79f,.87f,.98f},false}
+    };
+    auto emit=[&](Effect type,Vec3 p,float power=1.f,float burst=-1.f,Vec3 velocity=Vec3{}) {
+        auto& e=effects[type];
+        if (length(p)>75 || power<.01f || burst>=e.life) return;
+        for (int i=0;i<e.count;++i) {
+            const float a=i*2.39996f+int(type)*.7f;
+            const float n=.5f+.5f*std::sin(13.73f*i+8.7f);
+            float age=burst>=0?burst:std::fmod(seconds+e.life*i/e.count,e.life);
+            const float u=age/e.life;
+            Vec3 dir{std::sin(a),0,std::cos(a)};
+            const float wind=e.wind*(.73f+.24f*std::sin(seconds*1.7f+a));
+            Vec3 pos=p+dir*(e.spread*(.3f+.7f*n)*(burst>=0?age:.6f+age))+
+                (velocity+Vec3{wind,e.upward*(.65f+.65f*n)-.5f*e.gravity*age,.3f*wind})*age;
+            if (type==Flame) {
+                pos=lerp(pos,p+up*(pos.y-p.y),u*.66f);
+                pos.x+=.036f*u*std::sin(17*seconds+2*a);
+                pos.z+=.043f*u*std::cos(12*seconds+a);
+            }
+            if (type==Firefly || type==Pollen) pos.y+=.34f*std::sin(seconds*2+a);
+            const float size=e.rad*(.74f+.52f*n)*(type==Smoke || type==Steam || type==Breath?.25f+1.4f*u:type==Flame?1.2f-u:1);
+            float opacity=e.opacity*power*(1-u);
+            if (burst<0) opacity*=std::min(1.f,u*9);
+            if (type==Firefly) opacity*=.5f+.5f*std::sin(seconds*3+a);
+            r.particle(pos,size,size*(type==Flame?2.78f:type==Mist?.24f:type==Chips?.41f:1.f),
+                       e.rgb,opacity,e.glow,type==Chips?a+age*5:0);
+        }
+    };
+    const auto weather=sky();
+    const auto from=Vec3(feet-cam.position);
+    if (weather.temperature<50 && !status.collapsed) {
+        auto f=Quat::yaw(facing).rotate({0,0,-1});
+        emit(Breath,from+up*1.56f+f*.27f,.77f,std::fmod(seconds,3.6f),f*.36f);
+    }
+    if (weather.sky==forge::play::Sky::Fog || (status.clock.hour>=5 && status.clock.hour<8))
+        emit(Mist,from+up*.6f,.85f);
+    else if (weather.rain_pct<5 && weather.temperature>80)
+        emit(status.clock.hour>=19 || status.clock.hour<5?Firefly:Pollen,from+up*.72f);
+    if (status.collapsed && downTicks<120) emit(RockDust,from+up*.18f,1,float(downTicks)/60);
+    if (impactTick>=0 && now-impactTick<180) {
+        Vec3 p(impactAt-cam.position);
+        const float age=(float(now-impactTick)+alpha)/60;
+        if (impactType==Pick) {emit(RockDust,p,1,age); emit(Spark,p,1,age);}
+        else if (impactType==Knife) emit(Leaves,p,1,age);
+        else if (impactType==Rake && snow.cover>0) emit(Powder,p,1,age);
+        else if (impactType==Axe) {emit(Leaves,p,1,age);emit(RockDust,p,1,age);}
+        else emit(Soil,p,1,age);
+    }
+    if (now-chipTick<33) {
+        emit(Chips,Vec3(chipPoint-cam.position),1,(float(now-chipTick)+alpha)/60,Vec3(chipOut));
+    }
+    if (now-stepTick<60 && stepTick>0) {
+        if (terrain.habitat(lastStep.x,lastStep.z).water>=forge::play::kWaterEdge)
+            emit(Splash,Vec3(lastStep-cam.position),1,(float(now-stepTick)+alpha)/60);
+        else if (snow.cover>.1f) emit(Powder,Vec3(lastStep-cam.position),snow.cover,(float(now-stepTick)+alpha)/60);
+    }
+
     for (const auto& [id,f]:session->state().fires) {
         auto v=metres(f.at);
         auto p=Vec3(DVec3{v.x,v.y,v.z}-cam.position);
         if (length(p)>90) continue;
         for (int i=0;i<f.stones;++i) {
             auto q=Quat::yaw(2*kPi*i/f.stones);
-            draw(ball,RockGray,Mat4::trs(p+q.rotate({.39f,.076f,0}),q,1),{.124f,.13f,.17f});
+            float k=.95f+.13f*std::sin(i*37.7f+2*i);
+            draw(ball,RockGray,Mat4::trs(p+q.rotate({.4f,.067f,0}),q,k),{.119f,.099f,.164f});
         }
         draw(ball,f.embers?Fire:Coal,Mat4::translation(p+up*.04f),{.32f,.055f,.32f});
         for (int i=0;i<6 && f.fuel_mg;++i) {
@@ -316,20 +392,24 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             auto a=p+q.rotate({.34f,.224f,0});
             draw(ball,f.cooking[i].recipe==20?Beam:Scarf,Mat4::translation(a),{.094f,.086f,.094f});
         }
-        if (f.lit) for (int i=0;i<8;++i) {
-            auto a=p+Quat::yaw(i*2.4f).rotate({.109f,.16f,0});
-            float h=(.085f+.00014f*f.heat)*(.9f+.35f*std::sin(seconds*15+i*4.1f));
-            draw(ball,i%3?Fire:Heart,Mat4::translation(a+up*h),{.07f,h,.063f});
+        if (f.lit || f.embers) {
+            const float fire=f.lit?.43f+.00055f*f.heat:.09f;
+            if (f.lit) {
+                emit(Flame,p+up*.135f,fire);
+                emit(Spark,p+up*.19f,fire);
+                r.particle(p+up*.25f,.49f,.58f,{1,.218f,.02f},.18f*fire,true);
+            }
+            emit(Smoke,p+up*.26f,f.lit?.97f:.5f);
+            if (weather.rain_pct>10 || f.cooking[0].recipe) emit(Steam,p+up*.23f);
         }
     }
     // Deterministic, camera-centred wrapping volume. Motion remains in world
     // space, so stationary flakes do not turn with the player's mouse.
-    auto weather=sky();
     if (weather.sky==forge::play::Sky::Rain) {
         bool flakes=snowing();
         const double t=(double(now)+alpha)/60.;
         auto wrap=[](double v,double period){return float(v-period*std::floor(v/period+.5));};
-        auto slant=Quat::axis_angle({0,0,1},.18f);
+        const float drift=std::sin(seconds*.47f);
         auto seed=97319u;
         auto random=[&](){seed=1664525u*seed+1013904223u; return float(seed>>8)/16777216.f;};
         for (int i=0;i<weather.rain_pct*14;++i) {
@@ -350,8 +430,14 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             }
             if (inside) continue;
             float size=.004f+.005f*k;
-            draw(cube,flakes?Flake:Rain,Mat4::trs(p,slant,1),
-                 flakes?Vec3{size,size,size}:Vec3{.0015f,.068f+.054f*k,.0015f});
+            if (flakes) p.x+=drift*.39f;
+            r.particle(p,flakes?size*1.8f:.004f,flakes?size*1.82f:.116f,
+                flakes?Vec3{.85f,.9f,.99f}:Vec3{.63f,.73f,.84f},flakes?.87f:.51f,false,-.18f);
+            if (!flakes && i%14==0) {
+                float u=std::fmod(seconds+c,.82f)/.82f;
+                p.y=float(terrain.ground(world.x,world.z)-cam.position.y)+.018f;
+                r.particle(p,.07f*u,.015f,{.66f,.74f,.82f},.34f*(1-u));
+            }
         }
     }
     if (field && !hasGear && length(bench-cam.position)<60) {
@@ -375,20 +461,6 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     };
     for (auto& m:frameWood) piece(m,Grain);
     if (!build && selection.held==Hammer && !book && !selection.open) piece(proposal,blocked.empty()?Valid:Invalid);
-    // Only a confirmed contact releases chips. Misses and cancelled swings
-    // leave the bark untouched. The spray falls under gravity in world space.
-    if (now-chipTick<32) {
-        const float t=(float(now-chipTick)+alpha)/60;
-        Vec3 out(chipOut), side=cross(out,up);
-        for (int i=0;i<14;++i) {
-            float a=i*2.41f+float(chipTick%13);
-            Vec3 v=out*(.52f+.28f*std::cos(3*a))+up*(.85f+.85f*std::sin(2*a))+side*(2.1f*std::sin(a));
-            auto at=Vec3(chipPoint-cam.position)+v*t-up*(4.905f*t*t);
-            auto spin=Quat::yaw(a+t*15)*Quat::axis_angle({1,0,0},a-t*19);
-            float size=(1-t*1.8f)*(.69f+.31f*std::cos(a));
-            draw(cube,i%3?Sapwood:Bark,Mat4::trs(at,spin,1),Vec3{.024f,.004f,.008f}*size);
-        }
-    }
     for (const auto& [id,tree] : sim.records()) {
         using S=forge::play::TreeState;
         if (tree.state==S::Standing || removedStumps.contains(id)) continue;

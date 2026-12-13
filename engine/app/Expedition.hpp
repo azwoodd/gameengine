@@ -97,7 +97,13 @@ private:
     std::vector<std::uint32_t> hutBodies;
     std::map<std::uint64_t,forge::play::RestPose> landing;
     std::int64_t chipTick=-60;
-    DVec3 chipPoint{}, chipOut{};
+    DVec3 chipPoint{}, chipOut{},impactAt{};
+    int64_t impactTick=-1,stepTick=-1;
+    uint64_t impactType=0;
+    bool winterLight=false;
+    struct Ambience;
+    std::shared_ptr<Ambience> sound;
+    void soundscape(bool start,float volume=0);
     std::vector<Hut> huts;
     std::vector<std::shared_ptr<GpuMaterial>> mats;
     std::vector<std::vector<const GpuMaterial*>> slots;
@@ -111,7 +117,7 @@ private:
     std::int64_t now = 0, lastSwing = -60, milled = 0;
     int turn = 0, messageUntil = 0;
     bool build = false, held = false, craft = false, collect = false, rotate = false, toggle = false, place = false;
-    // Borrowed gear is picked up at the landing on each visit. It never changes Camp v1.
+    // Rack tools are issued once per camp and restored through the field journal.
     enum Tool : forge::play::ItemId { Hands, Timber, Bundles, Berries, Bandage, Water, Split, Compass, Plan, Survey,
                                       Axe=forge::play::item::Axe, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel };
     struct Slot { forge::play::ItemId id; int art; const char* name; const char* action; };

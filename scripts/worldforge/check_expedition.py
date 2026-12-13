@@ -1,5 +1,6 @@
 """Run under scripts/guard.py. Never reads a player's camp. No network required."""
 import argparse
+from contextlib import closing
 import json
 from pathlib import Path
 import shutil
@@ -100,7 +101,7 @@ def exercise():
                 return state, report["final"]["position"]
 
         def operations():
-            with sqlite3.connect(work/"saves"/"camp-v2.sqlite") as db:
+            with closing(sqlite3.connect(work/"saves"/"camp-v2.sqlite")) as db:
                 return db.execute("SELECT count(*) FROM ops WHERE instr(payload,CAST('field' AS BLOB))=0").fetchone()[0]
 
         wheel, _ = run("wheel",[(3,"camp ready"),(3.1,"camp approach"),(3.3,"camp capture hold"),

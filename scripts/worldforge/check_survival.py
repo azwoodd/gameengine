@@ -84,18 +84,29 @@ def day(view,pin):
         key("e", 1)
         key("u", 3)
         key("y", 2)
-        if view != "fire":
+        if view == "fire":
+            do("view")
+        else:
             key("z", 3)
             key("z", 3)
             if pin=="holme":
                 key("z", 3)   # cold can interrupt the last hours
             do("ready")
     elif view == "pickups":
-        do("seek 103", 2)
+        do("look 103", 2)
+        do("view")
     elif view == "crafting":
         gather(100, 2.5)
+        gather(102, 4.8)
+        gather(101, 2.8)
+        gather(105, 3.4)
+        gather(104, 8)
+        make([100], 3)
+        make([102,102], 4.5)
         key("q")
-        do("ingredient 100")
+        do("ingredient 101")
+        do("ingredient 101")
+        do("ingredient 111")
         key("b")
     return steps, t+2
 
@@ -103,7 +114,7 @@ def day(view,pin):
 def play(work, out, name, steps, duration, render=False, hour=8, expect=0):
     route = out/(name+"-route.json")
     route.write_text(json.dumps({"steps":steps}), encoding="utf8")
-    args = [GAME, "--worldforge", work, "--virtual-fps", "15" if not render or name.endswith(("morning","fire")) else "0", "--duration", str(duration),
+    args = [GAME, "--worldforge", work, "--virtual-fps", "15" if not render or name.endswith(("morning","fire","crafting")) else "0", "--duration", str(duration),
             "--time", str(hour), "--script", route, "--log", out/(name+".log"), "--report", out/name]
     if render:
         args += ["--backend","d3d11","--width","1600","--height","900",
@@ -134,7 +145,7 @@ if __name__=="__main__":
         inputs(args.pin,work)
         steps,duration=day(args.view,args.pin)
         result=play(work,args.out,args.pin+"-"+args.view,steps,duration,args.view!="day",
-                    21 if args.view=="fire" else 8)
+                    21 if args.view=="fire" else 11 if args.view=="morning" else 8)
         if args.view in ("day","morning"):
             assert result["goals"]==63 and result["day"]>=2 and result["health"]>0
         if args.view=="fire":

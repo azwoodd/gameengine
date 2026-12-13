@@ -186,7 +186,7 @@ void Expedition::hud() const {
         label(X+275,top+294,"G    Return to globe",22,store.failed||store.pending()?muted:gold,1);
         const auto gate=departure();
         label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):"Camp, pack, fires and survival progress are saved here.",18,store.failed?red:muted);
-        label(X,top+369,"Wildlife, snow tracks and temporary structures reset.",18,muted);
+        label(X,top+369,std::abs(latitude)>=60?(winterLight?"K    Winter light preview on":"K    Preview winter light"):"Wildlife, snow tracks and temporary structures reset.",18,muted);
         label(X,top+415,"P    Resume",23,paper,.5f,true);
         return;
     }
@@ -409,17 +409,20 @@ void Expedition::hud() const {
         auto arc=[&](float a,float radius) {return pt(x+std::sin(a)*radius,y-std::cos(a)*radius);};
         if (!n) label(x,y-233,"E    Gather materials first",19,muted);
         for (int i=0;i<n;++i) {
-            const float angle=i*2*kPi/n,half=kPi/n;
+            const float angle=i*2*kPi/n,half=n==1?.46f:kPi/n;
             const bool selected=i==row;
             if (selected) {
+                auto previous=d->Flags;
+                d->Flags&=~ImDrawListFlags_AntiAliasedFill;
                 for (int j=0;j<64;++j) {
                     float p=angle-half+j*half/32,q=p+half/32;
                     d->AddQuadFilled(arc(p,183),arc(p,292),arc(q,292),arc(q,183),0x9624537a);
                 }
+                d->Flags=previous;
                 d->PathArcTo(pt(x,y),294*s,angle-half-kPi*.5f,angle+half-kPi*.5f,64);
                 d->PathStroke(gold,0,3*s);
             }
-            d->AddLine(arc(angle-half,182),arc(angle-half,293),brass,s);
+            if (n>1) d->AddLine(arc(angle-half,182),arc(angle-half,293),brass,s);
             const float a=x+237*std::sin(angle),b=y-237*std::cos(angle);
             if (i<int(tray.size())) {
                 const auto id=tray[i];

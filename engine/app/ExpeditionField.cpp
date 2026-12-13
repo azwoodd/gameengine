@@ -117,6 +117,12 @@ void Expedition::loadField(Renderer& r) {
 }
 
 void Expedition::camera(Camera& cam,Game& game,float alpha) const {
+    if (status.collapsed && game.spawned()) {
+        float k=std::min(1.f,downTicks/76.f);
+        cam.position=feet+DVec3{0,1.63-1.36*k*k,0};
+        cam.forward=(Quat::yaw(facing)*pitch(-.6f*k)).rotate({0,0,-1});
+        return;
+    }
     if (!firstPerson || !game.spawned() || game.possession()!=Possession::OnFoot) return;
     auto& c=game.character();
     const auto& rig=game.camera_rig();
@@ -246,6 +252,7 @@ void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha)
         }
         fig.draw(r,Mat4::trs(pos,Quat::yaw(a.yaw)*pitch(a.pitch)*bank(a.roll),1));
     }
+    if (status.collapsed) return;
     auto& actor=game.character();
     auto& player=art.survivor;
     auto& rig=game.camera_rig();
@@ -419,11 +426,13 @@ void Expedition::fieldWork() {
         }
         if (!group) return notify("Face a nearby boulder");
         auto& rock=(*group)[index];
+        impactAt=rock.p+DVec3{0,.39,0}; impactTick=now; impactType=Pick;
         if (++rock.strikes<4) return notify(format("Breaking stone    /    %d of 4",rock.strikes));
         if (nature.quarried.size()>=96) return notify("Stone trial limit reached");
         nature.quarried.push_back(rock.p);
         physics.remove(rock.body);
         group->erase(group->begin()+index);
+        session->support_changed();
         ++stones;
         notify("Stone recovered");
     } else {
@@ -431,6 +440,7 @@ void Expedition::fieldWork() {
         if (nature.field(target.x,target.z)[3]>35) return notify("Find dry ground");
         target.y=floorAt(target,groundY(target.x,target.z));
         if (std::abs(target.y-feet.y)>.76) return notify("Move closer");
+        impactAt=target; impactTick=now; impactType=tool;
         if (tool==Rake && snow.cover>0) {
             markSnow(target,facing,true);
             return notify("Snow cleared");

@@ -107,7 +107,7 @@ struct PointLight {
 constexpr int kMaxPointLights = 32;
 
 struct SnowSurface {
-    float cover=0,tint=0;
+    float cover=0,tint=0,aurora=0;
     unsigned count=0;
     Vec4 marks[32]{};   // world XZ, direction XZ (double length for rake passes)
 };
@@ -181,6 +181,7 @@ public:
     void begin_frame(Camera& camera, const Lighting& lighting, double time_s);
     void submit(const DrawInstance& instance);
     void submit_water(const GpuMesh* mesh, const GpuMaterial* material, const float rows[12], const float extra[4]);
+    void particle(Vec3 p,float width,float height,Vec3 rgb,float opacity,bool glow=false,float tilt=0);
     void line(const Vec3& a, const Vec3& b, std::uint32_t abgr);
     void box(const AABB& local, const Mat4& to_camera_relative, std::uint32_t abgr);
     void end_frame();  // shadows, opaque, mask, sky, water, blend, lines, UI, present

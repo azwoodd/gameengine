@@ -212,6 +212,13 @@ struct Renderer::Impl {
         InstanceData inst;
     };
     std::vector<WaterDraw> water;
+    struct ParticleVertex { Vec3 p; float u,v; Vec3 rgb; float alpha; };
+    static_assert(sizeof(ParticleVertex)==9*sizeof(float));
+    std::vector<ParticleVertex> sprites[2];
+    RefCntAutoPtr<IPipelineState> fx[2];
+    RefCntAutoPtr<IShaderResourceBinding> fxBinding[2];
+    RefCntAutoPtr<IBuffer> fxBuffer;
+    void drawParticles();
     std::vector<LineVertex> lines;
     bool capture_requested = false;
     RefCntAutoPtr<ITexture> capture_staging;
@@ -454,6 +461,10 @@ bool Renderer::Impl::create_pipelines() {
         bd.Name = "debug lines";
         bd.Size = Uint64(kLineBlock) * sizeof(LineVertex);
         device->CreateBuffer(bd, nullptr, &line_vb);
+        bd.Name="field particles";
+        bd.Size=4096*6*sizeof(ParticleVertex);
+        device->CreateBuffer(bd,nullptr,&fxBuffer);
+        if (!fxBuffer) return false;
     }
     white = solid_texture(255, 255, 255, 255, "white");
     black = solid_texture(0, 0, 0, 255, "black");
@@ -739,6 +750,40 @@ bool Renderer::Impl::create_pipelines() {
                 pso_ao_apply.Release();
                 BM_INFO("ambient occlusion unavailable on this device");
             }
+        }
+    }
+    // Two blend modes share one camera-facing stream and the opaque depth buffer.
+    {
+        auto vs=shader(SHADER_TYPE_VERTEX,"field particle VS",common+R"(
+struct PSIn {float4 p:SV_POSITION; float2 uv:TEXCOORD; float4 col:COLOR;};
+void main(in float3 p:ATTRIB0,in float2 uv:ATTRIB1,in float4 col:ATTRIB2,out PSIn o) {
+    o.p=mul(float4(p,1),g_ViewProj); o.uv=uv; o.col=col;
+})");
+        auto ps=shader(SHADER_TYPE_PIXEL,"field particle PS",R"(
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD,float4 col:COLOR):SV_TARGET {
+    float t=saturate(1-dot(uv,uv));
+    return float4(col.rgb,col.a*t*t);
+})");
+        if (!vs || !ps) return false;
+        for (int i=0;i<2;++i) {
+            GraphicsPipelineStateCreateInfo ci;
+            base_pipeline(ci,i?"field glow":"field vapour");
+            LayoutElement layout[]={LayoutElement{0,0,3,VT_FLOAT32,False},LayoutElement{1,0,2,VT_FLOAT32,False},LayoutElement{2,0,4,VT_FLOAT32,False}};
+            ci.GraphicsPipeline.InputLayout={layout,3};
+            ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable=False;
+            ci.GraphicsPipeline.RasterizerDesc.CullMode=CULL_MODE_NONE;
+            auto& rt=ci.GraphicsPipeline.BlendDesc.RenderTargets[0];
+            rt.BlendEnable=True;
+            rt.SrcBlend=BLEND_FACTOR_SRC_ALPHA;
+            rt.DestBlend=i?BLEND_FACTOR_ONE:BLEND_FACTOR_INV_SRC_ALPHA;
+            rt.SrcBlendAlpha=BLEND_FACTOR_ZERO;
+            rt.DestBlendAlpha=BLEND_FACTOR_ONE;
+            ci.pVS=vs;
+            ci.pPS=ps;
+            device->CreateGraphicsPipelineState(ci,&fx[i]);
+            if (!fx[i]) return false;
+            fx[i]->GetStaticVariableByName(SHADER_TYPE_VERTEX,"cbFrame")->Set(cb_frame);
+            fx[i]->CreateShaderResourceBinding(&fxBinding[i],true);
         }
     }
     // Debug lines.
@@ -1113,6 +1158,7 @@ void Renderer::begin_frame(Camera& cam, const Lighting& lighting, double time_s)
     d.draws.clear();
     d.water.clear();
     d.lines.clear();
+    for (auto& batch:d.sprites) batch.clear();
     float aspect = float(std::max(1, width())) / float(std::max(1, height()));
     cam.fov_y = d.settings.fov_y_deg * kPi / 180.f;
     cam.view = Mat4::look_to({0, 0, 0}, cam.forward, cam.up);
@@ -1131,6 +1177,41 @@ void Renderer::submit_water(const GpuMesh* mesh, const GpuMaterial* material, co
     std::memcpy(w.inst.rows, rows, sizeof(w.inst.rows));
     std::memcpy(w.inst.extra, extra, sizeof(w.inst.extra));
     d_->water.push_back(w);
+}
+
+void Renderer::particle(Vec3 p,float width,float height,Vec3 rgb,float opacity,bool glow,float tilt) {
+    if (opacity<=0 || width<=0 || height<=0 || d_->sprites[0].size()+d_->sprites[1].size()>=4096*6) return;
+    auto& cam=*d_->camera;
+    if (!cam.frustum.sphere_visible(p,width+height)) return;
+    auto right=normalize(cross(cam.forward,cam.up));
+    auto up=cross(right,cam.forward);
+    const float c=std::cos(tilt),s=std::sin(tilt);
+    const auto x=(right*c-up*s)*width,y=(right*s+up*c)*height;
+    auto& batch=d_->sprites[glow?1:0];
+    auto vertex=[&](float u,float v) {batch.push_back({p+x*u+y*v,u,v,rgb,opacity});};
+    vertex(-1,-1);vertex(1,-1);vertex(1,1);
+    vertex(-1,-1);vertex(1,1);vertex(-1,1);
+}
+
+void Renderer::Impl::drawParticles() {
+    if (sprites[0].empty() && sprites[1].empty()) return;
+    {
+        MapHelper<ParticleVertex> data(ctx,fxBuffer,MAP_WRITE,MAP_FLAG_DISCARD);
+        auto dest=static_cast<ParticleVertex*>(data);
+        for (auto& batch:sprites) dest=std::copy(batch.begin(),batch.end(),dest);
+    }
+    IBuffer* buffers[]={fxBuffer};
+    Uint64 offset=0;
+    ctx->SetVertexBuffers(0,1,buffers,&offset,RESOURCE_STATE_TRANSITION_MODE_TRANSITION,SET_VERTEX_BUFFERS_FLAG_RESET);
+    for (int i=0;i<2;++i) if (!sprites[i].empty()) {
+        ctx->SetPipelineState(fx[i]);
+        ctx->CommitShaderResources(fxBinding[i],RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+        DrawAttribs args;
+        args.NumVertices=Uint32(sprites[i].size());
+        args.StartVertexLocation=i?Uint32(sprites[0].size()):0;
+        ctx->Draw(args);
+        ++stats.draw_calls;
+    }
 }
 
 void Renderer::line(const Vec3& a, const Vec3& b, std::uint32_t abgr) {
@@ -1660,7 +1741,7 @@ void Renderer::end_frame() {
         const unsigned markCount=std::min(32u,L.snow.count);
         cb->snow[1] = float(markCount);
         cb->snow[2] = L.expedition ? L.snow.tint : 0.f;
-        cb->snow[3] = 0;
+        cb->snow[3] = L.expedition?L.snow.aurora:0;
         for (unsigned i=0;i<markCount;++i) cb->snow_marks[i]=L.snow.marks[i];
         cb->params2[0] = L.ambient;
         cb->params2[1] = float(L.debug_view);
@@ -1787,6 +1868,7 @@ void Renderer::end_frame() {
     }
     if (d.pass_timer[2]) d.pass_timer[2]->Begin(d.ctx);
     d.draw_mesh_pass(Pass::Blend, per_pass[2]);
+    d.drawParticles();
     d.draw_lines();
     if (d.samples > 1) {
         ResolveTextureSubresourceAttribs ra;

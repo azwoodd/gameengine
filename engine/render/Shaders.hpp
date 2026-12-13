@@ -39,6 +39,39 @@ float3 SkyColor(float3 dir)
     float3 c = h >= 0.0 ? sky : below;
     float sun = saturate(dot(dir, g_SunDir.xyz));
     c += g_SunColor.rgb * (pow(sun, 900.0) * 30.0 + pow(sun, 8.0) * 0.25) * g_SunDir.w * 0.25;
+    // Only opt-in expedition sky pixels. Project stars into a stable polar
+    // chart. The actual moonlight direction is shared with the scene shadows.
+    if (g_CameraPos.w<.5 && g_SunColor.w>.24 && dir.y>0) {
+        float t=g_Params.x;
+        float night=smoothstep(.24,.96,g_SunColor.w)*smoothstep(.01,.24,dir.y);
+        float2 p=dir.xz/(1+dir.y);
+        float2 grid=p*235.0;
+        float3 hash=frac(float3(floor(grid).xyx)*float3(.1031,.1030,.0973));
+        hash+=dot(hash,hash.yzx+33.33);
+        hash=frac((hash.xxy+hash.yzz)*hash.zyx);
+        float2 d=frac(grid)-(.18+.64*hash.xy);
+        float sunDistance=length(dir-g_SunDir.xyz);
+        float star=smoothstep(.955,1,hash.z)*exp(-145*dot(d,d))*(.8+.19*sin(t*2+hash.x*73));
+        float moon=1-smoothstep(.023,.025,sunDistance);
+        c+=night*(star*float3(.73,.86,1)+moon*float3(.9,.87,.75)+.15*exp(-23*sunDistance));
+        float epoch=floor(t/54);
+        float age=frac(t/54)*54;
+        if (age<1.1) {
+            float2 origin=frac(float2(13.37,17.73)*(epoch+1))-.5;
+            float2 delta=p-origin-float2(.3,-.18)*age;
+            float along=dot(delta,float2(.8575,-.5145));
+            c+=night*float3(.66,.82,1)*saturate(1-abs(delta.x*.5145+delta.y*.8575)*940)*
+                saturate(1+along*10)*saturate(1-along*920)*sin(2.85599*age);
+        }
+        if (g_Snow.w>0) {
+            float x=atan2(dir.x,-dir.z);
+            float wave=.32+.105*sin(3*x+t*.12)+.045*sin(8*x-t*.17)+.018*sin(16*x+t*.3);
+            float above=dir.y-wave;
+            float curtain=smoothstep(-.035,.035,above)*exp(-max(0,above)*6)*
+                (.64+.19*sin(x*68+t*.61)+.17*sin(x*127-t*.72));
+            c+=night*curtain*lerp(float3(.028,.41,.21),float3(.22,.08,.38),smoothstep(0,.3,above));
+        }
+    }
     return c;
 }
 
@@ -401,10 +434,14 @@ float4 Shade(PSIn i, bool frontFace)
                     bool rake = dot(mark.zw,mark.zw) > 2.;
                     float2 forward = mark.zw*(rake?.5:1.);
                     float2 p = float2(dot(delta,float2(forward.y,-forward.x)),dot(delta,forward));
-                    float2 q = abs(p) / (rake ? float2(.64,.53) : float2(.066,.151));
+                    float2 q = abs(p) / (rake ? float2(.64,.53) : float2(.084,.178));
                     float outline = rake ? max(q.x,q.y) : length(q);
+                    if (!rake) {
+                        outline+=.16*smoothstep(.2,.0,abs(q.y-.31));
+                        outline+=.08*sin(91*p.y);
+                    }
                     float margin = outline + .19*(dust-.5);
-                    cover *= smoothstep(.72,1.05,margin);
+                    cover *= smoothstep(.87,1.05,margin);
                     rim = max(rim,saturate(1.0-abs(margin-1.13)*5.));
                 }
             }

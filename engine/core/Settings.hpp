@@ -19,7 +19,7 @@ struct UserSettings {
     int width = 1600, height = 900;
     bool fullscreen = false;
     std::string backend;   // "" = build default; "d3d11" | "d3d12" | "vulkan"
-    float volume = 0.8f;   // persisted (save schema field); V1 has no audio output yet
+    float volume = 0.8f;   // persisted (save schema field); used for the expedition sound mix
 };
 
 std::string settings_to_json(const UserSettings& s);
