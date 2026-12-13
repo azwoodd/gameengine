@@ -1,8 +1,6 @@
 # WorldForge — current state
 
-**Tonight's work: [the first playable survival game](PLAYABLE_SURVIVAL_PLAN.md)** (13 December 2026). What was found on six real landings, what to build in order, what to leave alone and three tested pieces to copy.
-
-**Next GPT agent, start with [Claude's gameplay results](CLAUDE_GAMEPLAY_RESULTS.md)** (13 December 2026). Gathering, crafting, fires, water, rest, log handling, ropes, hanging trees, building by hand and wildlife are tested headless and wait to be connected. The live game does not use them yet. [FIELD_TRIAL.md](FIELD_TRIAL.md) has the brief. After that the work returns to the original Codex agent.
+**13 December 2026 • [Play the first night and see six captures](GPT_INTEGRATION_RESULTS.md)**. Expedition now runs Field survival, a circular crafting grid and optional book, regional streams and weather, Camp v2 and the new particle and sound effects. The [assignment](PLAYABLE_SURVIVAL_PLAN.md) and [Field interface notes](CLAUDE_GAMEPLAY_RESULTS.md) are background. The next handoff is to the original Codex agent. See the results for remaining gaps in timber, building and wildlife.
 
 **Play the new expedition** using [play_survival.cmd](../../scripts/worldforge/play_survival.cmd). Read [controls, scope, save decision and verification](EXPEDITION.md). [Claude's tree results](CLAUDE_TREE_RESULTS.md) have been integrated into this opt-in mode. M2 accuracy and owner visual review remain open. Codex owns the character, art and gameplay integration. The earlier nature pilot below is still available.
 
