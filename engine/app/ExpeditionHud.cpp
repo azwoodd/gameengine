@@ -340,55 +340,113 @@ void Expedition::hud() const {
         label(x,y+22,i<0?"Select item":page[i].name,21,paper,.5f,true);
         label(x,y+51,i<0?"Move mouse":selection.hover_ready?(toolsPage?"Release T":"Release Q"):"Out of stock",16,selection.hover_ready?gold:muted);
         circle(x+float(selection.pointer_x)*104,y+float(selection.pointer_y)*104,5,gold);
-    } else if (book) {
-        const float x=W-606, y=94;
-        panel(x,y,580,688);
-        icon(cookbook?1:9,x+50,y+49,54);
-        label(x+93,y+35,cookbook?"Crafting":"Field pack",30,paper,0,true);
-        label(x+93,y+68,cookbook?"Q   Close     I   Pack     Left / Right   Category":
-              format("I   Close     Q   Craft     %.1f / %.0f kg    %.1f / %.0f L",view.pack.mass_g*.001,session->rules().pack.max_mass_g*.001,
-                     view.pack.bulk_cm3*.001,session->rules().pack.max_bulk_cm3*.001),17,muted,0);
-        line(x+20,y+92,x+560,y+92,brass);
-        auto list=recipeList();
-        auto& pack=session->state().pack;
-        const int n=cookbook?int(list.size()):int(pack.size());
-        int current=std::clamp(row,0,std::max(0,n-1)),first=std::max(0,current-11);
-        if (!n) label(x+290,y+199,"Pack empty    /    E   Gather nearby supplies",20,muted);
-        constexpr const char* groups[]={"Materials","Tools","Fire","Food","Care"};
-        std::string details,statusLine;
-        for (int j=first;j<std::min(first+12,n);++j) {
-            float v=y+121+36*(j-first);
-            if (j==current) fill(x+16,v-17,548,34,0xb3275084,4);
-            if (cookbook) {
-                auto& entry=list[j];
-                const auto& r=*entry.recipe;
-                const auto& pre=entry.preview;
-                label(x+30,v,groups[int(r.group)],16,muted,0);
-                label(x+151,v,r.name,19,j==current?gold:paper,0);
-                label(x+548,v,pre.ok()?format("%.1f s",r.ticks/60.):pre.deny==play::Deny::Missing?"Missing":"Check",16,pre.ok()?green:muted,1);
-                if (j==current) {
-                    for (const auto& ingredient:r.in) details+=format("%s %d/%d    ",play::find_item(ingredient.item)->name,
-                        int(count(ingredient.item)),int(ingredient.count));
-                    statusLine=pre.ok()?format("Makes %d  %s",int(r.out.front().count),play::find_item(r.out.front().item)->name):pre.text;
+    } else if (book && cookbook) {
+        // One work surface, one optional facing page. No materials are spent on a preview.
+        const float x=W-760,y=115;
+        auto token=[&](play::ItemId id,float a,float b,float width) {
+            using namespace forge::play;
+            if (id==item::Stone || id==item::Flake) {
+                d->AddQuadFilled(pt(a-.36f*width,b+.08f*width),pt(a-.2f*width,b-.24f*width),
+                    pt(a+.2f*width,b-.28f*width),pt(a+.35f*width,b+.18f*width),0xff8a8e94);
+                d->AddTriangleFilled(pt(a-.36f*width,b+.08f*width),pt(a+.2f*width,b-.28f*width),
+                    pt(a-.05f*width,b+.06f*width),0xffd1d1cb);
+                line(a-.28f*width,b+.13f*width,a+.29f*width,b+.2f*width,brass,3);
+            } else if (id==item::Stick || id==item::Fibre || id==item::Tinder) {
+                for (int j=-2;j<=2;++j) {
+                    float off=j*.056f*width;
+                    line(a-.22f*width+off,b+.28f*width,a+.21f*width+1.8f*off,b-.27f*width,
+                        id==item::Stick?0xff50749c:id==item::Fibre?0xff72afaf:paper,width*.05f);
                 }
-            } else {
-                auto [id,total]=*std::next(pack.begin(),j);
-                auto& def=*play::find_item(id);
-                if (artFor(id)) icon(artFor(id),x+46,v,32);
-                label(x+80,v,def.name,19,j==current?gold:paper,0);
-                label(x+545,v,format("%lld    /    %.2f kg",(long long)total,total*def.mass_g*.001),17,muted,1);
-                if (j==current) {
-                    details=format("%s    /    %s    /    %d g",def.name,def.unit,def.mass_g);
-                    statusLine=id==play::item::RawWater?"Untreated water costs 1.5 health. Boil it by a fire.":
-                        def.tool?"Tools are available when working and crafting.":"U   Eat     Y   Drink clean water     R   Drop one";
-                }
-            }
+                line(a-.1f*width,b-.09f*width,a+.12f*width,b+.09f*width,brass,4);
+            } else if (id==item::Cord || id==item::Rope) {
+                for (int j=0;j<4;++j) ring(a,b+(j-1.5f)*width*.066f,width*.23f,0xff74adde,2.5f);
+            } else icon(artFor(id),a,b,width);
+        };
+        panel(x,y,732,616);
+        label(x+28,y+40,"Handcraft",32,paper,0,true);
+        label(x+702,y+38,recipeBook?"B    Close book":"B    Recipe book",20,gold,1);
+        line(x+24,y+75,x+708,y+75,brass);
+        auto tray=ingredients();
+        label(x+28,y+105,"FROM YOUR PACK",16,muted,0);
+        label(x+272,y+105,"LAY OUT THE MATERIALS",16,muted,0);
+        if (tray.empty()) label(x+28,y+158,"Gather with E first",18,muted,0);
+        for (int i=0;i<int(tray.size());++i) {
+            float v=y+157+42*i;
+            const auto id=tray[i];
+            int left=int(count(id));
+            for (auto stack:mat) if (stack.item==id) left-=int(stack.count);
+            if (row==i) fill(x+19,v-20,223,40,0x753677b0,4);
+            token(id,x+42,v,36);
+            label(x+68,v,play::find_item(id)->name,16,row==i?gold:paper,0);
+            label(x+231,v,std::to_string(left),16,left?paper:muted,1);
         }
-        line(x+20,y+549,x+560,y+549,brass);
-        label(x+28,y+577,details,18,paper,0);
-        label(x+28,y+608,statusLine,16,muted,0);
-        label(x+28,y+653,cookbook?"Wheel or W / S   Select     E   Make     H   Fire ring (in world)":
-              "Wheel or W / S   Select     E   Use     R   Drop",17,gold,0);
+        for (int i=0;i<9;++i) {
+            float a=x+315+96*(i%3),b=y+180+96*(i/3);
+            panel(a-45,b-45,90,90,i==cell);
+            if (!mat[i].item) continue;
+            token(mat[i].item,a,b-8,57);
+            label(a,b+29,play::find_item(mat[i].item)->name,13,paper);
+            if (mat[i].count>1) label(a+35,b-30,std::to_string(mat[i].count),15,gold,1);
+        }
+        const auto* result=matchPattern();
+        line(x+559,y+276,x+580,y+276,brass,3);
+        d->AddTriangleFilled(pt(x+575,y+268),pt(x+586,y+276),pt(x+575,y+284),brass);
+        panel(x+594,y+224,105,105,result!=nullptr);
+        if (result) {
+            auto output=result->out[0];
+            token(output.item,x+647,y+275,69);
+            label(x+646,y+349,play::find_item(output.item)->name,17,green);
+            label(x+682,y+313,format("x%d",int(output.count)),17,paper,1);
+            label(x+648,y+373,format("%.1f s",result->ticks/60.),16,muted);
+        } else label(x+647,y+276,"Result",17,muted);
+        label(x+489,y+458,craftNote.empty()?(result?std::string("Enter    ")+result->name:"Combine ingredients in any order"):craftNote,17,craftNote.empty()?green:red);
+        line(x+23,y+504,x+709,y+504,brass);
+        label(x+28,y+536,"Wheel or W / S    Select      E or LMB    Add      F    Stack      A / D    Move",17,paper,0);
+        label(x+28,y+578,"R or RMB    Undo      X    Clear      Enter    Make      I    Pack      Q    Close",17,muted,0);
+        if (recipeBook) {
+            const auto recipe=recipeList()[page];
+            auto& r=*recipe.recipe;
+            constexpr const char* groups[]={"Materials","Tools","Fire","Food","Care"};
+            float u=x-431;
+            panel(u,y,414,492);
+            label(u+25,y+38,format("%s      %02d / %02d",groups[int(r.group)],page+1,int(play::recipes().size())),17,muted,0);
+            label(u+207,y+93,r.name,28,paper,.5f,true);
+            for (int j=0;j<int(r.in.size());++j) {
+                auto part=r.in[j];
+                float b=y+155+j*55;
+                token(part.item,u+51,b,46);
+                label(u+89,b,play::find_item(part.item)->name,19,paper,0);
+                label(u+380,b,format("%d / %d",int(count(part.item)),int(part.count)),18,
+                    count(part.item)>=part.count?green:red,1);
+            }
+            label(u+207,y+315,format("Makes %d  %s     /     %.1f s",int(r.out[0].count),play::find_item(r.out[0].item)->name,r.ticks/60.),17,paper);
+            label(u+207,y+350,recipe.preview.ok()?"Ready to make":recipe.preview.text,15,recipe.preview.ok()?green:red);
+            line(u+25,y+385,u+389,y+385,brass);
+            label(u+207,y+422,"Left / Right    Turn page",17,muted);
+            label(u+207,y+459,"C    Easy craft",21,recipe.preview.ok()?gold:muted);
+        }
+    } else if (book) {
+        const float x=W-550,y=95;
+        panel(x,y,520,670);
+        icon(9,x+55,y+49,60);
+        label(x+100,y+35,"Field pack",30,paper,0,true);
+        label(x+100,y+70,format("%.1f / %.0f kg      %.1f / %.0f L",view.pack.mass_g*.001,session->rules().pack.max_mass_g*.001,
+                view.pack.bulk_cm3*.001,session->rules().pack.max_bulk_cm3*.001),18,muted,0);
+        int i=0,first=std::max(0,row-11);
+        for (auto [id,n]:session->state().pack) {
+            const int j=i++;
+            if (j<first || j>=first+12) continue;
+            float b=y+126+36*(j-first);
+            if (j==row) fill(x+18,b-17,484,34,0x753677b0,4);
+            if (artFor(id)) icon(artFor(id),x+46,b,32);
+            const auto& def=*play::find_item(id);
+            label(x+80,b,def.name,19,row==j?gold:paper,0);
+            label(x+480,b,format("%lld    /    %.2f kg",(long long)n,n*def.mass_g*.001),17,muted,1);
+        }
+        if (!i) label(x+260,y+164,"Empty pack    /    Gather with E",20,muted);
+        label(x+260,y+562,"Untreated water costs 1.5 health. Boil it by a fire.",17,red);
+        label(x+260,y+603,"Wheel or W / S   Select     E   Use     R   Drop",17,gold);
+        label(x+260,y+636,"Q   Handcraft     I   Close",17,muted);
     }
     if (!selection.open && !book) {
         if (firstPerson || aim || gatherSite || build || view.job.request) {

@@ -47,11 +47,11 @@ def day(view,pin):
         do("seek "+str(i), 1.25)
         key("e", seconds)
 
-    def make(row, seconds):
+    def make(parts, seconds):
         key("q")
-        for _ in range(row):
-            key("down", .15)
-        key("e", seconds)
+        for item in parts:
+            do("ingredient "+str(item), .2)
+        key("enter", seconds)
 
     do("ready")
     if view in ("day", "morning", "fire"):
@@ -67,19 +67,19 @@ def day(view,pin):
             gather(105, 3.4)
         gather(104, 8)
         gather(103, 4.4)
-        make(2, 3)     # sharp flakes
-        make(0, 4.5)   # cord
-        make(6, 2)     # tinder
-        make(8, 5.5)   # fire drill
-        make(5, 5.5)   # vessel
+        make([100], 3)     # sharp flakes
+        make([102,102], 4.5)   # cord
+        make([102], 2)     # tinder
+        make([101,101,111], 5.5)   # fire drill
+        make([105,105,111], 5.5)   # vessel
         gather(120, 3.5)
         do("seek 0", 1.8)
         key("h", 5.6)
         do("seek 1", 1.2)
         key("e", 6.6)
         key("l", 2)
-        make(9, 1)
-        make(10, 17)
+        make([120], 1)
+        make([104], 17)
         key("e", 1)
         key("e", 1)
         key("u", 3)
@@ -95,8 +95,8 @@ def day(view,pin):
     elif view == "crafting":
         gather(100, 2.5)
         key("q")
-        key("down")
-        key("down")
+        do("ingredient 100")
+        key("b")
     return steps, t+2
 
 

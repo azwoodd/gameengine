@@ -56,37 +56,98 @@ Order Expedition::cookOrder(const play::Recipe& recipe) const {
     return o;
 }
 
+std::vector<play::ItemId> Expedition::ingredients() const {
+    std::vector<play::ItemId> out;
+    for (const auto& [id,total]:session->state().pack) {
+        bool used=false;
+        for (const auto& r:play::recipes()) for (auto& part:r.in) used|=part.item==id;
+        if (used) out.push_back(id);
+    }
+    return out;
+}
+
+// Hand recipes are shapeless. Matching the whole multiset prevents extras from
+// disappearing. The mat reserves nothing. Only the Field order can spend stock.
+const play::Recipe* Expedition::matchPattern() const {
+    play::Stock input;
+    for (auto s:mat) if (s.item) input[s.item]+=s.count;
+    for (const auto& recipe:play::recipes()) {
+        if (input.size()!=recipe.in.size()) continue;
+        if (std::all_of(recipe.in.begin(),recipe.in.end(),[&](auto s){return play::count_of(input,s.item)==s.count;}))
+            return &recipe;
+    }
+    return nullptr;
+}
+
+void Expedition::openMat() {
+    mat={};
+    row=cell=0;
+    recipeBook=false;
+    craftNote.clear();
+    auto list=recipeList();
+    for (int i=0;i<int(list.size());++i)
+        if (objective.find(list[i].recipe->name)!=std::string::npos) page=i;
+}
+
 void Expedition::menuKey(int key) {
     const auto& pack=session->state().pack;
-    int size=cookbook?int(play::recipes().size()):int(pack.size());
     if (key==SDL_SCANCODE_ESCAPE || (key==SDL_SCANCODE_Q && cookbook) || (key==SDL_SCANCODE_I && !cookbook)) {
         book=false;
         return;
     }
     if (key==SDL_SCANCODE_I || key==SDL_SCANCODE_Q) {
         cookbook=key==SDL_SCANCODE_Q;
-        row=0;
+        openMat();
         return;
     }
-    if (!size) return;
-    row=std::clamp(row,0,size-1);
-    if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_W) row=(row+size-1)%size;
-    if (key==SDL_SCANCODE_DOWN || key==SDL_SCANCODE_S) row=(row+1)%size;
-    if (key==SDL_SCANCODE_HOME) row=0;
-    if (cookbook && (key==SDL_SCANCODE_RIGHT || key==SDL_SCANCODE_LEFT)) {
-        auto list=recipeList();
-        const auto group=list[row].recipe->group;
-        do row=(row+size+(key==SDL_SCANCODE_RIGHT?1:-1))%size;
-        while (list[row].recipe->group==group);
-    }
-    if (key==SDL_SCANCODE_E || key==SDL_SCANCODE_RETURN || (!cookbook && key==SDL_SCANCODE_R)) {
-        Order o;
-        if (cookbook) o=cookOrder(*recipeList()[row].recipe);
-        else {
-            o.what=key==SDL_SCANCODE_R?Do::Drop:Do::Use;
+    auto tray=ingredients();
+    int size=cookbook?int(tray.size()):int(pack.size());
+    const bool next=key==SDL_SCANCODE_DOWN || key==SDL_SCANCODE_S;
+    const bool prev=key==SDL_SCANCODE_UP || key==SDL_SCANCODE_W;
+    if (size) row=(std::clamp(row,0,size-1)+size+int(next)-int(prev))%size;
+    if (!cookbook) {
+        if (size && (key==SDL_SCANCODE_E || key==SDL_SCANCODE_RETURN || key==SDL_SCANCODE_R)) {
+            Order o{key==SDL_SCANCODE_R?Do::Drop:Do::Use};
             o.item=std::next(pack.begin(),row)->first;
+            orders.push_back(o);
+            book=false;
         }
-        orders.push_back(o);
+        return;
+    }
+    craftNote.clear();
+    if (key==SDL_SCANCODE_B) recipeBook=!recipeBook;
+    if (key==SDL_SCANCODE_LEFT || key==SDL_SCANCODE_RIGHT) {
+        recipeBook=true;
+        const int n=int(play::recipes().size());
+        page=(page+n+(key==SDL_SCANCODE_RIGHT?1:-1))%n;
+    }
+    if (key==SDL_SCANCODE_R || key==SDL_SCANCODE_BACKSPACE) {
+        for (int i=1;i<=9;++i) if (mat[(cell+9-i)%9].item) {
+            cell=(cell+9-i)%9;
+            mat[cell]={};
+            break;
+        }
+    }
+    if (key==SDL_SCANCODE_X) mat={},cell=0;
+    if (key==SDL_SCANCODE_A) cell=(cell+8)%9;
+    if (key==SDL_SCANCODE_D) cell=(cell+1)%9;
+    if ((key==SDL_SCANCODE_E || key==SDL_SCANCODE_F) && size) {
+        const auto id=tray[row];
+        auto left=count(id);
+        for (auto s:mat) if (s.item==id) left-=s.count;
+        if (left<=0) {craftNote="None left in the pack"; return;}
+        if (mat[cell].item && mat[cell].item!=id) {craftNote="Choose an empty square with A / D"; return;}
+        mat[cell].item=id;
+        mat[cell].count+=key==SDL_SCANCODE_F?left:1;
+        cell=(cell+1)%9;
+    }
+    if (key==SDL_SCANCODE_RETURN || (recipeBook && key==SDL_SCANCODE_C)) {
+        const auto* r=key==SDL_SCANCODE_C?recipeList()[page].recipe:matchPattern();
+        if (!r) {craftNote="No match yet. B opens the recipe book."; return;}
+        auto order=cookOrder(*r);
+        auto check=session->preview(order);
+        if (!check.ok()) {craftNote=check.text;return;}
+        orders.push_back(order);
         book=false;
     }
 }

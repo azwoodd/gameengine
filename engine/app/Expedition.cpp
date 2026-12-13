@@ -368,6 +368,10 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         resume=!book;
         return;
     }
+    if (book && captured && cookbook && e.type==SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        menuKey(e.button.button==SDL_BUTTON_LEFT?SDL_SCANCODE_E:SDL_SCANCODE_R);
+        return;
+    }
     if (book && captured && e.type==SDL_EVENT_MOUSE_WHEEL) {
         menuKey(e.wheel.y>0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN);
         return;
@@ -588,6 +592,7 @@ void Expedition::tick(Game& game) {
     if (press&(play::kBag|Recipes)) {
         book=true;
         cookbook=bool(press&Recipes);
+        if (cookbook) openMat();
         row=0;
         press=down=0;
     }
@@ -765,9 +770,17 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
     if (!cmd.starts_with("camp ")) return false;
     auto op = cmd.substr(5);
     bool ok = true;
-    if (op.starts_with("key ")) {
+    if (op.starts_with("ingredient ")) {
+        const auto id=std::stoull(op.substr(11));
+        auto tray=ingredients();
+        ok=book && cookbook && std::find(tray.begin(),tray.end(),id)!=tray.end();
+        if (ok) {
+            for (size_t i=0;i<tray.size() && tray[row]!=id;++i) menuKey(SDL_SCANCODE_DOWN);
+            menuKey(SDL_SCANCODE_E);
+        }
+    } else if (op.starts_with("key ")) {
         auto name=op.substr(4);
-        const auto key=name=="down"?SDL_SCANCODE_DOWN:name=="up"?SDL_SCANCODE_UP:
+        const auto key=name=="enter"?SDL_SCANCODE_RETURN:name=="down"?SDL_SCANCODE_DOWN:name=="up"?SDL_SCANCODE_UP:
                        name.size()==1 && name[0]>='a' && name[0]<='z'?SDL_Scancode(SDL_SCANCODE_A+name[0]-'a'):SDL_SCANCODE_UNKNOWN;
         ok=key!=SDL_SCANCODE_UNKNOWN;
         if (book) menuKey(key);

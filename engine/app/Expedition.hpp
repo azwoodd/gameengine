@@ -141,7 +141,13 @@ private:
     forge::play::Order cookOrder(const forge::play::Recipe& recipe) const;
     int row=0, track=0, fade=0, downTicks=0;
     unsigned goals=0;
-    bool cookbook=false;
+    bool cookbook=false, recipeBook=false;
+    int page=0,cell=0;
+    std::array<forge::play::Stack,9> mat{};
+    std::vector<forge::play::ItemId> ingredients() const;
+    const forge::play::Recipe* matchPattern() const;
+    void openMat();
+    std::string craftNote;
     uint64_t targetId=0;
     std::string hint, task, objective;
     int artFor(forge::play::ItemId item) const;
