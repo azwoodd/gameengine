@@ -14,7 +14,7 @@ def exercise(out):
     with tempfile.TemporaryDirectory(dir=trial.TESTS, prefix="contact-") as tmp:
         root = Path(tmp)
         trial.inputs("holme", root)
-        steps = [(360,"ready"), (361,"line up trees"), (362,"hold"), (365.8,"release"),
+        steps = [(360,"ready"), (360.2,"kit"), (360.6,"slot 1"), (361,"line up trees"), (362,"hold"), (365.8,"release"),
                  (369,"gather"), (370,"ready"), (371,"line up holder"), (372,"hold"),
                  (375.8,"release"), (379,"check crossings")]
         route = [dict(t0=t,t1=t+.1,action="camp "+a) for t,a in steps]

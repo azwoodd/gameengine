@@ -126,6 +126,7 @@ struct FieldRules {
     int32_t mark_mm = 30;             // a cut this close to a begun one carries on with it
     double stack_width_m = .6;        // boards are laid side by side up to this, then on top of each other
     int32_t stack_layers = 16;
+    double stack_high_m = 1.5;       // how high a pile can be built by hand
     double lash_span_m = 2.5;         // between the two points
     double lash_draw_m = .6;          // a gap up to this is drawn together, a wider one is left as a tether
     double lash_play_m = .05;         // what a hand-tied lashing gives

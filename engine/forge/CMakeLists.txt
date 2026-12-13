@@ -93,6 +93,7 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_field_lashing.cpp"
   "${WF_REPO}/tests/forge/test_field_stump.cpp"
   "${WF_REPO}/tests/forge/test_field_ground.cpp"
+  "${WF_REPO}/tests/forge/test_field_stack.cpp"
   "${WF_REPO}/tests/forge/test_field_example.cpp"
   "${WF_REPO}/tests/forge/test_field_store.cpp"
 )

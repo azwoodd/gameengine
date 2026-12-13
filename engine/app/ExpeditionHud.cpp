@@ -578,7 +578,7 @@ void Expedition::hud() const {
             }
             d->PathArcTo(pt(X,H*.5f),22*s,-.5f*kPi,(-.5f+progress*2)*kPi,56);
             d->PathStroke(gold,0,3*s);
-        } else if (build || view.rope.tied) {
+        } else if (build || view.rope.tied || view.shoulder) {
             prompt=timberHint;
             art=0;
         } else if (status.using_request) {
@@ -592,16 +592,19 @@ void Expedition::hud() const {
             prompt=format("Lodged tree    /    Supporting trunk at %03d degrees",int(play::bearing_to(feet.x,feet.z,p.x,p.z))%360);
         } else if (!groundHint.empty()) {prompt=groundHint;art=0;}
         else if (nearKit && !aim) { art=9; prompt="F   Take all tools    /    G   Take or return one"; }
-        else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
-        else if (slot.id==Hammer) prompt="B   Build with nearby or carried timber";
-        else if (usingTool() && !(aim && slot.id==Axe)) prompt=std::string("LMB   ")+slot.action;
-        else if (aim) {
+        else if (aim && (selection.held==Hands || selection.held==Axe || selection.held==play::item::StoneAxe)) {
             auto tree=sim.record(aim);
-            int contacts=tree?tree->contacts:0;
+            const int contacts=tree?tree->contacts:0, goal=sim.rules().contacts_to_fell;
+            const int scale=play::Rules::punches_per_contact, done=contacts*scale+sim.punches(aim);
+            const auto name=forge::eco::species_name(sim.site(aim)->species);
             art=11;
-            prompt=format("Hold LMB    /    %s    %d of 8",forge::eco::species_name(sim.site(aim)->species),contacts);
-            progress=contacts/8.f;
-        }
+            prompt=selection.held==Hands ?
+                format("LMB   Punch %s    %d / %d     Axe is %d times faster",name,done,goal*scale,scale) :
+                format("LMB   Fell %s    %d / %d",name,contacts,goal);
+            progress=float(done)/(goal*scale);
+        } else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
+        else if (slot.id==Hammer) prompt="B   Build with nearby or carried timber";
+        else if (usingTool()) prompt=std::string("LMB   ")+slot.action;
         if (!prompt.empty()) {
             panel(X-320,H-238,640,59);
             if (art) icon(art,X-282,H-209,42);
@@ -615,6 +618,7 @@ void Expedition::hud() const {
             const auto& rope=view.rope;
             label(X,H-160,rope.hand?std::string("Walk backwards or turn to swing it"):format("%.2f m slack    /    %.0f N    /    Look at a second piece to lash them together",rope.slack_m,rope.tension_n),16,gold);
         } else if (build) label(X,H-160,format("%s    /    %03d degrees    /    R   Post or beam    C or scroll   Rotate",horizontal?"Beam":"Post",(360-turn*15)%360),16,gold);
+        else if (view.shoulder) label(X,H-160,stackGhost.id?"Look away from the pile to put down separately":"Aim at nearby timber to stack it",16,gold);
         else if (focus && focus->kind==play::TargetKind::Log && selection.held==play::item::Rope)
             label(X,H-160,"LMB   Tie, then walk to haul     Look at a second piece, C   Lash them together     X   Next",16,gold);
         else if (focus && focus->kind==play::TargetKind::Log && !view.job.request && groundHint.empty()) {

@@ -235,6 +235,7 @@ private:
     uint32_t cutId=0;
     forge::play::Order placement;
     forge::play::Placement ghostWood;
+    forge::play::Log stackGhost;  // exact PutDown endpoints, only while a nearby stack is in view
     std::string timberHint,blocked;
     void syncWood();
     void adoptDown(const Tree& tree);

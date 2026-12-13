@@ -27,6 +27,7 @@ namespace forge::play {
 struct Rules {
     int tick_hz = 60;
     int contacts_to_fell = 8;
+    static constexpr int punches_per_contact = 6;
     int min_swing_interval_ticks = 30;  // 0.5 s between swing starts by one actor
     int contact_delay_ticks = 9;        // swing start to the contact marker
     int stale_ticks = 6;                // a command delivered later than this is stale (< contact delay)
@@ -137,6 +138,7 @@ struct Command {
     uint64_t id = 0;     // swing id (Swing, Cancel) or request id (Gather); increasing per actor
     uint64_t site = 0;   // Settle, Gather
     RestPose rest;       // Settle
+    bool bare_hands = false;  // Swing: capture at start, before any equipment change
 };
 
 enum class EvKind : uint8_t {
@@ -184,6 +186,10 @@ public:
     Balance balance(uint64_t site) const;
     const Rules& rules() const { return rules_; }
     size_t pending_swings() const { return pending_.size(); }
+    int punches(uint64_t site) const {
+        const auto it = punches_.find(site);
+        return it == punches_.end() ? 0 : it->second;
+    }
 
     // Restart: replaces the durable state with materialised records (checkpoint 3). Session-only state
     // (pending swings, cooldowns) starts empty. Then rehydrate() reports each falling tree once.
@@ -196,7 +202,7 @@ private:
         uint64_t swing = 0;
         int64_t start = 0, contact = 0;
         uint64_t target = 0;
-        bool cancelled = false;
+        bool bare_hands = false;
     };
     struct Session {
         uint64_t max_swing = 0;
@@ -222,6 +228,7 @@ private:
     std::map<uint32_t, Actor> actors_;
     std::map<std::pair<uint32_t, uint64_t>, Pending> pending_;
     std::map<uint32_t, Session> session_;
+    std::map<uint64_t, int> punches_;  // incomplete contact, local to this visit
     int64_t now_ = INT64_MIN;
 };
 

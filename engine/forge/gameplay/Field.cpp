@@ -876,6 +876,28 @@ void Field::plan_wood(const Order& o, Plan& p) const {
             return;
         }
         case Do::PutDown: {
+            if (o.other) {
+                auto base = s_.logs.find(o.other);
+                if (base == s_.logs.end() || base->second.where != Where::Ground) return no(Deny::NothingThere, "There is no wood there");
+                if (base->second.branches_cm3) return no(Deny::NotLimbed, "Cut the branches off that one first");
+                if (!still(o.other)) return no(Deny::Blocked, "Wait until it lies still");
+                if (!stack_on(base->second, o.at, l)) return no(Deny::BadSite, "There is no room for it there");
+                double u;
+                point_gap(who_.feet + DVec3{0, .5, 0}, metres(l.a), metres(l.b), u);
+                if (!in_reach(lerp3(metres(l.a), metres(l.b), u), r.reach_m + .6, p)) return;
+                c.logs = {l};
+                p.ticks = 40;
+                // A piece lowered by hand onto firm level ground is already
+                // at rest. Run the solver for slopes, hollows and upper tiers.
+                auto planted = [&](Spot end, double radius) {
+                    const auto q = metres(end);
+                    return std::abs(q.y - radius - world_.ground(q.x, q.z)) < .001 &&
+                           ground_normal(world_, q.x, q.z).y > .999;
+                };
+                const auto [butt, tip] = end_radii(l.timber);
+                if (!planted(l.a, butt) || !planted(l.b, tip)) p.wake = {l.id};
+                return;
+            }
             if (!in_reach(on_ground(world_, o.at.x, o.at.z), r.reach_m + .6, p)) return;
             if (world_.habitat(o.at.x, o.at.z).water >= kWaterEdge) return no(Deny::BadSite, "Not into the water");
             const DVec3 dir = flat_length(o.dir) > 1e-6 ? normalize(flattened(o.dir)) : DVec3{1, 0, 0};
@@ -969,7 +991,8 @@ void Field::in_strokes(Plan& p, const Log& l, Do cut, int32_t at, int32_t stroke
     p.at = lerp3(metres(l.a), metres(l.b), .5);
 }
 
-// Nothing on a strip of ground that a stack or a person would run into. `but`: the piece about to be cut up.
+// Reserve a padded rectangle for a whole batch from the mill. For a single
+// carried piece use its actual tapered footprint, including at the narrow tip.
 bool Field::clear_strip(const DVec3& a, const DVec3& b, double half, uint32_t but, const std::vector<Log>& also) const {
     const DVec3 mid = lerp3(a, b, .5);
     const double len = length(flattened(b - a)), reach = len / 2 + half + 1;
@@ -987,8 +1010,13 @@ bool Field::clear_strip(const DVec3& a, const DVec3& b, double half, uint32_t bu
     for (const auto& [id, p] : s_.piles) if (near(metres(p.at), .25)) return false;
     for (const Sapling& t : s_.planted) if (near(metres(t.at), .4)) return false;
     if (near(who_.feet, .25)) return false;
-    LogBody strip;
-    strip.a = a, strip.b = b, strip.ra = strip.rb = .1, strip.half_width = half + .02;
+    const Log& strip_source = s_.logs.at(but);
+    LogBody strip = body_of(strip_source);
+    if (strip_source.where == Where::Ground) {
+        strip.ra = strip.rb = .1;
+        strip.half_width = half + .02;
+    }
+    strip.a = a, strip.b = b;
     auto taken = [&](const Log& l) { return l.where == Where::Ground && timber_lift(strip, body_of(l)) > -1.5; };  // over or under it
     for (const auto& [id, l] : s_.logs) if (id != but && taken(l)) return false;
     for (const Log& l : also) if (taken(l)) return false;
@@ -1013,7 +1041,10 @@ bool Field::lay_boards(const Log& from, const std::vector<Cut>& cuts, Plan& p) c
         std::stable_sort(list.begin(), list.end(), [&](size_t x, size_t y) { return cuts[x].width_mm > cuts[y].width_mm; });
         const double lane = cuts[list[0]].width_mm * .001 + .03, len = cuts[list[0]].length_mm * .001;
         const int n = (int)list.size();
-        const int lanes = std::min(n, std::max({1, (int)(r.stack_width_m / lane), (n + r.stack_layers - 1) / r.stack_layers}));
+        // Stack even small batches of boards in two courses. Keep structural
+        // stock side by side where possible so each post can be lifted directly.
+        const int columns = cuts[list[0]].thickness_mm == r.plank_mm ? n / 2 : n;
+        const int lanes = std::max({1, std::min(columns, int(r.stack_width_m / lane)), (n + r.stack_layers - 1) / r.stack_layers});
         const double half = lanes * lane / 2;
         double best = 1e9;
         DVec3 site;
@@ -1057,6 +1088,135 @@ bool Field::lay_boards(const Log& from, const std::vector<Cut>& cuts, Plan& p) c
     uint32_t id = s_.next_id;
     for (Log& l : laid) l.id = id++, l.timber.id = new_id(p.change.request, l.id);
     p.change.logs = std::move(laid);
+    return true;
+}
+
+// Where a carried piece goes when it is put with other timber that lies the same way: in the hollow between two
+// round pieces, flat on top of a sawn or split one, or beside one on the ground. The free place nearest to `at`.
+bool Field::stack_on(const Log& base, const DVec3& at, Log& l) const {
+    const DVec3 a0 = metres(base.a), b0 = metres(base.b);
+    if (length(flattened(b0 - a0)) < .05) return false;
+    const DVec3 along = normalize(flattened(b0 - a0)), across{-along.z, 0, along.x};
+    const double half = l.timber.length_mm * .0005, high = cfg_.rules.stack_high_m;
+    // Short rounds can be laid alongside the end in reach of the player.
+    const double slide = std::max(0., flat_length(b0 - a0) * .5 - half);
+    const auto centre = lerp3(a0, b0, .5);
+    const auto mid = centre + along * std::clamp(dot(at - centre, along), -slide, slide);
+    const LogBody piece = body_of(l);
+    auto wide = [](const LogBody& b, double u) { return b.half_width > 0 ? b.half_width : b.radius(u); };
+    // Every piece in line with it, in section at both ends of the new one.
+    struct Section { double side, y, tall, wide; };
+    struct Near { Section end[2]; bool flat, under; };
+    std::vector<Near> row;
+    for (const auto& [id, x] : s_.logs) {
+        if (id == l.id || x.where != Where::Ground || x.branches_cm3 || !still(id)) continue;
+        LogBody b = body_now(id);
+        if (dot(b.b - b.a, along) < 0) std::swap(b.a, b.b), std::swap(b.ra, b.rb);
+        const DVec3 way = b.b - b.a;
+        const double len = length(way);
+        if (len < .05 || dot(way, along) < .985 * len || std::abs(dot(lerp3(b.a, b.b, .5) - mid, across)) > 2) continue;
+        const double from = dot(b.a - mid, along), to = dot(b.b - mid, along);
+        if (to < -half + .02 || from > half - .02) continue;
+        Near n{{}, b.half_width > 0, from < -.3 * half && to > .3 * half};  // long enough to carry it
+        for (int e = 0; e < 2; ++e) {
+            const double u = ((e ? half : -half) - from) / (to - from), held = std::clamp(u, 0., 1.);
+            const DVec3 p = b.a + way * u;
+            n.end[e] = {dot(p - mid, across), p.y, b.radius(held), wide(b, held)};
+        }
+        row.push_back(n);
+    }
+    double best = 1e9;
+    Log found;
+    auto offer = [&](const DVec3& a, const DVec3& b, bool ground) {
+        double u;
+        const double cost = point_gap(at, a, b, u);
+        if (cost >= best || cost > 1.0) return;
+        Log x = l;
+        if (ground) {
+            lay(world_, x, a, b - a);
+            if (!clear_strip(metres(x.a), metres(x.b), std::max(wide(piece, 0), wide(piece, 1)), l.id, {})) return;
+        } else {
+            x.where = Where::Ground, x.holder = 0, x.held_mm = 0;
+            const DVec3 c = lerp3(a, b, .5);
+            // Sections were sampled horizontally. Keep the true length on a
+            // sloping stack, or a returned board overhangs and ceases to cover
+            // the one below it.
+            const auto extent = normalize(b - a) * half;
+            x.a = spot(c - extent), x.b = spot(c + extent);
+            if (!world_.ready(c.x, c.z, half + 1)) return;
+            const auto laid = body_of(x);
+            for (const auto& [id, other] : s_.logs) {
+                if (other.where != Where::Ground || id == l.id) continue;
+                const auto obstacle = body_now(id);
+                if (timber_lift(laid, obstacle) > .004 && timber_lift(obstacle, laid) > .004) return;
+            }
+            for (const auto& stump : world_.stumps(c.x, c.z, half + 1))
+                if (point_gap(flattened(stump.foot), flattened(a), flattened(b), u) < stump.radius + wide(piece, u)) return;
+            for (const auto& rock : world_.boulders(c.x, c.z, half + 2))
+                if (point_gap(rock.centre, a, b, u) < rock.radius + wide(piece, u)) return;
+            for (const Trunk& t : world_.trunks(c.x, c.z, half + 1))
+                if (point_gap(flattened(t.foot), flattened(a), flattened(b), u) < t.radius + wide(piece, u) + .02) return;
+            for (const auto& [id, m] : s_.members) {
+                double v;
+                if (segment_gap(a, b, metres(m.a), metres(m.b), u, v) < piece.radius(u) + m.timber.a_mm * .0005) return;
+            }
+        }
+        best = cost, found = x;
+    };
+    auto point = [&](int e, double side, double y) { return flattened(mid + along * (e ? half : -half) + across * side) + DVec3{0, y, 0}; };
+    auto raised = [&](const double side[2], const double y[2], const Near* i, const Near* j) {
+        for (int e = 0; e < 2; ++e) {
+            const double tall = piece.radius(e), broad = wide(piece, e);
+            const DVec3 p = point(e, side[e], y[e]);
+            const double floor = world_.ground(p.x, p.z);
+            if (y[e] + tall > floor + high || y[e] - tall < floor - .02) return;
+            for (const Near& k : row) {
+                if (&k == i || &k == j) continue;
+                const double ds = std::abs(side[e] - k.end[e].side), dy = std::abs(y[e] - k.end[e].y);
+                if (k.flat || piece.half_width > 0 ? ds < broad + k.end[e].wide - .003 && dy < tall + k.end[e].tall - .003 : std::hypot(ds, dy) < tall + k.end[e].tall - .004) return;
+            }
+        }
+        offer(point(0, side[0], y[0]), point(1, side[1], y[1]), false);
+    };
+    for (size_t i = 0; i < row.size(); ++i) {
+        const Near& n = row[i];
+        for (double sign : {-1., 1.}) {
+            // Follow the taper without fanning the row out. Keep the thick
+            // end clear and leave extra air at the tip on strongly tapered poles.
+            const double clearance = piece.half_width > 0 || n.flat ? .03 : .008;
+            const double span[] = {n.end[0].wide + wide(piece, 0), n.end[1].wide + wide(piece, 1)};
+            const double minimum = std::max(span[0], span[1]) - 2 * half * .04;
+            auto foot = [&](int e) {
+                return point(e, n.end[e].side + sign * (std::max(minimum, span[e]) + clearance), 0);
+            };
+            const DVec3 a = foot(0), b = foot(1);
+            offer(on_ground(world_, a.x, a.z) + DVec3{0, piece.ra, 0}, on_ground(world_, b.x, b.z) + DVec3{0, piece.rb, 0}, true);
+        }
+        if (n.flat && n.under && piece.half_width > 0 && piece.half_width < 1.6 * n.end[0].wide) {
+            const double side[2]{n.end[0].side, n.end[1].side}, y[2]{n.end[0].y + n.end[0].tall + piece.ra, n.end[1].y + n.end[1].tall + piece.rb};
+            raised(side, y, &n, nullptr);
+        }
+        if (n.flat || piece.half_width > 0) continue;
+        for (size_t j = i + 1; j < row.size(); ++j) {
+            const Near& m = row[j];
+            if (m.flat || !n.under || !m.under) continue;
+            double side[2], y[2];
+            bool held = true;
+            for (int e = 0; e < 2 && held; ++e) {
+                const double ds = m.end[e].side - n.end[e].side, dy = m.end[e].y - n.end[e].y, d = std::hypot(ds, dy);
+                const double p = n.end[e].tall + piece.radius(e), q = m.end[e].tall + piece.radius(e);
+                held = d > 1e-6 && d < p + q && d > std::abs(p - q);
+                if (!held) break;
+                const double f = (d * d + p * p - q * q) / (2 * d), h = std::sqrt(std::max(0., p * p - f * f)), s = ds < 0 ? -1 : 1;
+                side[e] = n.end[e].side + (ds * f - s * dy * h) / d, y[e] = n.end[e].y + (dy * f + s * ds * h) / d;
+                const double left = side[e] - n.end[e].side, right = m.end[e].side - side[e];  // one on either side, and neither too low
+                held = left * right > 0 && std::min(std::abs(left) / p, std::abs(right) / q) > .12 && std::min((y[e] - n.end[e].y) / p, (y[e] - m.end[e].y) / q) > .25;
+            }
+            if (held) raised(side, y, &n, &m);
+        }
+    }
+    if (best > 1e8) return false;
+    l = found;
     return true;
 }
 
@@ -1138,9 +1298,9 @@ Uuid Field::new_id(uint64_t request, uint32_t entity) const { return ids_.make(h
 
 // ---- committing ----
 
-Deny Field::commit(Change& c) {
-    // Lower newly laid pieces onto any timber under them before the first
-    // physics step. A full penetration on spawn would act like an impulse.
+// Lower newly laid pieces onto any timber under them before the first
+// physics step. A full penetration on spawn would act like an impulse.
+void Field::bed(Change& c) const {
     if (c.what==Do::PutDown || c.what==Do::Remove || c.what==Do::Collapse ||
         c.what==Do::Mill || c.what==Do::Halve) {
         // From the ground up, whatever order they are listed in: a new stack is already in place.
@@ -1165,6 +1325,10 @@ Deny Field::commit(Change& c) {
             piece.b.y+=mm;
         }
     }
+}
+
+Deny Field::commit(Change& c) {
+    bed(c);
     c.tick = tick();
     c.body = body_.state();
     c.warmth = warmth_;
@@ -1752,6 +1916,15 @@ Placement Field::preview_place(uint32_t log, const DVec3& at, const DVec3& dir) 
     Placement none;
     none.why = "Choose a piece of wood";
     return it == s_.logs.end() ? none : propose(world_, cfg_.rules.frame, frame(), it->second.timber, at, dir);
+}
+
+bool Field::preview_down(const Order& o, Log& lies) const {
+    if (o.what != Do::PutDown) return false;
+    Plan p = plan(o);
+    if (p.deny != Deny::None || p.change.logs.empty()) return false;
+    bed(p.change);
+    lies = p.change.logs[0];
+    return true;
 }
 
 std::vector<RecipeView> Field::crafting() const {

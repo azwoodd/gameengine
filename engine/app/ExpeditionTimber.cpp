@@ -131,6 +131,7 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
         strikeNext=false;
     };
     haulBrace=false;
+    stackGhost.id=0;
     knotId=joinId=0;
     timberHint.clear();
     if (book || mapOpen || status.collapsed) return true;
@@ -240,10 +241,48 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
         return true;
     }
     if (view.shoulder) {
-        if (interact) orders.push_back(putDown(view.shoulder));
+        auto downOrder=putDown(view.shoulder);
+        double u=0;
+        const auto base=aimPiece(view.shoulder,u);
+        if (base) {
+            const auto& below=s.logs.at(base);
+            const auto a=metres(below.a), b=metres(below.b), at=a+(b-a)*u;
+            const forge::DVec3 chest{feet.x,feet.y+1,feet.z};
+            if (length(at-chest)<r.reach_m+.6 && !below.branches_cm3) {
+                // Place on the near side of the pile or in a hollow seen from above.
+                auto stack=downOrder;
+                stack.other=base;
+                const forge::DVec3 ray{gaze.x,gaze.y,gaze.z};
+                auto across=ray-(b-a)*(dot(ray,b-a)/std::max(.001,dot(b-a,b-a)));
+                if (length(across)>.001) across=normalize(across);
+                stack.at=at-across*(.06+below.timber.a_mm*.0005);
+                if (session->preview_down(stack,stackGhost)) downOrder=stack;
+            }
+        }
+        if (interact) orders.push_back(downOrder);
         press&=~kInteract;
-        timberHint=format("Carrying %.0f kg%s    E   Put down    B   Build",log_g(s.logs.at(view.shoulder),r)*.001,view.strain>.7?"  (heavy)":"");
+        timberHint=format("%.0f kg%s    E   %s    B   Build",log_g(s.logs.at(view.shoulder),r)*.001,
+                          view.strain>.7?"  (heavy)":"",stackGhost.id?"Stack here":"Put down");
         return true;
+    }
+    // The chisel can reach a stump even when loose timber is the nearest
+    // E target. An explicitly selected joint still takes precedence.
+    if (tool==Chisel && !interact && !(member && (targetId==focus->id || lookedAt==focus->id))) {
+        const auto at=groundSpot();
+        Order flush{Do::Flush};
+        double best=.48;
+        for (const auto& stump:terrain.stumps(feet.x,feet.z,r.reach_m+1)) {
+            if (sim.state_of(stump.key)==play::TreeState::Falling || s.flushed.contains(stump.key)) continue;
+            const double gap=std::hypot(at.x-stump.foot.x,at.z-stump.foot.z)-stump.radius;
+            if (gap<best) best=gap,flush.target=stump.key;
+        }
+        if (flush.target) {
+            const auto check=session->preview(flush);
+            timberHint=check.ok()?"LMB   Cut stump flush":check.text;
+            if (primary && game.character().grounded()) orders.push_back(flush),lastWork=now;
+            return true;
+        }
+        if (!member && primary) notify("Face a stump or frame joint");
     }
     if (member && !groundTool()) {
         press&=~kInteract;

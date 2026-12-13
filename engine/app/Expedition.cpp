@@ -1016,6 +1016,7 @@ void Expedition::tick(Game& game) {
         lastSwing = now;
         ++swings;
         cmds.push_back({play::CmdKind::Swing,now,1,++serial});
+        cmds.back().bare_hands=selection.held==Hands;
     }
     if ((build || !ch.grounded() || selection.open || !controlsActive || book || mapOpen || !striking) && sim.pending_swings())
         cmds.push_back({play::CmdKind::Cancel,now,1,serial});
@@ -1135,13 +1136,25 @@ TripJson Expedition::report() const {
         falling += tree.state==play::TreeState::Falling;
         cleared += tree.state==play::TreeState::Cleared;
     }
-    TripJson pieces=TripJson::array();
+    TripJson pieces=TripJson::array(), poses=TripJson::array();
+    // Compare both ends, dimensions and ownership on a return visit, including
+    // the heights of upper tiers. Keep the live x/z observations for haul tests.
+    auto poseOf=[&](const auto& piece,int where) {
+        const auto& t=piece.timber;
+        poses.push_back({piece.id,where,t.tree,int(t.shape),t.length_mm,t.a_mm,t.b_mm,t.volume_cm3,
+                         piece.a.x,piece.a.y,piece.a.z,piece.b.x,piece.b.y,piece.b.z});
+    };
     auto moving=session->moving();
     for (auto& [id,l]:session->state().logs) {
         auto p=metres(l.a);
         for (auto& [i,body]:moving) if (i==id) p=body.a;
         pieces.push_back({id,int(l.timber.shape),l.timber.length_mm,p.x,p.z});
+        poseOf(l,int(l.where));
     }
+    for (const auto& [id,m]:session->state().members) poseOf(m,-1);
+    TripJson bindings=TripJson::array();
+    for (const auto& [id,l]:session->state().lashings)
+        bindings.push_back({id,l.a,l.at_a,l.b,l.at_b,l.length_mm,l.cord});
     const auto under=groundSpot();
     const auto here=play::ground_look(session->state().ground,under.x,under.z);
     double bed=0,path=0,clear=0;  // square metres
@@ -1170,7 +1183,7 @@ TripJson Expedition::report() const {
             {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
-            {"wood",pieces},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
+            {"wood",pieces},{"poses_mm",poses},{"bindings",bindings},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
             {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"hand",view.rope.hand},{"pace",view.pace},{"strain",view.strain},{"energy",status.energy.value},
             {"strikes",view.strikes},{"lashings",ties},{"effort",view.rope.effort},{"rope_at",view.rope.at},{"knot",{knotId,knotMm,joinId,joinMm}},{"marks",session->state().marks.size()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",session->state().flushed.size()},{"in_stump_m",inStump},
             {"ground",worked},{"footing",view.footing},{"ground_hint",groundHint},{"rake_path",rakePath},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
@@ -1181,7 +1194,7 @@ TripJson Expedition::report() const {
             {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"hotbar",hotbar()},
             {"down",down},{"falling",falling},{"near_holder",hungNear},{"cleared",cleared},{"stock_cm3",stock()},{"milled_cm3",milled},
             {"bundles",kits()},{"huts",huts.size()},{"aim",aim},{"live_bodies",trunks.size()},
-            {"preview",build},{"horizontal",horizontal},{"turn",turn},{"placement",blocked},{"save_failed",store.failed.load()},{"pending",store.pending()},
+            {"preview",build},{"stack_preview",stackGhost.id},{"horizontal",horizontal},{"turn",turn},{"placement",blocked},{"save_failed",store.failed.load()},{"pending",store.pending()},
             {"tree_hash",format("%016llx",(unsigned long long)sim.state_hash())}};
 }
 
@@ -1238,6 +1251,23 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         game.camera_rig().set_yaw(0);
         game.camera_rig().set_pitch(-.88f);
         targetId=0;
+    } else if (op=="stump") {
+        // Beside the nearest stump, looking at it.
+        double best=1e9;
+        play::Stump at;
+        for (const auto& k:terrain.stumps(feet.x,feet.z,60))
+            if (const double gap=std::hypot(k.foot.x-feet.x,k.foot.z-feet.z);gap<best) best=gap,at=k;
+        ok=false;
+        for (int k=0;k<16 && at.key && !ok;++k) {
+            const double way=k*forge::kPi/8,range=at.radius+.75;
+            auto p=play::on_ground(terrain,at.foot.x+range*std::sin(way),at.foot.z+range*std::cos(way));
+            if (terrain.blocked(p+forge::DVec3{0,1,0},at.foot+forge::DVec3{0,.4,0}) || !terrain.trunks(p.x,p.z,.45).empty()) continue;
+            game.character().place(asLocal(p)+DVec3{0,.18,0},float(way));
+            game.camera_rig().set_yaw(float(way));
+            game.camera_rig().set_pitch(-float(std::atan2(1.3,range)));
+            targetId=0;
+            ok=true;
+        }
     } else if (op.starts_with("wood ")) {
         // Stand beside the loose piece nearest this length and look at it: "wood 1000" or "wood 1000 end".
         size_t used=0;

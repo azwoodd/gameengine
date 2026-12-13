@@ -117,8 +117,13 @@ def exercise():
         assert not walk["first_person"] and walk["map"] and 0<walk["snow"]<=1 and walk["tracks"]>=1
         assert walk["hotbar"]==[0]*10 and operations()==0
         initial, pos = run("fall",[(3,"camp ready"),(3.3,"camp empty"),(4,"camp approach"),(5,"camp hold"),
-                                  (8.8,"camp release"),(9,"camp falling")],9.3)
-        assert initial["falling"]==1 and initial["hotbar"]==[0]*10
+                                  (8.8,"camp ready"),(28.8,"camp release"),(29,"camp falling")],29.3)
+        assert initial["falling"]==1 and initial["hotbar"]==[0]*10 and initial["swings"]==48
+        hits=[json.loads(line.split("camp ",1)[1]) for line in (work/"fall.log").read_text(encoding="utf8").splitlines()
+              if '"ev":"contact"' in line]
+        # trace_line omits zero values, including the first five punches.
+        assert len({hit["site"] for hit in hits})==1 and [hit.get("v",0) for hit in hits]==[k//6 for k in range(1,49)]
+        print("Bare hands landed 48 contacts on one tree, with one notch per six hits")
         back = f"teleport {pos[0]} {pos[1]+.1} {pos[2]}"
         one, _ = run("down",[(3,"camp down"),(3.2,back),(4,"camp gather"),(4.3,"camp gather")],5.2)
         assert one["pieces"]==1 and not one["cleared"] and not one["stock_cm3"]
@@ -126,6 +131,7 @@ def exercise():
         # The old C / B shelter shortcut cannot generate stock or a prefab.
         attempted, _ = run("shortcut",[(3,back),(3.2,"camp craft"),(3.6,"camp craft"),
                                         (4,"camp build"),(4.5,"camp place")],5)
+        assert attempted["pieces"]==1 and not attempted["strikes"] and not attempted["marks"]
         assert not any(attempted[k] for k in ("huts","members","bundles","stock_cm3","milled_cm3"))
         loaded, _ = run("restore",[(3,back),(3.2,"camp gather"),(3.6,"camp craft")],4.3)
         for key in ("pieces","huts","cleared","tree_hash","stock_cm3","milled_cm3","bundles","hotbar"):

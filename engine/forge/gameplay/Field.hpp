@@ -49,7 +49,7 @@ struct Order {
     int32_t mm[3] = {};             // Saw: distance from the butt. Mill: length, width, thickness (zeroes rip planks). Tie: rope length.
                                     // Halve: mm[1] is how the split is turned, -90 to 90 degrees, 0 upright
     bool tip = false;               // Tie, Drag: at the thin end
-    uint32_t other = 0;             // Lash: the second piece
+    uint32_t other = 0;             // Lash: the second piece. PutDown: the piece to put it with, `at` says on which side or on top
     int32_t along[2] = {-1, -1};    // Tie: mm from the butt, or below 0 for the end `tip` names. Lash: on both pieces.
     bool force = false;             // Remove: even if other pieces come down too
 };
@@ -187,6 +187,7 @@ public:
     uint32_t top_board(const Log& l) const;           // same id unless another board lies on it
     Handling handle(const Log& l, int end = -1) const;  // how the person could move it now
     Placement preview_place(uint32_t log, const DVec3& at, const DVec3& dir) const;  // for a ghost
+    bool preview_down(const Order& o, Log& lies) const;                              // PutDown: how it would lie
     std::vector<Target> nearby(double radius, size_t most = 16) const;               // nearest first
     std::vector<RecipeView> crafting() const;          // every recipe, makeable or not
     FieldView view() const;
@@ -268,6 +269,8 @@ private:
     void tie(const Order& o);
     void let_go();
     bool covered(const Log& l) const { return top_board(l) != l.id; }
+    bool stack_on(const Log& base, const DVec3& at, Log& l) const;
+    void bed(Change& c) const;
     bool supports_timber(const Log& l, const std::vector<uint32_t>& load = {}) const;
     std::vector<uint32_t> boards_for(const Order& o) const;
     std::vector<std::pair<uint32_t,LogBody>> unpack(uint32_t lead,const LogBody& b) const;

@@ -268,6 +268,29 @@ FT_TEST(tree_swing_rules_refuse_duplicate_early_stale_and_cancelled) {
     CHECK(sim.record(B.key()) == nullptr && sim.pending_swings() == 0);
 }
 
+FT_TEST(tree_punches_need_six_clean_hits_per_axe_contact) {
+    const LocalFrame f = pilot_area().frame;
+    const Rules rules;
+    FixtureIds ids(kEpochMs, rules.tick_hz);
+    const TreeSite tree = fab(f, 0, -1, 1);
+    TreeSim sim(rules, {tree}, ids);
+    Script s;
+    s.pose = [&](uint32_t, int64_t) { return at(f, 0, 0, 0, -1); };
+    for (int i = 1; i <= 7; ++i) {
+        auto hit = swing(i * 30, 1, i);
+        hit.bare_hands = true;
+        s.add(hit);
+    }
+    s.add(cancel(31, 1, 1));
+    run(sim, s, 1, 209);
+    CHECK(sim.punches(tree.key()) == 5 && !sim.record(tree.key()));
+    run(sim, s, 210, 230);
+    CHECK(sim.punches(tree.key()) == 0 && sim.record(tree.key())->contacts == 1);
+    add_swings(s, 1, 8, 14, 240, rules);
+    auto events = run(sim, s, 231, 460);
+    CHECK(count_ev(events, EvKind::FallStarted) == 1 && sim.record(tree.key())->contacts == 8);
+}
+
 FT_TEST(tree_eighth_contact_fells_once_then_settles_once) {
     const LocalFrame f = pilot_area().frame;
     const Rules rules;

@@ -19,7 +19,7 @@ ROUTES = {
                       (4.2,"camp slot 7"), (4.4,"camp stow"), (4.8,"camp hold"),
                       (5.1,"camp release"), (5.4,"camp slot 0")]),
     "rain": (6, 16, [(3.3,"camp rain")]),
-    "crown": (12, 8, [(3.3,"camp approach"), (4,"camp hold"), (7.8,"camp release"), (10,"camp down")]),
+    "crown": (12, 8, [(2.6,"camp kit"), (3,"camp slot 1"), (3.3,"camp approach"), (4,"camp hold"), (7.8,"camp release"), (10,"camp down")]),
     "face": (6, 8, [(3.3,"camp kit"), (3.6,"camp slot 1"), (3.8,"yaw 165")]),
     "eyes": (5.8, 8, [(3.3,"camp kit"), (3.6,"camp slot 1"), (3.9,"camp view")]),
     "tools": (5.8, 8, [(3.3,"camp kit"), (3.6,"camp slot 1"), (4,"camp tools"), (4.3,"camp wheel hands")]),
@@ -36,9 +36,9 @@ ROUTES = {
                          (11,"wf expect_player_on_ground 0.3"), (11.4,"wf expect_consistent")]),
     "alps": (6, 8, [(4,"yaw -130")]),
     "walk": (6, 8, [(3.8,"yaw 20")]),
-    "timber": (12, 8, [(3.3,"camp approach"), (4,"camp hold"), (7.8,"camp release"),
-                        (9.6,"camp gather"), (10.2,"camp slot 1")]),
-    "rope": (13, 8, [(3.3,"camp kit"), (4,"camp approach"), (4.5,"camp hold"), (8.3,"camp release"),
+    "timber": (32, 8, [(3.3,"camp approach"), (4,"camp hold"), (27.8,"camp release"),
+                        (30.6,"camp gather"), (31,"camp slot 1")]),
+    "rope": (13, 8, [(3.3,"camp kit"), (3.6,"camp slot 1"), (4,"camp approach"), (4.5,"camp hold"), (8.3,"camp release"),
                         (10.6,"camp slot 9"), (11,"camp hold"), (11.4,"camp release")]),
 }
 
@@ -88,14 +88,16 @@ def capture(out, mode, backend):
         assert trip["snow"] and trip["tracks"]>=3 and trip["tool"]==""
     elif mode=="timber":
         assert trip["pieces"]==1 and not trip["stock_cm3"] and trip["hotbar"]==[0]*10 and trip["slot"]==9
+        assert trip["swings"]==48
+    elif mode=="crown":
+        assert trip["hotbar"]==[1]*9+[0] and trip["tool"]=="Wood axe" and trip["swings"]==8
+        assert trip["down"]==1 and not trip["falling"]
     elif mode=="rope":
         assert trip["rope"] and trip["hotbar"]==[1]*9+[0] and trip["slot"]==8
     else:
         assert trip["hotbar"]==[0]*10
     if mode=="rain":
         assert trip["forecast"]==3 and not trip["snow"]
-    if mode=="crown":
-        assert trip["down"]==1 and not trip["falling"]
     if mode=="trail":
         assert trip["map"]
     if mode=="wheel":

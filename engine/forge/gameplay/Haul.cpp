@@ -91,6 +91,7 @@ void route(const FieldWorld& w, Rope& rope, const DVec3& hand, const DVec3& knot
 struct Overlap {
     double side = 1e9, lift = -1e9, below = 0, u = 0, v = 0;
     DVec3 normal;
+    bool end_face = false;
 };
 Overlap contact(const LogBody& x, const LogBody& y) {
     Overlap hit;
@@ -105,17 +106,27 @@ Overlap contact(const LogBody& x, const LogBody& y) {
         hit.u=std::clamp((std::max(0.,std::min(p,q))+std::min(len,std::max(p,q)))*.5/std::max(.001,len),0.,1.);
         point_gap(lerp3(a,b,hit.u),c,d,v);
     }
-    const double wx=x.half_width>0?x.half_width:x.radius(hit.u);
-    const double wy=y.half_width>0?y.half_width:y.radius(v);
-    for (auto axis : {e,across,f,other}) {
-        if (dot(axis,axis)<.5) continue;
-        const double delta=dot(a+b-c-d,axis)*.5;
-        const double span=.5*(std::abs(dot(b-a,axis))+std::abs(dot(d-c,axis)))+
-                          wx*std::abs(dot(across,axis))+wy*std::abs(dot(other,axis));
-        const double depth=span-std::abs(delta);
-        if (depth<=0) return {};
-        if (depth<hit.side) hit.side=depth,hit.normal=delta<0?-axis:axis;
-    }
+    // Project the four corners of each footprint. With a taper the two
+    // long edges have different normals and the butt may touch by itself.
+    const double xa=x.half_width>0?x.half_width:x.ra, xb=x.half_width>0?x.half_width:x.rb;
+    const double ya=y.half_width>0?y.half_width:y.ra, yb=y.half_width>0?y.half_width:y.rb;
+    auto overlaps = [&](const DVec3& axis, bool end) {
+        if (dot(axis,axis)<.5) return true;
+        const double sx=std::abs(dot(across,axis)), sy=std::abs(dot(other,axis));
+        const double pa=dot(a,axis), pb=dot(b,axis), pc=dot(c,axis), pd=dot(d,axis);
+        const double left=std::max(pa+xa*sx,pb+xb*sx)-std::min(pc-ya*sy,pd-yb*sy);
+        const double right=std::max(pc+ya*sy,pd+yb*sy)-std::min(pa-xa*sx,pb-xb*sx);
+        const double depth=std::min(left,right);
+        if (depth<=0) return false;
+        if (depth<hit.side) hit.side=depth,hit.normal=left<right?-axis:axis,hit.end_face=end;
+        return true;
+    };
+    auto sides = [&](DVec3 axis,DVec3 side,double len,double taper) {
+        if (taper==0) return overlaps(side,false);
+        return overlaps(normalize(side*len+axis*taper),false) && overlaps(normalize(side*len-axis*taper),false);
+    };
+    if (!overlaps(e,true) || !overlaps(f,true) || !sides(e,across,length(b-a),xa-xb) ||
+        !sides(f,other,length(d-c),ya-yb)) return {};
     const double dy=lerp3(x.a,x.b,hit.u).y-lerp3(y.a,y.b,v).y;
     const double thick=x.radius(hit.u)+y.radius(v);
     hit.v=v;
@@ -184,7 +195,24 @@ Meeting meeting(const LogBody& x, const Stump& s) {
 }  // namespace
 
 double timber_lift(const LogBody& piece, const LogBody& support) {
-    return contact(piece,support).lift;
+    const Overlap box = contact(piece, support);
+    if (box.lift < -1e8 || piece.half_width > 0 || support.half_width > 0) return box.lift;
+    // Round on round: less when it lies to one side of the top.
+    const DVec3 a = flattened(piece.a), b = flattened(piece.b), c = flattened(support.a), d = flattened(support.b);
+    double lift = -1e9;
+    for (int place = 0; place < kPlaces; ++place) {
+        double u, v;
+        switch (place) {
+            case 0: segment_gap(a, b, c, d, u, v); break;
+            case 1: u = 0, point_gap(a, c, d, v); break;
+            case 2: u = 1, point_gap(b, c, d, v); break;
+            case 3: v = 0, point_gap(c, a, b, u); break;
+            default: v = 1, point_gap(d, a, b, u); break;
+        }
+        const double side = length(lerp3(a, b, u) - lerp3(c, d, v)), both = piece.radius(u) + support.radius(v);
+        if (side < both) lift = std::max(lift, std::sqrt(both * both - side * side) - lerp3(piece.a, piece.b, u).y + lerp3(support.a, support.b, v).y);
+    }
+    return lift;
 }
 
 std::vector<DVec3> rope_path(const Rope& r, const DVec3& hand, const LogBody& log) {
@@ -376,7 +404,24 @@ HaulTick haul_load(const FieldWorld& w, const HaulRules& r, std::vector<HaulPart
                     auto current = *k.log;
                     current.a = k.a;
                     current.b = k.b;
+                    // A fresh crosscut leaves only the kerf between flat end
+                    // faces. Test finite footprints before radial contact, or
+                    // gravity makes the ends act like overlapping spheres.
                     const auto hit = contact(current, other);
+                    if (hit.lift < -1e8) continue;
+                    if (current.half_width <= 0 && other.half_width <= 0 && !hit.end_face) {
+                        // Height at the closest point alone can miss contact
+                        // at the broad end of a tapered log.
+                        for (int place = 0; place < kPlaces; ++place) {
+                            current.a = k.a, current.b = k.b;
+                            const Meeting m = meeting(current, other, place);
+                            if (m.deep <= 0) continue;
+                            push(k.a, k.b, m.u, m.way * m.deep);
+                            if (m.way.y > .3) at(m.u) += m.deep * m.way.y;
+                            else out.caught = true;
+                        }
+                        continue;
+                    }
                     if (hit.lift <= 0 || hit.below <= 0) continue;
                     if (hit.lift <= hit.side && hit.lift <= hit.below) {
                         push(k.a, k.b, hit.u, {0, hit.lift, 0});

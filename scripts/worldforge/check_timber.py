@@ -31,12 +31,18 @@ def exercise(out, view):
         def travel(first,second):
             a,b=first["wood"][0],second["wood"][0]
             return math.dist(a[3:],b[3:])
+        def axe_fall(name):
+            hits=[json.loads(line.split("camp ",1)[1]) for line in (out/(name+".log")).read_text(encoding="utf8").splitlines()
+                  if '"ev":"contact"' in line]
+            assert len({hit["site"] for hit in hits})==1 and [hit["v"] for hit in hits]==list(range(1,9)),hits
+            print("Axe landed eight contacts on one tree")
         if view=="preview":
             # Exercise the deferred draw, including the multi-material mesh of a
             # round log. A headless post built from a board misses this path.
             prep=steps[:8]+[(13.2,"slot 1"),(13.8,"hold"),(18,"release"),(18.3,"view"),
                 (18.6,"slot 2"),(19,"wood 12000 end"),(20,"cut 500"),(20.4,"hold"),(27.4,"release")]
             cut=play("round",prep,30)
+            axe_fall("round")
             assert any(p[2]==500 for p in cut["wood"])
             preview=play("preview",[(3,"ready"),(3.2,"slot 0"),(4,"wood 500"),(5,"key e"),
                 (6.2,"key b"),(6.8,"ready"),(7,"key r"),(7.5,"ready"),(8,"key b"),
@@ -131,7 +137,7 @@ def exercise(out, view):
                 assert back["ground"]["cells"]==result["ground"]["cells"] and back["ground"]["soil_m2"]==result["ground"]["soil_m2"]
                 assert back["field_hash"]==result["field_hash"] or back["energy"]!=result["energy"]
             return
-        if view in ("work","build","beam","hands","split","lash"):
+        if view in ("work","build","beam","hands","split","lash","camp"):
             actions=steps[:8]   # felled, the tree on the ground
             clock=13.2
             walks=[]
@@ -199,6 +205,157 @@ def exercise(out, view):
                 moved=math.dist(butt(pulled[0]),butt(result))
                 print("Dragged by one end",moved,"m")
                 assert moved>.8 and result["energy"]>60000
+            elif view=="camp":  # one long day: everything a trunk can become, then the ground, then home and back
+                do("key e")             # limbed, but far too heavy
+                do("ready",.6)
+                do("view")
+                do("slot 2",.6)
+                rest=12000
+                for mm in (300,400,500,1000,2000):
+                    do(f"wood {rest} end",.8)
+                    do(f"cut {mm}",.4)
+                    cut(7.)
+                    rest-=mm+4
+                do("slot 0")
+                do("wood 300",.8)       # in both arms
+                do("key e",1.2)
+                do("ready")
+                walk(3.)
+                do("key e",3.)
+                for mm in (500,400):
+                    do(f"wood {mm}",.8)
+                    do("key e",1.3)
+                    do("wood 300",.8)
+                    do("ready")
+                    if mm==500:  # switch from a stack ghost to a structural preview and back
+                        do("key b",.5)
+                        do("ready")
+                        do("key b",.5)
+                        do("ready")
+                    do("key e",3.)
+                    do("ready")
+                do("wood 1000 end",.8)  # by one end
+                do("key e",1.2)
+                do("ready")
+                walk(3.)
+                do("ready")
+                do("key e",3.)
+                do("slot 1",.6)         # a short piece along the grain
+                do("wood 2000",.8)
+                cut(5.)
+                do("slot 9",.6)         # and its halves roped together at both ends
+                for end in ("end","tip"):
+                    do("wood 2000 "+end,.8)
+                    do("hold",.2)
+                    do("release",1.2)
+                    do("aim 2000 "+end,.5)
+                    do("key c",2.2)
+                    do("ready")
+                do("slot 1",.6)
+                do("wood 2000",.8)      # not to be cut while it is tied to something
+                do("hold",.2)
+                do("release",.6)
+                do("ready")
+                do("slot 9",.6)
+                do("wood 2000",.8)      # the rope goes on in the middle
+                do("hold",.2)
+                do("release",.8)
+                do("ready")
+                do("hold")
+                walk(5.)
+                do("release")
+                do("ready")
+                do("key e",2.5)
+                do("wood 2000 tip",.8)
+                do("key c",2.5)         # one lashing off, the other stays
+                do("ready")
+                do("slot 2",.6)         # boards
+                do(f"wood {rest} end",.8)
+                do("cut 2400",.4)
+                cut(7.)
+                rest-=2404
+                do("wood 2400",.8)
+                do("key r")
+                cut(9.)
+                do("ready")
+                do("slot 0")
+                do("key e",1.4)         # take one board and put it back on the pile
+                do("ready")
+                do("key e",2.)
+                do("ready")
+                do("slot 3",.6)
+                do("key b",1.8)         # the top board comes up, then stands as a post
+                do("ready")
+                do("hold",.4)
+                do("release",6.)
+                do("ready")
+                do("slot 1",.6)         # what is left of the trunk: halves, then one half into quarters
+                do(f"wood {rest}",.8)
+                cut(6.)
+                do("ready")
+                cut(6.)
+                do("ready")
+                do("slot 8",.6)
+                do("stump",.8)
+                do("hold",.2)
+                do("release",2.5)
+                do("ready")
+                do("slot 6",.6)
+                do("ground 0 .4",.6)    # not on the landing
+                do("hold",.2)
+                do("release",.6)
+                do("ready")
+                for x in (-3.2,-2.6):
+                    do(f"ground {x} 3.4",.3)
+                    do("hold",1.6)
+                    do("release",.4)
+                do("slot 7",.6)
+                do("ground .2 4.6",.3)
+                do("hold",.4)
+                do("release",1.)
+                do("key r")
+                for z in (2,2.7,3.4):
+                    do(f"ground 2.4 {z}",.3)
+                    do("hold",1.5)
+                    do("release",.4)
+                do("ready",1.)
+                result=run("camp")
+                axe_fall("camp")
+                seen=observations("camp")
+                ready=[s for s in seen if not s["job"]]
+                pieces=lambda s,shape,mm: [p for p in s["wood"] if p[1]==shape and abs(p[2]-mm)<3]
+                assert "branches" not in seen[-1]["message"] and not result["fault"],result["fault"]
+                assert any(s["shoulder"] and pieces(s,1,300) for s in ready) and any(s["hand"] for s in ready)
+                stacked={p[2] for s in ready for p in s["wood"] if p[0]==s["stack_preview"]==s["shoulder"]}
+                assert {400,500,2400}<=stacked,stacked
+                assert any(s["preview"] and s["shoulder"] and not s["stack_preview"] for s in ready)
+                pile=[p for p in result["poses_mm"] if p[3]==1 and p[4] in (300,400,500)]
+                assert len(pile)==3 and max(p[9] for p in pile)-min(p[9] for p in pile)>200,pile
+                tied=[s for s in ready if len(s["lashings"])==2]
+                assert tied and any("lashing" in s["message"].lower() and not s["strikes"]>tied[0]["strikes"] for s in tied)
+                hauled=[s for s in ready if len(s["rope"])==2 and len(s["lashings"])==2 and .2<s["rope_at"]<.8]
+                assert hauled and max(s["effort"] for s in hauled)>.2
+                moves=[math.dist(a[3:],b[3:]) for a,b in zip(pieces(hauled[0],3,2000),pieces(hauled[-1],3,2000))]
+                assert len(moves)==2 and min(moves)>.5,moves
+                print("Hauled both lashed pieces",moves,"m")
+                assert len(result["bindings"])==1 and result["bindings"][0] in tied[0]["bindings"]
+                # A free-standing post has no joint. Recover the actual cord in the undone lashing.
+                assert result["pack"]["Cord"]+result["bindings"][0][-1]==seen[3]["pack"]["Cord"]
+                boards=pieces(result,2,2400)
+                spread=max(math.dist(a[3:],b[3:]) for a in boards for b in boards)
+                print(len(boards),"boards within",spread,"m, energy",result["energy"],"ground",json.dumps(result["ground"]))
+                assert len(boards)>=5 and spread<1.3 and result["members"]==1
+                assert len(pieces(result,3,2000))==2 and len(pieces(result,3,rest))==1 and len(pieces(result,4,rest))==2
+                assert result["stumps_removed"]==1
+                assert any("landing" in s["message"] for s in seen) and result["ground"]["soil_m2"]>1
+                assert result["ground"]["path_m2"]>1.5 and result["ground"]["clear_m2"]>result["ground"]["soil_m2"]+result["ground"]["path_m2"]+.6
+                back=play("return",[(3,"ready")],4)
+                for key in ("poses_mm","bindings","members","stumps_removed","pack","hotbar","tree_hash"):
+                    assert back[key]==result[key],(key,back[key],result[key])
+                for key in ("cells","soil_m2","path_m2","clear_m2"):
+                    assert back["ground"][key]==result["ground"][key],key
+                for name,at in dict(stack="wood 2400",rounds="wood 400",tied="wood 2000",bed="ground -2.9 3.4").items():
+                    play(name,[(3,"ready"),(3.3,"view"),(3.6,at)],6,True)
             elif view=="lash":  # two halves roped together at both ends, hauled by the middle, then parted
                 do("view")
                 do("slot 2",.6)
@@ -329,6 +486,6 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground","preview"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground","preview","camp"])
     a=p.parse_args()
     exercise(a.out,a.view)

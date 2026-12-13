@@ -368,16 +368,6 @@ void Expedition::workGround(unsigned press,bool use,bool hold) {
     using play::Do;
     const auto tool=selection.held;
     groundHint.clear();
-    if (tool==Chisel) {
-        if (!use || view.job.request) return;
-        double best=1.5;
-        play::Order flush{Do::Flush};
-        for (const auto& k:terrain.stumps(feet.x,feet.z,3)) if (sim.state_of(k.key)!=play::TreeState::Falling)
-            if (const double gap=length(groundSpot()-DVec3{k.foot.x,k.foot.y,k.foot.z});gap<best) best=gap,flush.target=k.key;
-        if (flush.target) orders.push_back(flush);
-        else notify("Face a stump or frame joint");
-        return;
-    }
     if (!groundTool()) return;
     if (tool==Rake && (press&play::kRotate)) {
         rakePath=!rakePath;

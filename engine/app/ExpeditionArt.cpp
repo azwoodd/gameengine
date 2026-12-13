@@ -758,6 +758,8 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         cable(hitch,here(metres(l.a)+(metres(l.b)-metres(l.a))*(double(joinMm)/l.timber.length_mm)),.005f,Valid);
     }
     for (auto& [id,m]:session->state().members) timber(m.timber,here(metres(m.a)),here(metres(m.b)),id,false,-1);
+    if (stackGhost.id && stackGhost.id==view.shoulder && !build && !book && !selection.open)
+        timber(stackGhost.timber,here(metres(stackGhost.a)),here(metres(stackGhost.b)),stackGhost.id,false,Valid);
     if (build && !book && !selection.open) {
         auto it=session->state().logs.find(uint32_t(placement.target));
         if (it!=session->state().logs.end())

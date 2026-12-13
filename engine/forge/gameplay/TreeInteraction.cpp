@@ -441,6 +441,7 @@ void TreeSim::on_swing(const Command& c, const PoseFn& pose, const BlockerFn& bl
     Pending p;
     p.actor = c.actor, p.swing = c.id, p.start = c.tick, p.contact = c.tick + rules_.contact_delay_ticks;
     p.target = r == Reject::None ? st.site : 0;
+    p.bare_hands = c.bare_hands;
     pending_[{c.actor, c.id}] = p;
     ev.push_back({now_, EvKind::SwingStarted, c.actor, c.id, p.target, Reject::None, p.contact});
 }
@@ -483,6 +484,13 @@ void TreeSim::resolve_contacts(int64_t t, const PoseFn& pose, const BlockerFn& b
             continue;
         }
         const TreeRecord* rec = record(p.target);
+        // Credit only real, revalidated hits. Save the same whole notches as
+        // before so an axe, a fist and a reloaded camp share one fall threshold.
+        if (p.bare_hands && punches(p.target) + 1 < Rules::punches_per_contact) {
+            ++punches_[p.target];
+            ev.push_back({p.contact, EvKind::Contact, p.actor, p.swing, p.target, Reject::None, rec ? rec->contacts : 0});
+            continue;
+        }
         TreeOp op;
         op.tick = p.contact, op.site = p.target, op.actor = p.actor, op.ref = p.swing;
         op.contacts_after = (rec ? rec->contacts : 0) + 1;
@@ -498,6 +506,7 @@ void TreeSim::resolve_contacts(int64_t t, const PoseFn& pose, const BlockerFn& b
             op.fall.direction = normalize(d);
         }
         if (!offer(op, ev)) continue;
+        if (p.bare_hands || op.kind == OpKind::Fell) punches_.erase(p.target);
         ev.push_back({p.contact, EvKind::Contact, p.actor, p.swing, p.target, Reject::None, op.contacts_after});
         if (op.kind == OpKind::Fell)
             ev.push_back({p.contact, EvKind::FallStarted, p.actor, p.swing, p.target, Reject::None, op.fall.start_tick});
@@ -654,6 +663,7 @@ bool TreeSim::load(const std::vector<TreeRecord>& records, const std::vector<Act
     records_ = std::move(rs);
     actors_ = std::move(as);
     pending_.clear();
+    punches_.clear();
     session_.clear();
     now_ = INT64_MIN;
     return true;
