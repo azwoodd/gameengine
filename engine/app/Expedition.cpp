@@ -32,13 +32,19 @@ play::Uuid Expedition::Ids::make(std::uint64_t, std::int64_t) {
 
 Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const forge::HeightSource& g,
                        forge::LocalFrame f, std::uint64_t seed, const fs::path& dir, const TripJson& doc)
-    : physics(pw), nature(n), ground(g), frame(f), sim(rules(),{},ids),
-      survival(play::SurvivalRules{.start_hour=0},[&]{
-          play::Climate c;
-          c.elevation_m=std::clamp(int(groundY(0,0)),-500,9000);
-          c.southern=doc.at("pin")[0].get<double>()<0;
-          return c;
-      }(),seed,{{Berries,{0,15000,0,0},40},{Bandage,{20000,0,0,0},90},{Water,{0,0,25000,0},50}}) {
+    : physics(pw), nature(n), ground(g), frame(f), sim(rules(),{},ids) {
+    play::FieldConfig config;
+    config.world_seed=config.weather_seed=seed;
+    config.landing=frame;
+    config.survival.start_hour=0;
+    config.climate.elevation_m=std::clamp(int(groundY(0,0)),-500,9000);
+    config.climate.southern=doc.at("pin")[0].get<double>()<0;
+    sessionClimate=config.climate;
+    config.habitat=[this](auto p) {
+        auto q=local(p);
+        return terrain.habitat(q.x,q.z);
+    };
+    session=std::make_unique<play::Field>(config,terrain,ground,ids);
     for (int i=0;i<play::kWheelSlots;++i) wheel.assign(i,belt[i].id);
     setHour(8);
     const bool home = doc.at("terrain").at("generator")=="terrain.baked";
@@ -321,7 +327,7 @@ void readKeys(play::WheelInput& in, auto down) {
 }
 
 std::int64_t Expedition::count(play::ItemId id) const {
-    if (id>=Berries && id<=Water) return provisions[id-Berries];
+    if (id>=Berries && id<=Water) return 0;
     if (id>=Axe && id<=Chisel) return hasGear;
     if (id==Timber) return stock();
     if (id==Bundles) return kits();
@@ -345,6 +351,7 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         if ((key==SDL_SCANCODE_P && (captured || pauseOpen)) || (pauseOpen && key==SDL_SCANCODE_ESCAPE)) {
             pauseOpen=!pauseOpen;
             resume=!pauseOpen;
+            leave.stay();
             taps={};
             toolKey=false;
             return;
@@ -354,7 +361,7 @@ void Expedition::event(const SDL_Event& e, bool captured) {
                 setHour(status.clock.hours()+(key==SDL_SCANCODE_RIGHT ? 1 : -1));
             if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_DOWN)
                 selectForecast(forecast+(key==SDL_SCANCODE_UP ? 1 : -1));
-            if (key==SDL_SCANCODE_G && !store.pending() && !store.failed) leave=true;
+            if (key==SDL_SCANCODE_G) leave.ask();
             return;
         }
     }
@@ -378,11 +385,17 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         // Flush pending wheel edges and consume the key that resumed play.
         in={};
         play::WheelInput idle{};
+        if (scripted) idle=route;
+        else {
+            const auto* physical=SDL_GetKeyboardState(nullptr);
+            readKeys(idle,[&](auto k){return physical[k];});
+            if (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK) idle.actions|=play::kUse;
+        }
         idle.menu=true;
         selection=wheel.update(idle,[this](auto item){return count(item);});
         wheel.take();
         controlsActive=false;
-        cancelUse=true;
+        held=false;
         taps={};
         resume=false;
         return;
@@ -434,7 +447,8 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         in.move_x=in.move_y=0;
         in.jump=false;
     }
-    cancelUse |= !keys.active || selection.open || keys.menu || selection.held!=status.using_item;
+    in.move_x*=float(view.pace);
+    in.move_y*=float(view.pace);
     using enum play::Outcome;
     if (selection.outcome==Equipped || selection.outcome==Kept) {
         ++selections;
@@ -446,45 +460,34 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
 
 // Both --time and the existing route command change the survival clock itself.
 void Expedition::setHour(double hour) {
-    require(std::isfinite(hour),"Non-finite expedition hour");
-    auto state=survival.state();
-    constexpr std::int64_t dayTicks=86400*play::kSurvivalHz;
-    const double h=std::fmod(hour,24.);
-    state.elapsed=state.elapsed/dayTicks*dayTicks+std::llround((h<0?h+24:h)*3600*play::kSurvivalHz);
-    std::string err;
-    if (!survival.restore(state,err)) throw DataError(err);
-    status=survival.snapshot();
+    require(session->set_hour(hour),"Non-finite expedition hour");
+    view=session->view();
+    status=view.body;
 }
 
 void Expedition::needs(Game& game, bool use) {
-    std::vector<play::UseCommand> commands;
-    if (status.using_request && cancelUse)
-        commands.push_back({play::UseKind::Cancel,status.using_request});
-    cancelUse=false;
-    if (use && selection.held>=Berries && selection.held<=Water)
-        commands.push_back({play::UseKind::Begin,++useSerial,selection.held});
-    play::Supplies supplies{[this](auto item){return count(item);},[this](auto item,auto){
-        if (item<Berries || item>Water || count(item)<=0) return false;
-        --provisions[item-Berries];
-        return true;
-    }};
     using E=play::Exertion;
     auto& ch=game.character();
     auto effort=held || craft || place ? E::Work : ch.state()==MoveState::Run ? E::Run :
                 ch.horizontal_speed()>.12f ? E::Walk : E::Still;
-    std::vector<play::UseEvent> events;
-    survival.step(effort,commands,supplies,events);
-    for (const auto& event : events)
-        if (event.result==play::UseResult::Refused)
-            notify(event.reason==play::UseReason::NotNeeded ? "Already full" : "Cannot use that now");
-    status=survival.snapshot();
+    auto hand=feet+DVec3(Quat::yaw(facing).rotate({.28f,1.08f,-.42f}));
+    play::Walker who{{feet.x,feet.y,feet.z},{hand.x,hand.y,hand.z},effort};
+    std::vector<play::Report> reports;
+    auto request=session->next_request();
+    for (auto& o:orders) o.request=request++;
+    session->step(who,orders,reports);
+    orders.clear();
+    view=session->view();
+    status=view.body;
+    for (const auto& report:reports)
+        if (report.phase!=play::Phase::Started && !report.text.empty()) notify(report.text);
     if (snowing()) snow.cover=1.f;
     game.set_time_of_day(float(status.clock.hours()));
     bearing=play::bearing_from_yaw(game.camera_rig().yaw());
 }
 
 play::Weather Expedition::sky() const {
-    auto w=status.weather;
+    auto w=play::weather_at(sessionClimate,cfg.world_seed,status.clock.absolute);
     using S=play::Sky;
     switch (forecast) {
     case Sunny: return {S::Clear,5,0,w.temperature};
@@ -503,6 +506,8 @@ bool Expedition::snowing() const {
 
 void Expedition::selectForecast(int mode) {
     forecast=(mode+ForecastCount)%ForecastCount;
+    if (forecast==Auto) session->set_sky({});
+    else session->set_sky(sky());
     // Previewing clear weather restores the local snow line. No terrain edit
     // or climate record is written when the player changes a preview.
     snow.cover=coldLanding || snowing() ? 1.f : 0.f;
@@ -559,7 +564,6 @@ void Expedition::tick(Game& game) {
     if (use && selection.held==Saw) craft=true;
     if (use && selection.held==Compass) wideMap=!wideMap;
     if (use && (selection.held==Timber || selection.held==Bundles)) book=true;
-    needs(game,use);
     feet = ch.position();
     if (snow.cover>0 && ch.grounded() && flat(feet-lastStep)>.59) {
         auto side=DVec3(Quat::yaw(ch.yaw()).rotate({leftStep?-.096f:.096f,0,0}));
@@ -585,6 +589,7 @@ void Expedition::tick(Game& game) {
         notify("Edge of landing  /  Choose another pin to travel");
     }
     nearby();
+    needs(game,use);
     if (toggle) {
         build = !build;
         turn = (int(std::round(facing*4/kPi))+8)%8;
@@ -714,7 +719,11 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
     if (!cmd.starts_with("camp ")) return false;
     auto op = cmd.substr(5);
     bool ok = true;
-    if (op=="approach") {
+    if (op=="survey") {
+        auto data=survey();
+        ok=data.at("complete").get<bool>();
+        BM_INFO("Holme census %s",data.dump().c_str());
+    } else if (op=="approach") {
         const Site* pick = nullptr;
         double best=1e6;
         for (auto [id,_] : trunks) {

@@ -5,7 +5,7 @@
 #include "forge/geo/Frames.hpp"
 #include "physics/Physics.hpp"
 
-#include "forge/gameplay/Survival.hpp"
+#include "forge/gameplay/Field.hpp"
 #include "gameplay/Input.hpp"
 #include <atomic>
 #include <set>
@@ -59,7 +59,7 @@ public:
     void atmosphere(Lighting& light) const;
     void setHour(double hour);
     bool paused() const { return pauseOpen; }
-    bool returnToAtlas() const { return leave && !store.failed && !store.pending(); }
+    bool returnToAtlas() const { return leave.update(false,store.pending(),store.failed)==forge::play::LeaveGate::State::Ready; }
     float localHour() const { return float(status.clock.hours()); }
     void tick(Game& game);
     void draw(Renderer& r, const Camera& cam, Game& game, float alpha);
@@ -127,7 +127,8 @@ private:
     std::shared_ptr<GpuUiImage> gearIcons;
     bool firstPerson=false, mapOpen=false, temperate=false, toolsPage=false, toolKey=false;
     bool mapKeyHeld=false, hasGear=false, nearKit=false;
-    bool pauseOpen=false, leave=false, resume=false, coldLanding=false;
+    forge::play::LeaveGate leave;
+    bool pauseOpen=false, resume=false, coldLanding=false;
     enum Forecast { Auto, Sunny, Overcast, Wet, Mist, Flurries, ForecastCount };
     int forecast=Auto;
     forge::play::Weather sky() const;
@@ -169,12 +170,25 @@ private:
     forge::play::ItemWheel wheel;
     forge::play::WheelInput taps{}, route{};
     forge::play::WheelView selection{};
-    forge::play::Survival survival;
+    struct GroundView final : forge::play::FieldWorld {
+        const Expedition& trip;
+        explicit GroundView(const Expedition& e) : trip(e) {}
+        bool ready(double x,double z,double radius) const override;
+        double ground(double x,double z) const override;
+        forge::play::Habitat habitat(double x,double z) const override;
+        std::vector<forge::play::Trunk> trunks(double x,double z,double radius) const override;
+        std::vector<forge::play::Boulder> boulders(double x,double z,double radius) const override;
+        bool blocked(const forge::DVec3& a,const forge::DVec3& b) const override;
+        bool sheltered(const forge::DVec3& p) const override;
+    } terrain{*this};
+    std::unique_ptr<forge::play::Field> session;
+    forge::play::Climate sessionClimate;
+    forge::play::FieldView view;
     forge::play::Snapshot status{};
-    // Reserved consumable identities start empty. Camp v1 has no food or medicine ledger.
-    std::array<int,3> provisions{};
-    std::uint64_t useSerial = 0, selections = 0, swings = 0;
-    bool newCapture = false, bagDown = false, wideMap = false, cancelUse = false;
+    std::vector<forge::play::Order> orders;
+    TripJson survey() const;
+    std::uint64_t selections = 0, swings = 0;
+    bool newCapture = false, bagDown = false, wideMap = false;
     bool controlsActive = false;
     double bearing = 0;
     std::shared_ptr<GpuUiImage> icons, chart;

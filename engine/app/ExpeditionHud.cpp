@@ -148,8 +148,9 @@ void Expedition::hud() const {
         line(X-284,top+257,X+284,top+257,brass);
         label(X-275,top+294,store.failed?"Camp save failed":store.pending()?"Saving camp...":"Camp saved",19,store.failed?red:green,0);
         label(X+275,top+294,"G    Return to globe",22,store.failed||store.pending()?muted:gold,1);
-        label(X,top+340,"Leaving resets tools, frames and fieldwork.",18,muted);
-        label(X,top+369,"Reserved bundles go back into your pack.",18,muted);
+        const auto gate=leave.update(false,store.pending(),store.failed);
+        label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):"Only Camp v1 tree and shelter records persist.",18,store.failed?red:muted);
+        label(X,top+369,"Your pack, fires, worked logs and frames reset on leaving.",18,muted);
         label(X,top+415,"P    Resume",23,paper,.5f,true);
         return;
     }
