@@ -111,6 +111,10 @@ def exercise():
         assert wheel["hotbar"]==[0]*10 and wheel["hunger"]<100000 and wheel["clock_s"]>8*3600
         empty, _ = run("empty",[(3,"camp slot 1"),(3.25,"camp slot 6"),(3.5,"camp slot 9")],4)
         assert empty["hotbar"]==[0]*10 and empty["selection_count"]==0 and operations()==0
+        walk, _ = run("explore",[(3,"camp ready"),(3.25,"camp view"),(3.5,"camp snow"),
+                                 (3.8,"teleport 1 178.6 0"),(4.6,"camp view"),(4.9,"camp map")],5.6)
+        assert not walk["first_person"] and walk["map"] and walk["snow"]==1 and walk["tracks"]>=1
+        assert walk["hotbar"]==[0]*10 and operations()==0
         initial, pos = run("fall",[(3,"camp ready"),(3.3,"camp empty"),(4,"camp approach"),(5,"camp hold"),
                                   (8.8,"camp release"),(9,"camp falling")],9.3)
         assert initial["falling"]==1 and initial["hotbar"]==[0]*10

@@ -44,6 +44,11 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
     const bool home = doc.at("terrain").at("generator")=="terrain.baked";
     boundary = home ? 800 : 1050;
     region = home ? "HOLME WOOD" : format("%.4f   %.4f",doc.at("pin")[0].get<double>(),doc.at("pin")[1].get<double>());
+    const double lat=doc.at("pin")[0], lon=doc.at("pin")[1];
+    coldLanding=std::abs(lat)>=66 || groundY(0,0)>std::max(1450.,4750.-std::abs(lat)*56.);
+    selectForecast(Auto);
+    temperate=lat>=42 && lat<=60 && lon>=-10 && lon<=25 && groundY(0,0)<1850;
+    bench={.82,groundY(.82,-1.8),-1.8};
     nature.sim = &sim;
     cfg.world_seed = seed;
     cfg.density = [this](auto foot) {
@@ -82,6 +87,8 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
 Expedition::~Expedition() {
     for (auto [_,bodyId] : trunks) physics.remove(bodyId);
     for (auto b : hutBodies) physics.remove(b);
+    for (auto& [_,cl]:clusters) for (auto& rock:cl.rocks) if (rock.body!=~0u) physics.remove(rock.body);
+    for (auto& piece:frameWood) physics.remove(piece.body);
     nature.sim = nullptr;
 }
 
@@ -152,18 +159,39 @@ void Expedition::scatter(NatureTile& tile, DVec3 offset, const forge::Tile& owne
 }
 
 void Expedition::attach(std::uint64_t key, NatureTile& tile, DVec3 offset) {
+    detach(key);
     auto& cl = clusters[key];
     cl.center = offset;
     cl.sites = std::move(tile.trees);
     for (const auto& p : tile.plants)
-        if (p.species==4 && p.scale>.52f) cl.rocks.push_back(offset+DVec3(p.local));
+        if (p.species==4 && p.scale>.52f) {
+            auto at=offset+DVec3(p.local);
+            if (std::none_of(nature.quarried.begin(),nature.quarried.end(),[&](auto b){return length(at-b)<.02;}))
+                cl.rocks.push_back({at,p.up,p.scale,p.yaw});
+        }
     if (flat(feet-offset)<180) nearOrigin.x = 1e8;
 }
-void Expedition::detach(std::uint64_t key) { clusters.erase(key); }
+void Expedition::detach(std::uint64_t key) {
+    auto it=clusters.find(key);
+    if (it==clusters.end()) return;
+    for (auto& rock:it->second.rocks) if (rock.body!=~0u) physics.remove(rock.body);
+    clusters.erase(it);
+}
 
 void Expedition::nearby() {
     if (flat(feet-nearOrigin)<3) return;
     nearOrigin = feet;
+    for (auto& [_,cl]:clusters) for (auto& rock:cl.rocks) {
+        const double dist=flat(rock.p-feet);
+        if (dist>23 && rock.body!=~0u) { physics.remove(rock.body); rock.body=~0u; }
+        if (dist<18 && rock.body==~0u) {
+            const float s=rock.scale;
+            auto rot=alignUp(rock.up);
+            Vec3 dir=rot.conjugate().rotate({std::cos(rock.yaw),0,std::sin(rock.yaw)});
+            rock.body=physics.add_static(PhysicsWorld::box_shape(Vec3{.76f,.4f,.54f}*s),
+                rock.p+DVec3(rock.up)*(.06*s),rot*Quat::yaw(std::atan2(-dir.z,dir.x)),.8f,0x524full<<48);
+        }
+    }
     for (auto it=trunks.begin();it!=trunks.end();) {
         if (sim.state_of(it->first)==play::TreeState::Standing &&
                 flat(local(sim.site(it->first)->anchor.ecef)-feet)>24) {
@@ -187,15 +215,28 @@ play::RestPose Expedition::rest(const Tree& tree) const {
     auto base = local(tree.fall.pivot);
     auto dir = asLocal(frame.dir_to_local(tree.fall.direction));
     const double len = tree.dims.height_mm*.001-.30, radius = tree.dims.base_diameter_mm*.0005;
-    // Hinge at the cut and stop against the highest support angle along the tapered bole.
+    // Sample the actual contact surface along the stem, once per fall. Allow
+    // the outer crown to compress. The frozen result is shared by rendering,
+    // collision, gathering and Camp v1, never solved again on a replay.
+    dir.y = 0;
+    dir = normalize(dir);
     base.y += radius*.33;
     double slope = -.85;
-    for (int i=1;i<=24;++i) {
-        const double d = i*len/24;
+    const int count=std::max(24,int(std::ceil(len/.19)));
+    for (int i=1;i<=count;++i) {
+        const double d = i*len/count;
         const auto p = base+dir*d;
-        slope = std::max(slope,(groundY(p.x,p.z)+radius*(1-d/len)-base.y)/d);
+        const auto y = groundY(p.x,p.z);
+        RayHit floor;
+        const bool supported=physics.raycast({p.x,y+3,p.z},{0,-6,0},floor,false) &&
+            ((floor.user>>48)==0x5746 || (floor.user>>48)==0x524f);
+        const double top=supported ? floor.point.y : y;
+        const double crown=std::clamp((d/len-.53)*3.,0.,1.)*std::min(len*.047,.68);
+        const double stem=radius*(1-.83*d/len);
+        const double required=(top+std::max(stem,crown)-base.y)/d;
+        if (required>slope && d*std::hypot(1.,required)<=len+.02) slope=required;
     }
-    auto axis = normalize(dir+DVec3{0,std::min(slope,.95),0});
+    auto axis = normalize(dir+DVec3{0,std::min(slope,2.5),0});
     return {now,global(base),frame.dir_to_ecef({axis.x,axis.y,axis.z})};
 }
 
@@ -244,7 +285,7 @@ std::string Expedition::check(Hut& h) const {
     for (auto [id,_] : trunks)
         if (flat(local(sim.site(id)->anchor.ecef)-h.p)<2.85) return "Clear the trees first";
     for (const auto& [_,cl] : clusters) if (flat(cl.center-h.p)<180)
-        for (auto p : cl.rocks) if (flat(p-h.p)<2.4) return "Move away from rocks";
+        for (auto p : cl.rocks) if (flat(p.p-h.p)<2.4) return "Move away from rocks";
     double lo=1e6, hi=-1e6, entry=0;
     for (int i=-2;i<=2;++i) for (int j=-2;j<=2;++j) {
         auto p = h.p+DVec3(Quat::yaw(turn*kPi/4).rotate({i*.8f,0,j*.8f}));
@@ -268,7 +309,8 @@ constexpr SDL_Scancode digits[] = { SDL_SCANCODE_1,SDL_SCANCODE_2,SDL_SCANCODE_3
                                    SDL_SCANCODE_6,SDL_SCANCODE_7,SDL_SCANCODE_8,SDL_SCANCODE_9,SDL_SCANCODE_0 };
 constexpr std::pair<SDL_Scancode,unsigned> actions[] = {
     {SDL_SCANCODE_B,play::kBuild},{SDL_SCANCODE_E,play::kInteract},{SDL_SCANCODE_R,play::kRotate},
-    {SDL_SCANCODE_C,play::kCraft},{SDL_SCANCODE_I,play::kBag}
+    {SDL_SCANCODE_C,play::kCraft},{SDL_SCANCODE_I,play::kBag},
+    {SDL_SCANCODE_F,64},{SDL_SCANCODE_V,128},{SDL_SCANCODE_M,256}
 };
 void readKeys(play::WheelInput& in, auto down) {
     in.wheel |= down(SDL_SCANCODE_Q);
@@ -280,6 +322,7 @@ void readKeys(play::WheelInput& in, auto down) {
 
 std::int64_t Expedition::count(play::ItemId id) const {
     if (id>=Berries && id<=Water) return provisions[id-Berries];
+    if (id>=Axe && id<=Chisel) return hasGear;
     if (id==Timber) return stock();
     if (id==Bundles) return kits();
     return id==Split || id==Compass || id==Plan || id==Survey; // reusable commands
@@ -291,17 +334,37 @@ Expedition::Hotbar Expedition::hotbar() const {
     Hotbar result{};
     for (int i=0;i<play::kWheelSlots;++i) {
         auto item=belt[i].id;
-        if (item==Timber || item==Bundles || (item>=Berries && item<=Water)) result[i]=count(item);
+        if (item==Timber || item==Bundles || item>=Axe || (item>=Berries && item<=Water)) result[i]=count(item);
     }
     return result;
 }
 
 void Expedition::event(const SDL_Event& e, bool captured) {
+    if (e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat) {
+        const auto key=e.key.scancode;
+        if ((key==SDL_SCANCODE_P && (captured || pauseOpen)) || (pauseOpen && key==SDL_SCANCODE_ESCAPE)) {
+            pauseOpen=!pauseOpen;
+            resume=!pauseOpen;
+            taps={};
+            toolKey=false;
+            return;
+        }
+        if (pauseOpen) {
+            if (key==SDL_SCANCODE_RIGHT || key==SDL_SCANCODE_LEFT)
+                setHour(status.clock.hours()+(key==SDL_SCANCODE_RIGHT ? 1 : -1));
+            if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_DOWN)
+                selectForecast(forecast+(key==SDL_SCANCODE_UP ? 1 : -1));
+            if (key==SDL_SCANCODE_G && !store.pending() && !store.failed) leave=true;
+            return;
+        }
+    }
+    if (pauseOpen) return;
     if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button==SDL_BUTTON_LEFT) {
         newCapture |= !captured;
         taps.actions |= play::kUse;
     }
-    if (e.type==SDL_EVENT_WINDOW_FOCUS_LOST) newCapture=true;
+    if (e.type==SDL_EVENT_WINDOW_FOCUS_LOST) { newCapture=true; toolKey=false; }
+    if (e.type==SDL_EVENT_KEY_DOWN && captured && e.key.scancode==SDL_SCANCODE_T && !e.key.repeat) toolKey=true;
     if (e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat)
         readKeys(taps,[&](auto k){return k==e.key.scancode;});
     if (e.type==SDL_EVENT_MOUSE_MOTION && captured) {
@@ -311,25 +374,46 @@ void Expedition::event(const SDL_Event& e, bool captured) {
 }
 
 void Expedition::input(InputState& in, bool captured, bool scripted) {
+    if (pauseOpen || resume) {
+        // Flush pending wheel edges and consume the key that resumed play.
+        in={};
+        play::WheelInput idle{};
+        idle.menu=true;
+        selection=wheel.update(idle,[this](auto item){return count(item);});
+        wheel.take();
+        controlsActive=false;
+        cancelUse=true;
+        taps={};
+        resume=false;
+        return;
+    }
     auto keys = scripted ? route : taps;
     if (!scripted) {
         auto physical=SDL_GetKeyboardState(nullptr);
+        toolKey |= physical[SDL_SCANCODE_T];
         readKeys(keys,[&](auto k){return physical[k];});
         if (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK) keys.actions |= play::kUse;
         keys.active=captured && !newCapture && !(in.toggle_cursor && !in.escape);
     }
+    if (!selection.open) toolsPage=toolKey && hasGear && !keys.wheel;
+    if (toolsPage) keys.wheel=toolKey;
+    if (!scripted) toolKey=false;
+    for (int i=0;i<10;++i) wheel.assign(i,toolsPage?tools[i].id:belt[i].id);
     taps={};
     newCapture=false;
     route.dx=route.dy=0;
     route.numbers=0;
+    route.actions&=~(takeKit|viewKey|mapKey);
     route.active=true; // capture transitions withhold the click for one frame
     controlsActive=keys.active;
     bool bag=bool(keys.actions&play::kBag);
+    bool closeMap=mapOpen && keys.active && (keys.escape || bag || ((keys.actions&mapKey) && !mapKeyHeld));
+    mapKeyHeld=bool(keys.actions&mapKey);
     bool closing=book && keys.active && ((bag && !bagDown) || keys.escape);
     bagDown=bag;
-    keys.menu=book;
-    if (keys.escape && (book || build || selection.open)) {
-        if (!selection.open && !book && build) toggle=true;
+    keys.menu=book || mapOpen;
+    if (keys.escape && (mapOpen || book || build || selection.open)) {
+        if (!mapOpen && !selection.open && !book && build) toggle=true;
         in.toggle_cursor=in.escape=false;
     } else if (keys.escape) keys.active=false;
     // Blank number keys cannot silently equip a command. 0 always frees the hands.
@@ -339,7 +423,12 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
             if (!stockNow[i] && belt[i].id!=Hands) keys.numbers&=~(1u<<i);
     }
     selection=wheel.update(keys,[this](auto item){return count(item);});
+    if (usingTool()) {
+        belt[2]=tools[selection.held-Axe];
+        selection.held_slot=2;
+    }
     if (closing) book=false;
+    if (closeMap) mapOpen=false;
     if (!selection.look || selection.open || keys.menu || !keys.active) in.look_x=in.look_y=0;
     if (keys.menu || selection.open || !keys.active) {
         in.move_x=in.move_y=0;
@@ -389,20 +478,59 @@ void Expedition::needs(Game& game, bool use) {
         if (event.result==play::UseResult::Refused)
             notify(event.reason==play::UseReason::NotNeeded ? "Already full" : "Cannot use that now");
     status=survival.snapshot();
+    if (snowing()) snow.cover=1.f;
     game.set_time_of_day(float(status.clock.hours()));
     bearing=play::bearing_from_yaw(game.camera_rig().yaw());
 }
 
+play::Weather Expedition::sky() const {
+    auto w=status.weather;
+    using S=play::Sky;
+    switch (forecast) {
+    case Sunny: return {S::Clear,5,0,w.temperature};
+    case Overcast: return {S::Cloud,89,0,w.temperature};
+    case Wet: return {S::Rain,99,94,std::max(10,w.temperature)};
+    case Mist: return {S::Fog,92,0,w.temperature};
+    case Flurries: return {S::Rain,97,72,std::min(-10,w.temperature)};
+    default: return w;
+    }
+}
+
+bool Expedition::snowing() const {
+    auto w=sky();
+    return w.sky==play::Sky::Rain && w.temperature<=0;
+}
+
+void Expedition::selectForecast(int mode) {
+    forecast=(mode+ForecastCount)%ForecastCount;
+    // Previewing clear weather restores the local snow line. No terrain edit
+    // or climate record is written when the player changes a preview.
+    snow.cover=coldLanding || snowing() ? 1.f : 0.f;
+}
+
+void Expedition::markSnow(DVec3 p,float yaw,bool rake) {
+    auto forward=Quat::yaw(yaw).rotate({0,0,rake?-2.f:-1.f});
+    snow.marks[nextMark]={float(p.x),float(p.z),forward.x,forward.z};
+    nextMark=(nextMark+1)%32;
+    snow.count=std::min(snow.count+1,32u);
+}
+
 void Expedition::atmosphere(Lighting& l) const {
-    float cloud=status.weather.cloud_pct*.01f, rain=status.weather.rain_pct*.01f;
+    const auto weather=sky();
+    float cloud=weather.cloud_pct*.01f, rain=weather.rain_pct*.01f;
+    l.snow=snow;
     l.expedition=true;
     nature.windTime=float(now%216000)/60.f;
     nature.windStrength=.5f+.6f*cloud+.8f*rain;
-    l.wetness=std::max(l.wetness,rain);
+    l.wetness=snowing()?0.f:std::max(l.wetness,rain);
     l.sun_intensity*=1-.48f*cloud-.23f*rain;
     l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.55f*cloud);
-    l.fog_density=.00112f+.00089f*cloud+.0025f*rain+(status.weather.sky==play::Sky::Fog ? .003f : 0.f);
-    l.volumetric_clouds &= status.weather.cloud_pct>12;
+    l.fog_density=.00112f+.00089f*cloud+.0025f*rain+(weather.sky==play::Sky::Fog ? .013f : snowing() ? .004f : 0.f);
+    l.volumetric_clouds = weather.cloud_pct>12;
+    if (cloud>.75f) {
+        l.sky_horizon=lerp(l.sky_horizon,Vec3{.39f,.44f,.49f},(1-l.lights_on)*.59f);
+        l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.58f);
+    }
 }
 
 void Expedition::tick(Game& game) {
@@ -410,22 +538,46 @@ void Expedition::tick(Game& game) {
     if (!game.spawned() || game.travelling() || game.possession()!=Possession::OnFoot) return;
     auto& ch = game.character();
     ++now;
+    if (press&viewKey) firstPerson=!firstPerson;
+    if (press&mapKey) {
+        mapOpen=true;
+        press=down=0;
+    }
     if (press&play::kBag) {
         book=true;
         press=down=0;
     }
     const bool use=(press&play::kUse) && !book && !build;
-    held=!book && !build && selection.held==Hands && (down&play::kUse);
+    bool striking=selection.held==Hands || selection.held==Axe;
+    held=!book && !build && striking && (down&play::kUse);
     place |= build && (press&play::kUse);
     rotate |= bool(press&play::kRotate);
     collect |= bool(press&play::kInteract);
     craft |= (press&play::kCraft) || (use && selection.held==Split);
     toggle |= (press&play::kBuild) || (use && selection.held==Plan);
+    if (use && usingTool()) lastWork=now;
+    if (use && selection.held==Saw) craft=true;
     if (use && selection.held==Compass) wideMap=!wideMap;
     if (use && (selection.held==Timber || selection.held==Bundles)) book=true;
     needs(game,use);
     feet = ch.position();
-    facing = ch.yaw();
+    if (snow.cover>0 && ch.grounded() && flat(feet-lastStep)>.59) {
+        auto side=DVec3(Quat::yaw(ch.yaw()).rotate({leftStep?-.096f:.096f,0,0}));
+        lastStep=feet;
+        leftStep=!leftStep;
+        markSnow(feet+side,ch.yaw(),false);
+    }
+    facing = firstPerson || selection.held==Hammer ? game.camera_rig().yaw() : ch.yaw();
+    if (field) {
+        if (!hasGear && flat(feet-bench)<15) bench.y=floorAt(bench,bench.y);
+        nearKit=!hasGear && length(feet-bench)<2.6;
+        if (nearKit && (press&takeKit)) {
+            hasGear=true;
+            nearKit=false;
+            notify("Tools collected    /    3   Axe     T   All tools");
+        }
+        wildlife(game);
+    }
     if (flat(feet)>boundary) {
         const double f = (boundary-2)/flat(feet);
         feet = {feet.x*f,feet.y+.3,feet.z*f};
@@ -437,6 +589,8 @@ void Expedition::tick(Game& game) {
         build = !build;
         turn = (int(std::round(facing*4/kPi))+8)%8;
     }
+    if (rotate && !build && selection.held==Hammer) horizontal=!horizontal;
+    if (selection.held==Hammer && !build) studyFrame();
     if (rotate && build) turn = (turn+1)%8;
     const auto look = Quat::yaw(facing).rotate({0,0,-1});
     const play::Pose pose{global(feet),frame.dir_to_ecef({look.x,0,look.z})};
@@ -459,8 +613,14 @@ void Expedition::tick(Game& game) {
     std::vector<play::Command> cmds;
     closest = sim.rules().gather_reach_m;
     for (const auto& [id,tree] : sim.records()) {
-        if (tree.state==play::TreeState::Falling && now-tree.fall.start_tick>=duration)
-            cmds.push_back({play::CmdKind::Settle,now,0,0,id,rest(tree)});
+        if (tree.state==play::TreeState::Falling) {
+            if (!landing.contains(id)) landing.emplace(id,rest(tree));
+            if (now-tree.fall.start_tick>=duration) {
+                auto poseAtRest=landing.at(id);
+                poseAtRest.tick=now;
+                cmds.push_back({play::CmdKind::Settle,now,0,0,id,poseAtRest});
+            }
+        }
         if (tree.state!=play::TreeState::Downed) continue;
         auto a = local(tree.rest.base), d = asLocal(frame.dir_to_local(tree.rest.axis));
         double dist = length(feet-a-d*std::clamp(dot(feet-a,d),0.,(tree.dims.height_mm-300)*.001));
@@ -472,12 +632,13 @@ void Expedition::tick(Game& game) {
             notify(format("%s   %.1f m tall   %d mm base",eco::species_name(s.species),s.dims.height_mm*.001,s.dims.base_diameter_mm));
         } else notify("Face a nearby trunk to inspect it");
     }
+    if (use && usingTool() && selection.held!=Axe && selection.held!=Saw && ch.grounded()) fieldWork();
     if (!build && held && ch.grounded() && now-lastSwing>=30) {
         lastSwing = now;
         ++swings;
         cmds.push_back({play::CmdKind::Swing,now,1,++serial});
     }
-    if ((build || !ch.grounded() || selection.open || !controlsActive || book || selection.held!=Hands) && sim.pending_swings())
+    if ((build || !ch.grounded() || selection.open || !controlsActive || book || mapOpen || !striking) && sim.pending_swings())
         cmds.push_back({play::CmdKind::Cancel,now,1,serial});
     if (collect && !build && gatherSite) cmds.push_back({play::CmdKind::Gather,now,1,++serial,gatherSite});
     std::vector<play::Event> events;
@@ -486,6 +647,18 @@ void Expedition::tick(Game& game) {
         BM_INFO("camp %s",play::trace_line(e).c_str());
         if (e.kind==play::EvKind::FallStarted || e.kind==play::EvKind::Settled || e.kind==play::EvKind::Gathered)
             body(*sim.record(e.site));
+        if (e.kind==play::EvKind::Settled) landing.erase(e.site);
+        if (e.kind==play::EvKind::Contact) {
+            play::Strike strike;
+            auto& site=*sim.site(e.site);
+            if (play::check_strike(sim.rules(),site,pose,blocker,strike)==play::Reject::None) {
+                chipTick=now;
+                chipPoint=local(strike.contact);
+                auto out=feet-local(site.anchor.ecef);
+                out.y=0;
+                chipOut=normalize(out);
+            }
+        }
         if (e.kind==play::EvKind::FallStarted) notify("Timber!   Stand clear");
         if (e.kind==play::EvKind::Gathered) notify(format("+%d timber pieces    /    C   Split wood",int(e.value)));
         if (e.kind==play::EvKind::CommitFailed) notify("Save busy  /  Try again");
@@ -519,7 +692,11 @@ TripJson Expedition::report() const {
         falling += tree.state==play::TreeState::Falling;
         cleared += tree.state==play::TreeState::Cleared;
     }
-    return {{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",swings},
+    return {{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
+            {"members",frameWood.size()},{"stones",stones},{"stumps_removed",removedStumps.size()},
+            {"patches",nature.patches.size()},{"blocked",blocked},
+            {"animals",int(fauna[0].spawned)+int(fauna[1].spawned)},{"alarm",fauna[0].alarm+fauna[1].alarm},
+            {"tool",usingTool()?belt[2].name:""},{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",swings},
             {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"hotbar",hotbar()},
             {"down",down},{"falling",falling},{"cleared",cleared},{"stock_cm3",stock()},{"milled_cm3",milled},
             {"bundles",kits()},{"huts",huts.size()},{"aim",aim},{"live_bodies",trunks.size()},
@@ -556,6 +733,14 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
             game.camera_rig().set_yaw(yaw);
         }
     } else if (op=="hold") route.actions|=play::kUse;
+    else if (op=="snow") selectForecast(Flurries);
+    else if (op=="rain") selectForecast(Wet);
+    else if (op=="auto") selectForecast(Auto);
+    else if (op=="kit") route.actions|=takeKit;
+    else if (op=="view") route.actions|=viewKey;
+    else if (op=="map") route.actions|=mapKey;
+    else if (op=="tools") toolKey=true;
+    else if (op=="stow") toolKey=false;
     else if (op=="release") route.actions&=~play::kUse;
     else if (op=="capture hold") { route.active=false; route.actions|=play::kUse; }
     else if (op=="wheel hold") { route.actions|=play::kUse; route.wheel=true; }

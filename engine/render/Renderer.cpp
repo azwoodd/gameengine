@@ -101,6 +101,8 @@ struct FrameCB {
     float light_color[kMaxPointLights][4];  // rgb (intensity included)
     float light_dir[kMaxPointLights][4];    // xyz spot direction, w cos outer angle (-2 = point light)
     float camera_pos[4];                    // V1.3: camera world position (terrain world-space tiling)
+    float snow[4];
+    Vec4 snow_marks[32];
     float weather[4];                       // V1.4: x wetness 0..1, y shadow cascade blend band (0 = off)
 };
 struct MaterialCB {
@@ -1654,6 +1656,11 @@ void Renderer::end_frame() {
         cb->weather[1] = d.settings.shadow_blend ? 0.15f : 0.f;
         cb->weather[2] = L.far_terrain ? 1.f : 0.f;
         cb->weather[3] = L.volumetric_clouds ? 1.f : 0.f;
+        cb->snow[0] = L.expedition ? L.snow.cover : 0.f;
+        const unsigned markCount=std::min(32u,L.snow.count);
+        cb->snow[1] = float(markCount);
+        cb->snow[2] = cb->snow[3] = 0;
+        for (unsigned i=0;i<markCount;++i) cb->snow_marks[i]=L.snow.marks[i];
         cb->params2[0] = L.ambient;
         cb->params2[1] = float(L.debug_view);
         cb->params2[2] = float(std::fmod(d.time_s, 1000.0));

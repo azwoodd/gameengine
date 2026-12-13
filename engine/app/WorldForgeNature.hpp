@@ -13,6 +13,7 @@ struct NatureSite {
     std::uint32_t species;
     std::uint64_t key = 0;
     float girth = 1;
+    bool fallen = false;
 };
 
 struct NatureTile {
@@ -28,6 +29,9 @@ public:
     const std::uint8_t* field(double x, double z) const;
     const forge::play::TreeSim* sim = nullptr;
     float windTime=0, windStrength=0;
+    struct Patch { DVec3 center; double radius; bool soil; };
+    std::vector<Patch> patches;
+    std::vector<DVec3> quarried;
     std::shared_ptr<GpuTexture> timber;
     void scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const;
     void draw(const NatureTile& tile, Renderer& r, const Camera& cam, DVec3 offset) const;
@@ -38,6 +42,7 @@ private:
     struct Model {
         std::shared_ptr<GpuMesh> mesh;
         std::vector<const GpuMaterial*> slots;
+        std::shared_ptr<GpuMesh> cut;
     };
     std::vector<Model> models_;
     std::vector<std::shared_ptr<GpuMaterial>> materials_;

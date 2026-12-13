@@ -89,7 +89,7 @@ void Expedition::prepareHud(Renderer& r) {
 void Expedition::hud() const {
     auto* d=ImGui::GetForegroundDrawList();
     auto size=ImGui::GetIO().DisplaySize;
-    float s=std::min(size.x/1600.f,size.y/900.f);
+    float s=std::min(size.x/1600.f,size.y/900.f)*.84f;
     if (s<=0) return;
     const float W=size.x/s,H=size.y/s,X=W*.5f;
     auto pt=[&](float x,float y){return ImVec2{x*s,y*s};};
@@ -117,15 +117,42 @@ void Expedition::hud() const {
     };
     auto icon=[&](int index,float x,float y,float width,bool ready=true) {
         float u=(index%4)*.25f, v=(index/4)*.25f, r=width*.5f;
+        if (index>=16 && gearIcons) {
+            v=((index-16)/4)*.5f;
+            d->AddImage(id(gearIcons),pt(x-r,y-r),pt(x+r,y+r),{u+.002f,v+.004f},{u+.248f,v+.496f},
+                        ready?0xffffffff:0x968f969e);
+            return;
+        }
         d->AddImage(id(icons),pt(x-r,y-r),pt(x+r,y+r),{u+.002f,v+.002f},{u+.248f,v+.248f},ready?0xffffffff:0x968f969e);
     };
     // Vignette under the compass, clock and hotbar, clear in the centre.
     d->AddRectFilledMultiColor(pt(0,0),pt(W,114),0xb905070a,0xb905070a,0,0);
     d->AddRectFilledMultiColor(pt(0,H-170),pt(W,H),0,0,0x9705070a,0x9705070a);
-    auto weather=status.weather;
+    auto weather=sky();
     const auto& clock=status.clock;
     constexpr const char* months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
     constexpr const char* skies[]={"Clear","Cloudy","Rain","Fog"};
+    if (pauseOpen) {
+        constexpr const char* modes[]={"Local simulation","Clear","Overcast","Rain","Fog","Snow"};
+        const float top=H*.5f-228;
+        fill(0,0,W,H,IM_COL32(5,9,13,131));
+        panel(X-318,top,636,456);
+        icon(8,X-250,top+63,75);
+        label(X-188,top+46,"Expedition paused",36,paper,0,true);
+        label(X-188,top+85,region,17,muted,0);
+        line(X-284,top+120,X+284,top+120,brass);
+        label(X-275,top+164,"Local time",22,paper,0);
+        label(X+275,top+164,format("Left    %02d:%02d    Right",clock.hour,clock.minute),22,gold,1);
+        label(X-275,top+214,"Weather",22,paper,0);
+        label(X+275,top+214,std::string("Down    ")+modes[forecast]+"    Up",22,gold,1);
+        line(X-284,top+257,X+284,top+257,brass);
+        label(X-275,top+294,store.failed?"Camp save failed":store.pending()?"Saving camp...":"Camp saved",19,store.failed?red:green,0);
+        label(X+275,top+294,"G    Return to globe",22,store.failed||store.pending()?muted:gold,1);
+        label(X,top+340,"Leaving resets tools, frames and fieldwork.",18,muted);
+        label(X,top+369,"Reserved bundles go back into your pack.",18,muted);
+        label(X,top+415,"P    Resume",23,paper,.5f,true);
+        return;
+    }
     const bool night=clock.hour<6 || clock.hour>=19;
     if (night) {
         circle(50,38,17,paper);
@@ -143,7 +170,7 @@ void Expedition::hud() const {
         if (weather.sky==play::Sky::Fog) for(int i=0;i<2;++i) line(33,60+i*4,76,60+i*4,paper,2);
     }
     label(88,29,format("%.1f\xc2\xb0""C",weather.temperature*.1),24,paper,0);
-    label(88,56,skies[int(weather.sky)],16,muted,0);
+    label(88,56,snowing()?"Snow":skies[int(weather.sky)],16,muted,0);
     line(183,17,183,66,brass);
     label(207,28,format("%02d:%02d",clock.hour,clock.minute),28,paper,0,true);
     label(207,57,format("%d %s   /   Day %lld",clock.day_of_month,months[clock.month-1],(long long)clock.day),16,paper,0);
@@ -182,8 +209,12 @@ void Expedition::hud() const {
         label(248,y,format("%d / %d",m.shown(),m.max/1000),16,paper,0);
     }
     // North-up relief. Use a textured disc with camera, camp and hut marks in the same frame.
-    const float mx=W-132,my=H-149,r=102;
-    const double span=wideMap?800.:320.;
+    const float mx=mapOpen?X:W-132,my=mapOpen?H*.47f:H-149,r=mapOpen?H*.338f:102;
+    if (mapOpen) {
+        fill(0,0,W,H,0x97050201);
+        label(X,my-r-46,"Expedition map",31,paper,.5f,true);
+    }
+    const double span=mapOpen?boundary:wideMap?800.:320.;
     circle(mx,my,r+6,black);
     d->PushTexture(id(chart));
     int start=d->VtxBuffer.Size;
@@ -195,7 +226,7 @@ void Expedition::hud() const {
     d->PopTexture();
     // Ink the streamed trees over the relief. Cull by squared distance before
     // consulting the simulation. A felled tree vanishes from the chart too.
-    if (!wideMap) {
+    if (!mapOpen && !wideMap) {
         const float scale=r/float(span);
         for (const auto& [key,cluster]:clusters) {
             auto delta=cluster.center-feet;
@@ -229,6 +260,10 @@ void Expedition::hud() const {
     auto arrow=[&](float dx,float dy){return pt(mx+dx*std::cos(angle)-dy*std::sin(angle),my+dy*std::cos(angle)+dx*std::sin(angle));};
     d->AddTriangleFilled(arrow(0,-13),arrow(-9,9),arrow(9,9),black);
     d->AddTriangleFilled(arrow(0,-10),arrow(-6,6),arrow(6,6),gold);
+    if (mapOpen) {
+        label(X,my+r+43,format("%s     /     %d m radius     /     M    Close",region.c_str(),int(span)),19);
+        return;
+    }
     label(mx,H-23,format("%s   /   %d m",region.c_str(),int(span)),15,paper);
 
     auto qty=[&](Tool item){
@@ -251,12 +286,14 @@ void Expedition::hud() const {
     }
     if (selection.open) {
         const float x=W-245,y=307;
+        const Slot* page=toolsPage?tools:belt;
+        label(x,y+245,toolsPage?"Field tools    /    T":"Actions    /    Q",19,paper,.5f,true);
         circle(x,y,219,black);
         circle(x,y,215,ink);
         ring(x,y,216,brass,2);
         ring(x,y,211,brass);
         for (int i=0;i<10;++i) {
-            const auto& slot=belt[i];
+            const auto& slot=page[i];
             float a=i*kPi/5,dx=std::sin(a),dy=-std::cos(a);
             bool hot=selection.hover==i;
             if (hot) {
@@ -279,9 +316,9 @@ void Expedition::hud() const {
         circle(x,y,104,black);
         ring(x,y,105,brass,2);
         int i=selection.hover;
-        icon(belt[i<0?selection.held_slot:i].art,x,y-29,64,i<0 || selection.hover_ready);
-        label(x,y+22,i<0?"Select item":belt[i].name,21,paper,.5f,true);
-        label(x,y+51,i<0?"Move mouse":selection.hover_ready?"Release Q":"Out of stock",16,selection.hover_ready?gold:muted);
+        icon(i<0?belt[selection.held_slot].art:page[i].art,x,y-29,64,i<0 || selection.hover_ready);
+        label(x,y+22,i<0?"Select item":page[i].name,21,paper,.5f,true);
+        label(x,y+51,i<0?"Move mouse":selection.hover_ready?(toolsPage?"Release T":"Release Q"):"Out of stock",16,selection.hover_ready?gold:muted);
         circle(x+float(selection.pointer_x)*104,y+float(selection.pointer_y)*104,5,gold);
     } else if (book) {
         float x=W-410;
@@ -292,7 +329,7 @@ void Expedition::hud() const {
         line(x+21,184,x+364,184,brass);
         int j=0;
         for (int i=0;i<play::kWheelSlots;++i) {
-            if (carried[i]<=0) continue;
+            if (carried[i]<=0 || i==2) continue;
             const auto& slot=belt[i];
             auto item=slot.id;
             float y=211+42*j++;
@@ -300,9 +337,13 @@ void Expedition::hud() const {
             label(x+75,y,slot.name,18,paper,0);
             label(x+358,y,qty(item),18,gold,1);
         }
-        if (!j) {
+        if (hasGear && gearIcons) {
+            label(x+24,303,format("T   Tools     /     Stone   %d     /     Frame   %d",stones,int(frameWood.size())),17,muted,0);
+            for (int i=0;i<8;++i) icon(16+i,x+42+i*43,361,40);
+        }
+        if (!j && !hasGear) {
             label(x+192,258,"Your pack is empty",24,paper,.5f,true);
-            label(x+192,300,"Fell a tree with empty hands.",18,muted);
+            label(x+192,300,nearKit?"Press F at the rack for field tools.":"Fell a tree with empty hands.",18,muted);
             label(x+192,329,"Press E by the fallen trunk to gather.",17,muted);
         }
         line(x+21,414,x+364,414,brass);
@@ -312,7 +353,7 @@ void Expedition::hud() const {
         label(x+24,540,"One bundle takes 50 L of timber.",16,gold,0);
     }
     if (!selection.open && !book) {
-        if (aim || gatherSite || build) {
+        if (firstPerson || aim || gatherSite || build) {
             ring(X,H*.5f,16,0x94ffffff,1.5f);
             circle(X,H*.5f,2,paper);
         }
@@ -328,7 +369,10 @@ void Expedition::hud() const {
             progress=float(status.using_progress);
         } else if (now<messageUntil) prompt=message;
         else if (gatherSite) { prompt="E   Gather fallen timber"; art=2; }
-        else if (slot.id!=Hands) prompt=std::string("LMB   ")+slot.action;
+        else if (slot.id==Rake && snow.cover>0) prompt="LMB   Clear snow";
+        else if (slot.id==Hammer) prompt=blocked.empty()?(horizontal?"LMB   Join beam     R   Post":"LMB   Set post     R   Beam"):blocked+"    /    R   Mode";
+        else if (nearKit && !aim) { art=9; prompt="F    Collect field tools"; }
+        else if (slot.id!=Hands && !(aim && slot.id==Axe)) prompt=std::string("LMB   ")+slot.action;
         else if (aim) {
             auto tree=sim.record(aim);
             int contacts=tree?tree->contacts:0;
@@ -347,7 +391,8 @@ void Expedition::hud() const {
             }
         }
         label(X,H-141,build?"R   Rotate      B   Cancel      WASD   Move":
-              controlsActive?"Q   Wheel      0   Empty hands      E   Gather      I   Pack":"Click to capture mouse      /      Tab to release",16,paper);
+              controlsActive?(hasGear?"T  Tools     Q  Actions     0  Hands     V  View     I  Pack     M  Map     P  Pause":
+              "Q  Actions     V  View     E  Gather     I  Pack     M  Map     P  Pause"):"Click to capture mouse      /      Tab to release",16,paper);
     }
 }
 } // namespace bm

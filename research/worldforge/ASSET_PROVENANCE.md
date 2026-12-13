@@ -1,5 +1,9 @@
 # WorldForge asset and data provenance
 
+## Field trial, 2026-12-13
+
+The owner supplied a Tripo survivor and eight tools in `D:\Downloads\tripoassets` for local development. Keep source files and compiled meshes, icons and textures local. Confirm distribution rights separately before shipping. The two owner-supplied Mint models are [red deer hind](https://mint.gg/free-3d-models/red-deer-hind) and [red fox](https://mint.gg/free-3d-models/red-fox) from `D:\Downloads\animals`. The source pages list CC0. Procedural joint weights and motion were added locally. Input names and SHA-256 pins are in [field_import.py](../../scripts/worldforge/field_import.py). See the [field trial](FIELD_TRIAL.md) for reproduction and limitations.
+
 ## Expedition atlas and interface, 2026-12-12
 
 Aaron approved both atlas sources under D-33. Source bytes and individual `.json` acquisition records stay under `D:\WorldForge\downloads\atlas`. HTTPS, redirects disabled, 4,322,578 bytes of 35,000,000 combined. SHA-256 recorded on receipt for reproducibility. No provider signatures. Both sources are staged for offline use. Neither changes playable terrain or supplies biome or street address data.

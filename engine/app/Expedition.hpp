@@ -8,6 +8,7 @@
 #include "forge/gameplay/Survival.hpp"
 #include "gameplay/Input.hpp"
 #include <atomic>
+#include <set>
 
 struct ImFont;
 #include <condition_variable>
@@ -57,8 +58,12 @@ public:
     void input(InputState& controls, bool captured, bool scripted);
     void atmosphere(Lighting& light) const;
     void setHour(double hour);
+    bool paused() const { return pauseOpen; }
+    bool returnToAtlas() const { return leave && !store.failed && !store.pending(); }
+    float localHour() const { return float(status.clock.hours()); }
     void tick(Game& game);
     void draw(Renderer& r, const Camera& cam, Game& game, float alpha);
+    void camera(Camera& cam, Game& game, float alpha) const;
     void hud() const;
     bool action(Game& game, const std::string& cmd, double t, TripJson& results, bool& failed);
     TripJson report() const;
@@ -69,7 +74,8 @@ private:
         forge::play::Uuid make(std::uint64_t, std::int64_t) override;
     } ids;
     struct Hut { DVec3 p; int turn = 0; };
-    struct Cluster { DVec3 center; std::vector<Site> sites; std::vector<DVec3> rocks; };
+    struct Rock { DVec3 p; Vec3 up; float scale, yaw; std::uint32_t body=~0u; int strikes=0; };
+    struct Cluster { DVec3 center; std::vector<Site> sites; std::vector<Rock> rocks; };
     static constexpr int cost = 16, unit = 50000, duration = 92;
     static constexpr std::uint64_t treeTag = 0x5452000000000000ULL;
     PhysicsWorld& physics;
@@ -82,6 +88,9 @@ private:
     std::map<std::uint64_t, Cluster> clusters;
     std::map<std::uint64_t, std::uint32_t> trunks;
     std::vector<std::uint32_t> hutBodies;
+    std::map<std::uint64_t,forge::play::RestPose> landing;
+    std::int64_t chipTick=-60;
+    DVec3 chipPoint{}, chipOut{};
     std::vector<Hut> huts;
     std::vector<std::shared_ptr<GpuMaterial>> mats;
     std::vector<std::vector<const GpuMaterial*>> slots;
@@ -95,15 +104,65 @@ private:
     std::int64_t now = 0, lastSwing = -60, milled = 0;
     int turn = 0, messageUntil = 0;
     bool build = false, held = false, craft = false, collect = false, rotate = false, toggle = false, place = false;
-    enum Tool : forge::play::ItemId { Hands, Timber, Bundles, Berries, Bandage, Water, Split, Compass, Plan, Survey };
+    // Borrowed gear is picked up at the landing on each visit. It never changes Camp v1.
+    enum Tool : forge::play::ItemId { Hands, Timber, Bundles, Berries, Bandage, Water, Split, Compass, Plan, Survey,
+                                      Axe, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel };
     struct Slot { Tool id; int art; const char* name; const char* action; };
-    static constexpr Slot belt[] = {
-        {Timber,2,"Timber","Inspect timber"}, {Bundles,7,"Bundles","Inspect supplies"},
-        {Berries,3,"Berries","Eat berries"}, {Bandage,4,"Bandage","Apply bandage"}, {Water,6,"Water","Drink"},
-        {Split,1,"Split timber","Split into bundles"}, {Compass,8,"Compass","Change map scale"},
-        {Plan,10,"Shelter","Plan shelter"},
+    static constexpr Slot tools[] = {
+        {Axe,16,"Wood axe","Fell tree"}, {Saw,17,"Hand saw","Process timber"},
+        {Hammer,18,"Hammer","Set timber"}, {Pick,19,"Pickaxe","Break rock"},
+        {Knife,20,"Field knife","Cut brush"}, {Hoe,21,"Hoe","Turn earth"},
+        {Rake,22,"Rake","Clear ground"}, {Chisel,23,"Chisel","Shape timber"},
         {Survey,11,"Survey","Inspect tree"}, {Hands,0,"Empty hands","Strike"}
     };
+    Slot belt[10] = {
+        {Timber,2,"Timber","Inspect timber"}, {Bundles,7,"Bundles","Inspect supplies"}, tools[0],
+        {Bandage,4,"Bandage","Apply bandage"}, {Water,6,"Water","Drink"},
+        {Split,1,"Split timber","Split into bundles"}, {Compass,8,"Compass","Change map scale"},
+        {Plan,10,"Shelter","Plan shelter"}, tools[8], tools[9]
+    };
+    static constexpr unsigned takeKit=64, viewKey=128, mapKey=256;
+    struct FieldArt;
+    std::shared_ptr<FieldArt> field;
+    std::shared_ptr<GpuUiImage> gearIcons;
+    bool firstPerson=false, mapOpen=false, temperate=false, toolsPage=false, toolKey=false;
+    bool mapKeyHeld=false, hasGear=false, nearKit=false;
+    bool pauseOpen=false, leave=false, resume=false, coldLanding=false;
+    enum Forecast { Auto, Sunny, Overcast, Wet, Mist, Flurries, ForecastCount };
+    int forecast=Auto;
+    forge::play::Weather sky() const;
+    bool snowing() const;
+    SnowSurface snow{};
+    DVec3 lastStep{};
+    unsigned nextMark=0;
+    bool leftStep=false;
+    void markSnow(DVec3 pos,float yaw,bool rake);
+    void selectForecast(int mode);
+    DVec3 bench{};
+    int stones=0, fibre=0, cuts=0;
+    struct Member { DVec3 pos; bool post; int turn; std::uint32_t body; };
+    std::vector<Member> frameWood;
+    std::set<std::uint64_t> removedStumps;
+    bool horizontal=false;
+    Member proposal{};
+    std::string blocked;
+    void studyFrame();
+    void setMember(Member piece);
+    size_t nearbyMember() const;
+    std::int64_t lastWork=-60;
+    struct Creature {
+        DVec3 p{}, prev{}, home{};
+        float yaw=0, stride=0, speed=0, pitch=0, roll=0;
+        int alarm=0, pause=0;
+        bool spawned=false;
+    };
+    std::array<Creature,2> fauna{};
+    void loadField(Renderer& r);
+    void drawField(Renderer& r, const Camera& cam, Game& game, float alpha);
+    void wildlife(Game& game);
+    double floorAt(DVec3 p, double guess) const;
+    bool usingTool() const { return selection.held>=Axe && selection.held<=Chisel; }
+    void fieldWork();
     using Hotbar = std::array<std::int64_t,forge::play::kWheelSlots>;
     Hotbar hotbar() const;
     std::int64_t count(forge::play::ItemId id) const;
@@ -136,7 +195,7 @@ private:
     void notify(std::string s);
     void replay(const TripJson& op);
     std::int64_t stock() const;
-    int kits() const { return int(milled/unit) - int(huts.size())*cost; }
+    int kits() const { return int(milled/unit) - int(huts.size())*cost - int(frameWood.size()); }
     forge::play::RestPose rest(const Tree& tree) const;
     void art(Renderer& r, const fs::path& dir);
 };

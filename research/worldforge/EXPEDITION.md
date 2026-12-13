@@ -1,21 +1,26 @@
-# Expeditions | playable slice, 12 December 2026
+# Expeditions | playable slice, 13 December 2026
+
+See [the field trial and current handoff](FIELD_TRIAL.md#current-implementation) for the optional local character, wildlife, field tools, weather and building prototype.
 
 Run [play_survival.cmd](../../scripts/worldforge/play_survival.cmd) from the WorldForge worktree. The launcher runs the atlas and the D3D11 game as one guarded job. Close the game window before the 60-minute guard limit. The launcher needs the local Python 3.14 GIS environment, the existing nature pilot, the verified timber folder and the built runtime.
 
-Choose **Holme Wood** first. This landing uses the canopy-corrected M2 ground. The Lake District and Bernese Alps buttons exercise the new surface path. Drag the globe to rotate it. Click for a rough pin, choose an offline place result, or enter exact latitude and longitude. Enter applies a place search result or coordinates. Only the launch button requests terrain. A pin has its own camp. Return by choosing the same pin, cycling previous landings or entering its coordinates again. The player starts at the pin on every visit.
+Choose **Holme Wood** first. This landing uses the canopy-corrected M2 ground. The Lake District and Bernese Alps buttons exercise the new surface path. Drag the globe to rotate it. Scroll over the globe to zoom. Click for a rough pin, choose an offline place result, or enter exact latitude and longitude. Enter applies a place search result or coordinates. Only the launch button requests terrain. A pin has its own camp. Return by choosing the same pin, cycling previous landings or entering its coordinates again. The player starts at the pin on every visit.
 
 | Action | Control |
 | --- | --- |
 | Capture the mouse, look, move | Click in the game, mouse, WASD. Shift runs, Space jumps. Tab releases the cursor. |
+| Change perspective | V switches between first and third person. |
+| Collect tools | F at the rack. Hold T and move the mouse or press 1–8. Slot 3 recalls the selected tool. |
+| Change time or weather | P pauses. Use left and right for the hour, up and down for weather. P resumes. |
 | Choose an item | Hold Q and move the mouse. Release Q to select, return to the centre to cancel or press Esc. While the wheel is open, number keys can also select a sector. Outside the wheel the number keys select carried stock only. Press 0 to free your hands. |
-| Harvest a standing tree | Choose empty hands with 0. Walk right up to the trunk and face it. Hold the left button for eight contacts. If the prompt disappears, move back into reach. |
+| Harvest a standing tree | Choose empty hands with 0 or the collected wood axe. Walk right up to the trunk and face it. Hold the left button for eight contacts. If the prompt disappears, move back into reach. |
 | Use a slot | A fresh camp has ten empty slots. Press E at a felled tree to fill 1 with timber. C converts each full 50 L into a bundle in 2. Select either occupied slot and click to inspect the pack. |
 | Use a command | Select Split timber, Compass, Shelter or Survey on Q and click to split wood, change map radius, start a shelter preview or identify a tree in reach. Unavailable resources are dimmed on Q. Only carried stock appears on the bottom bar. |
-| Read the map | North is up. The arrow shows camera direction. The compass rose marks the landing when away from it. The cabin symbols mark shelters. The label gives the radius, 320 or 800 m. |
+| Read the map | M expands or closes the map. North is up. The arrow shows camera direction. The compass rose marks the landing when away from it. The cabin symbols mark shelters. The label gives the radius, 320 or 800 m. |
 | Gather the wood | Wait until it lands. Press E within 2.5 m of the stem. |
 | Split and inspect | C processes every complete 50 litres of recoverable wood. I opens the field pack. Smaller remainders carry forward. |
 | Build | B shows the shelter in front of the character. Walk to move it, R rotates by 45°, B cancels. Left click a green frame to spend 16 bundles. |
-| Return | Close after **Camp saved**. A pending change can be lost on an abrupt exit. |
+| Return | P then G returns to the globe and resets temporary fieldwork. Close after **Camp saved**. A pending change can be lost on an abrupt exit. |
 
 The first recipe is a 3 m square shelter. Its sixteen bundles cover four for framing and floor, eight for walls, four for roofing. The game charges them together at placement. Bigger stems yield more. A dry, clear site must leave room for the landing, other structures, living trees and logs. Footprint samples check the floor height and doorway step. The frame snaps to a half-metre grid. Walk through the open entrance. Full modular joinery, tool durability, carry weight, processing losses from sawing, storage furniture, doors and stairs are future work.
 

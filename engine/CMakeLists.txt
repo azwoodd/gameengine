@@ -41,7 +41,7 @@ if(TARGET volk::volk_headers)
 endif()
 
 add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp app/WorldForgePack.cpp app/WorldForgeNature.cpp)  # WorldForge: opt-in (--worldforge)
-target_sources(BobbinMill PRIVATE app/Expedition.cpp app/ExpeditionArt.cpp app/ExpeditionHud.cpp app/ExpeditionStore.cpp)
+target_sources(BobbinMill PRIVATE app/Expedition.cpp app/ExpeditionField.cpp app/ExpeditionArt.cpp app/ExpeditionHud.cpp app/ExpeditionStore.cpp)
 target_link_libraries(BobbinMill PRIVATE bobbin_runtime bobbin_forge forge_systems forge_sqlite3)
 set(expedition_icons "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/worldforge/art/items.png")
 set_property(TARGET BobbinMill APPEND PROPERTY LINK_DEPENDS "${expedition_icons}")

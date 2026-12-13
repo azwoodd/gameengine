@@ -894,6 +894,11 @@ int main(int argc, char** argv) {
             in.quick_save = in.quick_load = in.toggle_free_camera = in.interact_pressed = false;
             trip->input(in,input.mouse_captured() && !ui.visible && SDL_GetKeyboardFocus()==window, !script.steps.empty());
         }
+        if (trip && trip->paused()) {
+            game.set_time_of_day(trip->localHour());
+            pending_edges={};
+            if (trip->returnToAtlas()) running=false;
+        }
         if (inspecting) { in.quick_save = false; in.quick_load = false; }
         // Studio's editor: Escape clears the selection instead of grabbing the mouse (it still releases it).
         if (in.toggle_cursor && window && !(inspecting && in.escape && !input.mouse_captured()))
@@ -915,7 +920,7 @@ int main(int argc, char** argv) {
 
         // Fixed-tick simulation with bounded catch-up.
         Stopwatch sim_clock;
-        acc += frame_dt;
+        if (!trip || !trip->paused()) acc += frame_dt;
         int steps = 0;
         while (acc >= tick && steps < 5) {
             InputState tick_in = inspecting ? InputState{} : in;
@@ -1105,6 +1110,7 @@ int main(int argc, char** argv) {
             in.jump = in.sprint = false;
         }
         game.frame(float(frame_dt), alpha, in, cam);
+        if (trip) trip->camera(cam,game,alpha);
         if (camera_trace) {
             const auto& rig = game.camera_rig();
             const auto& ch = game.character();
@@ -1356,6 +1362,8 @@ int main(int argc, char** argv) {
     if (automation.active()) automation.write();  // window closed before the script finished
     int code = script.failed || (automation.failed && !automation.inbox) ||
                (!opt.studio_script.empty() && !automation.inbox && !automation.finished) ? 10 : 0;
+    // Only the expedition launcher consumes this status, after normal teardown.
+    if (!code && trip && trip->returnToAtlas()) code=42;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
     if (wf) {  // flush terrain edits to disk, then release tile bodies and GPU meshes
         world.external_collision_ready = nullptr;

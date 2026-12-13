@@ -6,7 +6,7 @@
 
 namespace bm {
 namespace {
-enum Finish { Skin, Coat, Dark, Boot, Hair, Scarf, Canvas, Trim, Brass, Bark, Grain, Beam, Slate, Valid, Invalid, Sapwood, Cut };
+enum Finish { Skin, Coat, Dark, Boot, Hair, Scarf, Canvas, Trim, Brass, Bark, Grain, Beam, Slate, Valid, Invalid, Sapwood, Cut, Flake, Rain };
 constexpr Vec3 up{0,1,0};
 MeshData primitive(int kind) {
     MeshData m;
@@ -191,6 +191,7 @@ struct Expedition::Traveller {
 };
 
 void Expedition::art(Renderer& r, const fs::path& dir) {
+    loadField(r);
     traveller=std::make_shared<Traveller>();
     traveller->mesh=r.create_mesh(traveller->skin.base,"Traveller coat and gear",true);
     cube = r.create_mesh(primitive(0),"hewn wood");
@@ -219,7 +220,7 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
     const Vec3 colors[] = {{.62f,.34f,.20f},{.067f,.105f,.084f},{.046f,.044f,.039f},{.085f,.034f,.015f},
         {.046f,.027f,.015f},{.385f,.081f,.025f},{.253f,.119f,.046f},{.46f,.31f,.145f},{.91f,.55f,.13f},
         {.84f,.59f,.40f},{.82f,.65f,.43f},{.45f,.31f,.19f},{.50f,.41f,.35f},{.22f,.85f,.58f},{.85f,.16f,.10f},
-        {.98f,.82f,.6f},{.94f,.83f,.62f}};
+        {.98f,.82f,.6f},{.94f,.83f,.62f},{.88f,.94f,1.f},{.36f,.47f,.57f}};
     for (auto c : colors) {
         MaterialDef m;
         for (int i=0;i<3;++i) m.base_color[i]=c[i];
@@ -242,7 +243,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         di.center=m.transform_point({});
         di.radius=length(size);
         di.visible=cam.frustum.sphere_visible(di.center,di.radius);
-        di.cast_shadow=length(di.center)<85;
+        di.cast_shadow=color<Flake && length(di.center)<85;
         if (!di.visible && !di.cast_shadow) return;
         for (int j=0;j<3;++j) for (int k=0;k<4;++k)
             di.rows[4*j+k] = m.m[k][j]*(k==3 ? 1.f : size[k]);
@@ -251,9 +252,76 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     auto cylinder = [&](Vec3 a, Vec3 b, float rad, int mat) {
         draw(log,mat,Mat4::trs((a+b)*.5f,point(normalize(b-a)),1),{rad,length(b-a)*.5f,rad});
     };
+    // Deterministic, camera-centred wrapping volume. Motion remains in world
+    // space, so stationary flakes do not turn with the player's mouse.
+    auto weather=sky();
+    if (weather.sky==forge::play::Sky::Rain) {
+        bool flakes=snowing();
+        const double t=(double(now)+alpha)/60.;
+        auto wrap=[](double v,double period){return float(v-period*std::floor(v/period+.5));};
+        auto slant=Quat::axis_angle({0,0,1},.18f);
+        auto seed=97319u;
+        auto random=[&](){seed=1664525u*seed+1013904223u; return float(seed>>8)/16777216.f;};
+        for (int i=0;i<weather.rain_pct*14;++i) {
+            float a=random(),b=random(),c=random(),k=random();
+            double speed=flakes?1.05+.92*k:10+3*k;
+            Vec3 p{wrap(a*18-cam.position.x+t*speed*.18,18),
+                   wrap(b*11-cam.position.y-t*speed,11),wrap(c*18-cam.position.z,18)};
+            if (flakes) {
+                p.x+=.25f*std::sin(float(t*1.9)+a*79);
+                p.z+=.20f*std::cos(float(t*2.1)+b*27);
+            }
+            if (dot(p,p)<.55f || !cam.frustum.sphere_visible(p,.16f)) continue;
+            auto world=cam.position+DVec3(p);
+            bool inside=false;
+            for (auto& house:huts) {
+                auto delta=world-house.p;
+                if (delta.y<3.2 && delta.x*delta.x+delta.z*delta.z<5.3) { inside=true; break; }
+            }
+            if (inside) continue;
+            float size=.004f+.005f*k;
+            draw(cube,flakes?Flake:Rain,Mat4::trs(p,slant,1),
+                 flakes?Vec3{size,size,size}:Vec3{.0015f,.068f+.054f*k,.0015f});
+        }
+    }
+    if (field && !hasGear && length(bench-cam.position)<60) {
+        auto timber=[&](Vec3 p,Vec3 size,int mat) {
+            draw(cube,mat,Mat4::translation(Vec3(bench-cam.position)+p),size);
+        };
+        for (float x:{-.84f,.84f}) {
+            timber({x,.39f,0},{.045f,.75f,.05f},Bark);
+            timber({x,.07f,0},{.068f,.064f,.33f},Grain);
+        }
+        for (float y:{.48f,.84f,1.04f}) timber({0,y,.015f},{.94f,.072f,.04f},Beam);
+        for (int i=0;i<8;++i) timber({(i-3.5f)*.204f,.78f,.108f},{.04f,.018f,.113f},Boot);
+    }
+    for (auto& patch:nature.patches) if (patch.soil) {
+        auto q=Vec3(patch.center-cam.position);
+        for (int i=-2;i<=2;++i) draw(ball,Dark,Mat4::translation(q+Vec3{i*.24f,0,0}),{.15f,.072f,.56f});
+    }
+    auto piece=[&](const Member& m,int mat){
+        draw(cube,mat,Mat4::trs(Vec3(m.pos-cam.position),Quat::yaw(m.turn*kPi/4),1),
+             m.post?Vec3{.07f,1.25f,.07f}:Vec3{.07f,.07f,1.25f});
+    };
+    for (auto& m:frameWood) piece(m,Grain);
+    if (!build && selection.held==Hammer && !book && !selection.open) piece(proposal,blocked.empty()?Valid:Invalid);
+    // Only a confirmed contact releases chips. Misses and cancelled swings
+    // leave the bark untouched. The spray falls under gravity in world space.
+    if (now-chipTick<32) {
+        const float t=(float(now-chipTick)+alpha)/60;
+        Vec3 out(chipOut), side=cross(out,up);
+        for (int i=0;i<14;++i) {
+            float a=i*2.41f+float(chipTick%13);
+            Vec3 v=out*(.52f+.28f*std::cos(3*a))+up*(.85f+.85f*std::sin(2*a))+side*(2.1f*std::sin(a));
+            auto at=Vec3(chipPoint-cam.position)+v*t-up*(4.905f*t*t);
+            auto spin=Quat::yaw(a+t*15)*Quat::axis_angle({1,0,0},a-t*19);
+            float size=(1-t*1.8f)*(.69f+.31f*std::cos(a));
+            draw(cube,i%3?Sapwood:Bark,Mat4::trs(at,spin,1),Vec3{.024f,.004f,.008f}*size);
+        }
+    }
     for (const auto& [id,tree] : sim.records()) {
         using S=forge::play::TreeState;
-        if (tree.state==S::Standing) continue;
+        if (tree.state==S::Standing || removedStumps.contains(id)) continue;
         Vec3 p(local(tree.fall.pivot)-cam.position);
         if (dot(p,p)>180*180) continue;
         const float radius = tree.dims.base_diameter_mm*.0005f;
@@ -261,28 +329,30 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         cylinder(p,p+up*.015f,radius*.98f,Cut);
         if (tree.state==S::Cleared) continue;
         const float len = tree.dims.height_mm*.001f-.30f;
-        auto pose = tree.state==S::Falling ? rest(tree) : tree.rest;
+        const auto it=landing.find(id);
+        auto pose = tree.state==S::Falling ? (it!=landing.end()?it->second:rest(tree)) : tree.rest;
         auto axis = frame.dir_to_local(pose.axis);
         Vec3 dir{float(axis.x),float(axis.y),float(axis.z)};
         Vec3 a(local(pose.base)-cam.position);
         if (tree.state==S::Falling) {
             float t = std::clamp((float(now-tree.fall.start_tick)+alpha)/duration,0.f,1.f);
-            auto q = slerp({},point(dir),t*t*(1.65f-.65f*t));
-            dir=q.rotate(up);
-            NatureTile fallen;
-            auto& site = *sim.site(id);
-            const unsigned model = unsigned(tree.species)-1;
-            float s = (len+.30f)/(model==1 ? 14.f : 11.f);
-            float girth = std::clamp(radius/(s*(model==1 ? .17f : .32f)),.48f,1.12f);
-            fallen.plants.push_back({a-dir*.3f,dir,s,float(site.key()%6283)*.001f,model,0,girth});
-            nature.draw(fallen,r,cam,cam.position);
-        } else {
-            for (int i=0;i<8;++i) {
-                const float rad = radius*(1-.11f*i);
-                cylinder(a+dir*(len*i/8),a+dir*(len*(i+1)/8),rad,Bark);
-            }
-            cylinder(a-dir*.02f,a,radius*.98f,Cut);
+            // Different stem lengths accelerate differently. Crown compression
+            // and a small rebound end exactly on the authoritative support axis.
+            const float impact=.78f+std::clamp((len-8.f)*.008f,0.f,.093f);
+            const float u=std::min(1.f,t/impact);
+            const float rebound=std::max(0.f,(t-impact)/(1-impact));
+            float arc=std::pow(u,1.85f+.24f*float(id%17)/16);
+            arc-=.029f*std::abs(std::sin(rebound*2*kPi))*(1-rebound);
+            dir=slerp({},point(dir),arc).rotate(up);
+            a=p+(a-p)*arc;
         }
+        NatureTile fallen;
+        const unsigned model=unsigned(tree.species)-1;
+        float s=len/(model==1?14.f:11.f);
+        float girth=std::clamp(radius/(s*(model==1?.17f:.32f)),.48f,1.12f);
+        fallen.plants.push_back({a,dir,s,float(id%6283)*.001f,model,0,girth,true});
+        nature.draw(fallen,r,cam,cam.position);
+        cylinder(a-dir*.018f,a+dir*.012f,radius*.98f,Cut);
     }
     auto house = [&](const Hut& h,bool preview) {
         Quat rot=Quat::yaw(h.turn*kPi/4);
@@ -335,6 +405,8 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     if (build) house(ghost,true);
 
     if (!game.spawned()) return;
+    if (field) { drawField(r,cam,game,alpha); return; }
+    if (firstPerson) return;
     auto& actor = game.character();
     Vec3 origin(lerp(actor.previous_position(),actor.position(),double(alpha))-cam.position);
     float yaw=actor.previous_yaw()+wrap_angle(actor.yaw()-actor.previous_yaw())*alpha;

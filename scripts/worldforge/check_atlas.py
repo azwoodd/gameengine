@@ -2,6 +2,7 @@
 import math
 from pathlib import Path
 import sys
+import tempfile
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -10,6 +11,22 @@ from PIL import ImageGrab
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import expedition as app
 from atlas_art import VIEW, HOME
+
+
+def check_return():
+    # Exercise status 42, a fresh atlas window, another pin and ordinary exit.
+    with tempfile.TemporaryDirectory(dir=app.earth.ROOT/"tests") as temp:
+        worlds=[Path(temp)/k for k in ("first","second")]
+        for world in worlds:
+            world.mkdir()
+        choices=[SimpleNamespace(world=w,win=SimpleNamespace(mainloop=lambda:None)) for w in worlds]
+        with patch.object(app,"Atlas",side_effect=choices), patch.object(app.subprocess,"call",side_effect=[42,0]) as run:
+            try:
+                app.play()
+            except SystemExit as exit_status:
+                assert exit_status.code == 0
+            assert [call.args[0][2] for call in run.call_args_list] == worlds
+    print("PASS expedition return code reopens the atlas once and launches the selected second pin")
 
 
 def check():
@@ -80,3 +97,4 @@ def check():
 
 if __name__ == "__main__":
     check()
+    check_return()

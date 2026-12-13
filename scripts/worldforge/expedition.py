@@ -244,19 +244,33 @@ class Atlas:
             self.win.destroy()
 
 
-if __name__ == "__main__":
+def play():
+    import gc
+
     for key in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "GDAL_NUM_THREADS"):
         os.environ[key] = "1"
     os.environ.update(PROJ_NETWORK="OFF", GDAL_CACHEMAX="64")
     if not GAME.is_file():
         raise SystemExit("Build BobbinMill first")
-    app = Atlas()
-    app.win.mainloop()
-    if app.world:
-        log = app.world/"logs"/datetime.datetime.now().strftime("trip-%Y%m%d-%H%M%S")
+    while True:
+        app = Atlas()
+        app.win.mainloop()
+        if not app.world:
+            break
+        world = app.world
+        # Release previous atlas images and Tk variables on the main thread.
+        del app
+        gc.collect()
+        log = world/"logs"/datetime.datetime.now().strftime("trip-%Y%m%d-%H%M%S-%f")
         log.parent.mkdir(exist_ok=True)
-        print("Click in the game to capture the mouse. I opens your pack. Tab releases the cursor.", flush=True)
+        print("Click in the game to capture the mouse. I opens your pack. P pauses or returns to the globe. Tab releases the cursor.", flush=True)
         print(earth.NOTICE, earth.DISCLAIMER, flush=True)
-        raise SystemExit(subprocess.call([GAME, "--worldforge", app.world, "--backend", "d3d11",
+        outcome = subprocess.call([GAME, "--worldforge", world, "--backend", "d3d11",
                               "--width", "1600", "--height", "900", "--log", log.with_suffix(".log"),
-                              "--report", log]))
+                              "--report", log])
+        if outcome != 42:
+            raise SystemExit(outcome)
+
+
+if __name__ == "__main__":
+    play()

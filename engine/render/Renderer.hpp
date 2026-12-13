@@ -106,6 +106,12 @@ struct PointLight {
 };
 constexpr int kMaxPointLights = 32;
 
+struct SnowSurface {
+    float cover=0;
+    unsigned count=0;
+    Vec4 marks[32]{};   // world XZ, direction XZ (double length for rake passes)
+};
+
 struct Lighting {
     Vec3 sun_dir = normalize(Vec3{0.45f, 0.75f, 0.35f});  // towards the sun
     Vec3 sun_color{1.0f, 0.95f, 0.86f};
@@ -118,6 +124,7 @@ struct Lighting {
     bool far_terrain = false;  // V1.5: the world has base terrain; haze thins with distance
     bool volumetric_clouds = false;  // V1.5 county sky; bounded sky-only volume integration
     bool ambient_occlusion = false;  // V1.5 county worlds: screen-space occlusion of the opaque scene (needs MSAA)
+    SnowSurface snow;
     bool expedition = false;  // pin-local fog, shore shading and weather
     float wetness = 0.0f;  // V1.4: 0 dry .. 1 soaked (darker porous materials, glossier surfaces, puddles)
 };

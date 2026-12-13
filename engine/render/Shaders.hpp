@@ -23,6 +23,8 @@ cbuffer cbFrame
     float4   g_LightColor[32];  // rgb colour x intensity
     float4   g_LightDir[32];    // xyz spot direction, w cos outer angle (< -1: point light)
     float4   g_CameraPos;       // xyz camera position in metres, w 0 for an expedition, 1 otherwise
+    float4   g_Snow;            // x cover, y number of recent impressions
+    float4   g_SnowMarks[32];   // metres in the landing's horizontal frame
     float4   g_Weather;         // V1.4: x wetness 0..1, y shadow cascade blend band (fraction of a cascade, 0 = off)
                                 // V1.5: z 1 = base terrain world, seen for kilometres
 };
@@ -383,6 +385,31 @@ float4 Shade(PSIn i, bool frontFace)
         float bank = saturate(sw.b);
         base.rgb *= lerp(float3(1.04,.83,.91),float3(.54,.51,.46),bank);
         rough = lerp(rough,.38,bank);
+        if (g_Snow.x > .001) {
+            float drift = VarNoise(wuv*.69,313u);
+            float dust = VarNoise(wuv*23.,821u);
+            float cover = smoothstep(.39,.84,normalize(i.Nrm).y + .21*(drift-.5)) * g_Snow.x;
+            float rim = 0.;
+            if (dot(i.WPos,i.WPos)<900.) {
+                [loop] for (int j=0;j<(int)g_Snow.y;++j) {
+                    float4 mark = g_SnowMarks[j];
+                    float2 delta = wuv-mark.xy;
+                    if (dot(delta,delta) > 1.3) continue;
+                    bool rake = dot(mark.zw,mark.zw) > 2.;
+                    float2 forward = mark.zw*(rake?.5:1.);
+                    float2 p = float2(dot(delta,float2(forward.y,-forward.x)),dot(delta,forward));
+                    float2 q = abs(p) / (rake ? float2(.64,.53) : float2(.066,.151));
+                    float outline = rake ? max(q.x,q.y) : length(q);
+                    float margin = outline + .19*(dust-.5);
+                    cover *= smoothstep(.72,1.05,margin);
+                    rim = max(rim,saturate(1.0-abs(margin-1.13)*5.));
+                }
+            }
+            float3 powder = float3(.77,.84,.93)*(.80+.18*drift+.07*dust+.09*rim);
+            base.rgb = lerp(base.rgb,powder,cover);
+            rough = lerp(rough,.89,cover);
+            nxySum *= 1.-.79*cover;
+        }
     }
     float metal = saturate(ormSum.b);
     float2 nxy = nxySum;
@@ -427,6 +454,11 @@ float4 Shade(PSIn i, bool frontFace)
         base.rgb *= (.83 + .39*wear + .42*fibre + .09*crease);
         rough = saturate(rough + fibre * .28);
         N = normalize(N + T * (.14*fibre) + B * (.11*crease));
+    }
+    if (g_Snow.x > .001 && i.Extra.w < -.5) {
+        float dust = smoothstep(.41,.87,N.y)*g_Snow.x;
+        base.rgb = lerp(base.rgb,float3(.68,.74,.82),dust*.89);
+        rough = lerp(rough,.9,dust);
     }
     if (dot(g_Var[0], 1.0.xxxx) > 0.0)
         SurfaceVariation(i.WPos, Ngeo, base.rgb, rough, N);

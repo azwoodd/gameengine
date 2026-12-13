@@ -53,9 +53,10 @@ struct Geometry {
         for (int j = 0; j <= sides; ++j) {
             float f = float(j) / float(sides), angle = 6.2831853f*f;
             Vec3 n = u*std::cos(angle)+v*std::sin(angle);
-            // Bark001 covers twice as much vertical as horizontal distance.
-            auto i = vertex(a+n*r,n,f,length(b-a)/std::max(.9f,12.56f*r));
-            vertex(b+n*end,n,f,0);
+            // Keep bark density close to the same on small and broad trunks.
+            float repeats=r>.21f?3.f:(r>.11f?2.f:1.f);
+            auto i = vertex(a+n*r,n,f*repeats,repeats*length(b-a)/std::max(.9f,12.56f*r));
+            vertex(b+n*end,n,f*repeats,0);
             if (j) mesh.indices.insert(mesh.indices.end(), {i-2,i,i+1,i-2,i+1,i-1});
         }
     }
@@ -68,7 +69,7 @@ struct Geometry {
     }
 };
 
-MeshData tree(unsigned species) {
+MeshData tree(unsigned species,bool cut=false) {
     Geometry g;
     const bool slender = species == Birch || species == Sapling;
     const float height = slender ? 14.f : 11.f;
@@ -79,8 +80,8 @@ MeshData tree(unsigned species) {
         const Vec3 fork = radial(rand.angle())*.32f + Up*(slender ? 4.7f : 2.9f);
         const Vec3 tip = Up*(height-.6f) + radial(rand.angle())*.82f;
         float r = slender ? .17f : .32f;
-        g.branch(-Up*.58f, fork, r*1.4f, r*.8f, lod ? 5 : 10);
-        if (!lod)
+        g.branch(cut?Vec3{}:-Up*.58f, fork, cut?r:r*1.4f, r*.8f, lod ? 5 : 10);
+        if (!lod && !cut)
             for (int j = 0; j < 6; ++j) {
                 Vec3 out = radial(float(j)*1.0472f+.29f*species);
                 g.branch(Up*(r*1.8f), out*(r*2.65f)-Up*.28f, r*.91f,.048f,5);
@@ -264,12 +265,14 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
     auto bark = material({.63f,.47f,.34f},plant[1],false);
     auto stem = material({.13f,.24f,.036f});
     auto add = [&](MeshData mesh, std::vector<const GpuMaterial*> slots) {
-        models_.push_back({renderer->create_mesh(mesh,"Loweswater vegetation"),std::move(slots)});
+        models_.push_back({renderer->create_mesh(mesh,"Loweswater vegetation"),std::move(slots),{}});
     };
     add(tree(Oak),{bark,material({.63f,.85f,.56f},leaf)});
     add(tree(Birch),{material({1.46f,1.36f,1.26f},plant[1],false),material({1.1f,1.16f,.82f},leaf)});
     add(tree(Hazel),{bark,material({.88f,1.02f,.68f},leaf)});
     add(tree(Sapling),{bark,material({.71f,.98f,.83f},leaf)});
+    for (unsigned i=0;i<Boulder;++i)
+        models_[i].cut=renderer->create_mesh(tree(i,true),"Fallen crown and stem");
     add(groundcover(Boulder),{material({.88f,.92f,.89f},maps[6])});
     add(groundcover(Grass),{stem});
     add(groundcover(Gold),{material({.31f,.34f,.072f})});
@@ -394,16 +397,27 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
     auto draw = [&](const NatureSite& s, float limit) {
         Vec3 p = origin+s.local;
         if (dot(p,p) > limit*limit) return;
+        if (s.species==Boulder && !quarried.empty()) {
+            const auto world=offset+DVec3(s.local);
+            for (const auto& hole:quarried) if (length(hole-world)<.02) return;
+        }
+        if (s.species>Boulder && !patches.empty()) {
+            const auto world=offset+DVec3(s.local);
+            for (const auto& patch:patches) {
+                auto delta=world-patch.center;
+                if (dot(delta,delta)<patch.radius*patch.radius) return;
+            }
+        }
         if (s.key && sim && sim->state_of(s.key) != forge::play::TreeState::Standing) return;
         const auto& model = models_[s.species];
         const bool tree = s.species < Boulder;
         float dist = length(p);
-        float scale = s.scale*std::min(1.f,(limit-dist)/(.19f*limit));
+        float scale = s.scale*((s.key || s.fallen) ? 1.f : std::min(1.f,(limit-dist)/(.19f*limit)));
         if (scale < .025f) return;
         DrawInstance di;
-        di.mesh = model.mesh.get();
+        di.mesh = s.fallen?model.cut.get():model.mesh.get();
         di.extra[3] = s.species == Boulder ? -1.f : tree ? -2.f : -3.f;
-        if (sim && s.species!=Boulder) {
+        if (sim && s.species!=Boulder && !s.fallen) {
             // Phase stays anchored across streaming rings. Only living plants move.
             float phase=float((offset.x+s.local.x)*.213+(offset.z+s.local.z)*.097);
             float t=windTime*(tree?1.55f:2.45f);
@@ -419,7 +433,17 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
         di.cast_shadow = dist < (tree ? 113.f : 23.f);
         if (!di.visible && !di.cast_shadow) return;
         di.lod = tree ? unsigned(dist > 39.f) + unsigned(dist > 105.f) : 0;
-        Vec3 z = normalize(cross(radial(s.yaw),s.up)), x = cross(s.up,z);
+        Vec3 z{},x{};
+        if (s.fallen) {
+            // Transport the standing radial basis through the hinge rotation.
+            // Reprojecting it can spin the crown as the bole nears horizontal.
+            auto hinge=Quat{s.up.z,0,-s.up.x,1.f+s.up.y}.normalized();
+            x=hinge.rotate(radial(s.yaw));
+            z=cross(x,s.up);
+        } else {
+            z=normalize(cross(radial(s.yaw),s.up));
+            x=cross(s.up,z);
+        }
         for (int k = 0; k < 3; ++k) {
             di.rows[4*k] = x[k]*scale*s.girth;
             di.rows[4*k+1] = s.up[k]*scale;

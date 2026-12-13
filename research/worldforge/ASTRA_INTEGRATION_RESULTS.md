@@ -1,5 +1,7 @@
 # WorldForge visual integration | 12 December 2026
 
+The [13 December field trial and agent handoff](FIELD_TRIAL.md) supersedes the character, gear, map and travel notes below.
+
 Started from fcaecbb in the existing worldforge/main checkout. The launcher checkpoint is 6d70083 and the first runtime integration is 73429e5. The final runtime checkpoint 1fd4020 implements the inventory rule that Aaron confirmed during integration.
 
 ## Playing and reviewing
