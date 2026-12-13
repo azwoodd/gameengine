@@ -16,7 +16,9 @@ struct TestWorld : FieldWorld {
     std::vector<Trunk> trees;
     std::vector<Boulder> rocks;
     bool roof = false;
+    std::function<bool(double, double)> loaded = [](double, double) { return true; };
 
+    bool ready(double x, double z, double) const override { return loaded(x, z); }
     double ground(double x, double z) const override { return height(x, z); }
     Habitat habitat(double x, double z) const override { return cover(x, z); }
     std::vector<Trunk> trunks(double x, double z, double r) const override {

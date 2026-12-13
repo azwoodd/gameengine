@@ -76,8 +76,24 @@ Field::Field(const FieldConfig& config, const FieldWorld& world, const HeightSou
 // ---- small queries ----
 
 void Field::look_up_weather() {
-    weather_ = weather_at(cfg_.climate, cfg_.weather_seed, clock_at(cfg_.survival, body_.state().elapsed).absolute);
-    if (rain_) weather_.rain_pct = std::clamp(*rain_, 0, 100);
+    weather_ = sky_ ? *sky_ : weather_at(cfg_.climate, cfg_.weather_seed, clock_at(cfg_.survival, body_.state().elapsed).absolute);
+    weather_.rain_pct = std::clamp(weather_.rain_pct, 0, 100);
+}
+
+bool Field::set_hour(double hour) {
+    if (!std::isfinite(hour)) return false;
+    constexpr int64_t kDay = 86'400 * 60;  // in the sixtieths of a game second that `elapsed` counts
+    const double h = std::fmod(hour, 24.0);
+    Survival::State s = body_.state();
+    const int64_t now = (cfg_.survival.start_hour * 3600LL * 60 + s.elapsed) % kDay;
+    const int64_t ahead = ((std::llround((h < 0 ? h + 24 : h) * 3600 * 60) - now) % kDay + kDay) % kDay;
+    if (!ahead) return true;
+    s.elapsed += ahead;
+    std::string err;
+    if (!body_.restore(s, err)) return false;
+    dirty_ = true;
+    look_up_weather();
+    return true;
 }
 
 bool Field::lookup(uint64_t tile, NodeKind kind, uint32_t index, Node& out) const {
@@ -924,11 +940,18 @@ void Field::move_logs(std::vector<Report>& out) {
 
 // What lost its support comes down: a stem whose holder is gone, then members nothing holds up.
 void Field::check_supports(std::vector<Report>& out) {
+    if (supports_waiting_ && tick() % 60 == 0) supports_changed_ = true;
     if (!supports_changed_) return;
+    bool later = false;  // something stands where the world is still loading: look again in a second
     for (const auto& [id, was] : std::map<uint32_t, Log>(s_.logs)) {
         if (was.where != Where::Hung) continue;
         const DVec3 at = metres(was.a);
-        const auto near = world_.trunks(at.x, at.z, was.timber.length_mm * .001 + 2);
+        const double reach = was.timber.length_mm * .001 + 2;
+        if (!world_.ready(at.x, at.z, reach)) {
+            later = true;
+            continue;
+        }
+        const auto near = world_.trunks(at.x, at.z, reach);
         if (std::any_of(near.begin(), near.end(), [&](const Trunk& t) { return t.key == was.holder; })) continue;
         const Fall f = holder_gone(world_, stem_of(was), cfg_.rules.fall, hanging(was));
         Change c;
@@ -941,8 +964,25 @@ void Field::check_supports(std::vector<Report>& out) {
         out.push_back({0, Do::Freed, Phase::Note, Deny::None, l.where == Where::Hung ? "The hanging tree slipped and caught again" : "The hanging tree came down", {}, id});
     }
     std::vector<uint32_t> ids;
-    for (const Standing& s : analyse(world_, cfg_.rules.frame, frame()))
-        if (!s.stands) ids.push_back(s.id);
+    const std::vector<Standing> all = analyse(world_, cfg_.rules.frame, frame());
+    std::set<uint32_t> waiting;  // cannot be judged yet, nor can whatever they carry
+    for (const Standing& s : all) {
+        if (s.stands) continue;
+        const Member& m = s_.members.at(s.id);
+        const DVec3 mid = lerp3(metres(m.a), metres(m.b), .5);
+        if (!world_.ready(mid.x, mid.z, m.timber.length_mm * .0005 + 2)) waiting.insert(s.id);
+    }
+    for (bool more = !waiting.empty(); more;) {
+        more = false;
+        for (const Standing& s : all)
+            if (!s.stands && !waiting.count(s.id) && std::any_of(s.contacts.begin(), s.contacts.end(), [&](const Contact& c) {
+                    return c.on == Holds::Member && waiting.count((uint32_t)c.with);
+                }))
+                waiting.insert(s.id), more = true;
+    }
+    for (const Standing& s : all)
+        if (!s.stands && !waiting.count(s.id)) ids.push_back(s.id);
+    later |= !waiting.empty();
     if (!ids.empty()) {
         Change c;
         c.what = Do::Collapse;
@@ -955,7 +995,7 @@ void Field::check_supports(std::vector<Report>& out) {
         for (uint32_t id : ids) wake(id);
         out.push_back({0, Do::Collapse, Phase::Note, Deny::None, ids.size() == 1 ? "A piece of the frame came down" : std::to_string(ids.size()) + " pieces of the frame came down", {}, ids[0]});
     }
-    supports_changed_ = false;
+    supports_changed_ = false, supports_waiting_ = later;
 }
 
 void Field::step(const Walker& who, const std::vector<Order>& orders, std::vector<Report>& out) {

@@ -181,7 +181,11 @@ FT_TEST(field_hanging_tree_is_freed_in_every_way_and_survives_a_reload) {
         } else {  // saved while it hangs. The holder is gone when the game is opened again.
             CHECK_MSG(c.reload(err) && c.wood(r.made).where == Where::Hung, err);
             c.world.cut(900);
-            c.wait(2);
+            c.world.loaded = [](double, double) { return false; };  // its tile is not there yet, which is no reason to fall
+            c.wait(100);
+            CHECK(c.wood(r.made).where == Where::Hung);
+            c.world.loaded = [](double, double) { return true; };
+            c.wait(61);
         }
         for (const auto& [id, l] : c.field->state().logs) CHECK_MSG(l.where == Where::Ground, "way " << way);
         CHECK(c.field->last_fall() && c.field->last_fall()->end == FallEnd::Ground && !c.field->last_fall()->track.empty());
@@ -248,10 +252,22 @@ FT_TEST(field_building_takes_real_pieces_and_falls_without_its_supports) {
     c.world.tree(902, 6, 12, .2);
     c.world.tree(903, 6, 14, .2);
     DONE(build(beam.made, {6.3, 1.5, 11.8}, {0, 0, 1}));
+    c.world.tree(904, 8.5, 12.7, .2);
+    DONE(build(posts.made, {6.2, 1.6, 13}, {1, 0, 0}));  // and a piece from that rail to a third tree
     c.wait(60);
-    CHECK(c.field->state().members.size() == 2);
+    CHECK(c.field->state().members.size() == 3);
     std::string err;
-    CHECK_MSG(c.field->save() && c.reload(err) && c.field->state().members.size() == 2, err);
+    CHECK_MSG(c.field->save() && c.reload(err) && c.field->state().members.size() == 3, err);
+    const auto trees = c.world.trees;
+    c.world.trees.clear(), c.world.loaded = [](double, double) { return false; };  // the first steps run before the trees are loaded
+    c.wait(100);
+    CHECK(c.field->state().members.size() == 3);
+    c.world.trees = {trees.back()}, c.world.loaded = [](double x, double) { return x > 7; };  // only the far end is loaded
+    c.wait(100);
+    CHECK(c.field->state().members.size() == 3);
+    c.world.trees = trees, c.world.loaded = [](double, double) { return true; };
+    c.wait(61);
+    CHECK_MSG(c.field->state().members.size() == 3 && c.field->save() && c.reload(err), err);
     c.world.cut(903);  // felled while the field was not loaded: found on the first step
     c.wait(2);
     CHECK(c.field->state().members.size() == 1 && c.wood_balances() && c.field->fault().empty());

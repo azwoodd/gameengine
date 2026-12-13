@@ -89,6 +89,7 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_field_wildlife.cpp"
   "${WF_REPO}/tests/forge/test_field.cpp"
   "${WF_REPO}/tests/forge/test_field_wood.cpp"
+  "${WF_REPO}/tests/forge/test_field_example.cpp"
   "${WF_REPO}/tests/forge/test_field_store.cpp"
 )
 target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_systems forge_field_store forge_sqlite3)  # tests craft hostile save files

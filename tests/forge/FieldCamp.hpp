@@ -13,13 +13,19 @@
 
 namespace fieldfx {
 
-struct FlatGround final : HeightSource {
-    int32_t height_mm(const CubeInt&) const override { return 100'000; }
+// The terrain the places grow on: the same ground as TestWorld, 100 m up.
+struct CampGround final : HeightSource {
+    const TestWorld* world = nullptr;
+    const LocalFrame* landing = nullptr;
+    int32_t height_mm(const CubeInt& p) const override {
+        const DVec3 l = landing->to_local(lattice_ecef(p, 100));
+        return 100'000 + (int32_t)std::lround(world->height(l.x, l.z) * 1000);
+    }
 };
 
 struct Camp {
     TestWorld world;
-    FlatGround ground;
+    CampGround ground;
     FixtureIds ids{1'700'000'000'000ull, 60};
     FieldConfig cfg;
     std::unique_ptr<Field> field;
@@ -40,6 +46,7 @@ struct Camp {
             return world.cover(l.x, l.z);
         };
         cfg.rules = rules;
+        ground.world = &world, ground.landing = &cfg.landing;
         start();
     }
     Camp(const Camp&) = delete;

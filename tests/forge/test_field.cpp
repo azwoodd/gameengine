@@ -1,4 +1,5 @@
 // The field authority on gathering, crafting, fires, meals, rest and warmth, and its books and replay.
+#include <chrono>
 #include <set>
 
 #include "FieldCamp.hpp"
@@ -187,7 +188,8 @@ FT_TEST(field_tools_are_issued_once_and_all_reach_the_belt) {
 
 FT_TEST(field_fire_is_laid_lit_fed_and_relit_from_embers) {
     Camp c;
-    c.field->set_rain(0);
+    const Weather dry{}, pouring{Sky::Rain, 99, 100, 100};
+    c.field->set_sky(dry);
     DENIED(c.at(Do::BuildFire, {1, 0, 0}), Deny::Missing);
     c.give({{item::Stone, 8}, {item::Stick, 20}, {item::Tinder, 2}});
     DENIED(c.at(Do::BuildFire, {9, 0, 0}), Deny::TooFar);
@@ -201,10 +203,10 @@ FT_TEST(field_fire_is_laid_lit_fed_and_relit_from_embers) {
     Order cook;
     cook.what = Do::Cook, cook.target = ring.made, cook.recipe = 20;
     DENIED(c.act(cook), Deny::NotLit);
-    c.field->set_rain(100);
+    c.field->set_sky(pouring);
     c.wait(5000);
     DENIED(c.act(Do::Light, ring.made), Deny::TooWet);
-    c.field->set_rain(0);
+    c.field->set_sky(dry);
     c.wait(30'000);
     DONE(c.act(Do::Light, ring.made));
     CHECK(c.have(item::Tinder) == 1 && fire().lit);
@@ -255,6 +257,31 @@ FT_TEST(field_rest_stops_when_the_body_needs_something) {
     off.start();
     off.wait(8000);
     CHECK(off.field->view().warmth == 1);
+}
+
+// The live game lets the player choose the hour and the sky. The simulation has to live in the same ones.
+FT_TEST(field_chosen_hour_and_sky_are_the_ones_that_count) {
+    Camp c;
+    c.wait(10);
+    const int64_t tick = c.field->tick();
+    const auto before = c.field->state().body.level;
+    CHECK(c.field->set_hour(22.5) && c.field->view().body.clock.hour == 22 && c.field->view().body.clock.minute == 30);
+    const int64_t day = c.field->view().body.clock.day;
+    CHECK(c.field->set_hour(21) && c.field->view().body.clock.hour == 21 && c.field->view().body.clock.day == day + 1);  // forward only
+    CHECK(c.field->set_hour(21) && c.field->view().body.clock.day == day + 1 && !c.field->set_hour(NAN));
+    CHECK(c.field->tick() == tick && c.field->state().body.level == before && c.field->unsaved());
+    c.tick();
+    const int32_t mild = c.field->view().felt;
+    c.field->set_sky(Weather{Sky::Rain, 97, 72, -100});  // a snow preview
+    c.tick();
+    CHECK(c.field->view().rain_pct == 72 && c.field->view().body.weather.temperature == -100 && c.field->view().felt < mild - 50);
+    c.field->set_sky({});
+    c.tick();
+    CHECK(c.field->view().felt == mild);
+    std::string err;
+    CHECK(c.field->save());
+    const uint64_t h = c.field->hash();
+    CHECK_MSG(c.reload(err) && c.field->hash() == h && c.field->view().body.clock.hour == 21, err);
 }
 
 FT_TEST(field_meals_are_spent_once_and_a_half_eaten_one_is_not) {
@@ -321,6 +348,7 @@ FT_TEST(field_random_orders_keep_the_books_and_replay_exactly) {
         for (NodeRule& n : rules.forage.kind) n.pick_ticks = 2, n.regrow_ticks /= 50;
         rules.fire.build_ticks = rules.fire.light_ticks = 5;
         Camp c(rules);
+        if (seed % 2 == 0) c.world.height = [](double x, double z) { return 2.5 * std::sin(x / 8) * std::cos(z / 10); };  // logs roll here
         c.world.tree(900, 4, 3, .3);
         c.goods = {{item::FireDrill, 1}, {item::Vessel, 2}, {item::Cord, 40}, {item::Rope, 1}, {item::Tinder, 8}, {item::RawWater, 4}};
         c.start();
@@ -392,6 +420,45 @@ FT_TEST(field_random_orders_keep_the_books_and_replay_exactly) {
     for (Do k : kinds) list += std::string(" ") + std::to_string((int)k);
     CHECK_MSG(kinds.size() >= 24, "kinds of change seen:" << list);
     ft::measure("field.random.kinds", (double)kinds.size(), "kinds");
+}
+
+FT_TEST(field_step_is_cheap_enough_for_sixty_a_second) {
+    using Clock = std::chrono::steady_clock;
+    auto us = [](Clock::time_point from, double n) { return std::chrono::duration<double, std::micro>(Clock::now() - from).count() / n; };
+    Camp c;
+    c.world.height = [](double x, double z) { return 1.5 * std::sin(x / 9) * std::cos(z / 11); };
+    for (int i = 0; i < 80; ++i) c.world.tree(2000 + i, -40 + 7.3 * (i % 11), 8 + 4.1 * (i / 11));
+    c.goods = {{item::Stone, 8}, {item::Stick, 20}, {item::Tinder, 1}, {item::FireDrill, 1}, {item::Rope, 1}};
+    c.start();
+    const Report ring = c.at(Do::BuildFire, {1, 0, 0});
+    DONE(ring);
+    DONE(c.act(Do::Light, ring.made));
+    auto t = Clock::now();
+    c.wait(20'000);
+    ft::measure("field.step.idle_with_a_fire", us(t, 20'000), "us");
+    t = Clock::now();
+    for (int i = 0; i < 200; ++i) c.field->nearby(4);
+    ft::measure("field.nearby.4m", us(t, 200), "us");
+    t = Clock::now();
+    for (int i = 0; i < 1000; ++i) c.field->view();
+    ft::measure("field.view", us(t, 1000), "us");
+    StemFact s = c.stem(1, {0, 0, 3}, 160, 9000);
+    s.branches_cm3 = 0;
+    const Report log = c.adopt(s);
+    c.stand({0, 0, 4});
+    Order tie;
+    tie.what = Do::Tie, tie.target = log.made;
+    DONE(c.act(tie));
+    t = Clock::now();
+    int ticks = 0;
+    for (; ticks < 1200 && c.field->view().rope.tied; ++ticks) {
+        c.stand(c.who.feet + DVec3{-1.4 / 60 * c.field->view().pace, 0, 0});
+        c.who.exertion = Exertion::Walk;
+        c.tick();
+    }
+    const double drag = us(t, ticks);
+    ft::measure("field.step.dragging_a_log", drag, "us");
+    CHECK_MSG(ticks == 1200 && drag < 4000, drag);  // a quarter of a frame would already be far too much
 }
 
 FT_TEST(field_forged_and_damaged_changes_are_refused) {

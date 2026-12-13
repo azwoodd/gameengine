@@ -37,6 +37,9 @@ struct Boulder {  // a solid rock, as a sphere
 
 struct FieldWorld {
     virtual ~FieldWorld() = default;
+    // False while trees or rocks within `radius` are still being loaded. A support that is only missing
+    // because its tile is not there yet must not bring anything down, so nothing is judged until then.
+    virtual bool ready(double, double, double) const { return true; }
     virtual double ground(double x, double z) const = 0;
     virtual Habitat habitat(double x, double z) const = 0;
     // Everything whose centre lies within `radius` metres of (x, z) in plan. Any order.

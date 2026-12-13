@@ -53,6 +53,14 @@ FT_TEST(field_fall_lodges_in_a_stout_tree_and_slides_off_or_past_others) {
     const Fall again = fell_tree(w, s, {}, {0, .3, 0}, {1, 0, 0});
     CHECK(again.rest.axis.x == hung.rest.axis.x && again.held_at == hung.held_at);  // the same every time
 
+    TestWorld grove;  // a fall replayed after a reload meets the same trees, in whatever order they are listed
+    for (int i = 0; i < 12; ++i) grove.tree(50 + i, 3 + 1.9 * (i * 7 % 6), -4 + 2.3 * (i % 4), .035 + .002 * i);
+    const Fall one = fell_tree(grove, s, {}, {0, .3, 0}, {1, 0, .1});
+    std::reverse(grove.trees.begin(), grove.trees.end());
+    const Fall two = fell_tree(grove, s, {}, {0, .3, 0}, {1, 0, .1});
+    CHECK(one.end == two.end && one.holder == two.holder && one.brushed == two.brushed && length(one.rest.axis - two.rest.axis) == 0);
+    CHECK(one.track.size() == two.track.size() && !one.brushed.empty());
+
     TestWorld glance;
     glance.tree(8, 5, .5, .3);
     const Fall off = fell_tree(glance, s, {}, {0, .3, 0}, {1, 0, 0});

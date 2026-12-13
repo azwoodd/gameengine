@@ -134,8 +134,12 @@ public:
     void step(const Walker& who, const std::vector<Order>& orders, std::vector<Report>& out);
     // Runs until the job in hand ends, for resting. Returns the ticks that passed.
     int64_t fast_forward(const Walker& who, int64_t most, std::vector<Report>& out);
-    // The rain the sky shows, when it is not the simulated weather. Nothing: use the simulated weather.
-    void set_rain(std::optional<int32_t> pct) { rain_ = pct; }
+    // The weather on screen, when it is not the simulated one: fires, warmth and wet ground must follow what
+    // the player sees. Nothing: use the simulated weather.
+    void set_sky(std::optional<Weather> w) { sky_ = w; }
+    // Moves the clock forward to the next time it is this hour, 0 to 24. Only the time of day moves: nothing
+    // burns, cooks, grows back or gets hungry. False for a time that is not a number.
+    bool set_hour(double hour);
 
     // The forest's side. adopt() hands over a stem that is ready to be worked, once per tree, at any time
     // between steps: a job in hand goes on. Call support_changed() after
@@ -237,7 +241,7 @@ private:
     FieldState s_;                   // fires are live, everything else as last saved
     Survival body_;
     int32_t warmth_ = kFullWarmth;
-    std::optional<int32_t> rain_;
+    std::optional<Weather> sky_;
     Weather weather_;
     Walker who_;
     std::optional<Job> job_;
@@ -248,7 +252,7 @@ private:
     bool caught_ = false;
     std::optional<Fall> fall_;
     std::string fault_;
-    bool dirty_ = false, save_failed_ = false, supports_changed_ = true;
+    bool dirty_ = false, save_failed_ = false, supports_changed_ = true, supports_waiting_ = false;
     mutable std::map<uint64_t, TilePlaces> tiles_;
 };
 
