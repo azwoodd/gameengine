@@ -82,8 +82,11 @@ struct FieldRules {
     bool freight = false;  // Expedition: only short quarters fit, every structural piece must be liftable
     int32_t plank_mm = 22, plank_width_mm = 140;
     int32_t bundle_limit = 8;
+    int32_t knot_ticks = 60, lash_ticks = 30;
     double bundle_radius_m = 1.6;
-    double haul_brace = 3.8;  // short, slow heaves while braced
+    double haul_brace = 8.;           // game leverage during a slow, braced pull
+    double haul_pace_kg = 210.;       // above this load, shorten the stride further
+    double braced_pace = .48;
     double reach_m = 2.4;             // from the chest
     double pile_m = 1.2;              // dropped things join a pile this close
     int32_t wood_g_per_l = 800;       // all loose timber

@@ -179,7 +179,7 @@ LogBody Field::body_of(const Log& l) const {
     const bool round = l.timber.shape == Shape::Round;
     b.ra = round ? l.timber.a_mm * .0005 : l.timber.b_mm * .0005;
     b.rb = round ? l.timber.b_mm * .0005 : b.ra;
-    if ((l.timber.shape==Shape::HalfRound || l.timber.shape==Shape::QuarterRound)) b.ra=l.timber.a_mm*.00025,b.rb=l.timber.b_mm*.00025;
+    if (l.timber.shape==Shape::HalfRound || l.timber.shape==Shape::QuarterRound) b.ra=l.timber.a_mm*.00025,b.rb=l.timber.b_mm*.00025;
     b.mass_kg = log_g(l, cfg_.rules) * .001;
     b.limbed = l.branches_cm3 == 0;
     return b;
@@ -251,6 +251,8 @@ Field::Plan Field::plan(const Order& o) const {
     if (down) return no(Deny::Collapsed, "You have collapsed");
     if (shouldered() && o.what != Do::PutDown && o.what != Do::Place && o.what != Do::Untie) return no(Deny::HandsFull, "Put the log down first");
     if (o.count < 0 || o.count > 1000 || !std::isfinite(length(o.at) + length(o.dir))) return no(Deny::BadOrder, "That is not possible");
+    if (tied_ && cfg_.rules.freight && o.what!=Do::Untie && o.what!=Do::Tie)
+        return no(Deny::HandsFull,"Untie the rope first");
     if (tied_ && ((o.what==Do::Drop || o.what==Do::ReturnTool) && o.item==item::Rope))
         return no(Deny::HandsFull,"Untie the rope first");
     const int32_t want = std::max(1, o.count);
@@ -374,7 +376,12 @@ Field::Plan Field::plan(const Order& o) const {
             if (!afford({{item::Rope, 1}}, p)) return p;
             if (tied_) return no(Deny::NotNeeded, "Your rope is already tied");
             if (!still(it->first)) return no(Deny::Blocked,"Wait for the timber to stop moving");
-            if (o.count>1 && boards_for(o).empty()) return no(Deny::NothingThere,"Lay matching planks side by side first");
+            if (o.count>1) {
+                auto boards=boards_for(o);
+                if (boards.empty()) return no(Deny::NothingThere,"Lay matching planks side by side first");
+                p.ticks=r.lash_ticks*int(boards.size()+1);
+            } else if (covered(it->second)) return no(Deny::Blocked,"Take the top board or lash the stack");
+            if (r.freight) p.ticks+=r.knot_ticks;
             in_reach(metres(o.tip ? it->second.b : it->second.a), r.reach_m + .3, p);
             return p;
         }
@@ -521,6 +528,7 @@ void Field::plan_wood(const Order& o, Plan& p) const {
         if (l.where == Where::Hung) u = 0;  // only the butt can be reached
         if (!in_reach(lerp3(a, b, u), r.reach_m + l.timber.a_mm * .0005, p)) return;
         if (!still(l.id)) return no(Deny::Blocked, "Wait until it lies still");
+        if (covered(l)) return no(Deny::Blocked,"Take the board on top first");
     }
     if (o.what == Do::Saw) return plan_cut(o, l, p);
     if (l.where == Where::Hung && o.what != Do::Pull) return no(Deny::Blocked, "Get it down first");
@@ -552,7 +560,11 @@ void Field::plan_wood(const Order& o, Plan& p) const {
                 half.timber.id=new_id(o.request,half.id);
                 half.timber.shape=l.timber.shape==Shape::Round?Shape::HalfRound:Shape::QuarterRound;
                 half.timber.volume_cm3/=2;
-                lay(world_,half,a+side*(sign*(l.timber.a_mm*.0005+.045)),dir);
+                // Quarter centres sit inside the width previously occupied by
+                // each half. Splitting both sides must not put two at centre.
+                double offset=l.timber.a_mm*.0005+.045;
+                if (half.timber.shape==Shape::QuarterRound) offset*=.5;
+                lay(world_,half,a+side*(sign*offset),dir);
                 c.logs.push_back(half);
             }
             c.logs_gone={l.id};
@@ -758,6 +770,7 @@ void Field::plan_frame(const Order& o, Plan& p) const {
         if (l.where == Where::Hung) return no(Deny::Blocked, "Get it down first");
         if (l.branches_cm3) return no(Deny::NotLimbed, "Cut the branches off first");
         if (shouldered() && l.where != Where::Shoulder) return no(Deny::HandsFull, "Put the log down first");
+        if (r.freight && l.where==Where::Ground) return no(Deny::HandsFull,"Lift the piece first");
         if (l.where == Where::Ground && (!reach_piece(l.a, l.b) || !still(l.id))) {
             if (p.deny == Deny::None) no(Deny::Blocked, "Wait until it lies still");
             return;
@@ -865,6 +878,26 @@ void Field::stop(const std::string& why, std::vector<UseCommand>* meals, std::ve
     job_.reset();
 }
 
+void Field::tie(const Order& o) {
+    Loose& l = loose_[(uint32_t)o.target];
+    l.body = body_of(s_.logs.at((uint32_t)o.target));
+    l.boards=boards_for(o);
+    for (auto id:l.boards) {
+        loose_.erase(id);
+        auto q=body_of(s_.logs.at(id));
+        l.body.mass_kg+=q.mass_kg;
+        l.body.ra+=q.ra;
+        l.body.rb+=q.rb;
+        l.body.a.y+=q.ra;
+        l.body.b.y+=q.rb;
+    }
+    l.body.still_s = cfg_.rules.haul.rest_s;
+    l.rope = {};
+    l.rope.tied = true, l.rope.at = o.tip ? 1 : 0;
+    l.rope.length = std::clamp(o.mm[0] ? o.mm[0] * .001 : 3.0, 1.0, 9.0);
+    tied_ = (uint32_t)o.target;
+}
+
 void Field::begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Report>& out) {
     auto refuse = [&](Deny d, std::string t) { out.push_back({o.request, o.what, Phase::Refused, d, std::move(t), {}, 0}); };
     if (o.what == Do::Cancel) {
@@ -878,24 +911,8 @@ void Field::begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Re
     Plan p = plan(o);
     if (p.deny != Deny::None) return refuse(p.deny, p.text);
     seen_ = o.request;
-    if (o.what == Do::Tie) {
-        Loose& l = loose_[(uint32_t)o.target];
-        l.body = body_of(s_.logs.at((uint32_t)o.target));
-        l.boards=boards_for(o);
-        for (auto id:l.boards) {
-            loose_.erase(id);
-            auto q=body_of(s_.logs.at(id));
-            l.body.mass_kg+=q.mass_kg;
-            l.body.ra+=q.ra;
-            l.body.rb+=q.rb;
-            l.body.a.y+=q.ra;
-            l.body.b.y+=q.rb;
-        }
-        l.body.still_s = cfg_.rules.haul.rest_s;
-        l.rope = {};
-        l.rope.tied = true, l.rope.at = o.tip ? 1 : 0;
-        l.rope.length = std::clamp(o.mm[0] ? o.mm[0] * .001 : 3.0, 1.0, 9.0);
-        tied_ = (uint32_t)o.target;
+    if (o.what == Do::Tie && !p.ticks) {
+        tie(o);
     } else if (o.what == Do::Untie) {
         loose_[tied_].rope = {};
         tied_ = 0, pace_ = 1;
@@ -914,6 +931,14 @@ void Field::begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Re
 
 void Field::finish(std::vector<Report>& out) {
     Plan p = plan(job_->order);  // again, from what is there now
+    if (job_->order.what==Do::Tie && p.deny==Deny::None) {
+        // The line is transient. Only the settled timber poses enter the journal.
+        auto& o=job_->order;
+        tie(o);
+        out.push_back({o.request,Do::Tie,Phase::Done,Deny::None,"",{},tied_});
+        job_.reset();
+        return;
+    }
     const Survival::State before = body_.state();
     const int32_t warm = warmth_;
     std::string err;
@@ -979,6 +1004,16 @@ void Field::feel_cold() {
 
 // Lash only matching lengths within reach of the lead plank. One rigid
 // body carries their combined mass. Each plank keeps its own identity.
+bool Field::covered(const Log& l) const {
+    if (l.timber.shape!=Shape::Sawn || l.where!=Where::Ground) return false;
+    for (auto& [id,other]:s_.logs) {
+        if (id==l.id || other.where!=Where::Ground || other.timber.shape!=Shape::Sawn) continue;
+        auto da=metres(other.a)-metres(l.a),db=metres(other.b)-metres(l.b);
+        if (da.y>.001 && db.y>.001 && flat_length(da)<.003 && flat_length(db)<.003) return true;
+    }
+    return false;
+}
+
 std::vector<uint32_t> Field::boards_for(const Order& o) const {
     std::vector<uint32_t> v;
     const auto& lead=s_.logs.at((uint32_t)o.target);
@@ -1042,7 +1077,7 @@ void Field::move_logs(std::vector<Report>& out) {
         ++l.ticks;
         if (l.rope.tied) {
             pace_ = t.pace;
-            if (l.rope.tension_n>1) pace_*=std::min(1.,90./std::max(1.,l.body.mass_kg))*(who_.brace?.38:1.);
+            if (l.rope.tension_n>1) pace_*=std::min(1.,cfg_.rules.haul_pace_kg/std::max(1.,l.body.mass_kg))*(who_.brace?cfg_.rules.braced_pace:1.);
             caught_ = t.caught;
         }
         const bool rest = t.at_rest || (!l.rope.tied && l.ticks > 60 * 30);

@@ -367,3 +367,40 @@ FT_TEST(field_freight_quarters_and_ripping_a_half_log) {
     std::string err;
     CHECK_MSG(c.field->save() && c.reload(err) && c.wood_balances(),err);
 }
+
+FT_TEST(field_four_lengths_split_twice_give_sixteen_quarters) {
+    FieldRules rules;
+    rules.freight=true;
+    Camp c(rules);
+    c.tools();
+    auto start=c.adopt(c.stem(983,{0,0,0},320,11000));
+    DONE(start);
+    if (!start.made) return;
+    c.stand({0,0,1});
+    DONE(c.act(Do::Limb,start.made));
+    c.wait(180);
+    std::vector<uint32_t> sections{start.made};
+    for (int pass=0;pass<4;++pass) {
+        std::vector<uint32_t> next;
+        for (auto id:sections) {
+            auto l=c.wood(id);
+            c.stand(metres(l.a)+DVec3{0,0,1});
+            auto split=pass<2?c.cut(id,(l.timber.length_mm-rules.saw_kerf_mm)/2):c.act(Do::Halve,id);
+            DONE(split);
+            if (!split.made) return;
+            next.push_back(split.made);
+            next.push_back(split.made+1);
+            c.wait(120);
+            CHECK(c.wood_balances());
+        }
+        sections=next;
+    }
+    CHECK(c.field->state().logs.size()==16);
+    for (auto id:sections) {
+        CHECK(c.wood(id).timber.shape==Shape::QuarterRound);
+        c.stand(metres(c.wood(id).a)+DVec3{0,0,1});
+        DENIED(c.act(Do::PackLog,id),Deny::TooLong);
+    }
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err) && c.field->state().logs.size()==16 && c.wood_balances(),err);
+}

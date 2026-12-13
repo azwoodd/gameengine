@@ -220,6 +220,8 @@ private:
     void feel_cold();
     void move_logs(std::vector<Report>& out);
     void wake(uint32_t id);
+    void tie(const Order& o);
+    bool covered(const Log& l) const;
     std::vector<uint32_t> boards_for(const Order& o) const;
     std::vector<std::pair<uint32_t,LogBody>> unpack(uint32_t lead,const LogBody& b) const;
     bool settle(uint32_t id, const LogBody& b);
