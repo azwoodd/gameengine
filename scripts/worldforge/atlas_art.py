@@ -96,10 +96,10 @@ def preview(pair):
 
 
 @lru_cache(maxsize=2)
-def sphere_grid(r):
+def sphere_grid(r,zoom):
     y,x = np.mgrid[-r:r+1,-r:r+1].astype("f4")/r
     inside = x*x+y*y <= 1
-    x, y = x[inside], y[inside]
+    x, y = x[inside]/zoom, y[inside]/zoom
     z = np.sqrt(np.maximum(0,1-x*x-y*y))
     light = .50+.66*np.maximum(0,-x*.58-y*.50+z*.72)
     rim = (1-z)**3
@@ -110,6 +110,7 @@ def sphere_grid(r):
 class Artwork:
     def __init__(self, scale):
         self.scale = scale
+        self.labels = ()
         self.globe = np.asarray(Image.open(io.BytesIO(globe.texture())))
         self.dawn = Image.open(ART/"dawn.png").convert("RGB").resize((1440,810),Image.Resampling.LANCZOS)
         self.items = Image.open(ART/"items.png")
@@ -147,7 +148,7 @@ class Artwork:
             d.line((48+i*262,440,120+i*262,440),"#8f6b45")
         lettering(d,1057,171,"Selected location",24,PAPER,"georgia")
         d.line((1054,199,1396,199),"#866b4c")
-        lettering(d,720,693,"Drag to rotate     •     Click to drop a pin",17,PAPER,"seguisb","mm")
+        lettering(d,720,693,"Drag to rotate     •     Scroll to zoom     •     Click to pin",17,PAPER,"seguisb","mm")
 
     def icon(self, image, index, x, y, size):
         u,v = index%4,index//4
@@ -161,10 +162,10 @@ class Artwork:
             im = im.resize(tuple(round(v*self.scale) for v in im.size),Image.Resampling.LANCZOS)
         return ImageTk.PhotoImage(im)
 
-    def planet(self, centre, pair, dragging=False):
+    def planet(self, centre, pair, dragging=False, zoom=1):
         # Vector version of globe.inverse / texture_uv. Half resolution during drag.
         r = R//2 if dragging else R
-        inside, x, y, z, light, haze = sphere_grid(r)
+        inside, x, y, z, light, haze = sphere_grid(r, zoom)
         b = math.radians(centre[0])
         up = math.cos(b)*y+math.sin(b)*z
         out = math.cos(b)*z-math.sin(b)*y
@@ -173,10 +174,20 @@ class Artwork:
         u = ((lon+180)*(2048/360)).astype("i4")%2048
         v = np.clip((90-lat)*(1024/180),0,1023).astype("i4")
         raw = self.globe[v,u]
+        if zoom>1 and not dragging:
+            # Blend the four source texels with horizontal wrap at the date line.
+            fu=(lon+180)*(2048/360)-.5
+            fv=np.clip((90-lat)*(1024/180)-.5,0,1023)
+            l,t=np.floor(fu).astype("i4"),np.floor(fv).astype("i4")
+            dx,dy=(fu-l.astype("f4"))[:,None],(fv-t.astype("f4"))[:,None]
+            def row(j):
+                return self.globe[j,l%2048]*(1-dx)+self.globe[j,(l+1)%2048]*dx
+            raw=row(t)*(1-dy)+row(np.minimum(t+1,1023))*dy
         ocean = np.maximum(0,raw[:,2].astype("f4")-raw[:,0]-8).clip(0,35)/35
         rgb = raw*light+haze+ocean[:,None]*np.array([0,27,38],"f4")*light
-        grid = np.minimum(abs((lon+7.5)%15-7.5),abs((lat+7.5)%15-7.5))
-        rgb += np.maximum(0,1-grid*5)[:,None]*38
+        step=15 if zoom<3 else 5 if zoom<6 else 2
+        grid = np.minimum(abs((lon+step/2)%step-step/2),abs((lat+step/2)%step-step/2))
+        rgb += np.maximum(0,1-grid*5*zoom)[:,None]*38
         rgba = np.zeros((*inside.shape,4),"u1")
         rgba[inside,:3] = np.clip(rgb,0,255).astype("u1")
         rgba[inside,3] = 255
@@ -187,7 +198,31 @@ class Artwork:
         result.paste(im,(37,37))
         d = ImageDraw.Draw(result)
         d.ellipse((37,37,37+2*R,37+2*R),outline="#9cd8ff",width=2)
-        if pair and (spot := globe.project(*pair,*centre,*VIEW)):
+        if zoom!=1:
+            d.rounded_rectangle((R+6,2*R-11,R+68,2*R+22),radius=9,fill="#12171c",outline="#cf9e61")
+            lettering(d,R+37,2*R+4,f"{zoom:g}×",16,GOLD,"seguisb","mm")
+        if zoom>=2 and not dragging:
+            marked=globe.project(*pair,*centre,CX,CY,R*zoom) if pair else None
+            used=[]
+            for place in self.labels:
+                if abs(place.lat-centre[0])>math.degrees(math.asin(1/zoom)):
+                    continue
+                pos=globe.project(place.lat,place.lon,*centre,CX,CY,R*zoom)
+                if not pos or math.dist(pos,(CX,CY))>R-35:
+                    continue
+                if marked and abs(pos[0]-marked[0])<110 and abs(pos[1]-marked[1])<55:
+                    continue
+                if any(abs(pos[0]-x)<122 and abs(pos[1]-y)<46 for x,y in used):
+                    continue
+                if math.dist((abs(pos[0]-CX)+58,abs(pos[1]-CY)+22),(0,0))>=R:
+                    continue
+                used.append(pos)
+                x,y=pos[0]-CX+R+37,pos[1]-CY+R+37
+                d.ellipse((x-3,y-3,x+3,y+3),fill=PAPER,outline="#1f1610")
+                lettering(d,x,y-14,place.name,14,PAPER,"seguisb","mm",width=114)
+                if len(used)==13:
+                    break
+        if pair and (spot := globe.project(*pair,*centre,CX,CY,R*zoom)) and math.dist(spot,(CX,CY))<=R+25:
             layer = Image.new("RGB",(74,74))
             # Composite the reticle on the disc without masking the surrounding sky.
             px,py = (round(a-b+R) for a,b in zip(spot,(CX,CY)))

@@ -1,6 +1,7 @@
 """Desktop start screen. play_survival.cmd keeps this and the child engine in one guard job."""
 import datetime
 import json
+import math
 import os
 from pathlib import Path
 import queue
@@ -16,7 +17,7 @@ GAME = Path(__file__).resolve().parents[2]/"build/windows-runtime/engine/BobbinM
 WORLDS = earth.ROOT/"worlds"
 
 import globe
-from atlas_art import Artwork, CX, CY, R, VIEW, GOLD, PAPER, HOME
+from atlas_art import Artwork, CX, CY, R, GOLD, PAPER, HOME
 
 
 class Atlas:
@@ -30,9 +31,11 @@ class Atlas:
         c.pack()
         self.art = Artwork(scale)
         self.places = globe.load_places()
+        self.art.labels = sorted(self.places.places,key=lambda p:-p.population)
         self.background = c.create_image(0,0,anchor="nw")
         self.disc = c.create_image(round(CX*scale),round(CY*scale))
         self.centre = (35.,-19.)
+        self.zoom = 1
         self.drag = None
         self.place = self.pair = self.world = None
         self.result = queue.Queue()
@@ -67,6 +70,7 @@ class Atlas:
         c.bind("<B1-Motion>", self.rotate)
         c.bind("<ButtonRelease-1>", self.release)
         c.bind("<Motion>", self.cursor)
+        c.bind("<MouseWheel>", self.scroll)
         self.choose(*(self.recent or [HOME])[0])
         w.protocol("WM_DELETE_WINDOW", self.close)
 
@@ -81,7 +85,7 @@ class Atlas:
         self.canvas.itemconfigure("coordinates",state="hidden" if len(self.hits)>1 else "normal")
 
     def planet(self, dragging=False):
-        self.planet_image = self.art.planet(self.centre,self.pair,dragging)
+        self.planet_image = self.art.planet(self.centre,self.pair,dragging,self.zoom)
         self.canvas.itemconfigure(self.disc,image=self.planet_image)
 
     def target(self, e):
@@ -119,6 +123,31 @@ class Atlas:
         elif target:
             self.choose(*target)
 
+    def scroll(self,e):
+        if self.busy or self.drag or self.target(e)!="disc" or not e.delta:
+            return
+        levels=(1,1.5,2,3,4,6,8)
+        level=levels.index(self.zoom)+(1 if e.delta>0 else -1)
+        if not 0<=level<len(levels):
+            return
+        x,y=e.x/self.scale,e.y/self.scale
+        anchor=globe.inverse(x,y,*self.centre,CX,CY,R*self.zoom)
+        self.zoom=levels[level]
+        # Solve the orthographic projection for a new centre holding the cursor fixed.
+        # Near a pole zooming out may have no north-up solution. Keep the old centre.
+        if anchor:
+            lat,lon=anchor
+            east,north=(x-CX)/(R*self.zoom),(CY-y)/(R*self.zoom)
+            rad=math.radians(lat)
+            d=math.cos(rad)**2-east**2
+            if d>=0:
+                out=math.copysign(math.sqrt(d),math.cos(math.radians(lon-self.centre[1])))
+                depth=math.sqrt(max(0,1-east*east-north*north))
+                b=math.degrees(math.atan2(math.sin(rad),out)-math.atan2(north,depth))
+                if abs(b)<=90:
+                    self.centre=(b,globe.wrap(lon-math.degrees(math.atan2(east,out))))
+        self.planet()
+
     def rotate(self,e):
         if not self.drag or self.busy:
             return
@@ -127,7 +156,7 @@ class Atlas:
         if not self.moved and dx*dx+dy*dy<9:
             return
         self.moved = True
-        self.centre = (max(-90,min(90,lat+dy*.24)),globe.wrap(lon-dx*.24))
+        self.centre = (max(-90,min(90,lat+dy*.24/self.zoom)),globe.wrap(lon-dx*.24/self.zoom))
         self.planet(True)
 
     def release(self,e):
@@ -136,7 +165,7 @@ class Atlas:
             self.drag = None
             if self.moved:
                 self.planet()
-            elif pair := globe.inverse(e.x/self.scale,e.y/self.scale,*self.centre,*VIEW):
+            elif self.target(e)=="disc" and (pair := globe.inverse(e.x/self.scale,e.y/self.scale,*self.centre,CX,CY,R*self.zoom)):
                 self.choose(*pair, centre=False)
 
     def find(self,*_):
@@ -170,7 +199,7 @@ class Atlas:
             self.pair = self.point()
             if centre:
                 lat,lon = self.pair
-                self.centre = (lat*.68,globe.wrap(lon-16))
+                self.centre = (lat,lon) if self.zoom>1 else (lat*.68,globe.wrap(lon-16))
         except ValueError as ex:
             self.pair = None
             self.notice = str(ex)

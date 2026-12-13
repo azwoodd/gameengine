@@ -46,6 +46,20 @@ def check():
             assert dist <= 1
             click(410,400)
             assert atlas.pair == pin
+            # Zoom must keep both the cursor's geographic point and the camp ID.
+            cursor=SimpleNamespace(x=round(spot[0]*atlas.scale),y=round(spot[1]*atlas.scale),delta=120)
+            for _ in range(6):
+                atlas.scroll(cursor)
+                p=app.globe.project(*pin,*atlas.centre,*VIEW[:2],VIEW[2]*atlas.zoom)
+                assert math.dist(p,(cursor.x/atlas.scale,cursor.y/atlas.scale))<.01
+            assert atlas.zoom==8 and atlas.pair==pin
+            shot("zoom")
+            click(*p)
+            assert math.dist(pin,atlas.pair)<1e-8
+            cursor.delta=-120
+            for _ in range(6):
+                atlas.scroll(cursor)
+            assert atlas.zoom==1
             atlas.coords[0].set(f"{pin[0]:.7f}° N")
             atlas.coords[1].set(f"{-pin[1]:.7f}° W")
             assert app.earth.destination(app.WORLDS,*pin)==app.earth.destination(app.WORLDS,*atlas.point())
