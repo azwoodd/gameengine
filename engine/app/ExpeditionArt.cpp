@@ -254,6 +254,12 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     auto cylinder = [&](Vec3 a, Vec3 b, float rad, int mat) {
         draw(log,mat,Mat4::trs((a+b)*.5f,point(normalize(b-a)),1),{rad,length(b-a)*.5f,rad});
     };
+    if (streams) {
+        const auto& p=cam.position;
+        const float rows[12]={1,0,0,float(-p.x),0,1,0,float(-p.y),0,0,1,float(-p.z)};
+        const float extra[4]={float(p.x),float(p.z),0,-1};
+        r.submit_water(streams.get(),liquid.get(),rows,extra);
+    }
     namespace item=forge::play::item;
     for (const auto& t:places) {
         if (t.kind!=forge::play::TargetKind::Place && t.kind!=forge::play::TargetKind::Pile) continue;

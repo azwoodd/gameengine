@@ -79,7 +79,32 @@ const play::Recipe* Expedition::matchPattern() const {
     return nullptr;
 }
 
+std::vector<std::pair<std::string,Order>> Expedition::contextActions() const {
+    if (!focus) return {};
+    auto o=focus->order;
+    if (focus->kind==TargetKind::Fire) {
+        Order feed{Do::FeedFire};
+        feed.item=count(item::Firewood)?item::Firewood:count(item::Stick)?item::Stick:item::Bark;
+        feed.count=8;
+        feed.target=focus->id;
+        return {{o.what==Do::TakeFood?"Take food":o.what==Do::Light?"Light":"Feed one",o},{"Fuel x8",feed}};
+    }
+    if (focus->kind==TargetKind::Water) return {{"Fill",o}};
+    if (focus->kind==TargetKind::Place) return {{"Gather",o}};
+    return {};
+}
+
+void Expedition::aimMat(float dx,float dy) {
+    const int n=int(ingredients().size()+contextActions().size());
+    matX+=dx;
+    matY+=dy;
+    float r=std::hypot(matX,matY);
+    if (r>90) matX*=90/r,matY*=90/r;
+    if (r>24 && n) row=(int(std::round(n*std::atan2(matX,-matY)/(2*kPi)))+n)%n;
+}
+
 void Expedition::openMat() {
+    matX=matY=0;
     mat={};
     row=cell=0;
     recipeBook=false;
@@ -101,7 +126,8 @@ void Expedition::menuKey(int key) {
         return;
     }
     auto tray=ingredients();
-    int size=cookbook?int(tray.size()):int(pack.size());
+    auto context=contextActions();
+    int size=cookbook?int(tray.size()+context.size()):int(pack.size());
     const bool next=key==SDL_SCANCODE_DOWN || key==SDL_SCANCODE_S;
     const bool prev=key==SDL_SCANCODE_UP || key==SDL_SCANCODE_W;
     if (size) row=(std::clamp(row,0,size-1)+size+int(next)-int(prev))%size;
@@ -132,6 +158,11 @@ void Expedition::menuKey(int key) {
     if (key==SDL_SCANCODE_A) cell=(cell+8)%9;
     if (key==SDL_SCANCODE_D) cell=(cell+1)%9;
     if ((key==SDL_SCANCODE_E || key==SDL_SCANCODE_F) && size) {
+        if (row>=int(tray.size())) {
+            orders.push_back(context[row-tray.size()].second);
+            book=false;
+            return;
+        }
         const auto id=tray[row];
         auto left=count(id);
         for (auto s:mat) if (s.item==id) left-=s.count;
@@ -176,6 +207,23 @@ void Expedition::scan(bool cycle) {
     using K=TargetKind;
     places=session->nearby(30,256);
     auto near=session->nearby(session->rules().reach_m);
+    // nearby reports one patch of water. On steep banks the first radial
+    // sample may be behind a stone even when the adjacent shallows are clear.
+    for (auto& t:near) if (t.kind==K::Water && !t.preview.ok()) {
+        bool found=false;
+        for (double d=.45;d<=2.1 && !found;d+=.3) for (int k=0;k<20;++k) {
+            const double a=k*forge::kPi/10;
+            const auto p=play::on_ground(terrain,feet.x+d*std::sin(a),feet.z+d*std::cos(a));
+            if (terrain.habitat(p.x,p.z).water<play::kWaterEdge) continue;
+            auto o=t.order;
+            o.at=p;
+            auto pre=session->preview(o);
+            if (pre.deny==play::Deny::Blocked || pre.deny==play::Deny::TooFar) continue;
+            t.at=p,t.distance=d,t.order=o,t.preview=pre;
+            found=true;
+            break;
+        }
+    }
     auto best=near.end();
     double score=1e9;
     for (auto it=near.begin();it!=near.end();++it) {
@@ -284,6 +332,14 @@ void Expedition::guide() {
         if (forge::tile_from_key(key,t)) forage.emplace(key,play::tile_nodes(t,config,ground));
     }
 
+    if (difficulty=="Surveying" && terrain.ready(0,0,100)) {
+        auto available=[&](auto what) {return bool(findSource(what,{}));};
+        suppliesFound=int(nearestWater<boundary)+int(available(item::Berries)||available(item::Root))+
+            int(available(item::Stick))+int(available(item::Stone))+int(!terrain.trunks(0,0,100).empty());
+        difficulty=suppliesFound<5 || biome=="Ice" || biome=="Desert"?"Extreme":
+                   nearestWater>250 || sessionClimate.elevation_m>1400 || std::abs(latitude)>60?"Hard":"Gentle";
+        if (biome=="Ice" || biome=="Desert") difficulty+="   /   Emergency kit";
+    }
     const auto& fires=session->state().fires;
     play::ItemId want=0;
     auto need=[&](play::ItemId i,int n) {

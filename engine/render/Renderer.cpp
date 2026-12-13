@@ -1659,7 +1659,8 @@ void Renderer::end_frame() {
         cb->snow[0] = L.expedition ? L.snow.cover : 0.f;
         const unsigned markCount=std::min(32u,L.snow.count);
         cb->snow[1] = float(markCount);
-        cb->snow[2] = cb->snow[3] = 0;
+        cb->snow[2] = L.expedition ? L.snow.tint : 0.f;
+        cb->snow[3] = 0;
         for (unsigned i=0;i<markCount;++i) cb->snow_marks[i]=L.snow.marks[i];
         cb->params2[0] = L.ambient;
         cb->params2[1] = float(L.debug_view);

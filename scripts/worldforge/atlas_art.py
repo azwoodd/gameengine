@@ -262,6 +262,14 @@ class Artwork:
             lat,lon = pair
             coords = f"{abs(lat):.7f}° {'S' if lat<0 else 'N'}     {abs(lon):.7f}° {'W' if lon<0 else 'E'}"
             lettering(d,1058,302,coords,16,DIM,"seguisb")
+        # A preflight estimate only. The game replaces it with a count on loaded ground.
+        if pair:
+            u,v = globe.texture_uv(*pair)
+            red,green,blue = map(int,self.globe[min(1023,int(v*1024)),int(u*2048)%2048,:3])
+            light=(red+green+blue)/3
+            harsh = (light>150 and abs(red-blue)<35) or (light>92 and red-blue>48 and abs(lat)<48)
+            grade = "Gentle" if home else "Extreme" if harsh or abs(lat)>68 else "Hard"
+            lettering(d,1225,667,f"{grade}   ·   estimate before landing",16,GOLD,"seguisb","mm")
         local = preview(pair) if pair else None
         if local:
             im.paste(local,(1049,329))

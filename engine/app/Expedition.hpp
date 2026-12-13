@@ -143,6 +143,9 @@ private:
     unsigned goals=0;
     bool cookbook=false, recipeBook=false;
     int page=0,cell=0;
+    float matX=0,matY=0;
+    void aimMat(float dx,float dy);
+    std::vector<std::pair<std::string,forge::play::Order>> contextActions() const;
     std::array<forge::play::Stack,9> mat{};
     std::vector<forge::play::ItemId> ingredients() const;
     const forge::play::Recipe* matchPattern() const;
@@ -216,6 +219,17 @@ private:
     } terrain{*this};
     std::unique_ptr<forge::play::Field> session;
     forge::play::Climate sessionClimate;
+    double latitude=0;
+    uint64_t weatherSeed=0;
+    std::string biome,difficulty="Surveying";
+    std::string climateZone(double lat,double lon,int elev) const;
+    void drainage(const fs::path& dir,Renderer* r);
+    double streamMask(double x,double z) const;
+    std::map<int,int> streamBeds;
+    std::shared_ptr<GpuMesh> streams;
+    std::shared_ptr<GpuMaterial> liquid;
+    int suppliesFound=0;
+    double nearestWater=0;
     forge::play::FieldView view;
     forge::play::Snapshot status{};
     std::vector<forge::play::Order> orders;

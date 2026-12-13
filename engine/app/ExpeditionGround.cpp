@@ -1,5 +1,6 @@
 #include "app/Expedition.hpp"
-#include "forge/geo/Hash.hpp"
+#include <queue>
+#include <cstring>
 
 namespace bm {
 namespace play = forge::play;
@@ -47,7 +48,12 @@ double Expedition::GroundView::ground(double x,double z) const {
 
 play::Habitat Expedition::GroundView::habitat(double x,double z) const {
     const auto* h=trip.nature.field(x,z);
-    return {h[0]/255.,h[1]/255.,h[2]/255.,h[3]/255.};
+    play::Habitat result{h[0]/255.,h[1]/255.,h[2]/255.,std::max(h[3]/255.,trip.streamMask(x,z))};
+    if (trip.biome=="Ice") result.wood=0,result.rock=1,result.water=0;
+    if (trip.biome=="Desert") result.wood*=.32,result.beach=std::max(.68,result.beach);
+    if (trip.biome=="Tundra") result.wood*=.5;
+    if (trip.biome=="Tropical forest") result.wood=std::min(.85,.18+result.wood);
+    return result;
 }
 
 std::vector<play::Trunk> Expedition::GroundView::trunks(double x,double z,double radius) const {
@@ -118,5 +124,93 @@ TripJson Expedition::survey() const {
     }
     result["complete"]=terrain.ready(0,0,100);
     return result;
+}
+
+// Stable streams from the checked landing grid. Only the field samples this
+// overlay. The forest and its saved site keys always see the original mask.
+void Expedition::drainage(const fs::path& dir,Renderer* renderer) {
+    if (biome=="Ice") return;
+    constexpr int n=513,total=n*n;
+    auto raw=read_file(dir/"ground.i32",4*total);
+    require(raw.size()==4*total,"Incomplete drainage grid");
+    std::vector<int> mm(total),down(total,-1),area(total,1),order;
+    std::memcpy(mm.data(),raw.data(),raw.size());
+    std::vector<bool> seen(total);
+    using Cell=std::pair<int,int>;
+    std::priority_queue<Cell,std::vector<Cell>,std::greater<Cell>> q;
+    auto visit=[&](int i,int parent,int height) {
+        if (seen[i]) return;
+        seen[i]=true;
+        down[i]=parent;
+        q.emplace(std::max(height,mm[i]),i);
+    };
+    for (int k=0;k<n;++k) for (int i:{k,total-1-k,k*n,(k+1)*n-1}) visit(i,-1,mm[i]);
+    while (!q.empty()) {
+        auto [z,i]=q.top();
+        q.pop();
+        order.push_back(i);
+        for (int a=-1;a<=1;++a) for (int b=-1;b<=1;++b) {
+            int row=i/n+a,col=i%n+b;
+            if (row>=0 && row<n && col>=0 && col<n) visit(row*n+col,i,z);
+        }
+    }
+    for (auto k=order.rbegin();k!=order.rend();++k)
+        if (down[*k]>=0) area[down[*k]]+=area[*k];
+    auto at=[](int k){return forge::DVec3{(k%513-256)*8.,0,(k/513-256)*8.};};
+    auto height=[&](double x,double z) {
+        double u=x/8+256,v=z/8+256;
+        int col=int(u),row=int(v),k=row*n+col;
+        u-=col;v-=row;
+        return float(((1-u)*((1-v)*mm[k]+v*mm[k+n])+u*((1-v)*mm[k+1]+v*mm[k+n+1]))*.001
+                   -(x*x+z*z)/12742000.+.085);
+    };
+    MeshData mesh;
+    for (int i=0;i<total;++i) {
+        if (down[i]<0 || area[i]*64<(biome=="Desert"?2000000:250000)) continue;
+        auto a=at(i),b=at(down[i]);
+        if (play::flat_length(a)>boundary+240) continue;
+        if (play::flat_length(a)<boundary-1) waterSources.push_back(a);
+        streamBeds.emplace(i,down[i]);
+        if (!renderer) continue;
+        auto t=forge::normalize(b-a);
+        forge::DVec3 side{-t.z,0,t.x};
+        for (int s=0;s<=10;++s) {
+            auto mid=play::lerp3(a,b,s*.1)+t*(s==0?-.38:s==10?.38:0);
+            for (int j=-1;j<=1;++j) {
+                auto p=mid+side*(.9*j);
+                Vec3 v{float(p.x),height(p.x,p.z),float(p.z)};
+                mesh.vertices.push_back({v.x,v.y,v.z,0,1,0,1,0,0,1,j?.16f:.74f,0});
+                mesh.bounds.add(v);
+                mesh.radius=std::max(mesh.radius,length(v));
+                if (s && j>-1) {
+                    auto k=uint32_t(mesh.vertices.size()-1);
+                    mesh.indices.insert(mesh.indices.end(),{k-4,k-3,k,k-4,k,k-1});
+                }
+            }
+        }
+    }
+    if (!mesh.indices.empty()) {
+        mesh.material_slots={0};
+        mesh.lods.push_back({0,{{0,unsigned(mesh.indices.size())}}});
+        streams=renderer->create_mesh(mesh,"Headwater channels");
+        const float rgba[4]={.018f,.081f,.101f,.94f};
+        liquid=renderer->create_water_material(rgba);
+    }
+}
+
+double Expedition::streamMask(double x,double z) const {
+    if (streamBeds.empty()) return 0;
+    const int i=int(std::round(x/8))+256,j=int(std::round(z/8))+256;
+    double wet=0;
+    for (int a=j-1;a<=j+1;++a) for (int b=i-1;b<=i+1;++b) {
+        auto it=streamBeds.find(a*513+b);
+        if (it==streamBeds.end()) continue;
+        int k=it->second;
+        double u;
+        auto d=play::point_gap({x,0,z},{(b-256)*8.,0,(a-256)*8.},{(k%513-256)*8.,0,(k/513-256)*8.},u);
+        if (d<=.9) return 1;
+        if (d<2.9) wet=.13;
+    }
+    return wet;
 }
 } // namespace bm

@@ -107,7 +107,7 @@ struct PointLight {
 constexpr int kMaxPointLights = 32;
 
 struct SnowSurface {
-    float cover=0;
+    float cover=0,tint=0;
     unsigned count=0;
     Vec4 marks[32]{};   // world XZ, direction XZ (double length for rake passes)
 };

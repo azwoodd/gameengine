@@ -69,6 +69,9 @@ Field::Field(const FieldConfig& config, const FieldWorld& world, const HeightSou
     forage_ = {cfg_.world_seed, 1, cfg_.habitat, cfg_.rules.forage};
     std::string err;
     if (!check_recipes(recipes(), err)) throw std::invalid_argument(err);
+    for (auto [id,n]:config.starting_pack)
+        if (n<=0 || !add_to(s_.pack,{{id,n}})) throw std::invalid_argument("Invalid initial supplies");
+    if (fits(s_.pack,config.rules.pack)!=Fit::Yes) throw std::invalid_argument("Initial supplies exceed pack limits");
     s_.body = body_.state();
     look_up_weather();
 }

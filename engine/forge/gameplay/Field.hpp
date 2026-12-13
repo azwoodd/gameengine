@@ -24,6 +24,7 @@ struct FieldConfig {
     SurvivalRules survival;
     Climate climate;
     uint64_t weather_seed = 0;
+    Stock starting_pack;  // immutable initial stock, part of the landing rules identity
 };
 
 struct Walker {  // the person, once per tick

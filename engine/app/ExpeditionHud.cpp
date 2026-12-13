@@ -34,6 +34,41 @@ ImTextureRef id(const std::shared_ptr<GpuUiImage>& im) {
 }
 }
 
+std::string Expedition::climateZone(double lat,double lon,int elev) const {
+    constexpr auto atlas="D:/WorldForge/downloads/atlas/bluemarble-2048.png";
+    const double a=std::abs(lat);
+    if (region=="HOLME WOOD") return "Temperate forest";
+    int light=70,sand=15;
+    if (fs::exists(atlas)) {
+        auto data=read_file(atlas,1511379);
+        require(to_hex(sha256(data))=="ae6214b078ed0864c96f74bcb10ae3021f6eb116f8059797efe0fa9ea8b89d35","Globe texture mismatch");
+        int w,h,c;
+        std::unique_ptr<unsigned char,decltype(&stbi_image_free)> png(
+            stbi_load_from_memory(data.data(),int(data.size()),&w,&h,&c,3),stbi_image_free);
+        require(png && w==2048 && h==1024,"Globe decode failed");
+        std::vector<int> rgb[3];
+        const int x=int((lon+180)*w/360),y=int((90-lat)*h/180);
+        for (int j=-1;j<=1;++j) for (int i=-1;i<=1;++i) {
+            auto p=png.get()+3*((x+i+w)%w+std::clamp(y+j,0,h-1)*w);
+            if (p[2]>p[0]+20 && p[2]>p[1]+10) continue;
+            for (int k=0;k<3;++k) rgb[k].push_back(p[k]);
+        }
+        if (!rgb[0].empty()) {
+            for (auto& v:rgb) std::sort(v.begin(),v.end());
+            auto mid=rgb[0].size()/2;
+            light=(rgb[0][mid]+rgb[1][mid]+rgb[2][mid])/3;
+            sand=rgb[0][mid]-rgb[2][mid];
+        }
+    }
+    if ((light>150 && std::abs(sand)<35) || (a>74 && light>120)) return "Ice";
+    if (a>68 || elev>std::clamp(5200-a*75,0.,4000.)+250) return "Tundra";
+    if (light>92 && sand>48 && a<48) return "Desert";
+    if (light>80 && sand>30) return a>=24?"Grassland":"Savanna";
+    if (a<24) return light<50?"Tropical forest":"Savanna";
+    if (a>=50 && (a>=56 || lon>35 || lon< -60)) return "Boreal forest";
+    return light<75?"Temperate forest":"Grassland";
+}
+
 void Expedition::prepareHud(Renderer& r) {
     const auto data=read_file(fs::path(SDL_GetBasePath())/"expedition-items.png",2000000);
     require(to_hex(sha256(data))=="4ea8c257c2a556c7d28ea6816e53f3d4c3d5aa4e66e852f1cb727c63f0853685","Unexpected expedition icons");
@@ -80,7 +115,7 @@ void Expedition::prepareHud(Renderer& r) {
         land=lerp(land,Vec3{132,125,105},h[1]/255.f);
         land=lerp(land,Vec3{179,155,111},h[2]/255.f);
         if (std::abs(std::remainder(height[k],25.f))<.83f) shade*=.81f;
-        auto color=lerp(land*shade,Vec3{31,86,115},h[3]/255.f);
+        auto color=lerp(land*shade,Vec3{31,86,115},float(terrain.habitat((x-256)*8,(z-256)*8).water));
         for (int c=0;c<3;++c) im.data[k*4+c]=std::uint8_t(color[c]);
         im.data[k*4+3]=255;
     }
@@ -273,6 +308,7 @@ void Expedition::hud() const {
     label(mx,H-23,format("%s   /   %d m",region.c_str(),int(span)),15,paper);
 
     if (!book && !selection.open) {
+        label(28,84,biome+"    /    "+difficulty,17,paper,0);
         panel(24,98,470,task.empty()?81:113);
         label(43,119,format("FIRST NIGHT     %d / 6",int(std::popcount(goals))),16,gold,0);
         label(43,151,objective,18,paper,0);
@@ -341,8 +377,8 @@ void Expedition::hud() const {
         label(x,y+51,i<0?"Move mouse":selection.hover_ready?(toolsPage?"Release T":"Release Q"):"Out of stock",16,selection.hover_ready?gold:muted);
         circle(x+float(selection.pointer_x)*104,y+float(selection.pointer_y)*104,5,gold);
     } else if (book && cookbook) {
-        // One work surface, one optional facing page. No materials are spent on a preview.
-        const float x=W-760,y=115;
+        // Q keeps its silhouette. The outer ring changes with the pack and nearby station.
+        const float x=W-376,y=415;
         auto token=[&](play::ItemId id,float a,float b,float width) {
             using namespace forge::play;
             if (id==item::Stone || id==item::Flake) {
@@ -362,68 +398,77 @@ void Expedition::hud() const {
                 for (int j=0;j<4;++j) ring(a,b+(j-1.5f)*width*.066f,width*.23f,0xff74adde,2.5f);
             } else icon(artFor(id),a,b,width);
         };
-        panel(x,y,732,616);
-        label(x+28,y+40,"Handcraft",32,paper,0,true);
-        label(x+702,y+38,recipeBook?"B    Close book":"B    Recipe book",20,gold,1);
-        line(x+24,y+75,x+708,y+75,brass);
         auto tray=ingredients();
-        label(x+28,y+105,"FROM YOUR PACK",16,muted,0);
-        label(x+272,y+105,"LAY OUT THE MATERIALS",16,muted,0);
-        if (tray.empty()) label(x+28,y+158,"Gather with E first",18,muted,0);
-        for (int i=0;i<int(tray.size());++i) {
-            float v=y+157+42*i;
-            const auto id=tray[i];
-            int left=int(count(id));
-            for (auto stack:mat) if (stack.item==id) left-=int(stack.count);
-            if (row==i) fill(x+19,v-20,223,40,0x753677b0,4);
-            token(id,x+42,v,36);
-            label(x+68,v,play::find_item(id)->name,16,row==i?gold:paper,0);
-            label(x+231,v,std::to_string(left),16,left?paper:muted,1);
+        auto context=contextActions();
+        const int n=int(tray.size()+context.size());
+        circle(x,y,302,black);
+        circle(x,y,297,ink);
+        ring(x,y,301,brass,2);
+        ring(x,y,293,brass);
+        ring(x,y,181,brass,2);
+        auto arc=[&](float a,float radius) {return pt(x+std::sin(a)*radius,y-std::cos(a)*radius);};
+        if (!n) label(x,y-233,"E    Gather materials first",19,muted);
+        for (int i=0;i<n;++i) {
+            const float angle=i*2*kPi/n,half=kPi/n;
+            const bool selected=i==row;
+            if (selected) {
+                for (int j=0;j<64;++j) {
+                    float p=angle-half+j*half/32,q=p+half/32;
+                    d->AddQuadFilled(arc(p,183),arc(p,292),arc(q,292),arc(q,183),0x9624537a);
+                }
+                d->PathArcTo(pt(x,y),294*s,angle-half-kPi*.5f,angle+half-kPi*.5f,64);
+                d->PathStroke(gold,0,3*s);
+            }
+            d->AddLine(arc(angle-half,182),arc(angle-half,293),brass,s);
+            const float a=x+237*std::sin(angle),b=y-237*std::cos(angle);
+            if (i<int(tray.size())) {
+                const auto id=tray[i];
+                int left=int(count(id));
+                for (auto stack:mat) if (stack.item==id) left-=int(stack.count);
+                token(id,a,b-10,48);
+                label(a,b+25,format("%s  %d",play::find_item(id)->name,left),15,left?(selected?gold:paper):muted);
+            } else {
+                auto& action=context[i-tray.size()];
+                icon(action.second.what==play::Do::Fill?6:action.second.what==play::Do::Pick?artFor(focus->item):2,a,b-10,48);
+                label(a,b+25,action.first,16,selected?gold:green);
+            }
         }
+        label(x,y-146,focus && focus->kind==play::TargetKind::Fire?"AT THE FIRE":"HANDCRAFT",16,gold);
         for (int i=0;i<9;++i) {
-            float a=x+315+96*(i%3),b=y+180+96*(i/3);
-            panel(a-45,b-45,90,90,i==cell);
+            float a=x+72*(i%3-1),b=y+72*(i/3-1)-9;
+            panel(a-32,b-32,64,64,i==cell);
             if (!mat[i].item) continue;
-            token(mat[i].item,a,b-8,57);
-            label(a,b+29,play::find_item(mat[i].item)->name,13,paper);
-            if (mat[i].count>1) label(a+35,b-30,std::to_string(mat[i].count),15,gold,1);
+            token(mat[i].item,a,b-3,44);
+            label(a,b+21,play::find_item(mat[i].item)->name,11,paper);
+            if (mat[i].count>1) label(a+26,b-20,std::to_string(mat[i].count),14,gold,1);
         }
-        const auto* result=matchPattern();
-        line(x+559,y+276,x+580,y+276,brass,3);
-        d->AddTriangleFilled(pt(x+575,y+268),pt(x+586,y+276),pt(x+575,y+284),brass);
-        panel(x+594,y+224,105,105,result!=nullptr);
+        auto* result=matchPattern();
         if (result) {
-            auto output=result->out[0];
-            token(output.item,x+647,y+275,69);
-            label(x+646,y+349,play::find_item(output.item)->name,17,green);
-            label(x+682,y+313,format("x%d",int(output.count)),17,paper,1);
-            label(x+648,y+373,format("%.1f s",result->ticks/60.),16,muted);
-        } else label(x+647,y+276,"Result",17,muted);
-        label(x+489,y+458,craftNote.empty()?(result?std::string("Enter    ")+result->name:"Combine ingredients in any order"):craftNote,17,craftNote.empty()?green:red);
-        line(x+23,y+504,x+709,y+504,brass);
-        label(x+28,y+536,"Wheel or W / S    Select      E or LMB    Add      F    Stack      A / D    Move",17,paper,0);
-        label(x+28,y+578,"R or RMB    Undo      X    Clear      Enter    Make      I    Pack      Q    Close",17,muted,0);
+            const auto out=result->out.front();
+            label(x,y+119,format("%d  %s   /   %.1f s",int(out.count),play::find_item(out.item)->name,result->ticks/60.),17,green);
+            label(x,y+145,"Enter   Make",16,gold);
+        } else label(x,y+123,"B    Recipe book",18,paper);
+        if (!craftNote.empty()) label(x,y+327,craftNote,18,red);
+        label(x,y+355,"Mouse or wheel   Select      E / LMB   Add      R / RMB   Undo",16,paper);
+        label(x,y+383,"A D   Square     F   Stack     X   Clear     B   Book     Q   Close",16,muted);
         if (recipeBook) {
             const auto recipe=recipeList()[page];
             auto& r=*recipe.recipe;
             constexpr const char* groups[]={"Materials","Tools","Fire","Food","Care"};
-            float u=x-431;
-            panel(u,y,414,492);
-            label(u+25,y+38,format("%s      %02d / %02d",groups[int(r.group)],page+1,int(play::recipes().size())),17,muted,0);
-            label(u+207,y+93,r.name,28,paper,.5f,true);
+            const float u=x-697,v=y-151;
+            panel(u,v,373,302);
+            label(u+186,v+29,format("%s     %02d / %02d",groups[int(r.group)],page+1,int(play::recipes().size())),16,muted);
+            label(u+186,v+66,r.name,25,paper,.5f,true);
             for (int j=0;j<int(r.in.size());++j) {
-                auto part=r.in[j];
-                float b=y+155+j*55;
-                token(part.item,u+51,b,46);
-                label(u+89,b,play::find_item(part.item)->name,19,paper,0);
-                label(u+380,b,format("%d / %d",int(count(part.item)),int(part.count)),18,
-                    count(part.item)>=part.count?green:red,1);
+                const auto part=r.in[j];
+                float a=u+186+(j-(r.in.size()-1)*.5f)*113;
+                token(part.item,a,v+118,45);
+                label(a,v+149,play::find_item(part.item)->name,14,paper);
+                label(a,v+171,format("%d / %d",int(count(part.item)),int(part.count)),16,count(part.item)>=part.count?green:red);
             }
-            label(u+207,y+315,format("Makes %d  %s     /     %.1f s",int(r.out[0].count),play::find_item(r.out[0].item)->name,r.ticks/60.),17,paper);
-            label(u+207,y+350,recipe.preview.ok()?"Ready to make":recipe.preview.text,15,recipe.preview.ok()?green:red);
-            line(u+25,y+385,u+389,y+385,brass);
-            label(u+207,y+422,"Left / Right    Turn page",17,muted);
-            label(u+207,y+459,"C    Easy craft",21,recipe.preview.ok()?gold:muted);
+            label(u+186,v+207,recipe.preview.ok()?format("Makes %d  %s",int(r.out[0].count),play::find_item(r.out[0].item)->name):recipe.preview.text,15,recipe.preview.ok()?green:red);
+            line(u+20,v+230,u+353,v+230,brass);
+            label(u+186,v+264,"Left / Right    Page      C    Easy craft",17,gold);
         }
     } else if (book) {
         const float x=W-550,y=95;

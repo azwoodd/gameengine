@@ -382,6 +382,9 @@ float4 Shade(PSIn i, bool frontFace)
     float ao = ormSum.r;
     float rough = clamp(ormSum.g, 0.045, 1.0);
     if (g_CameraPos.w < 0.5 && i.Extra.w < -0.5) {
+        if (g_Snow.z==1) base.rgb *= float3(.79,1.08,.86);
+        if (g_Snow.z==2) base.rgb *= float3(1.36,.93,.66);
+        if (g_Snow.z==3) base.rgb *= float3(.78,.91,.89);
         float bank = saturate(sw.b);
         base.rgb *= lerp(float3(1.04,.83,.91),float3(.54,.51,.46),bank);
         rough = lerp(rough,.38,bank);
@@ -454,6 +457,11 @@ float4 Shade(PSIn i, bool frontFace)
         base.rgb *= (.83 + .39*wear + .42*fibre + .09*crease);
         rough = saturate(rough + fibre * .28);
         N = normalize(N + T * (.14*fibre) + B * (.11*crease));
+    }
+    if (i.Extra.w < -.5) {
+        if (g_Snow.z==1) base.rgb *= float3(.76,1.13,.84);
+        if (g_Snow.z==2) base.rgb *= float3(1.32,1.01,.64);
+        if (g_Snow.z==3) base.rgb *= float3(.72,.83,.81);
     }
     if (g_Snow.x > .001 && i.Extra.w < -.5) {
         float dust = smoothstep(.41,.87,N.y)*g_Snow.x;

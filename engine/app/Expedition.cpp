@@ -1,6 +1,7 @@
 #include "app/Expedition.hpp"
 #include "gameplay/Game.hpp"
 #include "forge/gameplay/MapView.hpp"
+#include "forge/geo/Hash.hpp"
 #include "gameplay/Character.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -33,8 +34,32 @@ play::Uuid Expedition::Ids::make(std::uint64_t, std::int64_t) {
 Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const forge::HeightSource& g,
                        forge::LocalFrame f, std::uint64_t seed, const fs::path& dir, const TripJson& doc)
     : physics(pw), nature(n), ground(g), frame(f), sim(rules(),{},ids) {
+    const bool home = doc.at("terrain").at("generator")=="terrain.baked";
+    boundary=home?800:1050;
+    const double lat=doc.at("pin")[0], lon=doc.at("pin")[1];
+    latitude=lat;
+    region=home?"HOLME WOOD":format("%.4f   %.4f",lat,lon);
+    biome=climateZone(lat,lon,int(groundY(0,0)));
+    if (!home) drainage(dir,r);
     play::FieldConfig config;
-    config.world_seed=config.weather_seed=seed;
+    config.world_seed=seed;
+    weatherSeed=config.weather_seed=forge::mix64(seed ^ forge::mix64(uint64_t(std::llround((lat+90)*1e7))) ^
+                                                   uint64_t(std::llround((lon+180)*1e7)));
+    auto& nodes=config.rules.forage.kind;
+    for (auto& rule:nodes) {
+        if (rule.item==play::item::Berries) rule.least=1,rule.most=2,rule.regrow_ticks=120*play::kGameHour;
+        if (rule.item==play::item::Root) rule.least=rule.most=1,rule.regrow_ticks=240*play::kGameHour;
+    }
+    if (!home) {
+        const double a=std::abs(lat),mean=28-.0085*std::pow(a,1.95),swing=.17*a;
+        for (int m=0;m<12;++m) config.climate.month_mean[m]=int(std::lround(10*(mean+swing*std::cos((m-6.5)*forge::kPi/6))));
+    }
+    if (biome=="Ice" || biome=="Desert") {
+        namespace item=play::item;
+        config.starting_pack={{item::Vessel,2},{item::CleanWater,6},{item::RoastRoot,5},{item::Root,2},
+            {item::Fibre,8},{item::Stick,18},{item::Firewood,3},{item::RawWater,2}};
+
+    }
     config.landing=frame;
     config.survival.start_hour=0;
     config.climate.elevation_m=std::clamp(int(groundY(0,0)),-500,9000);
@@ -47,17 +72,15 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
     session=std::make_unique<play::Field>(config,terrain,ground,ids);
     refreshPack();
     setHour(8);
-    const bool home = doc.at("terrain").at("generator")=="terrain.baked";
-    boundary = home ? 800 : 1050;
-    region = home ? "HOLME WOOD" : format("%.4f   %.4f",doc.at("pin")[0].get<double>(),doc.at("pin")[1].get<double>());
-    const double lat=doc.at("pin")[0], lon=doc.at("pin")[1];
     coldLanding=std::abs(lat)>=66 || groundY(0,0)>std::max(1450.,4750.-std::abs(lat)*56.);
     selectForecast(Auto);
     temperate=lat>=42 && lat<=60 && lon>=-10 && lon<=25 && groundY(0,0)<1850;
     bench={.82,groundY(.82,-1.8),-1.8};
     for (int z=-int(boundary);z<=boundary;z+=4) for (int x=-int(boundary);x<=boundary;x+=4)
-        if (x*x+z*z<(boundary-2)*(boundary-2) && terrain.habitat(x,z).water>=play::kWaterEdge)
+        if (x*x+z*z<(boundary-2)*(boundary-2) && nature.field(x,z)[3]>=91 && biome!="Ice")
             waterSources.push_back({double(x),0,double(z)});
+    nearestWater=1e9;
+    for (auto p:waterSources) nearestWater=std::min(nearestWater,play::flat_length(p));
     nature.sim = &sim;
     cfg.world_seed = seed;
     cfg.density = [this](auto foot) {
@@ -363,6 +386,10 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         }
     }
     if (pauseOpen) return;
+    if (book && cookbook && captured && e.type==SDL_EVENT_MOUSE_MOTION) {
+        aimMat(e.motion.xrel,e.motion.yrel);
+        return;
+    }
     if (book && captured && e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat) {
         menuKey(e.key.scancode);
         resume=!book;
@@ -370,6 +397,7 @@ void Expedition::event(const SDL_Event& e, bool captured) {
     }
     if (book && captured && cookbook && e.type==SDL_EVENT_MOUSE_BUTTON_DOWN) {
         menuKey(e.button.button==SDL_BUTTON_LEFT?SDL_SCANCODE_E:SDL_SCANCODE_R);
+        resume=!book;
         return;
     }
     if (book && captured && e.type==SDL_EVENT_MOUSE_WHEEL) {
@@ -517,7 +545,7 @@ void Expedition::needs(Game& game) {
 }
 
 play::Weather Expedition::sky() const {
-    auto w=play::weather_at(sessionClimate,cfg.world_seed,status.clock.absolute);
+    auto w=play::weather_at(sessionClimate,weatherSeed,status.clock.absolute);
     using S=play::Sky;
     switch (forecast) {
     case Sunny: return {S::Clear,5,0,w.temperature};
@@ -552,8 +580,26 @@ void Expedition::markSnow(DVec3 p,float yaw,bool rake) {
 
 void Expedition::atmosphere(Lighting& l) const {
     const auto weather=sky();
-    float cloud=weather.cloud_pct*.01f, rain=weather.rain_pct*.01f;
+    const double day=status.clock.day+120;
+    const float dec=float(.4091*std::sin(2*forge::kPi*(day-81)/365.2425));
+    const float lat=float(forge::deg2rad(latitude)),h=float(forge::deg2rad((status.clock.hours()-12)*15));
+    const float k=std::cos(dec)*std::cos(h);
+    Vec3 sun{-std::cos(dec)*std::sin(h),std::sin(lat)*std::sin(dec)+std::cos(lat)*k,
+             std::sin(lat)*k-std::cos(lat)*std::sin(dec)};
+    const float light=std::clamp((sun.y+.08f)/.25f,0.f,1.f);
+    l.sun_dir=sun.y>.02f?normalize(sun):normalize(Vec3{-sun.x,std::max(.35f,-sun.y),-sun.z});
+    l.sun_intensity=sun.y>.02f?2.5f*std::clamp(sun.y/.3f,.25f,1.f):.12f;
+    l.sun_color=sun.y>.02f?lerp(Vec3{1,.62f,.35f},Vec3{1,.95f,.88f},std::clamp(sun.y/.35f,0.f,1.f)):Vec3{.6f,.7f,1.f};
+    const bool humid=biome=="Tropical forest",dry=biome=="Desert" || biome=="Savanna" || biome=="Grassland";
+    l.sky_zenith=lerp(Vec3{.01f,.015f,.04f},Vec3{.22f,.42f,.78f},light);
+    l.sky_horizon=lerp(Vec3{.03f,.04f,.08f},humid?Vec3{.58f,.8f,.76f}:dry?Vec3{.91f,.73f,.5f}:Vec3{.66f,.74f,.86f},light);
+    l.ground=lerp(Vec3{.02f,.02f,.025f},dry?Vec3{.42f,.24f,.12f}:Vec3{.28f,.26f,.23f},light);
+    l.ambient=.3f+.5f*light;
+    l.exposure=.85f+(1-light)*1.5f;
+    l.lights_on=1-light;
     l.snow=snow;
+    l.snow.tint=humid?1:dry?2:biome=="Boreal forest"?3:0;
+    float cloud=weather.cloud_pct*.01f, rain=weather.rain_pct*.01f;
     l.expedition=true;
     for (const auto& [_,f]:session->state().fires) if ((f.lit || f.embers) && l.lights.size()<kMaxPointLights) {
         auto p=asLocal(metres(f.at));
@@ -567,6 +613,7 @@ void Expedition::atmosphere(Lighting& l) const {
     l.sun_intensity*=1-.48f*cloud-.23f*rain;
     l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.55f*cloud);
     l.fog_density=.00112f+.00089f*cloud+.0025f*rain+(weather.sky==play::Sky::Fog ? .013f : snowing() ? .004f : 0.f);
+    if (humid) l.fog_density+=.0019f;
     l.volumetric_clouds = weather.cloud_pct>12;
     if (cloud>.75f) {
         l.sky_horizon=lerp(l.sky_horizon,Vec3{.39f,.44f,.49f},(1-l.lights_on)*.59f);
@@ -746,7 +793,8 @@ TripJson Expedition::report() const {
     }
     TripJson pack=TripJson::object();
     for (auto [id,n]:session->state().pack) pack[play::find_item(id)->name]=n;
-    return {{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
+    return {{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
+            {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
             {"members",frameWood.size()},{"stones",stones},{"stumps_removed",removedStumps.size()},
@@ -775,7 +823,7 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         auto tray=ingredients();
         ok=book && cookbook && std::find(tray.begin(),tray.end(),id)!=tray.end();
         if (ok) {
-            for (size_t i=0;i<tray.size() && tray[row]!=id;++i) menuKey(SDL_SCANCODE_DOWN);
+            for (int i=0;i<12 && (row>=int(tray.size()) || tray[row]!=id);++i) menuKey(SDL_SCANCODE_DOWN);
             menuKey(SDL_SCANCODE_E);
         }
     } else if (op.starts_with("key ")) {
