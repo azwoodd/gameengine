@@ -311,7 +311,9 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
         auto tex=id==Bark ? nature.timber : id==Grain||id==Sapwood||id==Beam ? joinery[0] :
                  id==Slate ? joinery[1] : id==Cut ? joinery[2] : nullptr;
         mats.push_back(r.create_material(m,tex,nullptr,nullptr));
-        slots.push_back({mats.back().get()});
+        // Renderer::submit retains the slot vector through the shadow and colour passes.
+        // A preview paints bark, exposed grain and end grain the same colour.
+        slots.emplace_back(id==Valid || id==Invalid ? 3 : 1,mats.back().get());
         traveller->materials.push_back(mats.back().get());
     }
     woodSlots={mats[Bark].get(),mats[Grain].get(),mats[Cut].get()};
@@ -354,7 +356,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             di.rows[4*j+k] = m.m[k][j]*(k==3 ? 1.f : size[k]);
         r.submit(di);
     };
-    auto place = [&](const GpuMesh* mesh,const std::vector<const GpuMaterial*>& materials,const Mat4& m,float reach) {
+    auto place = [&](const GpuMesh* mesh,auto& materials,const Mat4& m,float reach) {
         DrawInstance di;
         di.mesh=mesh;
         di.materials=&materials;
@@ -637,8 +639,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         } else {
             const auto* piece=bole(r,id,t);
             auto m=Mat4::trs((a+b)*.5f,q,1);
-            if (paint<0) place(piece,woodSlots,m,len*.5f+ra);
-            else place(piece,std::vector<const GpuMaterial*>(3,slots[paint][0]),m,len*.5f+ra);
+            place(piece,paint<0?woodSlots:slots[paint],m,len*.5f+ra);
         }
         // Sheets along the timber, turned about its axis, for splits and boards. `from` and `to` are across
         // the sheet, in radii.

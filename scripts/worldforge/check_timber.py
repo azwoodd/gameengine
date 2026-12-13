@@ -31,6 +31,21 @@ def exercise(out, view):
         def travel(first,second):
             a,b=first["wood"][0],second["wood"][0]
             return math.dist(a[3:],b[3:])
+        if view=="preview":
+            # Exercise the deferred draw, including the multi-material mesh of a
+            # round log. A headless post built from a board misses this path.
+            prep=steps[:8]+[(13.2,"slot 1"),(13.8,"hold"),(18,"release"),(18.3,"view"),
+                (18.6,"slot 2"),(19,"wood 12000 end"),(20,"cut 500"),(20.4,"hold"),(27.4,"release")]
+            cut=play("round",prep,30)
+            assert any(p[2]==500 for p in cut["wood"])
+            preview=play("preview",[(3,"ready"),(3.2,"slot 0"),(4,"wood 500"),(5,"key e"),
+                (6.2,"key b"),(6.8,"ready"),(7,"key r"),(7.5,"ready"),(8,"key b"),
+                (8.5,"ready"),(9,"key b"),(9.5,"key r"),(10,"ready")],11,True)
+            states=observations("preview")
+            assert preview["preview"] and preview["shoulder"] and not preview["horizontal"]
+            assert any(s["preview"] and s["horizontal"] for s in states)
+            assert any(not s["preview"] and s["shoulder"] for s in states if s["horizontal"])
+            return
         if view=="rope":
             result=play("rope", steps+[(14.5,"view"),(15,"hold")],18,True,(15,18))
             assert result["rope"] and result["first_person"]
@@ -314,6 +329,6 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground","preview"])
     a=p.parse_args()
     exercise(a.out,a.view)
