@@ -50,7 +50,7 @@ def probe(root):
     print("planted",run(clean,"planted",168,168,2,"prefix bytes"))
     print("wrong world",run(clean,"wrong",168,168,2,"identity"))
     for case,statement in {
-        "version":"UPDATE camp SET version=2",
+        "version":"UPDATE camp SET version=9",
         "missing":"DELETE FROM ops WHERE seq=7",
         "tail":"DELETE FROM ops WHERE seq=168",
         "payload":"UPDATE ops SET payload=X'80' WHERE seq=8",

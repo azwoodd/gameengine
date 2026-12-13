@@ -97,13 +97,7 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
         walls.push_back({{s*1.5f,1.1f,0},{.075f,1.1f,1.5f}});
         walls.push_back({{s*1.06f,1.1f,1.5f},{.48f,1.1f,.075f}});
     }
-    store.open(dir/"saves"/"camp-v1.sqlite",doc.dump(),[this](const auto& op){replay(op);});
-    std::vector<Tree> restored;
-    std::vector<play::Actor> owners;
-    for (const auto& [_,tree] : sim.records()) restored.push_back(tree);
-    for (const auto& [_,actor] : sim.actors()) owners.push_back(actor);
-    std::string error;
-    if (!sim.load(restored,owners,error)) throw DataError("camp restore: "+error);
+    openVisit(dir/"saves",doc.dump());
     if (r) { art(*r,dir); prepareHud(*r); }
     std::vector<Hut> loaded;
     loaded.swap(huts);
@@ -114,6 +108,86 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
         auto& c = sim.site(op.site)->cand.tuple;
         return store.enqueue({{"tree",TripJson::binary(play::encode_op(op))},{"tile",c.tile_key},{"index",c.site_index}});
     });
+}
+
+void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
+    const auto file=saves/"camp-v2.sqlite", legacy=saves/"camp-v1.sqlite";
+    auto load=[&](const TripJson& op) {
+        if (!op.contains("field")) { replay(op); return; }
+        require(op.size()==1,"Mixed field and camp record");
+        auto& data=op.at("field").get_binary();
+        play::Change change;
+        std::string error;
+        require(play::decode_change(data.data(),data.size(),frame,change),"Invalid field record");
+        if (!session->replay(change,error)) throw DataError("Cannot replay field history: "+error);
+        restoredField=true;
+        markGoals(change.what,change.pack,session->view().body.clock.day);
+    };
+    const auto rules=identity+"/"+biome;
+    if (!fs::exists(file) && fs::exists(legacy)) {
+        // The legacy connection stays read-only with its snapshot held through publication.
+        // The scratch database must close before Windows can rename it.
+        const auto temp=saves/("upgrade-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".sqlite");
+        require(!fs::exists(temp),"Camp upgrade already in progress");
+        CampStore source;
+        auto summary=[&] {
+            TripJson all=TripJson::array();
+            for (auto& h:huts) all.push_back({h.p.x,h.p.y,h.p.z,h.turn});
+            return TripJson::array({sim.state_hash(),stock(),milled,all,now});
+        };
+        auto reset=[&] {
+            std::string error;
+            require(sim.load({},{},error),"Cannot reset upgrade replay");
+            huts.clear();
+            now=milled=0;
+        };
+        {
+            CampStore copy;
+            copy.open(temp,rules,[](const auto&){throw DataError("Upgrade target in use");});
+            source.open(legacy,identity,[&](const auto& op) {
+                require(!op.contains("field"),"Unexpected legacy record");
+                replay(op);
+                if (!copy.enqueue(op)) require(copy.flush() && copy.enqueue(op),"Upgrade queue failed");
+            },true);
+            require(copy.flush(),"Camp upgrade was not written");
+        }
+        validateReplay();
+        const auto before=summary();
+        reset();
+        {
+            CampStore verified;
+            verified.open(temp,rules,load,false,true);
+            validateReplay();
+            require(before==summary(),"Trees, wood or shelters changed during upgrade");
+        }
+        reset();
+        require(!fs::exists(file),"Another visit created this camp");
+        fs::rename(temp,file);
+    }
+    store.open(file,rules,load);
+    validateReplay();
+    view=session->view();
+    status=view.body;
+    refreshPack();
+    session->set_commit([this](const play::Change& change) {
+        return store.enqueue({{"field",TripJson::binary(play::encode_change(change,frame))}});
+    });
+    visitOpen=true;
+}
+
+bool Expedition::finishVisit() {
+    if (!visitOpen) return true;
+    if (store.failed || (session->unsaved() && !session->save() && (!store.flush() || !session->save()))) return false;
+    return store.flush();
+}
+
+void Expedition::validateReplay() {
+    std::vector<Tree> restored;
+    std::vector<play::Actor> owners;
+    for (const auto& [_,tree] : sim.records()) restored.push_back(tree);
+    for (const auto& [_,actor] : sim.actors()) owners.push_back(actor);
+    std::string error;
+    if (!sim.load(restored,owners,error)) throw DataError("camp restore: "+error);
 }
 
 Expedition::~Expedition() {
@@ -420,6 +494,7 @@ void Expedition::event(const SDL_Event& e, bool captured) {
 
 void Expedition::input(InputState& in, bool captured, bool scripted) {
     if (pauseOpen || resume) {
+        if (pauseOpen && session->unsaved() && !store.failed && !store.pending()) session->save();
         // Flush pending wheel edges and consume the key that resumed play.
         in={};
         play::WheelInput idle{};
@@ -793,7 +868,7 @@ TripJson Expedition::report() const {
     }
     TripJson pack=TripJson::object();
     for (auto [id,n]:session->state().pack) pack[play::find_item(id)->name]=n;
-    return {{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
+    return {{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
             {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},

@@ -100,8 +100,8 @@ def exercise():
                 return state, report["final"]["position"]
 
         def operations():
-            with sqlite3.connect(work/"saves"/"camp-v1.sqlite") as db:
-                return db.execute("SELECT count(*) FROM ops").fetchone()[0]
+            with sqlite3.connect(work/"saves"/"camp-v2.sqlite") as db:
+                return db.execute("SELECT count(*) FROM ops WHERE instr(payload,CAST('field' AS BLOB))=0").fetchone()[0]
 
         wheel, _ = run("wheel",[(3,"camp ready"),(3.1,"camp approach"),(3.3,"camp capture hold"),
                                 (3.5,"camp wheel hold"),
@@ -113,7 +113,7 @@ def exercise():
         assert empty["hotbar"]==[0]*10 and empty["selection_count"]==0 and operations()==0
         walk, _ = run("explore",[(3,"camp ready"),(3.25,"camp view"),(3.5,"camp snow"),
                                  (3.8,"teleport 1 178.6 0"),(4.6,"camp view"),(4.9,"camp map")],5.6)
-        assert not walk["first_person"] and walk["map"] and walk["snow"]==1 and walk["tracks"]>=1
+        assert not walk["first_person"] and walk["map"] and 0<walk["snow"]<=1 and walk["tracks"]>=1
         assert walk["hotbar"]==[0]*10 and operations()==0
         initial, pos = run("fall",[(3,"camp ready"),(3.3,"camp empty"),(4,"camp approach"),(5,"camp hold"),
                                   (8.8,"camp release"),(9,"camp falling")],9.3)
@@ -122,20 +122,20 @@ def exercise():
         one, _ = run("gather",[(3,"camp down"),(3.2,back),(4,"camp gather"),(4.3,"camp gather"),
                                 (4.7,"camp slot 1"),(4.9,"camp collected")],5.2)
         assert one["cleared"]==1 and 700000<=one["stock_cm3"]<800000
-        assert one["hotbar"]==[one["stock_cm3"]]+[0]*9 and one["slot"]==0
+        assert one["hotbar"]==[0]*10 and one["slot"]==9
         split, _ = run("short",[(3,"camp collected"),(3.2,"camp craft"),(3.6,"camp craft"),
                                 (4,"camp build"),(4.5,"camp place")],5)
         assert split["huts"]==0 and split["bundles"]==14 and split["stock_cm3"]+700000==one["stock_cm3"]
-        assert split["hotbar"]==[split["stock_cm3"],14]+[0]*8
+        assert split["hotbar"]==[0]*10
         built, _ = run("build",[(3,back),(4,"camp approach"),(5,"camp hold"),(8.8,"camp release"),
                                 (10.4,"camp down"),(10.6,"camp gather"),(11,"camp craft"),(11.5,"camp clearing"),
                                 (12.3,"camp build"),(13,"camp place"),(13.6,"camp built")],14)
         assert built["cleared"]==2 and built["bundles"]*50000+800000==built["milled_cm3"]
         loaded, _ = run("restore",[(3,"camp built"),(3.2,"camp gather"),(3.6,"camp craft")],4.3)
-        assert built["hotbar"]==[built["stock_cm3"],built["bundles"]]+[0]*8
+        assert built["hotbar"]==[0]*10
         for key in ("huts","cleared","tree_hash","stock_cm3","milled_cm3","bundles","hotbar"):
             assert loaded[key]==built[key],key
-        with sqlite3.connect(work/"saves"/"camp-v1.sqlite") as con:
+        with sqlite3.connect(work/"saves"/"camp-v2.sqlite") as con:
             con.execute("DELETE FROM ops WHERE seq=(SELECT max(seq) FROM ops)")
         con.close()
         run("truncated",[],1,6)

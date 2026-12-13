@@ -79,24 +79,30 @@ CampStore::~CampStore() {
     if (db) sqlite3_close(db);
 }
 
-void CampStore::open(const fs::path& file, const std::string& world, std::function<void(const TripJson&)> replay) {
+void CampStore::open(const fs::path& file, const std::string& world, std::function<void(const TripJson&)> replay,
+                     bool legacyRead,bool verifyOnly) {
     const bool fresh = !fs::exists(file);
-    require(sqlite3_open_v2(file.string().c_str(),&db,SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE|SQLITE_OPEN_NOFOLLOW,nullptr)==SQLITE_OK,
+    const bool readOnly=legacyRead || verifyOnly;
+    require(!fresh || !readOnly,"Missing camp during verification");
+    const int access=readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE|SQLITE_OPEN_CREATE;
+    require(sqlite3_open_v2(file.string().c_str(),&db,access|SQLITE_OPEN_NOFOLLOW,nullptr)==SQLITE_OK,
             "Cannot open camp");
     sqlite3_db_config(db,SQLITE_DBCONFIG_DEFENSIVE,1,nullptr);
     sqlite3_limit(db,SQLITE_LIMIT_LENGTH,262144);
-    run(db,"PRAGMA trusted_schema=OFF; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE");
-    const std::string identity = "camp-v1/trees-1/recipe-1/"+world;
+    if (readOnly) run(db,"PRAGMA trusted_schema=OFF; PRAGMA query_only=ON; BEGIN");
+    else run(db,"PRAGMA trusted_schema=OFF; PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=FULL; BEGIN EXCLUSIVE");
+    const std::string identity=legacyRead?"camp-v1/trees-1/recipe-1/"+world:
+        "camp-v2/trees-1/recipe-1/field-1/food-120-240/drain-250000-2000000/biome-1/"+world;
     chain = next(identity,{});
     if (fresh) {
         run(db,"CREATE TABLE camp(version INTEGER,identity TEXT,head INTEGER,hash TEXT);"
                "CREATE TABLE ops(seq INTEGER PRIMARY KEY,payload BLOB NOT NULL,hash TEXT NOT NULL)");
-        run(db,("INSERT INTO camp VALUES(1,'"+chain+"',0,'"+chain+"')").c_str());
+        run(db,("INSERT INTO camp VALUES(2,'"+chain+"',0,'"+chain+"')").c_str());
     }
     require(scalar(db,"PRAGMA quick_check")=="ok" &&
             scalar(db,"SELECT count(*) FROM sqlite_schema WHERE type<>'table' OR name NOT IN ('ops','camp')")=="0" &&
             scalar(db,"SELECT count(*) FROM camp")=="1" &&
-            scalar(db,"SELECT identity FROM camp WHERE version=1")==chain,"camp version, identity or integrity mismatch");
+            scalar(db,legacyRead?"SELECT identity FROM camp WHERE version=1":"SELECT identity FROM camp WHERE version=2")==chain,"camp version, identity or integrity mismatch");
     {
         Stmt q(db,"SELECT seq,payload,hash FROM ops ORDER BY seq");
         int rc;
@@ -113,12 +119,17 @@ void CampStore::open(const fs::path& file, const std::string& world, std::functi
                 scalar(db,"SELECT hash FROM camp")==chain,"camp history truncated");
     }
     run(db,"COMMIT");
-    thread = std::thread([this]{ writer(); });
+    if (!readOnly) thread = std::thread([this]{ writer(); });
+}
+
+bool CampStore::flush() {
+    std::unique_lock lock(mutex);
+    return cv.wait_for(lock,std::chrono::seconds(8),[&]{return failed || !pending();}) && !failed;
 }
 
 bool CampStore::enqueue(const TripJson& op) {
     std::lock_guard lock(mutex);
-    if (failed || queued>=128) return false;
+    if (!thread.joinable() || failed || queued>=128) return false;
     queue.push_back(TripJson::to_cbor(op));
     ++queued;
     cv.notify_one();
@@ -146,10 +157,12 @@ void CampStore::writer() {
                 require(sqlite3_step(q.s)==SQLITE_DONE,"camp write");
             }
             run(db,("UPDATE camp SET head="+std::to_string(seq)+",hash='"+chain+"'; COMMIT").c_str());
-            queued -= int(batch.size());
+            { std::lock_guard lock(mutex); queued -= int(batch.size()); }
+            cv.notify_all();
         }
     } catch (const std::exception& e) {
-        failed = true;
+        { std::lock_guard lock(mutex); failed = true; }
+        cv.notify_all();
         BM_ERROR("camp writer stopped: %s",e.what());
         sqlite3_exec(db,"ROLLBACK",nullptr,nullptr,nullptr);
     }

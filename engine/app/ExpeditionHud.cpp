@@ -184,9 +184,9 @@ void Expedition::hud() const {
         line(X-284,top+257,X+284,top+257,brass);
         label(X-275,top+294,store.failed?"Camp save failed":store.pending()?"Saving camp...":"Camp saved",19,store.failed?red:green,0);
         label(X+275,top+294,"G    Return to globe",22,store.failed||store.pending()?muted:gold,1);
-        const auto gate=leave.update(false,store.pending(),store.failed);
-        label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):"Only Camp v1 tree and shelter records persist.",18,store.failed?red:muted);
-        label(X,top+369,"Your pack, fires, worked logs and frames reset on leaving.",18,muted);
+        const auto gate=departure();
+        label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):"Camp, pack, fires and survival progress are saved here.",18,store.failed?red:muted);
+        label(X,top+369,"Wildlife, snow tracks and temporary structures reset.",18,muted);
         label(X,top+415,"P    Resume",23,paper,.5f,true);
         return;
     }
@@ -226,7 +226,7 @@ void Expedition::hud() const {
     label(X,56,format("%03d\xc2\xb0",int(std::lround(bearing))%360),17,gold);
     icon(9,W-224,43,52);
     label(W-27,28,format("I    Pack     %.1f kg",view.pack.mass_g*.001),19,paper,1);
-    label(W-27,55,store.failed?"Save error":store.pending()?"Saving camp...":"Field resets on exit",16,store.failed?red:green,1);
+    label(W-27,55,store.failed?"Save error":store.pending()?"Saving camp...":"Camp v2   /   Autosave",16,store.failed?red:green,1);
     // Vitals use the real fractional levels. Only the adjacent number is rounded.
     const play::Meter meters[]={status.health,status.hunger,status.thirst,status.energy};
     constexpr Color colors[]={0xff1618bd,0xff1854c5,0xffc67012,0xff237655};

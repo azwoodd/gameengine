@@ -29,7 +29,9 @@ class CampStore {
 public:
     CampStore() = default;
     ~CampStore();
-    void open(const fs::path& file, const std::string& world, std::function<void(const TripJson&)> replay);
+    void open(const fs::path& file, const std::string& world, std::function<void(const TripJson&)> replay,
+              bool legacyRead=false,bool verifyOnly=false);
+    bool flush();
     bool enqueue(const TripJson& op);
     bool pending() const { return queued != 0; }
     std::atomic<bool> failed{false};
@@ -59,7 +61,9 @@ public:
     void atmosphere(Lighting& light) const;
     void setHour(double hour);
     bool paused() const { return pauseOpen; }
-    bool returnToAtlas() const { return leave.update(false,store.pending(),store.failed)==forge::play::LeaveGate::State::Ready; }
+    forge::play::LeaveGate::State departure() const { return leave.update(session->unsaved(),store.pending(),store.failed); }
+    bool returnToAtlas() const { return departure()==forge::play::LeaveGate::State::Ready; }
+    bool finishVisit();
     float localHour() const { return float(status.clock.hours()); }
     void tick(Game& game);
     void draw(Renderer& r, const Camera& cam, Game& game, float alpha);
@@ -85,6 +89,9 @@ private:
     forge::eco::StandConfig cfg;
     forge::play::TreeSim sim;
     CampStore store;
+    void openVisit(const fs::path& saves,const std::string& identity);
+    void validateReplay();
+    bool restoredField=false,visitOpen=false;
     std::map<std::uint64_t, Cluster> clusters;
     std::map<std::uint64_t, std::uint32_t> trunks;
     std::vector<std::uint32_t> hutBodies;

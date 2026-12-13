@@ -1258,6 +1258,8 @@ int main(int argc, char** argv) {
         if (opt.headless && opt.duration <= 0 && script.steps.empty()) running = false;
     }
 
+    const bool visitSaved=!trip || trip->finishVisit();
+    if (!visitSaved) BM_ERROR("Camp writer failed to finish this visit");
     if (camera_trace) std::fclose(camera_trace);
     if (!opt.report.empty()) {
         const auto* r = world.revision();
@@ -1363,6 +1365,7 @@ int main(int argc, char** argv) {
     int code = script.failed || (automation.failed && !automation.inbox) ||
                (!opt.studio_script.empty() && !automation.inbox && !automation.finished) ? 10 : 0;
     // Only the expedition launcher consumes this status, after normal teardown.
+    if (!visitSaved) code=6;
     if (!code && trip && trip->returnToAtlas()) code=42;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
     if (wf) {  // flush terrain edits to disk, then release tile bodies and GPU meshes
