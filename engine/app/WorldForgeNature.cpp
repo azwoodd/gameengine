@@ -422,8 +422,11 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
             float phase=float((offset.x+s.local.x)*.213+(offset.z+s.local.z)*.097);
             float t=windTime*(tree?1.55f:2.45f);
             float gust=.46f+.38f*std::sin(phase-t)+.16f*std::sin(phase*.46f-t*.35f);
-            float sway=scale*windStrength*gust;
-            di.extra[0]=sway*(tree?.13f:.084f);
+            // A long travelling gust drives the crowns. Individual stems
+            // flex back at slightly different rates while their roots stay put.
+            float flex=std::sin(1.17f*t+phase+s.yaw*.48f)+.32f*std::sin(2.1f*t-.7f*phase);
+            float sway=scale*windStrength*(tree?.35f*gust+.47f*flex:gust);
+            di.extra[0]=sway*(tree?.50f:.084f);
             di.extra[1]=di.extra[0]*(.39f+.22f*std::sin(t+phase));
         }
         di.materials = &model.slots;

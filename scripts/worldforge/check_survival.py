@@ -94,6 +94,10 @@ def day(view,pin):
             do("ready")
     elif view == "rack":
         key("f", 1)
+        key("g")
+        key("e")   # return the axe, then take it back
+        key("g")
+        key("e")
         for i in range(1,10):
             do("slot "+str(i))
         do("slot 0")
@@ -161,8 +165,11 @@ if __name__=="__main__":
         if args.view in ("day","morning"):
             assert result["goals"]==63 and result["day"]>=2 and result["health"]>0
         if args.view=="rack":
-            assert result["kit"] and result["hotbar"]==[1]*8+[0]*2
-            assert result["selection_count"]==9 and result["slot"]==9 and not result["tool"]
+            route=json.loads((args.out/(args.pin+"-rack.json")).read_bytes())["script_results"]
+            visits=[s["detail"]["hotbar"] for s in route if s["check"]=="camp key g"]
+            assert visits==[[1]*9+[0],[0]+[1]*8+[0]],visits
+            assert result["kit"] and result["hotbar"]==[1]*9+[0]
+            assert result["selection_count"]==10 and result["slot"]==9 and not result["tool"]
         if args.view=="book":
             assert result["goals"]==3 and result["pack"]["Fire drill"]==1
         if args.view=="fire":

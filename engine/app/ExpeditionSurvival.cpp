@@ -28,7 +28,8 @@ int Expedition::artFor(play::ItemId id) const {
 void Expedition::refreshPack() {
     const auto& state=session->state();
     inventory.refresh(state.pack);
-    hasGear=state.issued.size()==8;
+    hasGear=!state.issued.empty() || count(item::Rope) || count(Pick);
+    if (count(item::Rope)) inventory.put(8,item::Rope);
     for (int i=0;i<8;++i) if (count(Axe+i)) inventory.put(i,Axe+i);
     for (int i=0;i<10;++i) {
         const auto id=inventory.at(i);
@@ -58,6 +59,7 @@ Order Expedition::cookOrder(const play::Recipe& recipe) const {
 
 std::vector<play::ItemId> Expedition::ingredients() const {
     std::vector<play::ItemId> out;
+    if (rackPage && book) return out;
     for (const auto& [id,total]:session->state().pack) {
         bool used=false;
         for (const auto& r:play::recipes()) for (auto& part:r.in) used|=part.item==id;
@@ -80,7 +82,40 @@ const play::Recipe* Expedition::matchPattern() const {
 }
 
 std::vector<std::pair<std::string,Order>> Expedition::contextActions() const {
-    if (gatherSite) return {{"Take timber",Order{}}};
+    if (book && rackPage) {
+        std::vector<std::pair<std::string,Order>> list;
+        for (auto& t:tools) if (t.id) {
+            Order loan{session->state().issued.contains(t.id)?Do::ReturnTool:Do::Collect};
+            loan.item=t.id;
+            list.emplace_back(t.name,loan);
+        }
+        return list;
+    }
+    if (view.rope.tied) return {{"Untie",Order{Do::Untie}}};
+    if (view.shoulder) return {{"Put down",putDown(view.shoulder)}};
+    if (focus && focus->kind==TargetKind::Log) {
+        auto it=session->state().logs.find(uint32_t(focus->id));
+        if (it==session->state().logs.end()) return {};
+        auto& l=it->second;
+        std::vector<std::pair<std::string,Order>> list;
+        auto add=[&](const char* label,Do what) {
+            auto& o=list.emplace_back(label,Order{what}).second;
+            o.target=l.id;
+        };
+        if (l.branches_cm3) add("Limb",Do::Limb);
+        else {
+            add("Lift",Do::Shoulder);
+            if (l.timber.length_mm<=session->rules().pack.max_length_mm) {
+                if (l.timber.shape==play::Shape::QuarterRound) add("Pack",Do::PackLog);
+                add("Firewood",Do::Split);
+            }
+        }
+        if (count(item::Rope)) {
+            list.emplace_back("Tie rope",tieAt(l,false));
+            if (l.timber.shape==play::Shape::Sawn) list.emplace_back("Lash stack",tieAt(l,true));
+        }
+        return list;
+    }
     if (!focus) return {};
     auto o=focus->order;
     if (focus->kind==TargetKind::Fire) {
@@ -117,23 +152,31 @@ void Expedition::openMat() {
 
 void Expedition::menuKey(int key) {
     const auto& pack=session->state().pack;
-    if (key==SDL_SCANCODE_ESCAPE || (key==SDL_SCANCODE_Q && cookbook) || (key==SDL_SCANCODE_I && !cookbook)) {
+    if ((rackPage && key==SDL_SCANCODE_G) || key==SDL_SCANCODE_ESCAPE || (key==SDL_SCANCODE_Q && cookbook) || (key==SDL_SCANCODE_I && !cookbook)) {
         book=false;
         return;
     }
     if (key==SDL_SCANCODE_I || key==SDL_SCANCODE_Q) {
+        rackPage=false;
         cookbook=key==SDL_SCANCODE_Q;
         openMat();
         return;
     }
     auto tray=ingredients();
     auto context=contextActions();
-    int size=cookbook?int(tray.size()+context.size()):int(pack.size());
+    std::vector<uint32_t> packed;
+    if (!cookbook) for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Pack) packed.push_back(id);
+    int size=cookbook?int(tray.size()+context.size()):int(pack.size()+packed.size());
     const bool next=key==SDL_SCANCODE_DOWN || key==SDL_SCANCODE_S;
     const bool prev=key==SDL_SCANCODE_UP || key==SDL_SCANCODE_W;
     if (size) row=(std::clamp(row,0,size-1)+size+int(next)-int(prev))%size;
     if (!cookbook) {
         if (size && (key==SDL_SCANCODE_E || key==SDL_SCANCODE_RETURN || key==SDL_SCANCODE_R)) {
+            if (row>=int(pack.size())) {
+                orders.push_back(putDown(packed[row-pack.size()]));
+                book=false;
+                return;
+            }
             Order o{key==SDL_SCANCODE_R?Do::Drop:Do::Use};
             o.item=std::next(pack.begin(),row)->first;
             orders.push_back(o);
@@ -142,7 +185,17 @@ void Expedition::menuKey(int key) {
         return;
     }
     craftNote.clear();
+    if (rackPage && key!=SDL_SCANCODE_E && key!=SDL_SCANCODE_F) return;
     if (key==SDL_SCANCODE_B) recipeBook=!recipeBook;
+    if (recipeBook && key==SDL_SCANCODE_Z) {
+        auto& recipe=*recipeList()[page].recipe;
+        mat={}; cell=0;
+        for (auto part:recipe.in) {
+            part.count=std::min(part.count,count(part.item));
+            if (part.count) mat[cell++]=part;
+        }
+        cell%=9;
+    }
     if (key==SDL_SCANCODE_LEFT || key==SDL_SCANCODE_RIGHT) {
         recipeBook=true;
         const int n=int(play::recipes().size());
@@ -161,8 +214,7 @@ void Expedition::menuKey(int key) {
     if ((key==SDL_SCANCODE_E || key==SDL_SCANCODE_F) && size) {
         if (row>=int(tray.size())) {
             auto cmd=context[row-tray.size()].second;
-            if (cmd.what==Do::None && gatherSite) collect=true;
-            else orders.push_back(cmd);
+            if (!rackPage || nearKit) orders.push_back(cmd);
             book=false;
             return;
         }
@@ -209,7 +261,7 @@ forge::DVec3 Expedition::fireSite() const {
 void Expedition::scan(bool cycle) {
     using K=TargetKind;
     places=session->nearby(30,256);
-    auto near=session->nearby(session->rules().reach_m);
+    auto near=session->nearby(session->rules().reach_m,96);
     // nearby reports one patch of water. On steep banks the first radial
     // sample may be behind a stone even when the adjacent shallows are clear.
     for (auto& t:near) if (t.kind==K::Water && !t.preview.ok()) {
@@ -230,10 +282,14 @@ void Expedition::scan(bool cycle) {
     auto best=near.end();
     double score=1e9;
     for (auto it=near.begin();it!=near.end();++it) {
-        const double d=it->distance-(it->kind==K::Fire?.55:0)+(it->preview.deny==play::Deny::Blocked || it->preview.deny==play::Deny::TooFar?5:0);
+        const bool wood=it->kind==K::Log || it->kind==K::Member;
+        const bool working=selection.held==Axe || selection.held==item::StoneAxe || selection.held==Saw ||
+            selection.held==Hammer || selection.held==Chisel || selection.held==item::Rope;
+        const double d=it->distance-(working && wood?4.:0.)-(it->kind==K::Fire?.55:0)+(it->preview.deny==play::Deny::Blocked || it->preview.deny==play::Deny::TooFar?5:0);
         if (d<score) best=it,score=d;
         if (targetId && it->id==targetId) {best=it; break;}
     }
+    if (targetId && (best==near.end() || best->id!=targetId)) targetId=0;
     if (cycle && best!=near.end()) {
         if (++best==near.end()) best=near.begin();
         targetId=best->id;
@@ -242,6 +298,10 @@ void Expedition::scan(bool cycle) {
     hint.clear();
     if (best==near.end()) {targetId=0;return;}
     auto& t=*best;
+    if (t.kind==K::Log && session->state().logs.contains(uint32_t(t.id))) {
+        auto& timber=session->state().logs.at(uint32_t(t.id)).timber;
+        if (timber.shape==play::Shape::Sawn && timber.b_mm==100) t.name="Beam";
+    }
     if (t.kind==K::Place) {
         t.order.count=t.count;
         if (session->preview(t.order).deny==play::Deny::PackFull) t.order.count=1;
@@ -260,14 +320,14 @@ void Expedition::scan(bool cycle) {
             hint+=format("    %s %d%%",r->name,100*food.done/r->ticks);
             break;
         }
-    } else hint=std::string("E   ")+play::do_name(t.order.what);
+    } else if (t.kind==K::Pile) hint=format("E   Pick up %s   x%d",t.name.c_str(),t.count);
+    else if (t.kind!=K::Log && t.kind!=K::Member) hint=std::string("E   ")+play::do_name(t.order.what);
     if (near.size()>1) hint+="    X   Next";
     focus=t;
 }
 
 void Expedition::survivalKeys(unsigned press,bool use,Game& game) {
     if (press&Track) track=(track+1)%int(std::size(trails)),guide();
-    if (press&(Cycle|Drink|Fuel|play::kInteract)) scan(bool(press&Cycle));
     if (press&Cancel) orders.push_back({Do::Cancel});
     else if (press&Rest) {
         Order o{Do::Rest};
@@ -284,8 +344,7 @@ void Expedition::survivalKeys(unsigned press,bool use,Game& game) {
         if (o.item==item::RawWater) notify("I   Use untreated water in pack  /  Costs 1.5 health");
         else orders.push_back(o);
     } else if ((press&play::kInteract) && focus && !build) {
-        collect=false;
-        orders.push_back(focus->order);
+        if (focus->kind!=TargetKind::Log && focus->kind!=TargetKind::Member) orders.push_back(focus->order);
     } else if (press&Drink) {
         if (focus && focus->kind==TargetKind::Water) {
             auto o=focus->order;

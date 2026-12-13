@@ -217,8 +217,9 @@ void Expedition::wildlife(Game& game) {
 void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha) {
     const float time=(float(now%36000)+alpha)/60;
     auto& art=*field;
-    if (!hasGear && length(bench-cam.position)<60.) {
+    if (length(bench-cam.position)<60.) {
         for (int i=0;i<8;++i) {
+            if (session->state().issued.contains(Axe+i)) continue;
             Vec3 anchor=Vec3(bench-cam.position)+Vec3{(i-3.5f)*.204f,.78f,.152f};
             art.gear[i].draw(r,Mat4::trs(anchor,Quat::yaw(.87f)*pitch(-.08f),1));
         }
@@ -264,7 +265,8 @@ void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha)
         {-.1f,.92f,0},{-.1f,.48f,0},{-.1f,.06f,0},{.1f,.92f,0},{.1f,.48f,0},{.1f,.06f,0}};
     for (int i=0;i<17;++i) player.pose[i]=Mat4::translation(-bind[i])*joints[i];
 
-    const bool tool=usingTool();
+    const bool rope=view.rope.tied || selection.held==forge::play::item::Rope;
+    const bool tool=usingTool() && !rope;
     const float phase=std::clamp((float(now-std::max(lastSwing,lastWork))+alpha)/26.f,0.f,1.f);
     const float hit=std::pow(std::sin(kPi*std::pow(phase,.73f)),2.f);
     const bool low=selection.held==Saw || selection.held==Knife || selection.held==Chisel;
@@ -284,12 +286,13 @@ void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha)
     // A separate view model stays in front of close bark. Scaling the whole
     // assembly about the eye preserves its projection and all finger contacts.
     if (firstPerson && rig.mode()==CameraMode::Follow) {
-        if (!tool && hit<.01f) return;
+        if (!tool && !rope && hit<.01f) return;
         auto view=Mat4::trs({},Quat::yaw(rig.yaw())*pitch(rig.pitch()),.43f);
         float sway=.005f*std::sin(time*2)+.009f*std::min(1.f,actor.horizontal_speed())*std::sin(time*9);
         const bool longTool=selection.held==Rake || selection.held==Hoe || selection.held==Pick;
         float roll=longTool?-.09f:.25f;
         Vec3 grip{.315f+.005f*hit,-.221f+sway+.077f*hit-(tool?0.f:.21f*(1-hit)),-.565f-hit*.174f};
+        if (rope) grip={.315f,-.221f,-.565f};
         Quat handle=bank(roll+.82f*hit)*pitch((low?-.66f:longTool?-.81f:-.32f)+hit*.13f)*Quat::yaw(.14f*hit);
         auto elbow=view.transform_point({.53f,-.38f,-.022f});
         art.glove.draw(r,Mat4::trs(grip,handle,1)*view,true,elbow);
@@ -324,89 +327,13 @@ void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha)
 } // namespace bm
 
 namespace bm {
-void Expedition::studyFrame() {
-    const int step=(int(std::round(facing*4/kPi))+8)%8;
-    auto front=DVec3(Quat::yaw(facing).rotate({0,0,-1}));
-    DVec3 p=feet+front*2.1;
-    p.x=std::round(p.x*4)*.25;
-    p.z=std::round(p.z*4)*.25;
-    p.y=floorAt(p,groundY(p.x,p.z));
-    double ground=p.y;
-    p.y+=1.16;
-    proposal={p,!horizontal,step,~0u};
-    blocked.clear();
-    if (horizontal) {
-        // Joists run from the closest post head along the current 45 degree axis.
-        double closest=2.0;
-        bool found=false;
-        for (const auto& wood:frameWood) if (wood.post) {
-            auto delta=wood.pos-p;
-            double d=length(delta);
-            if (d>=closest) continue;
-            closest=d;
-            found=true;
-            p=wood.pos;
-        }
-        if (!found) { blocked="Aim at a post to join a beam"; return; }
-        proposal.pos=p+DVec3{0,1.32,0}+DVec3(Quat::yaw(step*kPi/4).rotate({0,0,-1.25f}));
-    } else {
-        // A second upright snaps below a free end without accumulating rounding errors.
-        for (const auto& wood:frameWood) if (!wood.post) {
-            for (float s:{-1.25f,1.25f}) {
-                auto end=wood.pos+DVec3(Quat::yaw(wood.turn*kPi/4).rotate({0,-1.32f,s}));
-                if (length(end-p)<.52 && std::abs(end.y-ground-1.16)<.11) proposal.pos=end;
-            }
-        }
-    }
-    for (const auto& wood:frameWood)
-        if (length(proposal.pos-wood.pos)<.36) { blocked="Joint occupied"; return; }
-    if (!kits()) blocked="Process timber first";
-    else if (frameWood.size()>=96) blocked="Frame limit reached";
-    else if (nature.field(p.x,p.z)[3]>35 || std::abs(ground-feet.y)>1.) blocked="Choose dry, level ground";
-    else if (std::hypot(p.x,p.z)>boundary-3 || std::hypot(p.x,p.z)<.9) blocked="Leave the landing clear";
-    else {
-        RayHit hit;
-        if (physics.raycast(feet+DVec3{0,1,0},Vec3(proposal.pos-feet-DVec3{0,1,0}),hit,false) &&
-            hit.user!=0x4652) blocked="Obstructed";
-    }
-}
-
-void Expedition::setMember(Member m) {
-    auto size=m.post?Vec3{.07f,1.25f,.07f}:Vec3{.07f,.07f,1.25f};
-    m.body=physics.add_static(PhysicsWorld::box_shape(size),m.pos,Quat::yaw(m.turn*kPi/4),.7f,0x4652);
-    frameWood.push_back(m);
-}
-
-size_t Expedition::nearbyMember() const {
-    size_t result=frameWood.size();
-    double best=2.;
-    auto eye=feet+DVec3{0,1.35,0};
-    auto dir=DVec3(Quat::yaw(facing).rotate({0,0,-1}));
-    for (size_t i=0;i<frameWood.size();++i) {
-        auto delta=frameWood[i].pos-eye;
-        double d=length(delta);
-        if (d<best && dot(dir,delta)>.35*d) { result=i; best=d; }
-    }
-    return result;
-}
-
 void Expedition::fieldWork() {
     auto reach=DVec3(Quat::yaw(facing).rotate({0,0,-1.28f}));
     auto target=feet+reach;
     auto tool=selection.held;
-    if (tool==Hammer) {
-        if (!blocked.empty()) return notify(blocked);
-        setMember(proposal);
-        notify("Frame trial    /    1 bundle reserved");
-    } else if (tool==Chisel) {
-        size_t j=nearbyMember();
-        if (j<frameWood.size()) {
-            physics.remove(frameWood[j].body);
-            frameWood.erase(frameWood.begin()+j);
-            return notify("Joint released    /    Bundle returned");
-        }
+    if (tool==Chisel) {
         for (const auto& [key,tree]:sim.records()) {
-            if (tree.state!=forge::play::TreeState::Cleared || removedStumps.contains(key)) continue;
+            if ((tree.state!=forge::play::TreeState::Cleared && !session->state().trees.contains(key)) || removedStumps.contains(key)) continue;
             if (length(target-local(tree.fall.pivot))<1.26) {
                 removedStumps.insert(key);
                 return notify("Stump cut flush");

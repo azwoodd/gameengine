@@ -31,7 +31,7 @@ MeshData primitive(int kind) {
             float h = kind==1 ? std::sin(a) : i<2 ? -1.f : 1.f;
             float radius = kind==1 ? std::cos(a) : i==0 || i==3 ? 0.f : 1.f;
             for (unsigned j=0;j<=sides;++j) {
-                float t = 2*kPi*j/sides;
+                float t = (kind==3?1.f:kind==4?.5f:2.f)*kPi*j/sides;
                 Vec3 dir{std::cos(t),0,std::sin(t)}, p = dir*radius+up*h;
                 Vec3 normal = kind==1 ? p : radius==0 ? up*h : dir;
                 auto k = unsigned(m.vertices.size());
@@ -197,6 +197,8 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
     cube = r.create_mesh(primitive(0),"hewn wood");
     ball = r.create_mesh(primitive(1),"traveller");
     log = r.create_mesh(primitive(2),"cut stem");
+    halfLog = r.create_mesh(primitive(3),"half round");
+    quarterLog = r.create_mesh(primitive(4),"quarter round");
     std::shared_ptr<GpuTexture> joinery[3];
     if (fs::exists(dir/"joinery")) {
         const char* pins[] = {"b118942ae7dd66eec594f9617f02731b11724a903c6de90e540da507d0bb09de",
@@ -282,19 +284,34 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
                     cylinder(a+q.rotate({.34f,0,0}),a+q.rotate({.49f,.09f,-.08f}),.015f,Beam);
                 }
             }
-        } else {
-            const bool fruit=t.item==item::Berries, reed=t.item==item::Fibre;
-            for (int j=0;j<9;++j) {
-                auto q=around(2.4f*j);
-                auto end=p+q.rotate({.19f,(fruit?.63f:reed?.44f:.26f)+.1f*std::sin(1.8f*j),0});
-                cylinder(p,end,.011f,fruit?Beam:Grass);
-                draw(ball,j%2?Leaf:Grass,Mat4::trs(end,q*Quat::axis_angle({0,0,1},reed?.34f:1.18f),1),
-                     reed?Vec3{.022f,.19f,.032f}:Vec3{.087f,.143f,.042f});
-                if (fruit) for (int k=0;k<3;++k)
-                    draw(ball,Fruit,Mat4::translation(end+q.rotate({.08f,.015f*k-.08f,.039f*k-.04f})),{.028f,.029f,.028f});
-                if (reed) cylinder(end,end+up*.128f,.018f,Trim);
+        } else if (t.item==item::Berries) {
+            // Reuse the landing's bark and textured hazel sprays, with a low
+            // branching habit. Fruit grows in small uneven clusters on the tips.
+            NatureTile briar;
+            for (int j=0;j<4;++j) {
+                auto q=around(j*2.4f);
+                auto stem=p+q.rotate({.09f,0,0});
+                float scale=.054f+.012f*std::sin(yaw+j*1.8f);
+                briar.plants.push_back({stem,normalize(q.rotate({.57f,1,0})),scale,yaw+j,2u,0,.96f,false});
+                for (int k=0;k<3;++k) {
+                    auto tip=stem+q.rotate({scale*(5.6f+.4f*k),scale*(5.5f+k),.085f*(k-1)});
+                    for (int f=0;f<4;++f)
+                        draw(ball,Fruit,Mat4::translation(tip+q.rotate({.016f*(f%2),-.017f*(f/2),.008f*f})),{.012f,.013f,.012f});
+                }
             }
-            if (!fruit && !reed) draw(ball,Scarf,Mat4::translation(p+up*.087f),{.11f,.14f,.105f});
+            nature.draw(briar,r,cam,cam.position);
+        } else {
+            // Herb and reed patches use the same meshes as the nearby ground cover.
+            const bool reed=t.item==item::Fibre;
+            NatureTile tuft;
+            for (int j=0;j<4;++j) {
+                auto q=around(2.4f*j);
+                auto root=p+q.rotate({.14f,0,0});
+                tuft.understory.push_back({root,up,reed?1.06f:.74f,yaw+j,reed?9u:8u});
+                if (reed) cylinder(root,root+q.rotate({.04f,.43f+.055f*j,.01f}),.006f,Trim);
+            }
+            nature.draw(tuft,r,cam,cam.position);
+            if (!reed) draw(ball,Scarf,Mat4::translation(p+up*.055f),{.075f,.098f,.077f});
         }
     }
     // Camera-relative quads, authored in metres. Age, drift and gravity are
@@ -314,8 +331,8 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         {12,.48f,.042f,1.33f,9.81f,1.2f,.1f,.79f,{.69f,.86f,1},false},
         {9,1.36f,.14f,.13f,0,.059f,.1f,.14f,{.84f,.89f,1},false},
         {24,11.f,4.8f,.045f,0,2.2f,.92f,.063f,{.73f,.81f,.84f},false},
-        {52,7.f,.014f,.1f,.02f,1.3f,.4f,.58f,{1,.89f,.53f},false},
-        {38,9.f,.026f,.22f,.04f,1.45f,.25f,.78f,{.74f,1,.29f},true},
+        {32,7.f,.004f,.1f,.02f,1.3f,.4f,.58f,{1,.89f,.53f},false},
+        {17,9.f,.005f,.22f,.04f,1.45f,.25f,.51f,{1,.86f,.43f},true},
         {14,.81f,.11f,.75f,2.6f,.7f,.4f,.45f,{.79f,.87f,.98f},false}
     };
     auto emit=[&](Effect type,Vec3 p,float power=1.f,float burst=-1.f,Vec3 velocity=Vec3{}) {
@@ -339,6 +356,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             const float size=e.rad*(.74f+.52f*n)*(type==Smoke || type==Steam || type==Breath?.25f+1.4f*u:type==Flame?1.2f-u:1);
             float opacity=e.opacity*power*(1-u);
             if (burst<0) opacity*=std::min(1.f,u*9);
+            if ((type==Firefly || type==Pollen) && length(pos)<1.6f) continue;
             if (type==Firefly) opacity*=.5f+.5f*std::sin(seconds*3+a);
             r.particle(pos,size,size*(type==Flame?2.78f:type==Mist?.24f:type==Chips?.41f:1.f),
                        e.rgb,opacity,e.glow,type==Chips?a+age*5:0);
@@ -440,7 +458,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             }
         }
     }
-    if (field && !hasGear && length(bench-cam.position)<60) {
+    if (field && length(bench-cam.position)<60) {
         auto timber=[&](Vec3 p,Vec3 size,int mat) {
             draw(cube,mat,Mat4::translation(Vec3(bench-cam.position)+p),size);
         };
@@ -455,12 +473,132 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         auto q=Vec3(patch.center-cam.position);
         for (int i=-2;i<=2;++i) draw(ball,Dark,Mat4::translation(q+Vec3{i*.24f,0,0}),{.15f,.072f,.56f});
     }
-    auto piece=[&](const Member& m,int mat){
-        draw(cube,mat,Mat4::trs(Vec3(m.pos-cam.position),Quat::yaw(m.turn*kPi/4),1),
-             m.post?Vec3{.07f,1.25f,.07f}:Vec3{.07f,.07f,1.25f});
+    namespace wood=forge::play;
+    auto here=[&](forge::DVec3 p) {return Vec3(DVec3{p.x,p.y,p.z}-cam.position);};
+    auto moving=session->moving();
+    auto& rope=view.rope;
+    Vec3 hitch{};
+    bool hitched=false;
+    auto cable=[&](Vec3 a,Vec3 b,float rad,int mat) {
+        if (length(b-a)>.0001f) cylinder(a,b,rad,mat);
     };
-    for (auto& m:frameWood) piece(m,Grain);
-    if (!build && selection.held==Hammer && !book && !selection.open) piece(proposal,blocked.empty()?Valid:Invalid);
+    auto loop=[&](Vec3 mid,Vec3 side,Vec3 high) {
+        Vec3 p=mid+side;
+        for (int i=1;i<=16;++i) {
+            float t=i*kPi/8;
+            auto q=mid+side*std::cos(t)+high*std::sin(t);
+            cable(p,q,.012f,Trim);
+            p=q;
+        }
+    };
+    if (field && !session->state().issued.contains(item::Rope) && length(bench-cam.position)<35)
+        for (int j=0;j<4;++j) loop(Vec3(bench-cam.position)+Vec3{.86f,.8f,.14f+j*.022f},{.112f,0,0},{0,.174f,0});
+    auto timber=[&](const wood::Timber& t,Vec3 a,Vec3 b,uint32_t id,bool branches,int paint) {
+        float len=length(b-a);
+        if (len<.001f || length(a)>180) return;
+        Vec3 dir=(b-a)/len;
+        Quat q=Quat::yaw(std::atan2(dir.x,dir.z))*Quat::axis_angle({1,0,0},std::acos(std::clamp(dir.y,-1.f,1.f)));
+        float ra=t.a_mm*.0005f,rb=t.b_mm*.0005f;
+        const bool plank=t.shape==wood::Shape::Sawn,quarter=t.shape==wood::Shape::QuarterRound;
+        const bool split=quarter || t.shape==wood::Shape::HalfRound;
+        if (branches) {
+            NatureTile fallen;
+            const unsigned model=unsigned(t.species)-1;
+            const auto& dims=sim.site(t.tree)->dims;
+            float scale=(dims.height_mm*.001f-.30f)/(model==1?14.f:11.f);
+            float girth=std::clamp(ra/(scale*(model==1?.17f:.32f)),.48f,1.12f);
+            fallen.plants.push_back({a,dir,scale,float(t.tree%6283)*.001f,model,0,girth,true});
+            nature.draw(fallen,r,cam,cam.position);
+            cylinder(a-dir*.018f,a+dir*.012f,ra*.98f,Cut);
+        } else if (plank) {
+            draw(cube,paint<0?Grain:paint,Mat4::trs((a+b)*.5f,q,1),{ra,len*.5f,rb});
+        } else {
+            int n=std::clamp(int(len*1.8f),1,20);
+            for (int j=0;j<n;++j) {
+                float rad=ra+(rb-ra)*(j+.5f)/n;
+                auto mid=a+dir*(len*(j+.5f)/n);
+                if (split) mid+=q.rotate({quarter?-rad*.5f:0,0,-rad*.5f});
+                auto m=Mat4::trs(mid,q,1);
+                draw(quarter?quarterLog:split?halfLog:log,paint<0?Bark:paint,m,{rad,len*.5f/n,rad});
+                if (split) {
+                    auto center=mid+q.rotate({quarter?rad*.5f:0,0,0});
+                    draw(cube,paint<0?Grain:paint,Mat4::trs(center,q,1),{quarter?rad*.5f:rad,len*.5f/n,.002f});
+                    if (quarter) draw(cube,paint<0?Grain:paint,Mat4::trs(mid+q.rotate({0,0,rad*.5f}),q,1),{.002f,len*.5f/n,rad*.5f});
+                }
+                if (paint<0) for (int end:{-1,1}) if (end<0?j==0:j==n-1)
+                    draw(quarter?quarterLog:split?halfLog:log,Cut,Mat4::trs(mid+dir*(end*len*.5f/n),q,1),{rad*.96f,.004f,rad*.96f});
+            }
+        }
+        if (id && id==cutId && cutMm && !branches && !build && !rope.tied && !book &&
+            (selection.held==Axe || selection.held==item::StoneAxe || selection.held==Saw)) {
+            float u=float(cutMm)/t.length_mm;
+            float radius=plank?ra:ra+(rb-ra)*u;
+            draw(cube,Brass,Mat4::trs(a+(b-a)*u,q,1),{radius*(quarter?.5f:1)+.009f,.011f,(plank?rb:split?radius*.5f:radius)+.009f});
+        }
+        if (rope.tied && rope.log==id && !rope.path.empty()) {
+            const bool tip=length(here(rope.path.back())-b)<length(here(rope.path.back())-a);
+            const float inset=std::min(.2f,.22f/len);
+            for (float u:{inset,1.f-inset}) {
+                if (!plank && (u>.5f)!=tip) continue;
+                float radius=ra+(rb-ra)*u;
+                auto mid=a+(b-a)*u;
+                if ((u>.5f)==tip) {
+                    float high=plank?rb*(2*rope.load.size()-1):radius*(split?.5f:1);
+                    hitch=mid+q.rotate({0,0,-high-.016f});
+                    hitched=true;
+                    draw(ball,Trim,Mat4::trs(hitch,q,1),{.029f,.046f,.029f});
+                }
+                if (!plank && !split) {
+                    for (float shift:{-.012f,.012f}) loop(mid+dir*shift,q.rotate({radius+.018f,0,0}),q.rotate({0,0,radius+.018f}));
+                } else {
+                    float x=plank?ra:radius*(quarter?.5f:1),z=plank?rb:radius*.5f;
+                    float high=plank?z*(2*rope.load.size()-1):z;
+                    auto p=mid+q.rotate({-x,0,z});
+                    for (auto corner:{Vec3{x,0,z},Vec3{x,0,-high},Vec3{-x,0,-high},Vec3{-x,0,z}}) {
+                        auto next=mid+q.rotate(corner);
+                        cable(p,next,.014f,Trim);
+                        p=next;
+                    }
+                }
+            }
+        }
+    };
+    for (auto& [id,l]:session->state().logs) {
+        if (l.where==wood::Where::Pack) continue;
+        Vec3 a=here(metres(l.a)),b=here(metres(l.b));
+        if (l.where==wood::Where::Shoulder) {
+            auto rot=Quat::yaw(facing);
+            auto mid=Vec3(feet-cam.position)+rot.rotate({.4f,1.47f,0});
+            auto arm=rot.rotate({0,0,l.timber.length_mm*.0005f});
+            a=mid-arm; b=mid+arm;
+        }
+        for (auto& [i,body]:moving) if (i==id) a=here(body.a),b=here(body.b);
+        timber(l.timber,a,b,id,l.branches_cm3>0,-1);
+    }
+    for (auto& [id,m]:session->state().members) timber(m.timber,here(metres(m.a)),here(metres(m.b)),0,false,-1);
+    if (build && !book && !selection.open) {
+        auto it=session->state().logs.find(uint32_t(placement.target));
+        if (it!=session->state().logs.end())
+            timber(it->second.timber,here(metres(ghostWood.a)),here(metres(ghostWood.b)),0,false,blocked.empty()?Valid:Invalid);
+    }
+    auto& rig=game.camera_rig();
+    bool atHand=firstPerson && rig.mode()==CameraMode::Follow && (selection.held==item::Rope || rope.tied);
+    auto arm=Quat::yaw(rig.yaw())*Quat::axis_angle({1,0,0},rig.pitch());
+    auto grip=arm.rotate(Vec3{.315f,-.221f,-.565f}*.43f);
+    if (atHand && !rope.tied) for (int j=0;j<4;++j)
+        loop(grip+arm.rotate({0,-.043f,(j-1.5f)*.008f}),arm.rotate({.047f,0,0}),arm.rotate({0,.043f,0}));
+    for (size_t i=1;i<rope.path.size();++i) {
+        Vec3 a=i==1 && atHand?grip:here(rope.path[i-1]),b=here(rope.path[i]),p=a;
+        if (i+1==rope.path.size() && hitched) b=hitch;
+        float sag=std::min(.88f,float(std::sqrt(rope.slack_m*length(b-a)*.34/(rope.path.size()-1))));
+        for (int j=1;j<=10;++j) {
+            float u=j*.1f;
+            auto v=a+(b-a)*u-up*(4*u*(1-u)*sag);
+            if (sag>.01f) v.y=std::max(v.y,float(terrain.ground(v.x+cam.position.x,v.z+cam.position.z)-cam.position.y)+.02f);
+            cable(p,v,i==1 && atHand?.005f+u*.006f:.011f,Trim);
+            p=v;
+        }
+    }
     for (const auto& [id,tree] : sim.records()) {
         using S=forge::play::TreeState;
         if (tree.state==S::Standing || removedStumps.contains(id)) continue;
@@ -469,7 +607,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         const float radius = tree.dims.base_diameter_mm*.0005f;
         cylinder(p-up*.55f,p,radius,Bark);
         cylinder(p,p+up*.015f,radius*.98f,Cut);
-        if (tree.state==S::Cleared) continue;
+        if (tree.state==S::Cleared || session->state().trees.contains(id)) continue;
         const float len = tree.dims.height_mm*.001f-.30f;
         Vec3 dir=up,a=p;
         if (tree.state==S::Downed) {
@@ -509,12 +647,12 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         nature.draw(fallen,r,cam,cam.position);
         cylinder(a-dir*.018f,a+dir*.012f,radius*.98f,Cut);
     }
-    auto house = [&](const Hut& h,bool preview) {
+    auto house = [&](const Hut& h) {
         Quat rot=Quat::yaw(h.turn*kPi/4);
         Vec3 origin(h.p-cam.position);
         if (length(origin)>325) return;
         auto plank = [&](Vec3 center,Vec3 size,int color,Quat q=Quat{}) {
-            draw(cube,preview ? (why.empty()?Valid:Invalid) : color,Mat4::trs(origin+rot.rotate(center),rot*q,1),size);
+            draw(cube,color,Mat4::trs(origin+rot.rotate(center),rot*q,1),size);
         };
         for (float s : {-1.f,1.f}) {
             for (float z : {-1.5f,1.5f}) {
@@ -528,7 +666,6 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
                 plank({s*.89f,2.73f,z},{1.085f,.085f,.1f},Beam,Quat::axis_angle({0,0,1},-s*.55f));
         }
         plank({0,2.12f,1.5f},{.63f,.105f,.104f},Beam);
-        if (preview) return;
         for (float s : {-1.f,1.f}) {
             plank({s*.92f,1.47f,1.594f},{.49f,.057f,.06f},Beam,Quat::axis_angle({0,0,1},s*.86f));
             plank({s*1.05f,.25f,1.572f},{.47f,.054f,.04f},Beam);
@@ -556,8 +693,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         }
         plank({0,3.35f,0},{.12f,.075f,1.87f},Bark);
     };
-    for (auto& h : huts) house(h,false);
-    if (build) house(ghost,true);
+    for (auto& h : huts) house(h);
 
     if (!game.spawned()) return;
     if (field) { drawField(r,cam,game,alpha); return; }

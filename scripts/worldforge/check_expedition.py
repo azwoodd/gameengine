@@ -120,28 +120,22 @@ def exercise():
                                   (8.8,"camp release"),(9,"camp falling")],9.3)
         assert initial["falling"]==1 and initial["hotbar"]==[0]*10
         back = f"teleport {pos[0]} {pos[1]+.1} {pos[2]}"
-        one, _ = run("gather",[(3,"camp down"),(3.2,back),(4,"camp gather"),(4.3,"camp gather"),
-                                (4.7,"camp slot 1"),(4.9,"camp collected")],5.2)
-        assert one["cleared"]==1 and 700000<=one["stock_cm3"]<800000
+        one, _ = run("down",[(3,"camp down"),(3.2,back),(4,"camp gather"),(4.3,"camp gather")],5.2)
+        assert one["pieces"]==1 and not one["cleared"] and not one["stock_cm3"]
         assert one["hotbar"]==[0]*10 and one["slot"]==9
-        split, _ = run("short",[(3,"camp collected"),(3.2,"camp craft"),(3.6,"camp craft"),
-                                (4,"camp build"),(4.5,"camp place")],5)
-        assert split["huts"]==0 and split["bundles"]==14 and split["stock_cm3"]+700000==one["stock_cm3"]
-        assert split["hotbar"]==[0]*10
-        built, _ = run("build",[(3,back),(4,"camp approach"),(5,"camp hold"),(8.8,"camp release"),
-                                (10.4,"camp down"),(10.6,"camp gather"),(11,"camp craft"),(11.5,"camp clearing"),
-                                (12.3,"camp build"),(13,"camp place"),(13.6,"camp built")],14)
-        assert built["cleared"]==2 and built["bundles"]*50000+800000==built["milled_cm3"]
-        loaded, _ = run("restore",[(3,"camp built"),(3.2,"camp gather"),(3.6,"camp craft")],4.3)
-        assert built["hotbar"]==[0]*10
-        for key in ("huts","cleared","tree_hash","stock_cm3","milled_cm3","bundles","hotbar"):
-            assert loaded[key]==built[key],key
+        # The old C / B shelter shortcut cannot generate stock or a prefab.
+        attempted, _ = run("shortcut",[(3,back),(3.2,"camp craft"),(3.6,"camp craft"),
+                                        (4,"camp build"),(4.5,"camp place")],5)
+        assert not any(attempted[k] for k in ("huts","members","bundles","stock_cm3","milled_cm3"))
+        loaded, _ = run("restore",[(3,back),(3.2,"camp gather"),(3.6,"camp craft")],4.3)
+        for key in ("pieces","huts","cleared","tree_hash","stock_cm3","milled_cm3","bundles","hotbar"):
+            assert loaded[key]==one[key],key
         with sqlite3.connect(work/"saves"/"camp-v2.sqlite") as con:
             con.execute("DELETE FROM ops WHERE seq=(SELECT max(seq) FROM ops)")
         con.close()
         run("truncated",[],1,6)
         assert "camp history truncated" in (work/"truncated.log").read_text(encoding="utf8",errors="replace")
-        print("PASS  recovery, no double gather, recipe refusal, one hut and rejection of truncated history")
+        print("PASS  recovery, one persistent trunk, no instant gathering or prefab and rejection of truncated history")
 
 
 if __name__ == "__main__":

@@ -263,7 +263,7 @@ def play():
         gc.collect()
         log = world/"logs"/datetime.datetime.now().strftime("trip-%Y%m%d-%H%M%S-%f")
         log.parent.mkdir(exist_ok=True)
-        print("Click in the game to capture the mouse. I opens your pack. P pauses or returns to the globe. Tab releases the cursor.", flush=True)
+        print("Click in the game to capture the mouse. I opens your pack. Esc, Tab or P pauses. Press G while paused to return to the globe.", flush=True)
         print(earth.NOTICE, earth.DISCLAIMER, flush=True)
         outcome = subprocess.call([GAME, "--worldforge", world, "--backend", "d3d11",
                               "--width", "1600", "--height", "900", "--log", log.with_suffix(".log"),

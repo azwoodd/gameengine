@@ -100,23 +100,30 @@ void Expedition::prepareHud(Renderer& r) {
         bodyFont=load("seguisb.ttf");
         titleFont=load("georgia.ttf");
     }
-    // One north-up texture per trip. Sample the same height and four habitat channels as the world.
-    constexpr int side=513;
+    // Match the habitat grid at 4 m and keep the drainage lines as vectors.
+    // Relief and contour *crossings* are independent of habitat tile edges.
+    constexpr int side=1025;
     auto im=surface(side);
     std::vector<float> height(side*side);
     for (int z=0;z<side;++z) for (int x=0;x<side;++x)
-        height[x+z*side]=float(groundY((x-256)*8,(z-256)*8));
+        height[x+z*side]=float(groundY((x-512)*4,(z-512)*4));
     for (int z=0;z<side;++z) for (int x=0;x<side;++x) {
         int k=x+z*side;
-        auto h=nature.field((x-256)*8,(z-256)*8);
-        float slope=(height[k]-height[k-int(x>0)]+height[k]-height[k-(z>0?side:0)])/8;
-        float shade=std::clamp(1.f+.64f*slope,.49f,1.4f);
-        auto land=lerp(Vec3{163,150,89},Vec3{38,62,31},h[0]/255.f);
-        land=lerp(land,Vec3{132,125,105},h[1]/255.f);
-        land=lerp(land,Vec3{179,155,111},h[2]/255.f);
-        if (std::abs(std::remainder(height[k],25.f))<.83f) shade*=.81f;
-        auto color=lerp(land*shade,Vec3{31,86,115},float(terrain.habitat((x-256)*8,(z-256)*8).water));
-        for (int c=0;c<3;++c) im.data[k*4+c]=std::uint8_t(color[c]);
+        auto h=nature.field((x-512)*4,(z-512)*4);
+        float west=height[k-int(x>0)],north=height[k-(z>0?side:0)];
+        float dx=(height[k+int(x<side-1)]-west)/8, dz=(height[k+(z<side-1?side:0)]-north)/8;
+        float shade=std::clamp(.99f+1.32f*dx+.84f*dz,.56f,1.28f);
+        auto land=lerp(Vec3{176,158,103},Vec3{59,91,54},h[0]/255.f);
+        land=lerp(land,Vec3{145,136,120},h[1]/255.f);
+        land=lerp(land,Vec3{195,169,116},h[2]/255.f);
+        auto crosses=[&](float step) {
+            return std::floor(height[k]/step)!=std::floor(west/step) || std::floor(height[k]/step)!=std::floor(north/step);
+        };
+        if (crosses(50)) shade*=.65f;
+        else if (crosses(10)) shade*=.82f;
+        float water=biome=="Ice"?0.f:h[3]/255.f;
+        auto color=lerp(land*shade,Vec3{36,87,112},water);
+        for (int c=0;c<3;++c) im.data[k*4+c]=std::uint8_t(std::clamp(color[c],0.f,255.f));
         im.data[k*4+3]=255;
     }
     chart=r.create_ui_image(im,0,0);
@@ -153,6 +160,15 @@ void Expedition::hud() const {
     };
     auto icon=[&](int index,float x,float y,float width,bool ready=true) {
         float u=(index%4)*.25f, v=(index/4)*.25f, r=width*.5f;
+        if (index==7) {
+            for (int j=0;j<4;++j) {
+                float h=r*(.78f-j*.117f);
+                ring(x,y,h,0xff1e1720,4*s);
+                ring(x,y,h,ready?(j%2?0xff6595be:0xff87b9e1):muted,2*s);
+            }
+            line(x-r*.1f,y+r*.28f,x+r*.76f,y+r*.61f,ready?gold:muted,3);
+            return;
+        }
         if (index>=16 && gearIcons) {
             v=((index-16)/4)*.5f;
             d->AddImage(id(gearIcons),pt(x-r,y-r),pt(x+r,y+r),{u+.002f,v+.004f},{u+.248f,v+.496f},
@@ -186,8 +202,8 @@ void Expedition::hud() const {
         label(X+275,top+294,"G    Return to globe",22,store.failed||store.pending()?muted:gold,1);
         const auto gate=departure();
         label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):"Camp, pack, fires and survival progress are saved here.",18,store.failed?red:muted);
-        label(X,top+369,std::abs(latitude)>=60?(winterLight?"K    Winter light preview on":"K    Preview winter light"):"Wildlife, snow tracks and temporary structures reset.",18,muted);
-        label(X,top+415,"P    Resume",23,paper,.5f,true);
+        label(X,top+369,std::abs(latitude)>=60?(winterLight?"K    Winter light preview on":"K    Preview winter light"):"Timber and frames are saved. Unfinished hauls are set down.",18,muted);
+        label(X,top+415,"Esc   /   Tab   /   P    Resume",23,paper,.5f,true);
         return;
     }
     const bool night=clock.hour<6 || clock.hour>=19;
@@ -255,19 +271,29 @@ void Expedition::hud() const {
         fill(0,0,W,H,0x97050201);
         label(X,my-r-46,"Expedition map",31,paper,.5f,true);
     }
-    const double span=mapOpen?boundary:wideMap?800.:320.;
+    const double span=mapOpen?boundary/(1<<mapZoom):wideMap?800.:320.;
     circle(mx,my,r+6,black);
     d->PushTexture(id(chart));
     int start=d->VtxBuffer.Size;
     circle(mx,my,r,0xffffffff);
     for (int i=start;i<d->VtxBuffer.Size;++i) {
         auto& v=d->VtxBuffer[i];
-        v.uv={.5f+float((feet.x+(v.pos.x/s-mx)*span/r)/4104),.5f+float((feet.z+(v.pos.y/s-my)*span/r)/4104)};
+        v.uv={.5f+float((feet.x+(v.pos.x/s-mx)*span/r)/4100),.5f+float((feet.z+(v.pos.y/s-my)*span/r)/4100)};
     }
     d->PopTexture();
     // Ink the streamed trees over the relief. Cull by squared distance before
     // consulting the simulation. A felled tree vanishes from the chart too.
-    if (!mapOpen && !wideMap) {
+    if (mapOpen) {
+        auto river=[&](int key) {
+            return Vec3{float(((key%513-256)*8.-feet.x)*r/span),float(((key/513-256)*8.-feet.z)*r/span),0};
+        };
+        for (auto& [a,b]:streamBeds) {
+            auto p=river(a),q=river(b);
+            if (dot(p,p)>r*r || dot(q,q)>r*r) continue;
+            d->AddLine(pt(mx+p.x,my+p.y),pt(mx+q.x,my+q.y),IM_COL32(83,179,206,225),s*1.7f);
+        }
+    }
+    if (!wideMap || mapOpen) {
         const float scale=r/float(span);
         for (const auto& [key,cluster]:clusters) {
             auto delta=cluster.center-feet;
@@ -278,6 +304,10 @@ void Expedition::hud() const {
                 if (sim.state_of(tree.key())!=play::TreeState::Standing) continue;
                 float x=mx+float(q.x)*scale,y=my+float(q.z)*scale;
                 float h=std::clamp(tree.dims.height_mm*.00017f,1.2f,3.5f);
+                if (mapOpen && !mapZoom) {
+                    d->AddRectFilled(pt(x-.52f,y-.52f),pt(x+.52f,y+.52f),IM_COL32(20,45,15,139));
+                    continue;
+                }
                 d->AddTriangleFilled(pt(x,y-h),pt(x-h*.54f,y),pt(x+h*.54f,y),IM_COL32(2,7,2,170));
             }
         }
@@ -286,7 +316,7 @@ void Expedition::hud() const {
     ring(mx,my,r+4,0x97879fb3);
     for (int i=0;i<4;++i) {
         float a=i*.5f*kPi;
-        label(mx+std::sin(a)*91,my-std::cos(a)*91,dirs[i*2],16,i?paper:gold);
+        label(mx+std::sin(a)*(r-15),my-std::cos(a)*(r-15),dirs[i*2],16,i?paper:gold);
     }
     auto mark=[&](DVec3 pos,int art){
         auto p=play::map_mark(feet.x,feet.z,pos.x,pos.z,span);
@@ -296,13 +326,20 @@ void Expedition::hud() const {
         icon(art,x,y,19);
     };
     mark({},8);
+    if (mapOpen) {
+        for (auto& [_,camp]:session->state().fires) {
+            auto p=metres(camp.at);
+            mark({p.x,p.y,p.z},camp.lit?15:10);
+        }
+        if (destination) mark({destination->x,destination->y,destination->z},11);
+    }
     for (const auto& hut:huts) mark(hut.p,10);
     float angle=float(bearing)*kPi/180;
     auto arrow=[&](float dx,float dy){return pt(mx+dx*std::cos(angle)-dy*std::sin(angle),my+dy*std::cos(angle)+dx*std::sin(angle));};
     d->AddTriangleFilled(arrow(0,-13),arrow(-9,9),arrow(9,9),black);
     d->AddTriangleFilled(arrow(0,-10),arrow(-6,6),arrow(6,6),gold);
     if (mapOpen) {
-        label(X,my+r+43,format("%s     /     %d m radius     /     M    Close",region.c_str(),int(span)),19);
+        label(X,my+r+43,format("%s     /     %d m radius     /     Wheel   Zoom     M   Close",region.c_str(),int(span)),19);
         return;
     }
     label(mx,H-23,format("%s   /   %d m",region.c_str(),int(span)),15,paper);
@@ -330,7 +367,7 @@ void Expedition::hud() const {
         bool chosen=carried[i]>0 && selection.held_slot==i;
         panel(x-39,H-111,78,84,chosen);
         if (carried[i]>0) {
-            if (slot.id>=Axe) icon(slot.art,x,H-68,61);
+            if (slot.id>=Axe || slot.id==play::item::Rope) icon(slot.art,x,H-68,61);
             else {
                 std::string name=slot.name;
                 if (name.size()>9) name=name.substr(0,name.find(' '));
@@ -432,15 +469,32 @@ void Expedition::hud() const {
                 label(a,b+25,format("%s  %d",play::find_item(id)->name,left),15,left?(selected?gold:paper):muted);
             } else {
                 auto& action=context[i-tray.size()];
-                icon(action.second.what==play::Do::Fill?6:action.second.what==play::Do::Pick?artFor(focus->item):2,a,b-10,48);
+                icon(rackPage?artFor(action.second.item):action.second.what==play::Do::Tie?7:action.second.what==play::Do::Fill?6:action.second.what==play::Do::Pick?artFor(focus->item):2,a,b-10,48);
                 label(a,b+25,action.first,16,selected?gold:green);
             }
         }
+        if (rackPage) {
+            auto& choice=context[std::clamp(row,0,n-1)];
+            bool issued=choice.second.what==play::Do::ReturnTool;
+            label(x,y-115,"TOOL RACK",20,gold);
+            icon(artFor(choice.second.item),x,y-36,94);
+            label(x,y+42,choice.first,23,paper);
+            label(x,y+87,issued?"E   Return tool":"E   Take tool",19,green);
+            label(x,y+342,"W / S or mouse    Select      G    Close",18,paper);
+        } else {
+        auto* pattern=recipeBook?recipeList()[page].recipe:nullptr;
         label(x,y-146,focus && focus->kind==play::TargetKind::Fire?"AT THE FIRE":"HANDCRAFT",16,gold);
         for (int i=0;i<9;++i) {
             float a=x+72*(i%3-1),b=y+72*(i/3-1)-9;
             panel(a-32,b-32,64,64,i==cell);
-            if (!mat[i].item) continue;
+            if (!mat[i].item) {
+                if (pattern && i<int(pattern->in.size())) {
+                    auto part=pattern->in[i];
+                    label(a,b-8,play::find_item(part.item)->name,13,muted);
+                    label(a,b+11,format("x%d",int(part.count)),16,count(part.item)>=part.count?gold:red);
+                }
+                continue;
+            }
             token(mat[i].item,a,b-3,44);
             label(a,b+21,play::find_item(mat[i].item)->name,11,paper);
             if (mat[i].count>1) label(a+26,b-20,std::to_string(mat[i].count),14,gold,1);
@@ -450,7 +504,7 @@ void Expedition::hud() const {
             const auto out=result->out.front();
             label(x,y+119,format("%d  %s   /   %.1f s",int(out.count),play::find_item(out.item)->name,result->ticks/60.),17,green);
             label(x,y+145,"Enter   Make",16,gold);
-        } else label(x,y+123,"B    Recipe book",18,paper);
+        } else label(x,y+123,pattern?"Any order   /   Z   Fill grid":"B    Recipe book",18,paper);
         if (!craftNote.empty()) label(x,y+327,craftNote,18,red);
         label(x,y+355,"Mouse or wheel   Select      E / LMB   Add      R / RMB   Undo",16,paper);
         label(x,y+383,"A D   Square     F   Stack     X   Clear     B   Book     Q   Close",16,muted);
@@ -471,7 +525,8 @@ void Expedition::hud() const {
             }
             label(u+186,v+207,recipe.preview.ok()?format("Makes %d  %s",int(r.out[0].count),play::find_item(r.out[0].item)->name):recipe.preview.text,15,recipe.preview.ok()?green:red);
             line(u+20,v+230,u+353,v+230,brass);
-            label(u+186,v+264,"Left / Right    Page      C    Easy craft",17,gold);
+            label(u+186,v+264,"Left / Right   Page     Z   Fill     C   Easy craft",16,gold);
+        }
         }
     } else if (book) {
         const float x=W-550,y=95;
@@ -491,13 +546,21 @@ void Expedition::hud() const {
             label(x+80,b,def.name,19,row==j?gold:paper,0);
             label(x+480,b,format("%lld    /    %.2f kg",(long long)n,n*def.mass_g*.001),17,muted,1);
         }
+        for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Pack) {
+            const int j=i++;
+            if (j<first || j>=first+12) continue;
+            float b=y+126+36*(j-first);
+            if (j==row) fill(x+18,b-17,484,34,0x753677b0,4);
+            label(x+80,b,format("Quarter log   %.2f m",l.timber.length_mm*.001),19,row==j?gold:paper,0);
+            label(x+480,b,format("%.2f kg",play::log_g(l,session->rules())*.001),17,muted,1);
+        }
         if (!i) label(x+260,y+164,"Empty pack    /    Gather with E",20,muted);
         label(x+260,y+562,"Untreated water costs 1.5 health. Boil it by a fire.",17,red);
         label(x+260,y+603,"Wheel or W / S   Select     E   Use     R   Drop",17,gold);
         label(x+260,y+636,"Q   Handcraft     I   Close",17,muted);
     }
     if (!selection.open && !book) {
-        if (firstPerson || aim || gatherSite || build || view.job.request) {
+        if (firstPerson || aim || !timberHint.empty() || build || view.job.request) {
             ring(X,H*.5f,16,0x94ffffff,1.5f);
             circle(X,H*.5f,2,paper);
         }
@@ -510,23 +573,22 @@ void Expedition::hud() const {
             progress=float(view.job.progress);
             d->PathArcTo(pt(X,H*.5f),22*s,-.5f*kPi,(-.5f+progress*2)*kPi,56);
             d->PathStroke(gold,0,3*s);
-        } else if (build) {
-            prompt=why.empty()?"LMB   Build shelter    /    16 bundles":why;
-            art=10;
+        } else if (build || view.rope.tied) {
+            prompt=timberHint;
+            art=0;
         } else if (status.using_request) {
             prompt=slot.action;
             progress=float(status.using_progress);
         } else if (now<messageUntil) prompt=message;
-        else if (hungNear && !aim && !gatherSite) {
+        else if (!timberHint.empty()) {prompt=timberHint;art=0;}
+        else if (hungNear && !aim) {
             const auto* site=sim.site(hungNear);
             auto p=site?local(site->anchor.ecef):feet;
             prompt=format("Lodged tree    /    Supporting trunk at %03d degrees",int(play::bearing_to(feet.x,feet.z,p.x,p.z))%360);
-        } else if (gatherSite && focus) prompt="Q   Take timber     /     "+hint;
+        } else if (nearKit && !aim) { art=9; prompt="F   Take all tools    /    G   Take or return one"; }
         else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
-        else if (gatherSite) { prompt="E   Gather fallen timber"; art=2; }
         else if (slot.id==Rake && snow.cover>0) prompt="LMB   Clear snow";
-        else if (slot.id==Hammer) prompt=blocked.empty()?(horizontal?"LMB   Join beam     R   Post":"LMB   Set post     R   Beam"):blocked+"    /    R   Mode";
-        else if (nearKit && !aim) { art=9; prompt="F    Collect field tools"; }
+        else if (slot.id==Hammer) prompt="B   Build with nearby or carried timber";
         else if (usingTool() && !(aim && slot.id==Axe)) prompt=std::string("LMB   ")+slot.action;
         else if (aim) {
             auto tree=sim.record(aim);
@@ -534,8 +596,7 @@ void Expedition::hud() const {
             art=11;
             prompt=format("Hold LMB    /    %s    %d of 8",forge::eco::species_name(sim.site(aim)->species),contacts);
             progress=contacts/8.f;
-        } else if (kits()>=cost) { prompt="B   Plan a timber shelter"; art=10; }
-        else if (stock()>=unit) { prompt="C   Split timber into bundles"; art=1; }
+        }
         if (!prompt.empty()) {
             panel(X-320,H-238,640,59);
             if (art) icon(art,X-282,H-209,42);
@@ -545,9 +606,15 @@ void Expedition::hud() const {
                 fill(X-140,H-191,326*progress,5,gold);
             }
         }
-        label(X,H-160,format("H  Fire ring    L  Add fuel    U  Eat    Y  Drink    Z  Rest %d h    X  Next target",sleepHours()),16,muted);
-        label(X,H-137,build?"R   Rotate      B   Cancel      WASD   Move":
-              controlsActive?"E  Gather     Q  Craft     I  Pack     N  Track     T  Tools     V  View     M  Map     P  Pause":"Click to capture mouse      /      Tab to release",16,paper);
+        if (view.rope.tied) {
+            const auto& rope=view.rope;
+            label(X,H-160,format("%.2f m slack    /    %.0f N    /    %d bends    /    Walk to pull, sidestep snags",rope.slack_m,rope.tension_n,int(rope.path.size())-2),16,gold);
+        } else if (build) label(X,H-160,format("%s    /    %03d degrees    /    R   Post or beam    C or scroll   Rotate",horizontal?"Beam":"Post",(360-turn*15)%360),16,gold);
+        else if (focus && focus->kind==play::TargetKind::Log)
+            label(X,H-160,"E   Lift or pack short quarter     B   Lift to build     9   Haul     Q   More     X   Next",16,gold);
+        else label(X,H-160,format("H  Fire ring    L  Add fuel    U  Eat    Y  Drink    Z  Rest %d h    X  Next target",sleepHours()),16,muted);
+        label(X,H-137,build?"LMB   Place      B   Cancel      WASD   Move":
+              controlsActive?"E  Gather     Q  Craft     I  Pack     N  Track     T  Tools     V  View     M  Map     Esc  Pause":"Click to capture mouse      /      Esc  Pause",16,paper);
     }
     if (fade || status.collapsed) {
         fill(0,0,W,H,IM_COL32(7,5,4,std::min(250,fade*6+downTicks*3)));

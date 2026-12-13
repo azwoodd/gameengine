@@ -60,6 +60,8 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
             {item::Fibre,8},{item::Stick,18},{item::Firewood,3},{item::RawWater,2}};
 
     }
+    config.rules.loan_rope=true;
+    config.rules.freight=true;
     config.landing=frame;
     config.survival.start_hour=0;
     config.climate.elevation_m=std::clamp(int(groundY(0,0)),-500,9000);
@@ -195,7 +197,7 @@ Expedition::~Expedition() {
     for (auto [_,bodyId] : trunks) physics.remove(bodyId);
     for (auto b : hutBodies) physics.remove(b);
     for (auto& [_,cl]:clusters) for (auto& rock:cl.rocks) if (rock.body!=~0u) physics.remove(rock.body);
-    for (auto& piece:frameWood) physics.remove(piece.body);
+    for (auto& [_,piece]:woodBodies) physics.remove(piece.body);
     nature.sim = nullptr;
 }
 
@@ -363,26 +365,6 @@ Expedition::Flight Expedition::predictFall(const Tree& tree,const play::Fall* re
 
 // A crossing log is a support. Unload the top one first so removing its
 // support can't leave a saved log floating or credit its timber twice.
-bool Expedition::supportsLog(const Tree& tree) const {
-    auto base=local(tree.rest.base);
-    auto axis=asLocal(frame.dir_to_local(tree.rest.axis));
-    for (auto& [other,t]:sim.records()) {
-        if (other==tree.site || t.state!=play::TreeState::Downed || t.rest.tick<=tree.rest.tick) continue;
-        auto p=local(t.rest.base),u=asLocal(frame.dir_to_local(t.rest.axis));
-        double len=t.dims.height_mm*.001-.3;
-        if (flat(p-base)>len+tree.dims.height_mm*.001) continue;
-        for (double d=0;d<len;d+=.09) {
-            auto delta=p+u*d-base;
-            const double s=std::clamp(dot(delta,axis),0.,tree.dims.height_mm*.001-.3);
-            const auto gap=delta-axis*s;
-            double contact=.0005*(tree.dims.base_diameter_mm*(1-.83*s/(tree.dims.height_mm*.001-.3))+
-                                      t.dims.base_diameter_mm*(1-.83*d/len));
-            if (gap.y>0 && length(gap)<contact+.06) return true;
-        }
-    }
-    return false;
-}
-
 play::RestPose Expedition::rest(const Tree& tree,DVec3 dir) const {
     auto base = local(tree.fall.pivot);
     const double len = tree.dims.height_mm*.001-.30, radius = tree.dims.base_diameter_mm*.0005;
@@ -393,10 +375,10 @@ play::RestPose Expedition::rest(const Tree& tree,DVec3 dir) const {
     dir = normalize(dir);
     base.y += radius*.33;
     double slope = -.85;
-    const bool stacked=std::any_of(sim.records().begin(),sim.records().end(),[&](auto& pair){
-        const auto& t=pair.second;
-        return t.state==play::TreeState::Downed && flat(local(t.rest.base)-base)<len+t.dims.height_mm*.001+1;
-    });
+    // Only actual loose timber can support a new fall. The old tree journal
+    // keeps its original rest pose even after the trunk has been hauled away.
+    const auto& logs=session->state().logs;
+    const bool stacked=!logs.empty();
     const int count=std::max(24,int(std::ceil(len/(stacked?.045:.19))));
     for (int i=1;i<=count;++i) {
         const double d = i*len/count;
@@ -410,16 +392,18 @@ play::RestPose Expedition::rest(const Tree& tree,DVec3 dir) const {
         const double stem=radius*(1-.83*d/len);
         // Resolve the vertical contact with other tapered stems analytically
         // at this sample. A downward ray can miss a thin, sloping log.
-        if (stacked) for (const auto& [other,log]:sim.records()) {
-            if (log.state!=play::TreeState::Downed) continue;
-            auto q=local(log.rest.base);
-            auto u=asLocal(frame.dir_to_local(log.rest.axis));
-            const double size=log.dims.height_mm*.001-.3;
+        if (stacked) for (const auto& [other,log]:logs) {
+            if (log.where!=play::Where::Ground) continue;
+            auto q=asLocal(metres(log.a));
+            auto delta=asLocal(metres(log.b))-q;
+            const double size=length(delta);
+            if (size<.001) continue;
+            auto u=delta/size;
             if (flat(p-q)>size+1) continue;
             const double s=std::clamp(((p.x-q.x)*u.x+(p.z-q.z)*u.z)/std::max(.001,1-u.y*u.y),0.,size);
             q+=u*s;
             const double side=flat(p-q);
-            const double contact=stem+log.dims.base_diameter_mm*.0005*(1-.83*s/size)+.008;
+            const double contact=stem+(log.timber.shape==play::Shape::Round? .0005*(log.timber.a_mm+(log.timber.b_mm-log.timber.a_mm)*s/size):play::half_thickness(log.timber))+.008;
             if (side>=contact) continue;
             const double tilt=(q.y+std::sqrt((contact*contact-side*side)/std::max(.1,1-u.y*u.y))-base.y)/d;
             if (tilt>slope && d*std::hypot(1.,tilt)<=len+.02) slope=tilt;
@@ -437,7 +421,7 @@ void Expedition::body(const Tree& tree) {
         physics.remove(it->second);
         trunks.erase(it);
     }
-    if (tree.state!=play::TreeState::Downed) return;
+    if (tree.state!=play::TreeState::Downed || session->state().trees.contains(tree.site)) return;
     auto dir = asLocal(frame.dir_to_local(tree.rest.axis));
     const float h = (tree.dims.height_mm-300)*.0005f, r = tree.dims.base_diameter_mm*.00035f;
     trunks[tree.site] = physics.add_static(PhysicsWorld::box_shape({r,h,r}),local(tree.rest.base)+dir*double(h),
@@ -458,40 +442,49 @@ void Expedition::construct(Hut hut) {
         hutBodies.push_back(physics.add_static(PhysicsWorld::box_shape(size),hut.p+DVec3(q.rotate(p)),q,.78f,0x4855ull<<48));
 }
 
-std::string Expedition::check(Hut& h) const {
-    h.p = feet + DVec3(Quat::yaw(facing).rotate({0,0,-4.5f}));
-    h.p.x = std::round(h.p.x*2)*.5;
-    h.p.z = std::round(h.p.z*2)*.5;
-    h.turn = turn;
-    if (flat(h.p)>boundary-4 || flat(h.p)<3) return "Keep the landing clear";
-    for (const auto& built : huts) if (flat(h.p-built.p)<5.3) return "Too close to another shelter";
-    for (const auto& [_,tree] : sim.records()) {
-        if (tree.state==play::TreeState::Falling) return "Wait for the tree to settle";
-        if (tree.state==play::TreeState::Downed) {
-            auto a = local(tree.rest.base), dir = asLocal(frame.dir_to_local(tree.rest.axis));
-            if (flat(a+dir*std::clamp(dot(h.p-a,dir),0.,tree.dims.height_mm*.001)-h.p)<2.8)
-                return "Gather the fallen timber first";
+void Expedition::adoptDown(const Tree& t) {
+    if (t.state!=play::TreeState::Downed || session->state().trees.contains(t.site)) return;
+    play::StemFact f;
+    if (!play::whole_stem(t.dims,sim.rules().timber,t.site,t.species,t.stem,f.timber)) return;
+    f.butt=frame.to_local(t.rest.base);
+    f.tip=f.butt+frame.dir_to_local(t.rest.axis)*(f.timber.length_mm*.001);
+    f.branches_cm3=f.timber.volume_cm3/4;
+    f.crown_mm=t.dims.crown_radius_mm;
+    auto report=session->adopt(f);
+    if (report.phase==play::Phase::Done) body(t);
+    else if (!report.text.empty()) notify(report.text);
+}
+
+void Expedition::syncWood() {
+    const auto& state=session->state();
+    auto moving=session->moving();
+    if (woodVersion==state.changes && moving.empty() && !woodMoving) return;
+    woodVersion=state.changes;
+    woodMoving=!moving.empty();
+    std::set<uint32_t> live;
+    auto add=[&](auto& l) {
+        live.insert(l.id);
+        auto old=woodBodies.find(l.id);
+        if (old!=woodBodies.end()) {
+            if (old->second.a==l.a && old->second.b==l.b) return;
+            physics.remove(old->second.body);
         }
-    }
-    for (auto [id,_] : trunks)
-        if (flat(local(sim.site(id)->anchor.ecef)-h.p)<2.85) return "Clear the trees first";
-    for (const auto& [_,cl] : clusters) if (flat(cl.center-h.p)<180)
-        for (auto p : cl.rocks) if (flat(p.p-h.p)<2.4) return "Move away from rocks";
-    double lo=1e6, hi=-1e6, entry=0;
-    for (int i=-2;i<=2;++i) for (int j=-2;j<=2;++j) {
-        auto p = h.p+DVec3(Quat::yaw(turn*kPi/4).rotate({i*.8f,0,j*.8f}));
-        if (nature.field(p.x,p.z)[3]>35) return "Choose dry ground";
-        RayHit hit;
-        if (!physics.raycast(p+DVec3{0,8,0},{0,-16,0},hit,false) || (hit.user>>48)!=0x5746) return "Ground obstructed";
-        lo = std::min(lo,hit.point.y);
-        hi = std::max(hi,hit.point.y);
-        if (i==0 && j==2) entry=hit.point.y;
-    }
-    h.p.y = hi+.17;
-    if (hi-lo>.62) return "Find flatter ground";
-    if (hi-entry>.21) return "Rotate the doorway uphill";
-    if (kits()<cost) return "Need 16 building bundles";
-    return {};
+        auto a=asLocal(metres(l.a)), b=asLocal(metres(l.b));
+        float x=l.timber.a_mm*.0005f,z=float(play::half_thickness(l.timber));
+        if (l.timber.shape==play::Shape::QuarterRound) x*=.5f;
+        auto axis=Vec3(normalize(b-a));
+        auto rot=std::abs(axis.y)>.99999f?Quat{}:alignUp(axis);
+        auto id=physics.add_static(PhysicsWorld::box_shape({x,float(length(b-a)*.5),z}),(a+b)*.5,rot,.7f,woodTag);
+        woodBodies[l.id]={l.a,l.b,id};
+    };
+    for (auto& [id,l]:state.logs) if (l.where==play::Where::Ground &&
+        std::none_of(moving.begin(),moving.end(),[&](auto& p){return p.first==id;})) add(l);
+    for (auto& [_,m]:state.members) add(m);
+    std::erase_if(woodBodies,[&](auto& p){
+        if (live.contains(p.first)) return false;
+        physics.remove(p.second.body);
+        return true;
+    });
 }
 
 void Expedition::notify(std::string s) { message = std::move(s); messageUntil = int(now)+125; }
@@ -503,17 +496,16 @@ constexpr std::pair<SDL_Scancode,unsigned> actions[] = {
     {SDL_SCANCODE_C,play::kCraft},{SDL_SCANCODE_I,play::kBag},
     {SDL_SCANCODE_Q,512},{SDL_SCANCODE_H,1024},{SDL_SCANCODE_Z,2048},{SDL_SCANCODE_J,4096},
     {SDL_SCANCODE_X,8192},{SDL_SCANCODE_N,16384},{SDL_SCANCODE_U,32768},{SDL_SCANCODE_Y,65536},
-    {SDL_SCANCODE_BACKSPACE,131072},{SDL_SCANCODE_L,262144},{SDL_SCANCODE_F,64},{SDL_SCANCODE_V,128},{SDL_SCANCODE_M,256}
+    {SDL_SCANCODE_BACKSPACE,131072},{SDL_SCANCODE_G,524288},{SDL_SCANCODE_L,262144},{SDL_SCANCODE_F,64},{SDL_SCANCODE_V,128},{SDL_SCANCODE_M,256}
 };
 void readKeys(play::WheelInput& in, auto down) {
-    in.escape |= down(SDL_SCANCODE_ESCAPE);
+    in.escape |= down(SDL_SCANCODE_ESCAPE) || down(SDL_SCANCODE_TAB);
     for (int i=0;i<10;++i) if (down(digits[i])) in.numbers |= 1u<<i;
     for (auto [key,bit] : actions) if (down(key)) in.actions |= bit;
 }
 }
 
 std::int64_t Expedition::count(play::ItemId id) const {
-    if (id==Survey) return 1;
     return play::count_of(session->state().pack,id);
 }
 
@@ -526,7 +518,8 @@ Expedition::Hotbar Expedition::hotbar() const {
 void Expedition::event(const SDL_Event& e, bool captured) {
     if (e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat) {
         const auto key=e.key.scancode;
-        if ((key==SDL_SCANCODE_P && (captured || pauseOpen)) || (pauseOpen && key==SDL_SCANCODE_ESCAPE)) {
+        bool back=key==SDL_SCANCODE_ESCAPE || key==SDL_SCANCODE_TAB;
+        if (key==SDL_SCANCODE_P || (back && (pauseOpen || (!book && !mapOpen && !build && !selection.open)))) {
             pauseOpen=!pauseOpen;
             resume=!pauseOpen;
             leave.stay();
@@ -550,7 +543,7 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         return;
     }
     if (book && captured && e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat) {
-        menuKey(e.key.scancode);
+        menuKey(e.key.scancode==SDL_SCANCODE_TAB?SDL_SCANCODE_ESCAPE:e.key.scancode);
         resume=!book;
         return;
     }
@@ -563,6 +556,10 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         menuKey(e.wheel.y>0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN);
         return;
     }
+    if (e.type==SDL_EVENT_MOUSE_WHEEL && captured && mapOpen)
+        mapZoom=std::clamp(mapZoom+(e.wheel.y>0?1:-1),0,3);
+    if (e.type==SDL_EVENT_MOUSE_WHEEL && captured && !mapOpen && !selection.open)
+        scroll+=e.wheel.y>0?1:-1;
     if (e.type==SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button==SDL_BUTTON_LEFT) {
         newCapture |= !captured;
         taps.actions |= play::kUse;
@@ -579,7 +576,11 @@ void Expedition::event(const SDL_Event& e, bool captured) {
 
 void Expedition::input(InputState& in, bool captured, bool scripted) {
     if (pauseOpen || resume) {
-        if (pauseOpen && session->unsaved() && !store.failed && !store.pending()) session->save();
+        if (pauseOpen && session->unsaved() && !store.failed && !store.pending()) {
+            session->save();
+            view=session->view();
+            syncWood();
+        }
         // Flush pending wheel edges and consume the key that resumed play.
         in={};
         play::WheelInput idle{};
@@ -604,7 +605,7 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         toolKey |= physical[SDL_SCANCODE_T];
         readKeys(keys,[&](auto k){return physical[k];});
         if (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK) keys.actions |= play::kUse;
-        keys.active=captured && !newCapture && !(in.toggle_cursor && !in.escape);
+        keys.active=captured && !newCapture && !(in.toggle_cursor && !keys.escape);
     }
     if (!selection.open) toolsPage=toolKey && hasGear && !keys.wheel;
     if (toolsPage) keys.wheel=toolKey;
@@ -624,7 +625,7 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
     bagDown=bag;
     keys.menu=book || mapOpen;
     if (keys.escape && (mapOpen || book || build || selection.open)) {
-        if (!mapOpen && !selection.open && !book && build) toggle=true;
+        if (!mapOpen && !selection.open && !book && build) build=false;
         in.toggle_cursor=in.escape=false;
     } else if (keys.escape) keys.active=false;
     // Blank number keys cannot silently equip a command. 0 always frees the hands.
@@ -643,12 +644,25 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         in.move_x=in.move_y=0;
         in.jump=false;
     }
-    in.move_x*=float(view.pace);
-    in.move_y*=float(view.pace);
+    if (view.rope.path.size()>1) {
+        auto lead=asLocal(view.rope.path[1]-view.rope.path[0]);
+        auto localLine=Quat::yaw(float(bearing*forge::kPi/180)).rotate(Vec3(lead));
+        float len=std::max(.001f,std::hypot(localLine.x,localLine.z));
+        float x=localLine.x/len,y=-localLine.z/len;
+        // Only resist the component stretching the rope. Stepping back to
+        // slacken it and circling a snag must remain possible at full tension.
+        float resist=std::min(0.f,in.move_x*x+in.move_y*y)*float(1-view.pace);
+        in.move_x-=resist*x;
+        in.move_y-=resist*y;
+        in.sprint=false;
+    } else {
+        in.move_x*=float(view.pace);
+        in.move_y*=float(view.pace);
+    }
     using enum play::Outcome;
     if (selection.outcome==Equipped || selection.outcome==Kept) {
         ++selections;
-        if (build && selection.held!=Plan) toggle=true;
+        build=false;
     }
     if (selection.outcome==Refused) notify("None in your pack");
     if (selection.outcome==RanOut) notify("Out of stock");
@@ -664,10 +678,10 @@ void Expedition::setHour(double hour) {
 void Expedition::needs(Game& game) {
     using E=play::Exertion;
     auto& ch=game.character();
-    auto effort=held || craft || place ? E::Work : ch.state()==MoveState::Run ? E::Run :
+    auto effort=held || haulBrace ? E::Work : ch.state()==MoveState::Run ? E::Run :
                 ch.horizontal_speed()>.12f ? E::Walk : E::Still;
     auto hand=feet+DVec3(Quat::yaw(facing).rotate({.28f,1.08f,-.42f}));
-    play::Walker who{{feet.x,feet.y,feet.z},{hand.x,hand.y,hand.z},effort};
+    play::Walker who{{feet.x,feet.y,feet.z},{hand.x,hand.y,hand.z},effort,haulBrace};
     std::vector<play::Report> reports;
     auto request=session->next_request();
     for (auto& o:orders) o.request=request++;
@@ -684,6 +698,15 @@ void Expedition::needs(Game& game) {
     downTicks=status.collapsed ? downTicks+1 : 0;
     for (const auto& r:reports) {
         if (r.phase==play::Phase::Done) {
+            if (r.what==play::Do::Place || r.what==play::Do::Remove) targetId=r.made;
+            if (r.what==play::Do::Place) notify("Timber set    /    Axe or chisel to recover");
+            if (r.what==play::Do::Remove) notify("Timber released    /    E   Lift");
+            if (r.what==play::Do::Mill && session->state().logs.contains(r.made)) {
+                targetId=r.made;
+                notify(session->state().logs.at(r.made).timber.b_mm==100 ?
+                    "Beam cut    /    E   Lift    B   Build":"Planks cut    /    9   Rope    C   Lash nearby planks");
+            }
+            if (r.what==play::Do::Halve || r.what==play::Do::Saw) targetId=r.made;
             markGoals(r.what,r.items,status.clock.day);
             refreshPack();
             if (r.what==play::Do::BuildFire) {
@@ -804,26 +827,15 @@ void Expedition::tick(Game& game) {
         if ((press&play::kInteract) && downTicks>90 && !view.job.request) orders.push_back({play::Do::ComeRound});
         press=down=0;
     }
-    if (press&(play::kBag|Recipes)) {
+    if ((press&Rack) && !nearKit) notify("G   Use the tool rack at the landing");
+    if (press&(play::kBag|Recipes) || ((press&Rack) && nearKit)) {
+        rackPage=bool(press&Rack);
         book=true;
-        cookbook=bool(press&Recipes);
+        cookbook=rackPage || bool(press&Recipes);
         if (cookbook) openMat();
         row=0;
         press=down=0;
     }
-    const bool use=(press&play::kUse) && !book && !build;
-    bool striking=!view.job.request && !status.collapsed &&
-        (selection.held==Hands || selection.held==Axe || selection.held==play::item::StoneAxe);
-    held=!book && !build && striking && (down&play::kUse);
-    place |= build && (press&play::kUse);
-    rotate |= bool(press&play::kRotate);
-    collect |= bool(press&play::kInteract);
-    craft |= (press&play::kCraft) || (use && selection.held==Split);
-    toggle |= (press&play::kBuild) || (use && selection.held==Plan);
-    if (use && usingTool()) lastWork=now;
-    if (use && selection.held==Saw) craft=true;
-    if (use && selection.held==Compass) wideMap=!wideMap;
-    if (use && (selection.held==Timber || selection.held==Bundles)) book=true;
     feet = ch.position();
     if (ch.grounded() && flat(feet-lastStep)>.59) {
         auto side=DVec3(Quat::yaw(ch.yaw()).rotate({leftStep?-.096f:.096f,0,0}));
@@ -833,15 +845,15 @@ void Expedition::tick(Game& game) {
         if (snow.cover>0) markSnow(feet+side,ch.yaw(),false);
     }
     facing = firstPerson || selection.held==Hammer ? game.camera_rig().yaw() : ch.yaw();
-    if (!hasGear && flat(feet-bench)<15) bench.y=floorAt(bench,bench.y);
-    nearKit=!hasGear && length(feet-bench)<2.6;
-    if (nearKit && (press&takeKit)) {
-        for (auto id=uint64_t(Axe);id<=Chisel;++id) if (!session->state().issued.contains(id)) {
+    if (flat(feet-bench)<15) bench.y=floorAt(bench,bench.y);
+    nearKit=length(feet-bench)<2.6;
+    if (nearKit && (press&takeKit) && !(selection.held==Saw && focus && focus->kind==play::TargetKind::Log)) {
+        for (auto& tool:tools) if (tool.id && !session->state().issued.contains(tool.id)) {
             play::Order o{play::Do::Collect};
-            o.item=id;
+            o.item=tool.id;
             orders.push_back(o);
         }
-        notify("Rack tools   /   Hold T to select");
+        notify("1  Axe     2  Saw     3  Hammer     9  Rope     G  Return tools");
     }
     wildlife(game);
     if (flat(feet)>boundary) {
@@ -851,15 +863,18 @@ void Expedition::tick(Game& game) {
         notify("Edge of landing  /  Choose another pin to travel");
     }
     nearby();
+    if (press&Cycle) scan(true);
+    else if (press || now%8==0) scan(false);
+    bool timber=timberKeys(press,down,game);
+    scroll=0;
+    bool use=!timber && !book && !build && (press&play::kUse);
+    if (use && usingTool()) lastWork=now;
+    bool striking=!timber && !view.job.request && !status.collapsed &&
+        (selection.held==Hands || selection.held==Axe || selection.held==play::item::StoneAxe);
+    held=!book && !build && striking && (down&play::kUse);
     survivalKeys(press,use,game);
     needs(game);
-    if (toggle) {
-        build = !build;
-        turn = (int(std::round(facing*4/kPi))+8)%8;
-    }
-    if (rotate && !build && selection.held==Hammer) horizontal=!horizontal;
-    if (selection.held==Hammer && !build) studyFrame();
-    if (rotate && build) turn = (turn+1)%8;
+    syncWood();
     const auto look = Quat::yaw(facing).rotate({0,0,-1});
     const play::Pose pose{global(feet),frame.dir_to_ecef({look.x,0,look.z})};
     auto blocker = [&](auto from,auto to) {
@@ -867,7 +882,7 @@ void Expedition::tick(Game& game) {
         auto start = local(from), ray = local(to)-start;
         return physics.raycast(start,Vec3(ray),hit,false) && hit.user!=treeTag ? hit.distance : 1e6;
     };
-    aim = gatherSite = hungNear = 0;
+    aim = hungNear = 0;
     double closest=1e6;
     for (auto [id,_] : trunks) {
         if (sim.state_of(id)!=play::TreeState::Standing) continue;
@@ -879,8 +894,7 @@ void Expedition::tick(Game& game) {
         }
     }
     std::vector<play::Command> cmds;
-    bool settling=false,underLoad=false;
-    closest = sim.rules().gather_reach_m;
+    bool settling=false;
     for (const auto& [id,tree] : sim.records()) {
         if (tree.state==play::TreeState::Falling) {
             auto a=local(tree.fall.pivot);
@@ -910,20 +924,8 @@ void Expedition::tick(Game& game) {
                 cmds.push_back({play::CmdKind::Settle,now,0,0,id,poseAtRest});
             }
         }
-        if (tree.state!=play::TreeState::Downed) continue;
-        auto a = local(tree.rest.base), d = asLocal(frame.dir_to_local(tree.rest.axis));
-        double dist = length(feet-a-d*std::clamp(dot(feet-a,d),0.,(tree.dims.height_mm-300)*.001));
-        if (dist<=sim.rules().gather_reach_m) {
-            bool bottom=supportsLog(tree);
-            if (!gatherSite || (underLoad && !bottom) || (underLoad==bottom && dist<closest))
-                gatherSite=id,closest=dist,underLoad=bottom;
-        }
-    }
-    if (use && selection.held==Survey) {
-        if (aim) {
-            const auto& s=*sim.site(aim);
-            notify(format("%s   %.1f m tall   %d mm base",eco::species_name(s.species),s.dims.height_mm*.001,s.dims.base_diameter_mm));
-        } else notify("Face a nearby trunk to inspect it");
+        if (now%60==0 && tree.state==play::TreeState::Downed && !session->state().trees.contains(id)
+            && flat(local(tree.rest.base)-feet)<40) adoptDown(tree);
     }
     if (use && !view.job.request && usingTool() && selection.held!=Axe && selection.held!=Saw && ch.grounded()) fieldWork();
     if (!build && held && ch.grounded() && now-lastSwing>=30) {
@@ -933,10 +935,6 @@ void Expedition::tick(Game& game) {
     }
     if ((build || !ch.grounded() || selection.open || !controlsActive || book || mapOpen || !striking) && sim.pending_swings())
         cmds.push_back({play::CmdKind::Cancel,now,1,serial});
-    if (collect && !build && gatherSite) {
-        if (underLoad) notify("Supporting another log   /   Gather the upper log first");
-        else cmds.push_back({play::CmdKind::Gather,now,1,++serial,gatherSite});
-    }
     std::vector<play::Event> events;
     sim.step(now,cmds,[&](auto,auto){return pose;},blocker,events);
     for (const auto& e : events) {
@@ -946,6 +944,7 @@ void Expedition::tick(Game& game) {
         if (e.kind==play::EvKind::Settled) {
             landing.erase(e.site);
             const auto& t=*sim.record(e.site);
+            adoptDown(t);
             impactAt=local(t.rest.base+t.rest.axis*(t.dims.height_mm*.00067));
             impactTick=now;
             impactType=Axe;
@@ -965,30 +964,9 @@ void Expedition::tick(Game& game) {
             session->support_changed();
             notify("Timber!   Stand clear");
         }
-        if (e.kind==play::EvKind::Gathered) notify(format("+%d timber pieces    /    C   Split wood",int(e.value)));
         if (e.kind==play::EvKind::CommitFailed) notify("Save busy  /  Try again");
     }
-    if (craft) {
-        const auto volume = stock()/unit*unit;
-        if (!volume) notify("Gather at least 50 L of timber");
-        else if (store.enqueue({{"mill",volume}})) {
-            milled += volume;
-            notify(format("+%d building bundles    /    B   Plan shelter",int(volume/unit)));
-        }
-    }
-    if (build) {
-        why = check(ghost);
-        if (place && why.empty() && ch.grounded()) {
-            auto p = global(ghost.p);
-            if (store.enqueue({{"shelter",{p.x,p.y,p.z}},{"turn",turn}})) {
-                construct(ghost);
-                build = false;
-                notify("Shelter built    /    16 bundles used");
-            }
-        }
-    }
     if (sound) soundscape(false,game.settings?game.settings->volume:.8f);
-    toggle = collect = craft = rotate = place = false;
 }
 
 // The main thread queues a short mono stream. No callback holds references
@@ -1073,20 +1051,28 @@ TripJson Expedition::report() const {
         falling += tree.state==play::TreeState::Falling;
         cleared += tree.state==play::TreeState::Cleared;
     }
+    TripJson pieces=TripJson::array();
+    auto moving=session->moving();
+    for (auto& [id,l]:session->state().logs) {
+        auto p=metres(l.a);
+        for (auto& [i,body]:moving) if (i==id) p=body.a;
+        pieces.push_back({id,int(l.timber.shape),l.timber.length_mm,p.x,p.z});
+    }
     TripJson pack=TripJson::object();
     for (auto [id,n]:session->state().pack) pack[play::find_item(id)->name]=n;
     return {{"audio",bool(sound)},{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
             {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
-            {"members",frameWood.size()},{"stones",stones},{"stumps_removed",removedStumps.size()},
+            {"wood",pieces},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
+            {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",removedStumps.size()},
             {"patches",nature.patches.size()},{"blocked",blocked},
             {"animals",int(fauna[0].spawned)+int(fauna[1].spawned)},{"alarm",fauna[0].alarm+fauna[1].alarm},
             {"tool",usingTool()?tools[selection.held-Axe].name:""},{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",swings},
             {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"hotbar",hotbar()},
             {"down",down},{"falling",falling},{"near_holder",hungNear},{"cleared",cleared},{"stock_cm3",stock()},{"milled_cm3",milled},
             {"bundles",kits()},{"huts",huts.size()},{"aim",aim},{"live_bodies",trunks.size()},
-            {"placement",why},{"save_failed",store.failed.load()},{"pending",store.pending()},
+            {"preview",build},{"horizontal",horizontal},{"turn",turn},{"placement",blocked},{"save_failed",store.failed.load()},{"pending",store.pending()},
             {"tree_hash",format("%016llx",(unsigned long long)sim.state_hash())}};
 }
 
@@ -1231,34 +1217,15 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
     else if (op=="wheel close") route.wheel=false;
     else if (op.size()==6 && op.starts_with("slot ") && op[5]>='0' && op[5]<='9')
         route.numbers=1u<<play::slot_for_digit(op[5]-'0');
-    else if (op=="gather") collect=true;
-    else if (op=="craft") craft=true;
-    else if (op=="build") toggle=true;
-    else if (op=="place") place=true;
+    else if (op=="gather") route.actions|=play::kInteract;
+    else if (op=="craft") route.actions|=play::kCraft;
+    else if (op=="build") route.actions|=play::kBuild;
+    else if (op=="place") route.actions|=play::kUse;
     else if (op=="inventory") book=!book;
-    else if (op=="rotate") rotate=true;
-    else if (op=="inside") {
-        ok = !huts.empty() && flat(game.character().position()-huts.front().p)<1.35;
-    }
-    else if (op=="clearing") {
-        ok=false;
-        const auto old = feet;
-        facing = 0;
-        turn = 0;
-        for (int z=0;z<=10 && !ok;++z) for (int x=-7;x<=7 && !ok;++x) {
-            feet={double(x),groundY(x,z)+.25,double(z)};
-            Hut h;
-            if (check(h).empty()) {
-                game.character().place(feet,0);
-                game.camera_rig().set_yaw(0);
-                ok=true;
-            }
-        }
-        feet=old;
-    } else if (op=="falling") ok=report()["falling"]==1;
+    else if (op=="rotate") route.actions|=play::kRotate;
+    else if (op=="falling") ok=report()["falling"]==1;
     else if (op=="down") ok=report()["down"]==1;
-    else if (op=="built") ok=huts.size()==1 && !store.failed && !store.pending();
-    else if (op=="collected") ok=stock()>0 && report()["down"]==0;
+    else if (op=="built") ok=!session->state().members.empty();
     else if (op=="empty") ok=stock()==0 && huts.empty() && kits()==0;
     else if (op=="ready") ok=game.spawned() && game.character().grounded();
     else ok=false;

@@ -86,7 +86,7 @@ bool Expedition::GroundView::blocked(const forge::DVec3& a,const forge::DVec3& b
     RayHit hit;
     const auto ray=localPoint(b-a);
     return length(ray)>.08 && trip.physics.raycast(localPoint(a),Vec3(ray),hit,false) &&
-           hit.distance+.08<length(ray);
+           hit.user!=woodTag && hit.distance+.08<length(ray);
 }
 
 bool Expedition::GroundView::sheltered(const forge::DVec3& p) const {

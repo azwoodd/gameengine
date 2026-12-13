@@ -103,7 +103,6 @@ private:
     std::map<uint64_t,Flight> landing;
     Flight predictFall(const Tree& tree,const forge::play::Fall* releasing=nullptr) const;
     std::uint64_t hungNear=0;
-    bool supportsLog(const Tree& tree) const;
     std::int64_t chipTick=-60;
     DVec3 chipPoint{}, chipOut{},impactAt{};
     int64_t impactTick=-1,stepTick=-1;
@@ -117,15 +116,15 @@ private:
     std::vector<std::vector<const GpuMaterial*>> slots;
     struct Traveller;
     std::shared_ptr<Traveller> traveller;
-    std::shared_ptr<GpuMesh> cube, ball, log;
+    std::shared_ptr<GpuMesh> cube, ball, log, halfLog, quarterLog;
     std::vector<std::pair<Vec3,Vec3>> walls;
     DVec3 feet{}, nearOrigin{1e9,0,0};
     float facing = 0;
-    std::uint64_t gatherSite = 0, aim = 0, serial = 0;
+    std::uint64_t aim = 0, serial = 0;
     std::int64_t now = 0, lastSwing = -60, milled = 0;
-    int turn = 0, messageUntil = 0;
-    bool build = false, held = false, craft = false, collect = false, rotate = false, toggle = false, place = false;
-    // Rack tools are issued once per camp and restored through the field journal.
+    int messageUntil = 0;
+    bool build=false, held=false;
+    // Tools on loan are tracked individually in the field journal.
     enum Tool : forge::play::ItemId { Hands, Timber, Bundles, Berries, Bandage, Water, Split, Compass, Plan, Survey,
                                       Axe=forge::play::item::Axe, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel };
     struct Slot { forge::play::ItemId id; int art; const char* name; const char* action; };
@@ -134,7 +133,7 @@ private:
         {Hammer,18,"Hammer","Set timber"}, {Pick,19,"Pickaxe","Break rock"},
         {Knife,20,"Field knife","Cut brush"}, {Hoe,21,"Hoe","Turn earth"},
         {Rake,22,"Rake","Clear ground"}, {Chisel,23,"Chisel","Shape timber"},
-        {Survey,11,"Survey","Inspect tree"}, {Hands,0,"Empty hands","Strike"}
+        {forge::play::item::Rope,7,"Hauling rope","Tie at either end"}, {Hands,0,"Empty hands","Strike"}
     };
     Slot belt[10]{};
     forge::play::Belt inventory;
@@ -142,7 +141,7 @@ private:
     // The same physical key path is used by the expedition script and the live player.
     enum Button : unsigned {
         Recipes=512, Ring=1024, Rest=2048, Drink=4096, Cycle=8192, Track=16384,
-        Eat=32768, Quench=65536, Cancel=131072, Fuel=262144
+        Eat=32768, Quench=65536, Cancel=131072, Fuel=262144, Rack=524288
     };
     struct Trail { forge::play::ItemId item; const char* name; };
     static constexpr Trail trails[]={{0,"Next goal"},{100,"Stone"},{101,"Sticks"},{102,"Fibre"},
@@ -198,15 +197,25 @@ private:
     void selectForecast(int mode);
     DVec3 bench{};
     int stones=0, fibre=0, cuts=0;
-    struct Member { DVec3 pos; bool post; int turn; std::uint32_t body; };
-    std::vector<Member> frameWood;
     std::set<std::uint64_t> removedStumps;
-    bool horizontal=false;
-    Member proposal{};
-    std::string blocked;
-    void studyFrame();
-    void setMember(Member piece);
-    size_t nearbyMember() const;
+    static constexpr uint64_t woodTag=0x4652000000000000ULL;
+    struct Solid {
+        forge::play::Spot a,b;
+        uint32_t body;
+    };
+    std::map<uint32_t,Solid> woodBodies;
+    int64_t woodVersion=-1;
+    bool woodMoving=false, horizontal=false, haulBrace=false, rackPage=false;
+    int turn=0, cutMm=0, scroll=0, mapZoom=0;
+    uint32_t cutId=0;
+    forge::play::Order placement;
+    forge::play::Placement ghostWood;
+    std::string timberHint,blocked;
+    void syncWood();
+    void adoptDown(const Tree& tree);
+    bool timberKeys(unsigned& press,unsigned down,Game& game);
+    forge::play::Order tieAt(const forge::play::Log& l,bool bundle) const;
+    forge::play::Order putDown(uint32_t id) const;
     std::int64_t lastWork=-60;
     struct Creature {
         DVec3 p{}, prev{}, home{};
@@ -264,8 +273,7 @@ private:
     void prepareHud(Renderer& r);
     void needs(Game& game);
     bool book = false;
-    Hut ghost;
-    std::string message, why, region;
+    std::string message, region;
     double boundary = 1050;
     DVec3 local(forge::DVec3 pos) const;
     forge::DVec3 global(DVec3 pos) const;
@@ -273,11 +281,10 @@ private:
     void nearby();
     void body(const Tree& rec);
     void construct(Hut hut);
-    std::string check(Hut& hut) const;
     void notify(std::string s);
     void replay(const TripJson& op);
     std::int64_t stock() const;
-    int kits() const { return int(milled/unit) - int(huts.size())*cost - int(frameWood.size()); }
+    int kits() const { return int(milled/unit) - int(huts.size())*cost; }
     forge::play::RestPose rest(const Tree& tree,DVec3 direction) const;
     void art(Renderer& r, const fs::path& dir);
 };
