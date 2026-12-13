@@ -1,0 +1,45 @@
+#pragma once
+// A made-up landing for the field tests: any ground, any habitat, any trees and rocks. No game data.
+#include <functional>
+
+#include "forge/gameplay/FieldWorld.hpp"
+#include "forge/gameplay/TreeFall.hpp"
+
+namespace fieldfx {
+
+using namespace forge;
+using namespace forge::play;
+
+struct TestWorld : FieldWorld {
+    std::function<double(double, double)> height = [](double, double) { return 0.0; };
+    std::function<Habitat(double, double)> cover = [](double, double) { return Habitat{.35, 0, 0, 0}; };
+    std::vector<Trunk> trees;
+    std::vector<Boulder> rocks;
+    bool roof = false;
+
+    double ground(double x, double z) const override { return height(x, z); }
+    Habitat habitat(double x, double z) const override { return cover(x, z); }
+    std::vector<Trunk> trunks(double x, double z, double r) const override {
+        std::vector<Trunk> out;
+        for (const Trunk& t : trees)
+            if (std::hypot(t.foot.x - x, t.foot.z - z) <= r) out.push_back(t);
+        return out;
+    }
+    std::vector<Boulder> boulders(double x, double z, double r) const override {
+        std::vector<Boulder> out;
+        for (const Boulder& b : rocks)
+            if (std::hypot(b.centre.x - x, b.centre.z - z) <= r) out.push_back(b);
+        return out;
+    }
+    bool sheltered(const DVec3&) const override { return roof; }
+    void tree(uint64_t key, double x, double z, double radius = .25, double tall = 16) {
+        trees.push_back({key, {x, height(x, z), z}, radius, tall, tall * .35, tall * .22});
+    }
+    void cut(uint64_t key) {
+        std::erase_if(trees, [&](const Trunk& t) { return t.key == key; });
+    }
+};
+
+inline Stem oak_stem() { return {15, .24, 3.3, 5, 900}; }
+
+}  // namespace fieldfx

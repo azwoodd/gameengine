@@ -52,6 +52,8 @@ endif()
 # Headless systems for Codex to integrate (item wheel and later checkpoints). Linked only by forge_tests.
 add_library(forge_systems STATIC
   gameplay/ItemWheel.cpp gameplay/Survival.cpp gameplay/MapView.cpp gameplay/Carpentry.cpp
+  gameplay/Items.cpp gameplay/Forage.cpp gameplay/Campfire.cpp gameplay/TreeFall.cpp gameplay/Haul.cpp
+  gameplay/Framing.cpp gameplay/Wildlife.cpp
 )
 target_link_libraries(forge_systems PUBLIC forge_trees)
 if(MSVC)
@@ -75,6 +77,9 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_survival.cpp"
   "${WF_REPO}/tests/forge/test_map_view.cpp"
   "${WF_REPO}/tests/forge/test_carpentry.cpp"
+  "${WF_REPO}/tests/forge/test_field_resources.cpp"
+  "${WF_REPO}/tests/forge/test_field_timber.cpp"
+  "${WF_REPO}/tests/forge/test_field_wildlife.cpp"
 )
 target_link_libraries(forge_tests PRIVATE bobbin_forge forge_trees forge_systems forge_sqlite3)  # tests craft hostile save files
 if(MSVC)
