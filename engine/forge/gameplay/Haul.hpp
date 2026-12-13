@@ -34,6 +34,7 @@ struct LogBody {
     double mass_kg = 0;
     bool limbed = true;
     double still_s = 0;
+    double half_width = 0;  // flat timber; zero uses the local taper radius
     double length() const { return forge::length(b - a); }
     double radius(double u) const { return ra + (rb - ra) * u; }
 };
@@ -60,7 +61,11 @@ struct HaulTick {
     bool at_rest = false;
 };
 // One 60 Hz tick. `energy` 0..1. Without a rope (`rope.tied` false) the log moves on its own.
-HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope, const DVec3& hand, double energy, bool wet);
+HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope, const DVec3& hand, double energy, bool wet,
+              const std::vector<LogBody>& neighbours = {});
+
+// Positive when a piece put down from above needs raising to clear another piece.
+double timber_lift(const LogBody& piece, const LogBody& support);
 
 // Newtons needed to keep a log moving along the ground in a direction, for "too heavy" messages.
 double drag_force(const FieldWorld& w, const HaulRules& r, const LogBody& log, const DVec3& direction, bool wet);

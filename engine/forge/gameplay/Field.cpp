@@ -181,8 +181,29 @@ LogBody Field::body_of(const Log& l) const {
     b.rb = round ? l.timber.b_mm * .0005 : b.ra;
     if (l.timber.shape==Shape::HalfRound || l.timber.shape==Shape::QuarterRound) b.ra=l.timber.a_mm*.00025,b.rb=l.timber.b_mm*.00025;
     b.mass_kg = log_g(l, cfg_.rules) * .001;
+    if (l.timber.shape==Shape::Sawn || l.timber.shape==Shape::HalfRound) b.half_width=l.timber.a_mm*.0005;
     b.limbed = l.branches_cm3 == 0;
     return b;
+}
+
+std::vector<LogBody> Field::neighbours(uint32_t id, const LogBody& b) const {
+    std::vector<LogBody> out;
+    const auto mid=lerp3(b.a,b.b,.5);
+    const double reach=b.length()*.5+1;
+    auto add=[&](const LogBody& other) {
+        if (length(lerp3(other.a,other.b,.5)-mid)<reach+other.length()*.5) out.push_back(other);
+    };
+    // A lashing has one physical pose. Never collide with its own boards
+    // or the last journal positions of other moving loads.
+    std::set<uint32_t> active;
+    for (const auto& [lead,l]:loose_) {
+        active.insert(lead);
+        active.insert(l.boards.begin(),l.boards.end());
+        if (lead!=id) add(l.body);
+    }
+    for (const auto& [key,l]:s_.logs)
+        if (key!=id && l.where==Where::Ground && !active.contains(key)) add(body_of(l));
+    return out;
 }
 
 bool Field::still(uint32_t id) const {
@@ -354,6 +375,37 @@ Field::Plan Field::plan(const Order& o) const {
             p.ticks = 20;
             return p;
         }
+        case Do::Plant: {
+            if (!count_of(s_.pack,item::Hoe)) return no(Deny::NeedsTool,"Needs a hoe");
+            if (!afford({{item::Stick,1}},p)) return p;
+            if (s_.planted.size()>=kMaxSaplings) return no(Deny::BadSite,"This camp has reached its planting limit");
+            if (flat_length(o.at-who_.feet)>r.reach_m) return no(Deny::TooFar,"Move closer");
+            const auto at=on_ground(world_,o.at.x,o.at.z);
+            if (!in_reach(at,r.reach_m,p)) return p;
+            c.plant_at=spot(at);
+            auto h=world_.habitat(at.x,at.z);
+            if (!world_.ready(at.x,at.z,kTreeSpacing) || h.water>kDryLimit || h.rock>.45 || h.beach>.6 ||
+                ground_normal(world_,at.x,at.z).y<.85 || world_.sheltered(at))
+                return no(Deny::BadSite,"Find dry, level soil in the open");
+            if (!world_.trunks(at.x,at.z,kTreeSpacing).empty()) return no(Deny::BadSite,"Leave 3 m between trees");
+            for (auto& tree:s_.planted)
+                if (flat_length(metres(c.plant_at)-metres(tree.at))<kTreeSpacing)
+                    return no(Deny::BadSite,"Leave 3 m between trees");
+            for (const auto& rock:world_.boulders(at.x,at.z,3))
+                if (flat_length(at-rock.centre)<rock.radius+.5) return no(Deny::BadSite,"Too close to a rock");
+            for (auto& [id,f]:s_.fires)
+                if (flat_length(at-metres(f.at))<2) return no(Deny::BadSite,"Too close to a fire ring");
+            auto occupied=[&](const auto& piece) {
+                double u;
+                return point_gap(flattened(at),flattened(metres(piece.a)),flattened(metres(piece.b)),u)<.6;
+            };
+            for (const auto& [id,m]:s_.members) if (occupied(m)) return no(Deny::BadSite,"Too close to the frame");
+            for (const auto& [id,l]:s_.logs)
+                if (l.where==Where::Ground && occupied(l)) return no(Deny::BadSite,"Move the wood first");
+            c.pack={{item::Stick,-1}};
+            p.ticks=180;
+            return p;
+        }
         case Do::ReturnTool:
             if (!s_.issued.count(o.item) || !count_of(s_.pack,o.item)) return no(Deny::NothingThere,"That tool is not in your pack");
             c.item=o.item;
@@ -380,7 +432,10 @@ Field::Plan Field::plan(const Order& o) const {
                 auto boards=boards_for(o);
                 if (boards.empty()) return no(Deny::NothingThere,"Lay matching planks side by side first");
                 p.ticks=r.lash_ticks*int(boards.size()+1);
-            } else if (covered(it->second)) return no(Deny::Blocked,"Take the top board or lash the stack");
+                boards.push_back(it->first);
+                for (auto id:boards) if (supports_timber(s_.logs.at(id),boards))
+                    return no(Deny::Blocked,"Move the timber resting on the stack first");
+            } else if (covered(it->second) || supports_timber(it->second)) return no(Deny::Blocked,"Take the top piece or lash the stack");
             if (r.freight) p.ticks+=r.knot_ticks;
             in_reach(metres(o.tip ? it->second.b : it->second.a), r.reach_m + .3, p);
             return p;
@@ -417,6 +472,8 @@ void Field::plan_fire(const Order& o, Plan& p) const {
     if (o.what == Do::BuildFire) {
         const DVec3 at = on_ground(world_, o.at.x, o.at.z);
         if (!in_reach(at, r.reach_m + .6, p)) return;
+        for (auto& tree:s_.planted)
+            if (flat_length(at-metres(tree.at))<2) return no(Deny::BadSite,"Too close to a planted tree");
         std::vector<Fire> others;
         for (const auto& [id, f] : s_.fires) others.push_back(f);
         switch (check_fire_site(world_, r.fire, at, others)) {
@@ -814,6 +871,27 @@ Uuid Field::new_id(uint64_t request, uint32_t entity) const { return ids_.make(h
 // ---- committing ----
 
 Deny Field::commit(Change& c) {
+    // Lower newly laid pieces onto any timber under them before the first
+    // physics step. A full penetration on spawn would act like an impulse.
+    if (c.what==Do::PutDown || c.what==Do::Remove || c.what==Do::Collapse ||
+        c.what==Do::Mill || c.what==Do::Halve) {
+        for (auto& piece:c.logs) {
+            auto body=body_of(piece);
+            double lift=0;
+            for (const auto& [id,other]:s_.logs) {
+                if (id==piece.id || other.where!=Where::Ground ||
+                    std::find(c.logs_gone.begin(),c.logs_gone.end(),id)!=c.logs_gone.end()) continue;
+                lift=std::max(lift,timber_lift(body,body_of(other)));
+            }
+            for (const auto& other:c.logs) {
+                if (&other==&piece) break;
+                lift=std::max(lift,timber_lift(body,body_of(other)));
+            }
+            const auto mm=int32_t(std::ceil(lift*1000));
+            piece.a.y+=mm;
+            piece.b.y+=mm;
+        }
+    }
     c.tick = tick();
     c.body = body_.state();
     c.warmth = warmth_;
@@ -825,7 +903,21 @@ Deny Field::commit(Change& c) {
     const NodeLookup nodes = [this](uint64_t t, NodeKind k, uint32_t i, Node& n) { return lookup(t, k, i, n); };
     if (!check_change(cfg_.rules, nodes, s_, c, fault_)) return Deny::BadOrder;
     if (commit_ && !commit_(c)) return Deny::NotSaved;
+    // When a crossing support leaves, let the upper piece fall on the next
+    // step. Aligned stacks still have to be unstacked from the top.
+    std::vector<uint32_t> unsupported;
+    auto release=[&](uint32_t id) {
+        auto it=s_.logs.find(id);
+        if (it==s_.logs.end() || it->second.where!=Where::Ground) return;
+        const auto base=body_of(it->second);
+        for (const auto& [key,other]:s_.logs)
+            if (key!=id && other.where==Where::Ground && std::abs(timber_lift(body_of(other),base))<.003)
+                unsupported.push_back(key);
+    };
+    for (auto id:c.logs_gone) release(id);
+    for (const auto& piece:c.logs) if (piece.where==Where::Shoulder || piece.where==Where::Pack) release(piece.id);
     enact(nodes, s_, c);
+    for (auto id:unsupported) wake(id);
     dirty_ = false;
     save_failed_ = false;
     for (auto it = loose_.begin(); it != loose_.end();) {
@@ -888,6 +980,7 @@ void Field::tie(const Order& o) {
         l.body.mass_kg+=q.mass_kg;
         l.body.ra+=q.ra;
         l.body.rb+=q.rb;
+        l.body.half_width=std::max(l.body.half_width,q.half_width);
         l.body.a.y+=q.ra;
         l.body.b.y+=q.rb;
     }
@@ -1002,6 +1095,16 @@ void Field::feel_cold() {
     if (!warmth_ && tick() % 60 == 0) body_.harm((int32_t)(c.harm_per_hour * 60LL / kGameHour));
 }
 
+bool Field::supports_timber(const Log& l, const std::vector<uint32_t>& load) const {
+    if (l.where!=Where::Ground) return false;
+    const auto base=body_of(l);
+    for (const auto& [id,other]:s_.logs) {
+        if (id==l.id || other.where!=Where::Ground || std::find(load.begin(),load.end(),id)!=load.end()) continue;
+        if (std::abs(timber_lift(body_of(other),base))<.003) return true;
+    }
+    return false;
+}
+
 uint32_t Field::top_board(const Log& l) const {
     if (l.timber.shape!=Shape::Sawn || l.where!=Where::Ground) return l.id;
     const Log* top=&l;
@@ -1075,7 +1178,7 @@ void Field::move_logs(std::vector<Report>& out) {
         if (who_.brace && l.rope.tied) r.strength_n*=cfg_.rules.haul_brace;
         if (s_.logs.at(id).timber.shape != Shape::Round) r.roll = r.slide;  // a beam does not roll
         const bool was_still = l.body.still_s >= r.rest_s;
-        const HaulTick t = haul(world_, r, l.body, l.rope, who_.hand, energy(), weather_.rain_pct > 20);
+        const HaulTick t = haul(world_, r, l.body, l.rope, who_.hand, energy(), weather_.rain_pct > 20, neighbours(id,l.body));
         ++l.ticks;
         if (l.rope.tied) {
             pace_ = t.pace;
@@ -1233,13 +1336,17 @@ Report Field::adopt(const StemFact& stem) {
 
 bool Field::save() {
     Rope none;
-    for (auto& [id, l] : std::map<uint32_t, Loose>(loose_)) {
+    while (!loose_.empty()) {
+        const auto& [id,l]=*loose_.begin();
         LogBody b = l.body;
-        for (int i = 0; i < 900 && !haul(world_, cfg_.rules.haul, b, none, {}, 1, false).at_rest; ++i) {}
+        auto r=cfg_.rules.haul;
+        if (s_.logs.at(id).timber.shape!=Shape::Round) r.roll=r.slide;
+        for (int i=0;i<900;++i)
+            if (haul(world_,r,b,none,{},1,false,neighbours(id,b)).at_rest) break;
         if (!settle(id, b)) return false;
+        if (tied_==id) tied_=0,pace_=1;
+        loose_.erase(id);
     }
-    loose_.clear();
-    tied_ = 0, pace_ = 1;
     if (!dirty_) return true;
     Change c;
     c.what = Do::Save;

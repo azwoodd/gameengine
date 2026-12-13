@@ -123,15 +123,18 @@ struct Camp {
         who.hand = who.feet + DVec3{0, 1, 0};
         who.exertion = Exertion::Still;
     }
-    void walk_to(const DVec3& p, double stop_short = 1.0) {
+    double walk_to(const DVec3& p, double stop_short = 1.0) {
+        double peak_tension = 0;
         for (int i = 0; i < 60 * 600; ++i) {
             const DVec3 d = flattened(p - who.feet);
             if (length(d) <= stop_short) break;
             stand(who.feet + normalize(d) * std::min(1.4 / 60 * field->view().pace, length(d)));
             who.exertion = Exertion::Walk;
             tick();
+            peak_tension = std::max(peak_tension, field->view().rope.tension_n);
         }
         who.exertion = Exertion::Still;
+        return peak_tension;
     }
     // Walks from place to place until the pack holds `n` of an item. False when there is none in sight.
     bool gather(ItemId item, int64_t n, double sight = 70) {

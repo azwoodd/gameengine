@@ -30,7 +30,7 @@ enum class Do : uint8_t {  // what a player can order. The numbers are saved: ne
     Pick = 1, Drink = 2, Fill = 3, Use = 4, Craft = 5, Drop = 6, Take = 7, Collect = 8, ReturnTool = 9,
     BuildFire = 10, FeedFire = 11, Light = 12, Cook = 13, TakeFood = 14, Dismantle = 15,
     Adopt = 20, Limb = 21, Saw = 22, Split = 23, Mill = 24, PackLog = 25, Shoulder = 26, PutDown = 27, Pull = 28, Halve = 29,
-    Place = 30, Remove = 31,
+    Place = 30, Remove = 31, Plant = 32,
     Rest = 40, ComeRound = 41,
     Tie = 50, Untie = 51, Cancel = 52,  // never saved
     // Saved without an order:
@@ -106,6 +106,15 @@ struct FieldRules {
 int64_t timber_g(const Timber& t, const FieldRules& r);
 int64_t log_g(const Log& l, const FieldRules& r);  // with its branches
 
+struct Sapling {
+    Spot at;
+    int64_t planted = 0;
+    static constexpr int64_t mature = 10 * 24 * kGameHour;
+    double growth(int64_t tick) const { return std::clamp(double(tick-planted)/mature,0.,1.); }
+};
+constexpr size_t kMaxSaplings = 64;
+constexpr double kTreeSpacing = 3.;
+
 struct Change {
     Do what = Do::None;
     uint64_t request = 0;  // 0 for changes nobody ordered
@@ -115,6 +124,7 @@ struct Change {
     int32_t count = 0;          // Craft: how many times. FeedFire: units.
     std::vector<Stack> pack;    // signed
     std::vector<Picked> picked;
+    Spot plant_at;             // only Do::Plant carries the new root position
     std::vector<Fire> fires;    // all of them, as they burn at this tick
     std::vector<uint32_t> fires_gone;
     std::vector<Log> logs;      // new or altered
@@ -131,6 +141,7 @@ struct Change {
 constexpr int32_t kFullWarmth = 1'000'000;
 struct FieldState {
     Stock pack;
+    std::vector<Sapling> planted;   // append-only, index is part of the tree identity
     std::map<uint64_t, Picked> picked;  // by node key
     std::map<uint32_t, Fire> fires;
     std::map<uint32_t, Log> logs;

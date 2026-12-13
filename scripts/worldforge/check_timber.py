@@ -30,13 +30,46 @@ def exercise(out, view):
             a,b=first["wood"][0],second["wood"][0]
             return math.dist(a[3:],b[3:])
         if view=="rope":
-            play("rope", steps+[(14.5,"view"),(15,"hold")],18,True,(15,18))
+            result=play("rope", steps+[(14.5,"view"),(15,"hold")],18,True,(15,18))
+            assert result["rope"] and result["first_person"]
+            return
+        if view=="foliage":
+            result=play("crown",steps[:8],14,True)
+            assert result["down"]==result["pieces"]==1 and not result["falling"]
             return
         if view=="rack":
             play("stand",[(5,"key g")],7,True)
             return
         if view=="map":
-            play("map",[(5,"map")],7,True)
+            assert play("map",[(5,"map")],7,True)["map"]
+            return
+        if view=="snow":
+            steps=[(3,"ready"),(3.2,"key f"),(4,"snow"),(6,"ready"),(6.2,"slot 7"),
+                   (7,"hold"),(7.3,"release"),(8,"ready"),(9,"slot 0")]
+            result=play("snow",steps,11,True)
+            bare,deep,cleared=(observations("snow")[i] for i in (0,3,7))
+            assert not bare["snow_surface"] and deep["snow_surface"]
+            assert .08<deep["snow_depth_m"]<.24 and deep["feet_m"]-bare["feet_m"]>.06
+            assert cleared["snow_at_tool_m"]==0 and cleared["tracks"]>=1
+            assert result["snow_depth_m"]>deep["snow_depth_m"]
+            back=play("thaw",[(2,"snow"),(6,"ready"),(6.2,"slot 7"),(7,"hold"),(7.3,"release"),
+                              (8,"rain"),(45,"ready"),(220,"ready")],221)
+            snowing,melting=observations("thaw")[5:7]
+            assert snowing["tracks"] and 0<melting["snow_depth_m"]<snowing["snow_depth_m"]
+            assert not back["snow_surface"] and not back["snow_depth_m"] and not back["tracks"]
+            return
+        if view=="plant":
+            steps=[(3,"ready"),(4,"key f"),(5,"seek 101"),(7,"key e"),(11,"seek 0"),
+                   (13,"slot 6"),(14,"key c"),(18,"ready"),(19,"key c"),(20,"ready")]
+            # Keep the return point clear and the tree visible on the second visit.
+            route=[dict(t0=t+360,t1=t+360.12,action="camp "+a) for t,a in steps]
+            route.insert(5,dict(t0=372,t1=372.12,action="teleport -1.35 179.3 -1.65"))
+            result=trial.play(root,out,"grow",route,381)
+            before=next(s for s in observations("grow") if s["tool"]=="Hoe")
+            assert len(result["planted"])==1 and result["pack"].get("Stick",0)==before["pack"]["Stick"]-1
+            back=trial.play(root,out,"birch",[dict(t0=3,t1=3.12,action="camp ready"),
+                dict(t0=3.3,t1=3.42,action="yaw 25"),dict(t0=3.6,t1=3.72,action="camp view")],6,True)
+            assert back["planted"]==result["planted"] and back["pack"]==result["pack"]
             return
         if view in ("work","build","beam","planks"):
             steps+=[(15,"key e"),(16.5,"slot 2"),(17,"hold"),(17.4,"release"),
@@ -102,6 +135,6 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","planks","beam"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","planks","beam","plant","foliage","snow"])
     a=p.parse_args()
     exercise(a.out,a.view)

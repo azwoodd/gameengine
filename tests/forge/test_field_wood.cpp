@@ -81,6 +81,38 @@ FT_TEST(field_tree_may_land_while_something_is_being_made) {
     CHECK_MSG(c.field->save() && c.reload(err) && c.have(item::Cord) == 4, err);
 }
 
+FT_TEST(field_loose_crossing_reloads_then_falls_when_lifted_from_below) {
+    FieldRules rules;
+    rules.freight=true;
+    Camp c(rules);
+    c.tools();
+    c.stand({1,0,1});
+    auto stem=c.stem(992,{0,0,0},140,9000);
+    stem.branches_cm3=0;
+    const auto tree=c.adopt(stem);
+    DONE(tree);
+    const auto low=c.cut(tree.made,1100);
+    DONE(low);
+    if (!low.made) return;
+    c.wait(180);
+    const auto high=c.cut(low.made+1,1100);
+    DONE(high);
+    if (!high.made) return;
+    c.wait(180);
+    DONE(c.act(Do::Shoulder,high.made));
+    DONE(c.at(Do::PutDown,c.middle(low.made),{0,0,1},high.made));
+    // Leaving immediately takes the same contacts into account as a live tick.
+    CHECK(c.field->save());
+    const auto y=c.middle(high.made).y;
+    CHECK(y>c.middle(low.made).y+.13 && c.wood_balances());
+    std::string err;
+    CHECK_MSG(c.reload(err) && c.middle(high.made).y==y,err);
+    DONE(c.act(Do::Shoulder,low.made));
+    c.wait(180);
+    CHECK(c.middle(high.made).y<y-.10 && c.wood_balances());
+    CHECK_MSG(c.field->save() && c.reload(err) && c.field->view().shoulder==low.made,err);
+}
+
 FT_TEST(field_log_is_dragged_by_rope_and_stays_where_it_stops) {
     Camp c;
     c.tools();
@@ -322,8 +354,9 @@ FT_TEST(field_split_and_haul_half_logs_and_lashed_boards) {
     auto line=c.field->view().rope;
     CHECK(line.load.size()==4 && line.mass_kg>18 && c.field->moving().size()==4);
     DENIED(c.act(Do::Shoulder,sawn.made+1),Deny::Blocked);
-    c.walk_to({-6,0,1},.2);
-    CHECK(c.field->view().rope.tension_n>0);
+    // Contact can let the load coast into slack on the final step.
+    const auto peak=c.walk_to({-6,0,1},.2);
+    CHECK(peak>0 && c.field->view().rope.tied && c.field->view().rope.slack_m<.15);
     DONE(c.act(Do::Untie));
     c.wait(250);
     for (auto id:line.load) CHECK(metres(c.wood(id).a).x<0);

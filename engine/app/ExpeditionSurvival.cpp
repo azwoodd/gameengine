@@ -334,6 +334,15 @@ void Expedition::scan(bool cycle) {
 void Expedition::survivalKeys(unsigned press,bool use,Game& game) {
     if (press&Track) track=(track+1)%int(std::size(trails)),guide();
     if (press&Cancel) orders.push_back({Do::Cancel});
+    else if ((press&play::kCraft) && selection.held==Hoe && !book && !build && !view.shoulder && !view.rope.tied) {
+        auto p=feet+DVec3(Quat::yaw(facing).rotate({0,0,-1.28f}));
+        if (!game.character().grounded() || length(p-bench)<1.1 || std::hypot(p.x,p.z)<1.5)
+            return notify("Leave the landing and the rack clear");
+        if (snowDepth(p.x,p.z)>.02) return notify("Rake the snow away before planting");
+        Order o{Do::Plant};
+        o.at={p.x,p.y,p.z};
+        orders.push_back(o);
+    }
     else if (press&Rest) {
         Order o{Do::Rest};
         o.count=sleepHours();

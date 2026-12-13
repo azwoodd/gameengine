@@ -3,6 +3,7 @@
 #include <set>
 
 #include "FieldCamp.hpp"
+#include "forge/gameplay/Snowpack.hpp"
 #include "forge/geo/Hash.hpp"
 
 using namespace fieldfx;
@@ -14,6 +15,50 @@ const Target* find(const std::vector<Target>& v, TargetKind k) {
     return nullptr;
 }
 }  // namespace
+
+FT_TEST(field_snow_depth_tracks_raking_and_melt) {
+    Snowpack deep(1), boot(1), clear(1), ridge(1), bare(0);
+    boot.mark(0,0,false);
+    clear.mark(0,0,true);
+    ridge.mark(.8,0,true);
+    bare.mark(.8,0,true);
+    CHECK(deep.depth()==.24 && boot.depth()>0 && boot.depth()<deep.depth());
+    CHECK(ridge.depth()>deep.depth() && clear.depth()==0 && bare.depth()==0);
+    CHECK(clear.pace()==1 && boot.pace()>deep.pace() && deep.pace()>0);
+    CHECK(Snowpack(.5).depth()==deep.depth()*.5);
+    ridge.mark(0,0,true);
+    CHECK(ridge.depth()==0);
+}
+
+FT_TEST(field_birch_cuttings_cost_one_stick_and_grow_across_replay) {
+    Camp c;
+    c.goods={{item::Stick,2}};
+    c.start();
+    const DVec3 at{1,0,0};
+    DENIED(c.at(Do::Plant,at),Deny::NeedsTool);
+    DONE(c.act(Do::Collect,0,item::Hoe));
+    c.stand({34,0,0});
+    DENIED(c.at(Do::Plant,{35,0,0}),Deny::BadSite);
+    c.stand({});
+    c.store_works=false;
+    DENIED(c.at(Do::Plant,at),Deny::NotSaved);
+    CHECK(c.have(item::Stick)==2 && c.field->state().planted.empty());
+    c.store_works=true;
+    DONE(c.at(Do::Plant,at));
+    DENIED(c.at(Do::Plant,{1.7,0,0}),Deny::BadSite);
+    CHECK(c.have(item::Stick)==1 && c.field->state().planted.size()==1);
+    if (c.field->state().planted.empty()) return;
+    auto tree=c.field->state().planted.front();
+    CHECK(tree.at==spot(at) && tree.growth(tree.planted)==0 && tree.growth(c.field->tick())>0);
+    CHECK(tree.growth(tree.planted+Sapling::mature/2)==.5 && tree.growth(tree.planted+Sapling::mature+1)==1);
+    c.wait(300);
+    CHECK(c.field->save());
+    const auto hash=c.field->hash();
+    std::string error;
+    CHECK_MSG(c.reload(error) && c.field->hash()==hash,error);
+    CHECK(c.field->state().planted.size()==1 && c.have(item::Stick)==1);
+    DENIED(c.at(Do::Plant,at),Deny::BadSite);
+}
 
 FT_TEST(field_first_night_from_empty_hands_without_felling_a_tree) {
     Camp c;

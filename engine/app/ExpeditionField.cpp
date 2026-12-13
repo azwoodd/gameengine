@@ -363,7 +363,6 @@ void Expedition::fieldWork() {
         ++stones;
         notify("Stone recovered");
     } else {
-        if (nature.patches.size()>=64) return notify("Clearing trial limit reached");
         if (nature.field(target.x,target.z)[3]>35) return notify("Find dry ground");
         target.y=floorAt(target,groundY(target.x,target.z));
         if (std::abs(target.y-feet.y)>.76) return notify("Move closer");
@@ -377,6 +376,7 @@ void Expedition::fieldWork() {
             if (tool==Hoe && !patch.soil) { patch.soil=true; return notify("Soil turned"); }
             return notify("Already cleared");
         }
+        if (nature.patches.size()>=64) return notify("Clearing trial limit reached");
         nature.patches.push_back({target,tool==Rake?1.37:.81,tool==Hoe});
         if (tool==Knife) { ++cuts; notify("Brush trimmed"); }
         else notify(tool==Hoe?"Soil turned":"Ground raked");

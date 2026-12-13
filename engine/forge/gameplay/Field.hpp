@@ -223,6 +223,7 @@ private:
     void wake(uint32_t id);
     void tie(const Order& o);
     bool covered(const Log& l) const { return top_board(l) != l.id; }
+    bool supports_timber(const Log& l, const std::vector<uint32_t>& load = {}) const;
     std::vector<uint32_t> boards_for(const Order& o) const;
     std::vector<std::pair<uint32_t,LogBody>> unpack(uint32_t lead,const LogBody& b) const;
     bool settle(uint32_t id, const LogBody& b);
@@ -240,6 +241,7 @@ private:
     Exertion effort() const;
     int32_t felt() const;
     LogBody body_of(const Log& l) const;
+    std::vector<LogBody> neighbours(uint32_t id, const LogBody& body) const;
     Stem stem_of(const Log& l) const;
 
     FieldConfig cfg_;

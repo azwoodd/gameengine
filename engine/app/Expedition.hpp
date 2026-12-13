@@ -93,6 +93,9 @@ private:
     void validateReplay();
     bool restoredField=false,visitOpen=false;
     std::map<std::uint64_t, Cluster> clusters;
+    std::vector<Site> plantings;
+    size_t matureTrees=0;
+    void growTrees();
     std::map<std::uint64_t, std::uint32_t> trunks;
     std::vector<std::uint32_t> hutBodies;
     struct Flight {
@@ -190,6 +193,17 @@ private:
     forge::play::Weather sky() const;
     bool snowing() const;
     SnowSurface snow{};
+    static constexpr uint64_t snowTag=0x534e000000000000ULL;
+    uint32_t snowBody=~0u;
+    std::shared_ptr<GpuMesh> snowMesh;
+    std::vector<const GpuMaterial*> snowMaterials;
+    MeshData snowData;
+    DVec3 snowOrigin{};
+    std::vector<float> snowGround;
+    float surfaceCover=0;
+    bool snowChanged=false, uploadSnow=false;
+    double snowDepth(double x,double z) const;
+    void updateSnow(Game& game);
     DVec3 lastStep{};
     unsigned nextMark=0;
     bool leftStep=false;

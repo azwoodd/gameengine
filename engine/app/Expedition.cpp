@@ -1,6 +1,7 @@
 #include "app/Expedition.hpp"
 #include "gameplay/Game.hpp"
 #include "forge/gameplay/MapView.hpp"
+#include "forge/gameplay/Snowpack.hpp"
 #include "forge/geo/Hash.hpp"
 #include "gameplay/Character.hpp"
 #include <SDL3/SDL.h>
@@ -122,6 +123,7 @@ void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
         std::string error;
         require(play::decode_change(data.data(),data.size(),frame,change),"Invalid field record");
         if (!session->replay(change,error)) throw DataError("Cannot replay field history: "+error);
+        growTrees();
         restoredField=true;
         markGoals(change.what,change.pack,session->view().body.clock.day);
     };
@@ -194,6 +196,7 @@ void Expedition::validateReplay() {
 }
 
 Expedition::~Expedition() {
+    if (snowBody!=~0u) physics.remove(snowBody);
     for (auto [_,bodyId] : trunks) physics.remove(bodyId);
     for (auto b : hutBodies) physics.remove(b);
     for (auto& [_,cl]:clusters) for (auto& rock:cl.rocks) if (rock.body!=~0u) physics.remove(rock.body);
@@ -288,6 +291,35 @@ void Expedition::detach(std::uint64_t key) {
     clusters.erase(it);
 }
 
+void Expedition::growTrees() {
+    const auto& state=session->state();
+    while (plantings.size()<state.planted.size()) {
+        const auto index=uint32_t(plantings.size());
+        const auto pos=metres(state.planted[index].at);
+        require(play::flat_length(pos)<boundary+3 && std::abs(pos.y-groundY(pos.x,pos.z))<3,"Invalid planted tree root");
+        Site s;
+        s.anchor.ecef=s.cand.foot=frame.to_ecef(pos);
+        s.cand.tile=forge::tile_at(s.anchor.ecef,forge::kChunkLevel);
+        s.anchor.tile_key=forge::tile_key(s.cand.tile);
+        // A separate layer prevents collisions with the generated forest at this tile/index.
+        constexpr uint32_t plantedLayer=101;
+        s.cand.tuple={cfg.world_seed,plantedLayer,eco::kGroupWoody,1,s.anchor.tile_key,index};
+        s.cand.key=eco::natural_site_key(s.cand.tuple);
+        forge::DVec3 east,north,up;
+        eco::ellipsoid_enu(s.anchor.ecef,east,north,up);
+        s.anchor.orient=forge::transpose(forge::DMat3::from_rows(east,up,-north));
+        s.species=eco::Species::Birch;
+        s.dims=eco::site_dimensions(s.key(),s.species);
+        plantings.push_back(s);
+        nature.patches.push_back({asLocal(pos),.65,true});
+    }
+    // Promote on a committed tick so a replay knows the site before its first strike.
+    while (matureTrees<plantings.size() && state.planted[matureTrees].growth(state.tick)>=1.) {
+        sim.include_site(plantings[matureTrees++]);
+        nearOrigin.x=1e8;
+    }
+}
+
 void Expedition::nearby() {
     if (flat(feet-nearOrigin)<3) return;
     nearOrigin = feet;
@@ -309,16 +341,16 @@ void Expedition::nearby() {
             it = trunks.erase(it);
         } else ++it;
     }
-    for (const auto& [_,cl] : clusters) {
-        if (flat(feet-cl.center)>180) continue;
-        for (const auto& tree : cl.sites) {
-            auto p = local(tree.anchor.ecef);
-            if (flat(p-feet)>18 || trunks.contains(tree.key()) || sim.state_of(tree.key())!=play::TreeState::Standing) continue;
-            sim.include_site(tree);
-            const float h = tree.dims.bole_mm*.0005f, r = tree.dims.base_diameter_mm*.00045f;
-            trunks[tree.key()] = physics.add_static(PhysicsWorld::box_shape({r,h,r}),p+DVec3{0,h,0},{},.7f,treeTag);
-        }
-    }
+    auto attachTrunk=[&](const Site& tree) {
+        auto p = local(tree.anchor.ecef);
+        if (flat(p-feet)>18 || trunks.contains(tree.key()) || sim.state_of(tree.key())!=play::TreeState::Standing) return;
+        sim.include_site(tree);
+        const float h = tree.dims.bole_mm*.0005f, r = tree.dims.base_diameter_mm*.00045f;
+        trunks[tree.key()] = physics.add_static(PhysicsWorld::box_shape({r,h,r}),p+DVec3{0,h,0},{},.7f,treeTag);
+    };
+    for (const auto& [_,cl] : clusters)
+        if (flat(feet-cl.center)<=180) for (const auto& tree:cl.sites) attachTrunk(tree);
+    for (size_t i=0;i<matureTrees;++i) attachTrunk(plantings[i]);
 }
 
 Expedition::Flight Expedition::predictFall(const Tree& tree,const play::Fall* releasing) const {
@@ -659,6 +691,11 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         in.move_x*=float(view.pace);
         in.move_y*=float(view.pace);
     }
+    if (snowBody!=~0u) {
+        float pace=float(play::Snowpack(snowDepth(feet.x,feet.z)/play::Snowpack::full).pace());
+        in.move_x*=pace;
+        in.move_y*=pace;
+    }
     using enum play::Outcome;
     if (selection.outcome==Equipped || selection.outcome==Kept) {
         ++selections;
@@ -686,6 +723,7 @@ void Expedition::needs(Game& game) {
     auto request=session->next_request();
     for (auto& o:orders) o.request=request++;
     session->step(who,orders,reports);
+    growTrees();
     orders.clear();
     if (fade>0) --fade;
     view=session->view();
@@ -716,7 +754,8 @@ void Expedition::needs(Game& game) {
             if (r.what==play::Do::ComeRound) {
                 ch.place({0,terrain.ground(0,0)+.3,0},0);
                 notify("Back at the landing  /  Find warmth and water");
-            } else if (r.what==play::Do::Rest) notify(format("Awake   /   Day %lld",(long long)status.clock.day));
+            } else if (r.what==play::Do::Plant) notify("Birch planted    /    Grows over 10 days");
+            else if (r.what==play::Do::Rest) notify(format("Awake   /   Day %lld",(long long)status.clock.day));
             else if (!r.items.empty() && r.what!=play::Do::Collect) {
                 const auto& it=r.items.back();
                 notify(format("%+lld  %s",(long long)it.count,play::find_item(it.item)->name));
@@ -761,6 +800,7 @@ void Expedition::selectForecast(int mode) {
 }
 
 void Expedition::markSnow(DVec3 p,float yaw,bool rake) {
+    snowChanged=true;
     auto forward=Quat::yaw(yaw).rotate({0,0,rake?-2.f:-1.f});
     snow.marks[nextMark]={float(p.x),float(p.z),forward.x,forward.z};
     nextMark=(nextMark+1)%32;
@@ -874,6 +914,7 @@ void Expedition::tick(Game& game) {
     held=!book && !build && striking && (down&play::kUse);
     survivalKeys(press,use,game);
     needs(game);
+    updateSnow(game);
     syncWood();
     const auto look = Quat::yaw(facing).rotate({0,0,-1});
     const play::Pose pose{global(feet),frame.dir_to_ecef({look.x,0,look.z})};
@@ -1059,6 +1100,8 @@ TripJson Expedition::report() const {
         pieces.push_back({id,int(l.timber.shape),l.timber.length_mm,p.x,p.z});
     }
     TripJson pack=TripJson::object();
+    TripJson roots=TripJson::array();
+    for (auto& s:plantings) roots.push_back({std::to_string(s.key()),s.anchor.ecef.x,s.anchor.ecef.y,s.anchor.ecef.z});
     for (auto [id,n]:session->state().pack) pack[play::find_item(id)->name]=n;
     return {{"audio",bool(sound)},{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
             {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
@@ -1066,7 +1109,9 @@ TripJson Expedition::report() const {
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
             {"wood",pieces},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
             {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",removedStumps.size()},
-            {"patches",nature.patches.size()},{"blocked",blocked},
+            {"patches",nature.patches.size()},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
+            {"snow_depth_m",snowDepth(feet.x,feet.z)},{"snow_surface",snowBody!=~0u},
+            {"snow_at_tool_m",snowDepth(impactAt.x,impactAt.z)},{"feet_m",feet.y},
             {"animals",int(fauna[0].spawned)+int(fauna[1].spawned)},{"alarm",fauna[0].alarm+fauna[1].alarm},
             {"tool",usingTool()?tools[selection.held-Axe].name:""},{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",swings},
             {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"hotbar",hotbar()},

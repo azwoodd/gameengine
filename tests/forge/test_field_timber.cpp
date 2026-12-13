@@ -203,6 +203,35 @@ FT_TEST(field_log_bridges_a_ridge_without_sinking) {
     CHECK(std::max(b.a.y, b.b.y) > .8);  // one end is propped up
 }
 
+FT_TEST(field_loose_timber_supports_crossings_and_stops_sideways_motion) {
+    TestWorld w;
+    Rope none;
+    LogBody base=pole(3,.1,95);
+    base.a={-1.5,.1,0};
+    base.b={1.5,.1,0};
+    LogBody board=pole(2,.011,4);
+    board.half_width=.07;
+    board.a={0,.5,-1};
+    board.b={0,.5,1};
+    for (int i=0;i<180;++i) haul(w,{},board,none,{},1,false,{base});
+    CHECK(std::abs(board.a.y-.211)<.002 && std::abs(board.b.y-.211)<.002);
+    CHECK(board.still_s>.5 && std::abs(board.length()-2)<.001);
+    // Finite, flat ends, including the kerf. Width must not become thickness.
+    auto next=board;
+    next.a.z+=2.004;
+    next.b.z+=2.004;
+    CHECK(timber_lift(next,board)<=0);
+    next=board;
+    next.a.x=next.b.x=.13;
+    CHECK(std::abs(timber_lift(next,board)-.022)<1e-6);
+    auto sliding=base;
+    sliding.a.z=sliding.b.z=-.35;
+    sliding.va.z=sliding.vb.z=2;
+    bool caught=false;
+    for (int i=0;i<100;++i) caught|=haul(w,{},sliding,none,{},1,false,{base}).caught;
+    CHECK(caught && sliding.a.z<=-.199 && sliding.b.z<=-.199);
+}
+
 FT_TEST(field_rope_bends_round_a_trunk_and_comes_free) {
     TestWorld w;
     w.tree(3, 0, -4, .3);

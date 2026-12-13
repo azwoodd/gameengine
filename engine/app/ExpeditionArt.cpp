@@ -240,6 +240,24 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
 }
 
 void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
+    if (snowBody!=~0u && nature.terrain) {
+        if (!snowMesh) {
+            snowMesh=r.create_mesh(snowData,"Local snow",true);
+            snowMaterials={nature.terrain.get()};
+        }
+        if (uploadSnow) r.update_mesh_vertices(*snowMesh,snowData.vertices.data(),snowData.vertices.size());
+        uploadSnow=false;
+        DrawInstance patch;
+        patch.mesh=snowMesh.get();
+        patch.materials=&snowMaterials;
+        patch.center=Vec3(snowOrigin-cam.position);
+        patch.radius=snowData.radius;
+        patch.extra[3]=-1;
+        const auto p=patch.center;
+        const float rows[]={1,0,0,p.x,0,1,0,p.y,0,0,1,p.z};
+        std::copy(rows,rows+12,patch.rows);
+        r.submit(patch);
+    }
     auto draw = [&](const std::shared_ptr<GpuMesh>& mesh, int color, Mat4 m, Vec3 size) {
         DrawInstance di;
         di.mesh=mesh.get();
@@ -263,6 +281,18 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         r.submit_water(streams.get(),liquid.get(),rows,extra);
     }
     namespace item=forge::play::item;
+    if (!plantings.empty()) {
+        NatureTile planted;
+        for (size_t i=0;i<plantings.size();++i) {
+            const auto& site=plantings[i];
+            const float age=float(session->state().planted[i].growth(session->tick()));
+            const float scale=(.85f+(site.dims.height_mm*.001f-.85f)*age)/14.f;
+            const float girth=std::clamp(site.dims.base_diameter_mm*.0005f/(scale*.17f),.48f,1.12f);
+            planted.plants.push_back({Vec3(local(site.anchor.ecef)),{0,1,0},scale,
+                float(site.key()%6283)*.001f,unsigned(site.species)-1,site.key(),girth});
+        }
+        nature.draw(planted,r,cam,{});
+    }
     for (const auto& t:places) {
         if (t.kind!=forge::play::TargetKind::Place && t.kind!=forge::play::TargetKind::Pile) continue;
         Vec3 p=Vec3(DVec3{t.at.x,t.at.y,t.at.z}-cam.position);

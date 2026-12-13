@@ -223,7 +223,7 @@ void Expedition::hud() const {
         if (weather.sky==play::Sky::Fog) for(int i=0;i<2;++i) line(33,60+i*4,76,60+i*4,paper,2);
     }
     label(88,29,format("%.1f\xc2\xb0""C",weather.temperature*.1),24,paper,0);
-    label(88,56,snowing()?"Snow":skies[int(weather.sky)],16,muted,0);
+    label(88,56,snow.cover>.01f?format("%.0f cm snow",100*snowDepth(feet.x,feet.z)):skies[int(weather.sky)],16,muted,0);
     line(183,17,183,66,brass);
     label(207,28,format("%02d:%02d",clock.hour,clock.minute),28,paper,0,true);
     label(207,57,format("%d %s   /   Day %lld",clock.day_of_month,months[clock.month-1],(long long)clock.day),16,paper,0);
@@ -585,9 +585,10 @@ void Expedition::hud() const {
             const auto* site=sim.site(hungNear);
             auto p=site?local(site->anchor.ecef):feet;
             prompt=format("Lodged tree    /    Supporting trunk at %03d degrees",int(play::bearing_to(feet.x,feet.z,p.x,p.z))%360);
-        } else if (nearKit && !aim) { art=9; prompt="F   Take all tools    /    G   Take or return one"; }
-        else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
+        } else if (slot.id==Hoe) prompt="LMB   Turn earth    /    C   Plant birch (1 stick)";
         else if (slot.id==Rake && snow.cover>0) prompt="LMB   Clear snow";
+        else if (nearKit && !aim) { art=9; prompt="F   Take all tools    /    G   Take or return one"; }
+        else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
         else if (slot.id==Hammer) prompt="B   Build with nearby or carried timber";
         else if (usingTool() && !(aim && slot.id==Axe)) prompt=std::string("LMB   ")+slot.action;
         else if (aim) {
@@ -610,6 +611,8 @@ void Expedition::hud() const {
             const auto& rope=view.rope;
             label(X,H-160,format("%.2f m slack    /    %.0f N    /    %d bends    /    Walk to pull, sidestep snags",rope.slack_m,rope.tension_n,int(rope.path.size())-2),16,gold);
         } else if (build) label(X,H-160,format("%s    /    %03d degrees    /    R   Post or beam    C or scroll   Rotate",horizontal?"Beam":"Post",(360-turn*15)%360),16,gold);
+        else if (focus && focus->kind==play::TargetKind::Log && selection.held==play::item::Rope)
+            label(X,H-160,"E   Tie one     Hold LMB while pulling to brace     X   Next",16,gold);
         else if (focus && focus->kind==play::TargetKind::Log)
             label(X,H-160,"E   Lift or pack short quarter     B   Lift to build     9   Haul     Q   More     X   Next",16,gold);
         else label(X,H-160,format("H  Fire ring    L  Add fuel    U  Eat    Y  Drink    Z  Rest %d h    X  Next target",sleepHours()),16,muted);

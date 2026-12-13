@@ -86,7 +86,47 @@ void route(const FieldWorld& w, Rope& rope, const DVec3& hand, const DVec3& knot
     }
 }
 
+// Test finite timber footprints, not capsules. Freshly crosscut ends separated
+// only by the kerf must not push apart. Width and thickness differ on planks.
+struct Overlap {
+    double side = 1e9, lift = -1e9, below = 0, u = 0;
+    DVec3 normal;
+};
+Overlap contact(const LogBody& x, const LogBody& y) {
+    Overlap hit;
+    const auto a = flattened(x.a), b = flattened(x.b), c = flattened(y.a), d = flattened(y.b);
+    const auto e = normalize(b-a), f = normalize(d-c);
+    const DVec3 across{-e.z,0,e.x}, other{-f.z,0,f.x};
+    double v;
+    segment_gap(a,b,c,d,hit.u,v);
+    if (std::abs(dot(e,f))>.9999) {
+        // Parallel pieces bear across the common length, not at the first endpoint.
+        const double p=dot(c-a,e), q=dot(d-a,e), len=length(b-a);
+        hit.u=std::clamp((std::max(0.,std::min(p,q))+std::min(len,std::max(p,q)))*.5/std::max(.001,len),0.,1.);
+        point_gap(lerp3(a,b,hit.u),c,d,v);
+    }
+    const double wx=x.half_width>0?x.half_width:x.radius(hit.u);
+    const double wy=y.half_width>0?y.half_width:y.radius(v);
+    for (auto axis : {e,across,f,other}) {
+        if (dot(axis,axis)<.5) continue;
+        const double delta=dot(a+b-c-d,axis)*.5;
+        const double span=.5*(std::abs(dot(b-a,axis))+std::abs(dot(d-c,axis)))+
+                          wx*std::abs(dot(across,axis))+wy*std::abs(dot(other,axis));
+        const double depth=span-std::abs(delta);
+        if (depth<=0) return {};
+        if (depth<hit.side) hit.side=depth,hit.normal=delta<0?-axis:axis;
+    }
+    const double dy=lerp3(x.a,x.b,hit.u).y-lerp3(y.a,y.b,v).y;
+    const double thick=x.radius(hit.u)+y.radius(v);
+    hit.lift=thick-dy;
+    hit.below=thick+dy;
+    return hit;
+}
 }  // namespace
+
+double timber_lift(const LogBody& piece, const LogBody& support) {
+    return contact(piece,support).lift;
+}
 
 std::vector<DVec3> rope_path(const Rope& r, const DVec3& hand, const LogBody& log) {
     std::vector<DVec3> p{hand};
@@ -95,7 +135,8 @@ std::vector<DVec3> rope_path(const Rope& r, const DVec3& hand, const LogBody& lo
     return p;
 }
 
-HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope, const DVec3& hand, double energy, bool wet) {
+HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope, const DVec3& hand, double energy, bool wet,
+              const std::vector<LogBody>& neighbours) {
     HaulTick out;
     constexpr int kSub = 4, kMost = 49;
     constexpr double dt = 1 / 60.0 / kSub;
@@ -170,6 +211,20 @@ HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope,
                 if (gap >= need || gap < 1e-6) continue;
                 push(a, b, u, (lerp3(a, b, u) - k.centre) * ((need - gap) / gap));
                 out.caught = true;
+            }
+            for (const auto& other : neighbours) {
+                auto current=log;
+                current.a=a;
+                current.b=b;
+                const auto hit=contact(current,other);
+                if (hit.lift<=0 || hit.below<=0) continue;
+                if (hit.lift<=hit.side && hit.lift<=hit.below) {
+                    push(a,b,hit.u,{0,hit.lift,0});
+                    load[int(std::round(hit.u*(samples-1)))]+=hit.lift;
+                } else {
+                    push(a,b,hit.u,hit.below<hit.side ? DVec3{0,-hit.below,0} : hit.normal*hit.side);
+                    out.caught=true;
+                }
             }
             keep_length(a, b);
         }

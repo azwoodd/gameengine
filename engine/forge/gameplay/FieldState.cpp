@@ -38,6 +38,7 @@ const char* do_name(Do d) {
         case Do::Pull: return "Pull the butt back";
         case Do::Place: return "Build in";
         case Do::Remove: return "Take down";
+        case Do::Plant: return "Plant a birch cutting";
         case Do::Rest: return "Rest";
         case Do::ComeRound: return "Come round";
         case Do::Tie: return "Tie the rope on";
@@ -83,6 +84,7 @@ enum Part : unsigned { kPack = 1, kPicked = 2, kPiles = 4, kLogs = 8, kLogsGone 
 int allowed(Do d) {
     switch (d) {
         case Do::Pick: return kPack | kPicked;
+        case Do::Plant:
         case Do::Fill:
         case Do::Use:
         case Do::Craft:
@@ -143,6 +145,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
                           (c.logs.empty() ? 0u : kLogs) | (c.logs_gone.empty() ? 0u : kLogsGone) | (c.members.empty() ? 0u : kMembers) |
                           (c.members_gone.empty() ? 0u : kMembersGone) | (c.fires_gone.empty() ? 0u : kFiresGone);
     if (used & ~(unsigned)may) return bad("it changes something it has no business with");
+    if (c.what!=Do::Plant && c.plant_at!=Spot{}) return bad("unexpected planting");
     if (unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
     if (c.tick < s.tick || c.body.tick != c.tick || c.body.elapsed < s.body.elapsed) return bad("time runs backwards");
     if (c.warmth < 0 || c.warmth > kFullWarmth || c.wood_waste < 0 || c.wood_in < 0) return bad("an amount is outside its bounds");
@@ -306,6 +309,12 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     auto got = [&](ItemId i) { auto it = net.find(i); return it == net.end() ? 0 : it->second; };
     const Recipe* recipe = c.recipe ? find_recipe(c.recipe) : nullptr;
     switch (c.what) {
+        case Do::Plant:
+            if (!count_of(s.pack,item::Hoe) || s.planted.size()>=kMaxSaplings) return bad("cannot plant here");
+            for (const auto& sapling:s.planted)
+                if (flat_length(metres(sapling.at)-metres(c.plant_at))<kTreeSpacing) return bad("trees too close");
+            expect[item::Stick]=-1;
+            break;
         case Do::Pick: {
             Node n;
             const Picked& p = c.picked.empty() ? Picked{} : c.picked[0];
@@ -426,6 +435,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
 void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
     const int64_t wood = standing_wood(s);
     add_to(s.pack, c.pack);
+    if (c.what==Do::Plant) s.planted.push_back({c.plant_at,c.tick});
     for (const Picked& p : c.picked)
         if (Node n; nodes(p.tile, p.kind, p.index, n)) s.picked[n.key] = p;
     for (uint32_t id : c.fires_gone) s.fires.erase(id);
@@ -553,6 +563,8 @@ template <class A, class... T> void all(A& a, T&... v) { (put(a, v), ...); }
 template <class A> void put(A& a, Change& c) {
     all(a, c.what, c.request, c.tick, c.item, c.recipe, c.count, c.pack, c.picked, c.fires, c.fires_gone, c.logs, c.logs_gone, c.piles, c.members,
         c.members_gone, c.wood_in, c.wood_waste, c.body, c.warmth);
+    // Preserve the byte layout of all existing v2 actions.
+    if (c.what==Do::Plant) put(a,c.plant_at);
 }
 
 }  // namespace
@@ -585,6 +597,7 @@ uint64_t state_hash(const FieldState& s) {
     for (const auto& [k, l] : s.logs) add(l);
     for (const auto& [k, p] : s.piles) add(p);
     for (const auto& [k, m] : s.members) add(m);
+    for (const auto& p:s.planted) add(p.at),add(p.planted);
     for (uint64_t t : s.trees) add(t);
     for (ItemId i : s.issued) add(i);
     for (int64_t v : {s.wood_in, s.wood_waste, s.wood_split, s.tick, s.changes, (int64_t)s.warmth, (int64_t)s.next_id, (int64_t)s.last_request}) add(v);
