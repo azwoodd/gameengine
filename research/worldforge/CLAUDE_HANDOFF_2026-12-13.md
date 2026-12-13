@@ -60,8 +60,19 @@ All runs on `d58b1e1`, guarded, one at a time, in disposable worlds.
 | --- | --- |
 | Full `forge_tests` | 217 passed, 0 failed |
 | `check_tree_contact` (lodged tree) | passed, no Settle before release |
-| Timber routes ground, snow, plant, rope, haul, lash | passed |
-| Remaining routes, Python suite, guard self-test and audit | running when this was written |
+| Timber routes ground, snow, plant, rope, haul, lash, split, cuts, work, beam, build, hands, foliage | all passed |
+| `check_survival` holme, day and rack | passed |
+| Python suite | 641 run, 4 failed, 25 skipped |
+| Guard self-test and audit after the work | Passed, including all five audit checks. Verified in `handling-1213/post-selftest.log` and `post-audit.log` |
+
+The four Python failures are in code this session did not change. The suite was not run on `9b27f2a`, so that
+they are older is an inference from the diff, not a measurement:
+`test_no_locale_dependent_text_io` (12 reads under the protected `geo_worker`, already recorded in
+ASTRA_INTEGRATION_RESULTS.md), `test_synthetic_world.test_deterministic` (looks for `/` in Windows paths),
+`test_castlefield_world_and_chunks` (finds no world) and `test_bundled_schemas_identical_to_repo`
+(`source.v2.schema.json` differs between the bundled copy and the repository).
+
+Not run: `check_expedition`, `check_camp`, `check_visit`, the map route, and survival in the africa world.
 
 
 ## Looked at in captures
