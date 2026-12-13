@@ -155,6 +155,7 @@ public:
     bool save();
 
     Preview preview(const Order& o) const;             // from where the person stood last
+    uint32_t top_board(const Log& l) const;           // same id unless another board lies on it
     Placement preview_place(uint32_t log, const DVec3& at, const DVec3& dir) const;  // for a ghost
     std::vector<Target> nearby(double radius, size_t most = 16) const;               // nearest first
     std::vector<RecipeView> crafting() const;          // every recipe, makeable or not
@@ -221,7 +222,7 @@ private:
     void move_logs(std::vector<Report>& out);
     void wake(uint32_t id);
     void tie(const Order& o);
-    bool covered(const Log& l) const;
+    bool covered(const Log& l) const { return top_board(l) != l.id; }
     std::vector<uint32_t> boards_for(const Order& o) const;
     std::vector<std::pair<uint32_t,LogBody>> unpack(uint32_t lead,const LogBody& b) const;
     bool settle(uint32_t id, const LogBody& b);

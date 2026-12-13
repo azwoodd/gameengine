@@ -328,6 +328,12 @@ FT_TEST(field_split_and_haul_half_logs_and_lashed_boards) {
     c.wait(250);
     for (auto id:line.load) CHECK(metres(c.wood(id).a).x<0);
     DONE(c.act(Do::ReturnTool,0,item::Rope));
+    if (line.load.size()!=4) return;
+    c.stand(metres(c.wood(line.log).a)+DVec3{0,0,1});
+    CHECK(c.field->top_board(c.wood(line.log))==line.load.back());
+    DENIED(c.act(Do::Shoulder,line.log),Deny::Blocked);
+    DONE(c.act(Do::Shoulder,line.load.back()));
+    CHECK(c.field->top_board(c.wood(line.log))==line.load[line.load.size()-2]);
     CHECK(c.wood_balances());
     std::string err;
     CHECK_MSG(c.field->save() && c.reload(err) && c.wood_balances(),err);

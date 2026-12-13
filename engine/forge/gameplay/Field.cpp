@@ -1002,18 +1002,20 @@ void Field::feel_cold() {
     if (!warmth_ && tick() % 60 == 0) body_.harm((int32_t)(c.harm_per_hour * 60LL / kGameHour));
 }
 
-// Lash only matching lengths within reach of the lead plank. One rigid
-// body carries their combined mass. Each plank keeps its own identity.
-bool Field::covered(const Log& l) const {
-    if (l.timber.shape!=Shape::Sawn || l.where!=Where::Ground) return false;
+uint32_t Field::top_board(const Log& l) const {
+    if (l.timber.shape!=Shape::Sawn || l.where!=Where::Ground) return l.id;
+    const Log* top=&l;
     for (auto& [id,other]:s_.logs) {
         if (id==l.id || other.where!=Where::Ground || other.timber.shape!=Shape::Sawn) continue;
         auto da=metres(other.a)-metres(l.a),db=metres(other.b)-metres(l.b);
-        if (da.y>.001 && db.y>.001 && flat_length(da)<.003 && flat_length(db)<.003) return true;
+        if (da.y>.001 && db.y>.001 && flat_length(da)<.003 && flat_length(db)<.003 &&
+            metres(other.a).y>metres(top->a).y) top=&other;
     }
-    return false;
+    return top->id;
 }
 
+// Lash only matching lengths within reach of the lead plank. One rigid
+// body carries their combined mass. Each plank keeps its own identity.
 std::vector<uint32_t> Field::boards_for(const Order& o) const {
     std::vector<uint32_t> v;
     const auto& lead=s_.logs.at((uint32_t)o.target);
@@ -1326,6 +1328,7 @@ std::vector<Target> Field::nearby(double radius, size_t most) const {
         o.mm[0] = std::min(cfg_.rules.pack.max_length_mm, l.timber.length_mm / 2);
         const DVec3 at = lerp3(metres(l.a), metres(l.b), hung ? 0 : u);
         auto moving = loose_.find(id);
+        if (flat_length(at-who_.feet)<=radius && covered(l)) continue;
         add(TargetKind::Log, id, moving == loose_.end() ? at : lerp3(moving->second.body.a, moving->second.body.b, u),
             hung ? "Hanging tree" : l.branches_cm3 ? "Felled tree" : l.timber.shape == Shape::Round ? "Log" : l.timber.shape==Shape::HalfRound ? "Half log" : l.timber.shape==Shape::QuarterRound ? "Quarter log" : "Plank", (int32_t)(log_g(l, cfg_.rules) / 1000), o);
     }

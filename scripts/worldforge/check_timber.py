@@ -75,6 +75,9 @@ def exercise(out, view):
                         (207,"hold"),(207.4,"release"),(212,"ready")]
                 result=play("frame",steps,213)
                 states=observations("frame")
+                stack=next(s["rope"] for s in states if len(s["rope"])>1)
+                assert any(s["shoulder"]==stack[-1] for s in states)
+                assert any(s["members"]==1 for s in states)
                 assert any(s["horizontal"] and s["preview"] and s["shoulder"] for s in states)
                 assert not result["members"] and result["pieces"]==max(s["pieces"] for s in states)
             else:

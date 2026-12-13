@@ -262,6 +262,11 @@ void Expedition::scan(bool cycle) {
     using K=TargetKind;
     places=session->nearby(30,256);
     auto near=session->nearby(session->rules().reach_m,96);
+    // A mill or X selection can become the bottom of a newly released stack.
+    // Keep focus on that stack even when another piece is closer.
+    const auto& logs=session->state().logs;
+    if (targetId && targetId<=UINT32_MAX)
+        if (auto it=logs.find(uint32_t(targetId));it!=logs.end()) targetId=session->top_board(it->second);
     // nearby reports one patch of water. On steep banks the first radial
     // sample may be behind a stone even when the adjacent shallows are clear.
     for (auto& t:near) if (t.kind==K::Water && !t.preview.ok()) {
