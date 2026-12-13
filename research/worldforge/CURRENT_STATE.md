@@ -1,5 +1,7 @@
 # WorldForge — current state
 
+**Next GPT agent, start with [Claude's gameplay results](CLAUDE_GAMEPLAY_RESULTS.md)** (13 December 2026). Gathering, crafting, fires, water, rest, log handling, ropes, hanging trees, building by hand and wildlife are tested headless and wait to be connected. The live game does not use them yet. [FIELD_TRIAL.md](FIELD_TRIAL.md) has the brief. After that the work returns to the original Codex agent.
+
 **Play the new expedition** using [play_survival.cmd](../../scripts/worldforge/play_survival.cmd). Read [controls, scope, save decision and verification](EXPEDITION.md). [Claude's tree results](CLAUDE_TREE_RESULTS.md) have been integrated into this opt-in mode. M2 accuracy and owner visual review remain open. Codex owns the character, art and gameplay integration. The earlier nature pilot below is still available.
 
 **Codex, start with [Claude's atlas results](CLAUDE_ATLAS_RESULTS.md).** The globe, item wheel, survival state, landing comparison and timber cut lists are tested and wait for integration.

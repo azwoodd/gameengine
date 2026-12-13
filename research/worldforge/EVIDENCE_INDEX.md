@@ -277,3 +277,14 @@ Globe search, item wheel, survival state, landing continuity and timber cut list
 | Landing overlaps, 27 pairs | 2afdb28 | measured | ground 0.0004 to 0.138 m RMSE; 39 to 72 % of trees shared | MEASURED | [landing-continuity.json](evidence/landing-continuity.json) |
 | Encoding guard | 4eabf99 and the fix after it | known locations only | 12 known, 2 new in `check_expedition.py` | FAIL (reported) | `final-encoding2.log` [ff1c2251] |
 | Guard self-test and audit, after | 4eabf99 | pass | pass | PASS | `final-after-selftest.log` [3227d1fc], `final-after-audit.log` [87c82728] |
+
+## Field gameplay by Claude Code, fed3c01 to 9db851d (2026-12-13)
+
+Foraging, crafting, fires, rest, timber handling, ropes, hanging trees, hand building and wildlife, all headless. Commands, limits and measurements: [CLAUDE_GAMEPLAY_RESULTS.md](CLAUDE_GAMEPLAY_RESULTS.md#checks). Logs: `D:\WorldForge\logs\claude-1213`.
+
+| Test / check | Commit | Expected | Actual | Result | Artifact |
+|---|---|---|---|---|---|
+| forge_tests full | 9db851d | all pass | 172 passed, 0 failed | PASS | `final-tests.log` [52e88bc6] |
+| check_expedition.py --game | 9db851d | pass | pass | PASS | `final-expedition.log` [c7aacb02] |
+| Game build, one worker | 9db851d | exit 0 | exit 0 | PASS | `final-build-game.log` [01a153d1] |
+| Guard self-test and audit, after | 9db851d | pass | pass | PASS | `final-self.log` [e5232f9d], `final-audit.log` [5e4eec82] |
