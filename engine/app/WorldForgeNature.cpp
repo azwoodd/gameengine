@@ -47,16 +47,17 @@ struct Geometry {
         vertex(d,n,0,0);
         mesh.indices.insert(mesh.indices.end(), {i,i+1,i+2,i,i+2,i+3});
     }
-    void branch(Vec3 a, Vec3 b, float r, float end, int sides) {
+    void branch(Vec3 a, Vec3 b, float r, float end, int sides, const BarkScale* trunk=nullptr) {
         Vec3 dir = normalize(b-a), u = normalize(cross(dir, std::abs(dir.z) < .9f ? Vec3{0,0,1} : Up));
         Vec3 v = cross(dir,u);
         for (int j = 0; j <= sides; ++j) {
             float f = float(j) / float(sides), angle = 6.2831853f*f;
             Vec3 n = u*std::cos(angle)+v*std::sin(angle);
             // Keep bark density close to the same on small and broad trunks.
-            float repeats=r>.21f?3.f:(r>.11f?2.f:1.f);
-            auto i = vertex(a+n*r,n,f*repeats,repeats*length(b-a)/std::max(.9f,12.56f*r));
-            vertex(b+n*end,n,f*repeats,0);
+            float repeats=trunk?trunk->repeats:r>.21f?3.f:(r>.11f?2.f:1.f);
+            const float v0=trunk?-a.y/trunk->tile():repeats*length(b-a)/std::max(.9f,12.56f*r);
+            auto i = vertex(a+n*r,n,f*repeats,v0);
+            vertex(b+n*end,n,f*repeats,trunk?-b.y/trunk->tile():0);
             if (j) mesh.indices.insert(mesh.indices.end(), {i-2,i,i+1,i-2,i+1,i-1});
         }
     }
@@ -72,21 +73,22 @@ struct Geometry {
 MeshData tree(unsigned species,bool cut=false) {
     Geometry g;
     const bool slender = species == Birch || species == Sapling;
-    const float height = slender ? 14.f : 11.f;
+    const auto bark=stemScale(slender);
+    const float height = bark.height;
     const float width = slender ? 2.4f : 3.6f;
     for (int lod = 0; lod < 3; ++lod) {
         g.lod(float(lod));
         Random rand{9937 + species*177ull};
         const Vec3 fork = radial(rand.angle())*.32f + Up*(slender ? 4.7f : 2.9f);
         const Vec3 tip = Up*(height-.6f) + radial(rand.angle())*.82f;
-        float r = slender ? .17f : .32f;
-        g.branch(cut?Vec3{}:-Up*.58f, fork, cut?r:r*1.4f, r*.8f, lod ? 5 : 10);
+        float r = bark.radius;
+        g.branch(cut?Vec3{}:-Up*.58f, fork, cut?r:r*1.4f, r*.8f, lod ? 5 : 10,&bark);
         if (!lod && !cut)
             for (int j = 0; j < 6; ++j) {
                 Vec3 out = radial(float(j)*1.0472f+.29f*species);
                 g.branch(Up*(r*1.8f), out*(r*2.65f)-Up*.28f, r*.91f,.048f,5);
             }
-        g.branch(fork, tip, r*.82f, .03f, lod ? 4 : 7);
+        g.branch(fork, tip, r*.82f, .03f, lod ? 4 : 7,&bark);
         std::vector<Vec3> heads;
         for (int j = 0; j < 15; ++j) {
             float t = float(j)/15.f;
@@ -362,18 +364,23 @@ const std::uint8_t* WorldForgeNature::field(double x, double z) const {
     return &habitat_[4*(i+Side*j)];
 }
 
-void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& field, DVec3 centre) {
+void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& field, const forge::play::FieldWorld& world, DVec3 centre) {
     namespace play = forge::play;
     constexpr int side = int(Renderer::kGroundMap);
-    if (field.ground.empty() && field.planted.empty() && field.fires.empty() && ground_.empty()) return;
+    if (field.ground.empty() && field.planted.empty() && field.fires.empty() && field.logs.empty() && ground_.empty()) return;
     ground_.assign(std::size_t(4)*side*side,0);
     const auto mid = play::ground_at(centre.x,centre.z);
     auto texel = [&](const play::GroundAt& c) -> std::uint8_t* {
         if (std::abs(c.x-mid.x) >= side/2 || std::abs(c.z-mid.z) >= side/2) return nullptr;
         return &ground_[4*(std::size_t(c.x&(side-1))+side*std::size_t(c.z&(side-1)))];
     };
-    for (const auto& [at,cell] : field.ground)
-        if (auto* p = texel(at)) p[0] = cell.soil, p[1] = cell.path, p[2] = cell.clear;
+    for (const auto& [at,cell] : field.ground) if (auto* p = texel(at)) {
+        p[0] = cell.soil, p[1] = cell.path, p[2] = cell.clear;
+        if (cell.path || cell.soil) {
+            const auto q=metres(play::ground_centre(at,0));
+            p[3]=std::uint8_t(play::surface_at(world.habitat(q.x,q.z)));
+        }
+    }
     auto ring = [&](const forge::DVec3& foot, double radius, bool soil) {
         const auto c = play::ground_at(foot.x,foot.z);
         for (int z = -5; z <= 5; ++z) for (int x = -5; x <= 5; ++x) {
@@ -388,6 +395,20 @@ void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& f
     };
     for (const auto& tree : field.planted) ring(metres(tree.at),.56,true);
     for (const auto& [_,fire] : field.fires) ring(metres(fire.at),1.05,false);
+    // Temporary suppression only. No weed or terrain change is written to
+    // the camp and lifting a log exposes the original surface again.
+    for (const auto& [_,piece]:field.logs) {
+        if (piece.where!=play::Where::Ground) continue;
+        const auto a=metres(piece.a), b=metres(piece.b);
+        const auto& t=piece.timber;
+        if (std::hypot(a.x-centre.x,a.z-centre.z)>60+t.length_mm*.001) continue;
+        const int steps=std::max(1,(t.length_mm+199)/200);
+        for (int i=0;i<=steps;++i) {
+            const double u=double(i)/steps;
+            const double diameter=t.shape==play::Shape::Sawn?t.a_mm:t.a_mm+(t.b_mm-t.a_mm)*u;
+            ring(a+(b-a)*u,diameter*(t.shape==play::Shape::QuarterRound?.00025:.0005)+.51,false);
+        }
+    }
     r.set_ground_map(ground_.data());
 }
 

@@ -6,7 +6,7 @@
 
 namespace bm {
 namespace {
-enum Finish { Skin, Coat, Dark, Boot, Hair, Scarf, Canvas, Trim, Brass, Bark, Grain, Beam, Slate, Valid, Invalid, Sapwood, Cut, Flake, Rain, Leaf, Grass, Fruit, RockGray, Coal, Fire, Heart };
+enum Finish { Skin, Coat, Dark, Boot, Hair, Scarf, Canvas, Trim, Brass, Bark, Grain, Beam, Slate, Valid, Invalid, Sapwood, Cut, Flake, Rain, Leaf, Grass, Fruit, RockGray, Coal, Fire, Heart, BirchBark };
 constexpr Vec3 up{0,1,0};
 MeshData primitive(int kind) {
     MeshData m;
@@ -48,7 +48,7 @@ MeshData primitive(int kind) {
 // One piece of round, half or quarter timber, tapered, about its middle. Slot 0 bark, 1 split faces, 2 ends.
 // Bark is measured from the stump of the tree it came from: `from` metres up the stem, `around` repeats in the
 // girth and `tile` metres per repeat along it. Two pieces of one cut meet with the bark still in line.
-MeshData boleMesh(forge::play::Shape shape,float ra,float rb,float len,float from,float around,float tile) {
+MeshData boleMesh(forge::play::Shape shape,float ra,float rb,float len,float from,float around,float tile,float arc,float grain) {
     MeshData m;
     const bool half=shape==forge::play::Shape::HalfRound,quarter=shape==forge::play::Shape::QuarterRound;
     const float sweep=quarter?.25f:half?.5f:1.f;
@@ -73,17 +73,59 @@ MeshData boleMesh(forge::play::Shape shape,float ra,float rb,float len,float fro
     unsigned first=0;
     auto slot=[&](std::vector<IndexRange>& list) {list.push_back({first,unsigned(m.indices.size())-first}); first=unsigned(m.indices.size());};
     std::vector<IndexRange> parts;
+    // The wood scan runs along U. Sample it in metres, with a different
+    // strip of grain for each board. Bevel the four long edges by 1.4 mm.
+    if (shape==forge::play::Shape::Sawn) {
+        const float bevel=std::min(.0014f,rb*.2f), x=ra-bevel, z=rb-bevel;
+        const Vec3 rim[]={{x,0,rb},{-x,0,rb},{-ra,0,z},{-ra,0,-z},
+                          {-x,0,-rb},{x,0,-rb},{ra,0,-z},{ra,0,z}};
+        for (int j=0;j<8;++j) {
+            const auto a=rim[j],b=rim[(j+1)%8];
+            const auto n=normalize(cross(b-a,up)*-1.f);
+            const float v=grain+.17f*j;
+            const auto k=vertex(a-up*(len*.5f),n,from/1.68f,v);
+            vertex(b-up*(len*.5f),n,from/1.68f,v+length(b-a)/.68f);
+            vertex(b+up*(len*.5f),n,(from+len)/1.68f,v+length(b-a)/.68f);
+            vertex(a+up*(len*.5f),n,(from+len)/1.68f,v);
+            tri(k,k+1,k+2),tri(k,k+2,k+3);
+        }
+        slot(parts);
+        for (float sign:{-1.f,1.f}) {
+            const Vec3 n=up*sign,centre=n*(len*.5f);
+            const float v=.47f+.19f*std::sin(grain*28.f);
+            const auto root=vertex(centre,n,.5f,v);
+            for (int j=0;j<=8;++j) {
+                const auto p=rim[j%8];
+                const auto k=vertex(centre+p,n,.5f+p.x*2.2f,v+p.z*2.2f);
+                if (j) tri(root,k-1,k);
+            }
+        }
+        slot(parts);
+        m.material_slots={1,2};
+        m.lods.push_back({0,std::move(parts)});
+        return m;
+    }
     const float lean=(ra-rb)/len;
+    auto inner=[&](int i) { return radius(i)-std::min(.007f,.08f*radius(i)); };
+    auto barkU=[&](int j) {return around*(arc+sweep*j/sides);};
     for (int i=0;i<=rings;++i) for (int j=0;j<=sides;++j) {
-        const auto k=vertex(pith(i)+dir(j)*radius(i),normalize(dir(j)+up*lean),around*sweep*j/sides,-(from+height(i)+len*.5f)/tile);
+        const auto k=vertex(pith(i)+dir(j)*radius(i),normalize(dir(j)+up*lean),barkU(j),-(from+height(i)+len*.5f)/tile);
         if (i && j) tri(k-sides-2,k-1,k),tri(k-sides-2,k,k-sides-1);
+    }
+    // A narrow shoulder of bark runs right round each fresh cross-section.
+    for (int i:{0,rings}) for (int j=0;j<=sides;++j) {
+        const Vec3 n=i?up:-up;
+        const float v=-(from+(i?len:0.f))/tile;
+        const auto k=vertex(pith(i)+dir(j)*radius(i),n,barkU(j),v);
+        vertex(pith(i)+dir(j)*inner(i)-n*.0015f,n,barkU(j),v+.012f);
+        if (j) tri(k-2,k-1,k+1),tri(k-2,k+1,k);
     }
     slot(parts);
     auto face=[&](Vec3 across,Vec3 n) {        // from the pith out, or right across it for a half
         for (int i=0;i<=rings;++i) {
-            const float v=from+height(i)+len*.5f;
-            const auto k=vertex(pith(i)+across*(half?-radius(i):0.f),n,0,v);
-            vertex(pith(i)+across*radius(i),n,half?.38f:.19f,v);
+            const float u=(from+height(i)+len*.5f)/1.68f;
+            const auto k=vertex(pith(i)+across*(half?-radius(i):0.f),n,u,grain-(half?radius(i)/.68f:0.f));
+            vertex(pith(i)+across*radius(i),n,u,grain+radius(i)/.68f);
             if (i) tri(k-2,k-1,k+1),tri(k-2,k+1,k);
         }
     };
@@ -92,9 +134,11 @@ MeshData boleMesh(forge::play::Shape shape,float ra,float rb,float len,float fro
     slot(parts);
     for (int i:{0,rings}) {
         const Vec3 n=i?up:-up;
-        const auto c=vertex(pith(i),n,.5f,.5f);
+        const auto centre=pith(i)-n*.0015f;
+        const auto c=vertex(centre,n,.5f,.5f);
+        const float scale=std::clamp(inner(i)*2.25f,.18f,.48f);
         for (int j=0;j<=sides;++j) {
-            const auto k=vertex(pith(i)+dir(j)*radius(i),n,.5f+.49f*dir(j).x,.5f+.49f*dir(j).z);
+            const auto k=vertex(centre+dir(j)*inner(i),n,.5f+scale*dir(j).x,.5f+scale*dir(j).z);
             if (j) tri(c,k-1,k);
         }
     }
@@ -258,13 +302,13 @@ const GpuMesh* Expedition::bole(Renderer& r,uint32_t id,const forge::play::Timbe
             return b.first!=id && !session->state().logs.contains(b.first) && !session->state().members.contains(b.first);
         });
     const auto* site=sim.site(t.tree);
-    const double butt=site?site->dims.base_diameter_mm:t.a_mm, stem=site?site->dims.height_mm*.001-.30:t.length_mm*.001;
-    // The stem narrows evenly, so the thickness of an end tells how far up it grew.
-    const float from=float(std::clamp((butt-t.a_mm)/(.83*butt),0.,1.)*stem);
-    const float radius=float(butt)*.0005f, around=radius>.21f?3.f:radius>.11f?2.f:1.f;   // as on the standing tree
-    auto& now=boles[id];
-    now={t,r.create_mesh(boleMesh(t.shape,t.a_mm*.0005f,t.b_mm*.0005f,t.length_mm*.001f,from,around,4*kPi*radius/around),"Timber")};
-    return now.second.get();
+    const auto bark=stemScale(t.species==forge::eco::Species::Birch);
+    const float scale=site?(site->dims.height_mm*.001f-.30f)/bark.height:1.f;
+    const auto start=grainOrigins.contains(id)?grainOrigins.at(id):GrainOrigin{};
+    const float grain=float((t.tree+(t.shape==forge::play::Shape::Sawn?id*71u:start.quadrant*29u))%101)*.01f;
+    kept={t,r.create_mesh(boleMesh(t.shape,t.a_mm*.0005f,t.b_mm*.0005f,t.length_mm*.001f,
+            start.fromMM*.001f,bark.repeats,bark.tile()*scale,start.quadrant*.25f,grain),"Timber")};
+    return kept.second.get();
 }
 
 void Expedition::art(Renderer& r, const fs::path& dir) {
@@ -298,9 +342,10 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
     }
     const Vec3 colors[] = {{.62f,.34f,.20f},{.067f,.105f,.084f},{.046f,.044f,.039f},{.085f,.034f,.015f},
         {.046f,.027f,.015f},{.385f,.081f,.025f},{.253f,.119f,.046f},{.46f,.31f,.145f},{.91f,.55f,.13f},
-        {.84f,.59f,.40f},{.82f,.65f,.43f},{.45f,.31f,.19f},{.50f,.41f,.35f},{.22f,.85f,.58f},{.85f,.16f,.10f},
+        {.63f,.47f,.34f},{1.f,.88f,.74f},{.45f,.31f,.19f},{.50f,.41f,.35f},{.22f,.85f,.58f},{.85f,.16f,.10f},
         {.98f,.82f,.6f},{.94f,.83f,.62f},{.88f,.94f,1.f},{.36f,.47f,.57f},
-        {.062f,.18f,.019f},{.28f,.39f,.06f},{.67f,.016f,.009f},{.31f,.28f,.23f},{.035f,.022f,.014f},{4.f,.34f,.012f},{6.f,2.5f,.17f}};
+        {.062f,.18f,.019f},{.28f,.39f,.06f},{.67f,.016f,.009f},{.31f,.28f,.23f},{.035f,.022f,.014f},{4.f,.34f,.012f},{6.f,2.5f,.17f},
+        {1.46f,1.36f,1.26f}};
     for (auto c : colors) {
         MaterialDef m;
         for (int i=0;i<3;++i) m.base_color[i]=c[i];
@@ -308,7 +353,7 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
         m.roughness=id==Boot ? .53f : id==Brass ? .35f : .78f;
         if (id==Brass) m.metallic=.65f;
         if (id==Fire || id==Heart) m.emissive=2.f;
-        auto tex=id==Bark ? nature.timber : id==Grain||id==Sapwood||id==Beam ? joinery[0] :
+        auto tex=id==Bark || id==BirchBark ? nature.timber : id==Grain||id==Sapwood||id==Beam ? joinery[0] :
                  id==Slate ? joinery[1] : id==Cut ? joinery[2] : nullptr;
         mats.push_back(r.create_material(m,tex,nullptr,nullptr));
         // Renderer::submit retains the slot vector through the shadow and colour passes.
@@ -317,13 +362,14 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
         traveller->materials.push_back(mats.back().get());
     }
     woodSlots={mats[Bark].get(),mats[Grain].get(),mats[Cut].get()};
+    birchSlots={mats[BirchBark].get(),mats[Grain].get(),mats[Cut].get()};
 }
 
 void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     if (groundStale || std::hypot(feet.x-groundCentre.x,feet.z-groundCentre.z)>6) {
         groundCentre=feet;
         groundStale=false;
-        nature.show_ground(r,session->state(),feet);
+        nature.show_ground(r,session->state(),terrain,feet);
     }
     if (snowBody!=~0u && nature.terrain) {
         if (!snowMesh) {
@@ -634,12 +680,11 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
             fallen.plants.push_back({a,dir,scale,float(t.tree%6283)*.001f,model,0,girth,true});
             nature.draw(fallen,r,cam,cam.position);
             cylinder(a-dir*.018f,a+dir*.012f,ra*.98f,Cut);
-        } else if (plank) {
-            draw(cube,paint<0?Grain:paint,Mat4::trs((a+b)*.5f,q,1),{ra,len*.5f,rb});
         } else {
             const auto* piece=bole(r,id,t);
             auto m=Mat4::trs((a+b)*.5f,q,1);
-            place(piece,paint<0?woodSlots:slots[paint],m,len*.5f+ra);
+            auto& materials=t.species==forge::eco::Species::Birch?birchSlots:woodSlots;
+            place(piece,paint<0?materials:slots[paint],m,len*.5f+ra);
         }
         // Sheets along the timber, turned about its axis, for splits and boards. `from` and `to` are across
         // the sheet, in radii.

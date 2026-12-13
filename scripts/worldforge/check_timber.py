@@ -36,6 +36,28 @@ def exercise(out, view):
                   if '"ev":"contact"' in line]
             assert len({hit["site"] for hit in hits})==1 and [hit["v"] for hit in hits]==list(range(1,9)),hits
             print("Axe landed eight contacts on one tree")
+        if view=="motion":
+            # Capture the first-person contact and return strokes. Each pass
+            # continues the same job in a fresh process via the camp journal.
+            first=steps[:4]+[(5.5,"view"),(6,"hold"),(7.36,"release")]
+            axe=play("axe",first,7.64,True)
+            assert axe["swings"]==3 and not axe["falling"]
+            fell=play("limb",[(3,"ready"),(3.2,"slot 1"),(4,"approach"),(5,"hold"),(7.3,"release"),
+                (11,"down"),(12,"hold"),(16.4,"release")],18)
+            assert fell["down"]==1 and fell["strikes"]>0
+            for name,offset in (("pull",.30),("push",.64)):
+                state=play(name,[(3,"ready"),(3.2,"view"),(3.5,"slot 2"),(4,"wood 12000"),
+                    (5,"cut 6000"),(5.4,"hold"),(6.1,"release")],5.4+.45+offset,True)
+                assert state["marks"]==1 and state["pieces"]==1
+            cut=play("through",[(3,"ready"),(3.2,"view"),(3.5,"slot 2"),(4,"wood 12000"),
+                (5,"cut 6000"),(5.4,"hold"),(12.4,"release")],14)
+            assert cut["pieces"]==2 and not cut["marks"]
+            for name,slot in (("cleave",1),("rip",2)):
+                actions=[(3,"ready"),(3.2,"view"),(3.5,f"slot {slot}"),(4,"wood 6000")]
+                if slot==2: actions.append((5,"key r"))
+                state=play(name,actions+[(5.4,"hold"),(6.48,"release")],6.56,True)
+                assert state["pieces"]==2 and state["marks"]==slot
+            return
         if view=="preview":
             # Exercise the deferred draw, including the multi-material mesh of a
             # round log. A headless post built from a board misses this path.
@@ -354,7 +376,7 @@ def exercise(out, view):
                     assert back[key]==result[key],(key,back[key],result[key])
                 for key in ("cells","soil_m2","path_m2","clear_m2"):
                     assert back["ground"][key]==result["ground"][key],key
-                for name,at in dict(stack="wood 2400",rounds="wood 400",tied="wood 2000",bed="ground -2.9 3.4").items():
+                for name,at in dict(stack="wood 2400",rounds="wood 400 face",tied="wood 2000",bed="ground -2.9 3.4").items():
                     play(name,[(3,"ready"),(3.3,"view"),(3.6,at)],6,True)
             elif view=="lash":  # two halves roped together at both ends, hauled by the middle, then parted
                 do("view")
@@ -486,6 +508,6 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground","preview","camp"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground","preview","camp","motion"])
     a=p.parse_args()
     exercise(a.out,a.view)

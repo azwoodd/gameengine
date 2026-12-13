@@ -132,7 +132,7 @@ float3 Rooted(float3 w, float4 tangent, float4 r0, float4 r1, float4 r2, float4 
     float2 ragged = frac(sin(tangent.xy * float2(91.7, 47.3)) * 437.5) * 0.26 - 0.13;  // no straight edges
     int2 cell = int2(floor((foot.xz + cam.xz + ragged) * 4.0)) & 511;
     float4 worked = g_GroundMap.Load(int3(cell, 0));
-    return lerp(w, foot - float3(0, .05, 0), smoothstep(.16, .55, worked.b * (1.0 - worked.a)));
+    return lerp(w, foot - float3(0, .05, 0), smoothstep(.12, .48, max(worked.b, max(worked.r, worked.g))));
 }
 float3 WindOffset(float3 pos, float4 extra)
 {
@@ -440,7 +440,7 @@ float4 Shade(PSIn i, bool frontFace)
         rough = lerp(rough,.38,bank);
         // Ground worked by hand. An alpha of 1 means there is no map.
         float4 worked = g_GroundMap.SampleLevel(g_GroundMap_sampler, wuv/128., 0);
-        worked.rgb *= (1.-worked.a) * saturate((58.-length(i.WPos.xz))/10.);
+        worked.rgb *= saturate((58.-length(i.WPos.xz))/10.);
         if (max(worked.r,max(worked.g,worked.b)) > .004) {
             float grain = VarNoise(wuv*9.,611u), crumb = VarNoise(wuv*31.,97u), broad = VarNoise(wuv*1.7,211u);
             // The material's own detail goes on through the edge, so no outline shows.
@@ -453,21 +453,42 @@ float4 Shade(PSIn i, bool frontFace)
             float3 earth = float3(.205,.140,.086)*detail;                    // dry loam, in linear light
             // Raked: some of the earth shows between what is left of the cover.
             base.rgb = lerp(base.rgb,lerp(base.rgb*.86,earth,.42+.3*(broad-.5)),bare);
-            // Trodden: earth in grass, pressed litter in a wood, smooth sand and mud at the shore, dusty stone.
-            float3 trodden = earth*(1.10+.16*(broad-.5));
-            trodden = lerp(trodden,lerp(base.rgb*.80,earth*.84,.55),saturate(w.y*1.3));
-            trodden = lerp(trodden,lerp(base.rgb,earth*1.15,.34),saturate(w.z*1.2));
-            trodden = lerp(trodden,base.rgb*(1.06+.10*(broad-.5)),saturate(w.w*1.3));
+            // The categorical surface comes from the same habitat query as
+            // the rake. Never interpolate categories at the edge of a path.
+            int2 cell = int2(floor(wuv*4.)) & 511;
+            int surface = int(round(255.*g_GroundMap.Load(int3(cell,0)).a));
+            float wet = max(bank, surface==4 ? .85 : 0.);
+            float grit = smoothstep(.66,.84,crumb*.72+grain*.28);
+            float3 trodden = lerp(base.rgb*.75,earth, .52+.42*path) * (.86+.22*broad+.21*grit);
+            float polish = .81;
+            if (surface==1) { // broken litter and exposed soil
+                float leaves = smoothstep(.48,.66,grain*.68+crumb*.32);
+                trodden = lerp(earth*.72,base.rgb*float3(1.14,.88,.59),.18+.47*leaves);
+            } else if (surface==2) {
+                trodden = lerp(base.rgb,detail*float3(.24,.222,.191),.32+.42*grit);
+            } else if (surface==3) {
+                trodden = lerp(base.rgb,float3(.44,.325,.18)*detail,.62)*(.90+.12*broad);
+                polish = .90;
+            } else if (surface==4) {
+                trodden = lerp(earth*.42,base.rgb*.51,.35)*(.82+.25*grain);
+                polish = .43;
+            }
             base.rgb = lerp(base.rgb,trodden,path);
-            rough = lerp(rough,lerp(.86,.62,saturate(w.w)),path);
-            nxySum *= 1.-.62*path;
-            // Turned: moist clods in loose rows.
-            float lift = .55*grain+.25*crumb+.20*(.5+.5*sin(wuv.y*18.5+3.*VarNoise(wuv*.8,57u)));
-            base.rgb = lerp(base.rgb,earth*(.50+.52*lift),soil);
-            rough = lerp(rough,.94,soil);
+            rough = lerp(rough,polish,path);
+            nxySum *= 1.-(surface==2?.32:surface==3?.81:.63)*path;
+            // World-space rows continue through neighbouring strokes. The
+            // slopes tilt the normal without displacing the collision surface.
+            float row = wuv.y*24. + 2.1*VarNoise(wuv*1.15,57u) + .84*grain;
+            float ridge = .5+.5*sin(row);
+            float lift = saturate(.35*grain+.24*crumb+.41*ridge);
+            float damp = saturate(.52*wet + .46*(1.-broad) + .28*(1.-ridge));
+            float3 loam = earth*float3(1.08,.94,.82)*(.51+.63*lift+.25*grit)*(1.-.36*damp);
+            base.rgb = lerp(base.rgb,loam,soil);
+            rough = lerp(rough,.96-.26*damp,soil);
             float2 clod = float2(VarNoise(wuv*9.+float2(.35,0),611u)-grain,grain-VarNoise(wuv*9.+float2(0,.35),611u));
-            nxySum = lerp(nxySum,clod*1.15+nxySum*.5,soil);
-            ao *= lerp(1.,.66+.34*lift,soil);
+            float2 slope = float2(.035, .29)*cos(row)*(.63+.54*grain);
+            nxySum = lerp(nxySum,clamp(clod*.94+slope+nxySum*.28,-.65,.65),soil);
+            ao *= lerp(1.,.58+.42*lift,soil);
         }
         if (g_Snow.x > .001) {
             float drift = VarNoise(wuv*.69,313u);

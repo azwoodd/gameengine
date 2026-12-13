@@ -340,7 +340,11 @@ private:
     forge::play::RestPose rest(const Tree& tree,DVec3 direction) const;
     void art(Renderer& r, const fs::path& dir);
     std::map<uint32_t,std::pair<forge::play::Timber,std::shared_ptr<GpuMesh>>> boles;
-    std::vector<const GpuMaterial*> woodSlots;   // bark, split face, end grain
+    std::vector<const GpuMaterial*> woodSlots, birchSlots;   // bark, split face, end grain
+    // Derived from the existing cut history, including when loading older camps.
+    struct GrainOrigin { int fromMM=0, lengthMM=0, quadrant=0; };
+    std::map<uint32_t,GrainOrigin> grainOrigins;
+    void traceTimber(const forge::play::Change& change);
     const GpuMesh* bole(Renderer& r,uint32_t id,const forge::play::Timber& t);
 };
 } // namespace bm

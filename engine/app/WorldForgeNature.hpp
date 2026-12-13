@@ -7,6 +7,16 @@
 
 namespace bm {
 
+// UV scale of the stem models, before instance scaling. The forks, fallen
+// crown and loose wood use one longitudinal origin at the stump.
+struct BarkScale {
+    float height, radius, repeats;
+    float tile() const { return 4*kPi*radius/repeats; }
+};
+inline BarkScale stemScale(bool birch) {
+    return birch ? BarkScale{14.f,.17f,2.f} : BarkScale{11.f,.32f,3.f};
+}
+
 // Derived display data only. No placement is an authoritative object or a save operation.
 struct NatureSite {
     Vec3 local, up;
@@ -32,7 +42,7 @@ public:
     float windTime=0, windStrength=0;
     // Worked ground within 60 m of `centre`, for the terrain and the plants. Fire rings and cuttings keep a
     // place clear as well.
-    void show_ground(Renderer& r, const forge::play::FieldState& field, DVec3 centre);
+    void show_ground(Renderer& r, const forge::play::FieldState& field, const forge::play::FieldWorld& world, DVec3 centre);
     std::vector<DVec3> quarried;
     std::shared_ptr<GpuTexture> timber;
     void scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const;

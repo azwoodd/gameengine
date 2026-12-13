@@ -124,6 +124,7 @@ void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
         std::string error;
         require(play::decode_change(data.data(),data.size(),frame,change),"Invalid field record");
         if (!session->replay(change,error)) throw DataError("Cannot replay field history: "+error);
+        traceTimber(change);
         growTrees();
         restoredField=true;
         markGoals(change.what,change.pack,session->view().body.clock.day);
@@ -175,7 +176,9 @@ void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
     status=view.body;
     refreshPack();
     session->set_commit([this](const play::Change& change) {
-        return store.enqueue({{"field",TripJson::binary(play::encode_change(change,frame))}});
+        if (!store.enqueue({{"field",TripJson::binary(play::encode_change(change,frame))}})) return false;
+        traceTimber(change);
+        return true;
     });
     visitOpen=true;
 }
@@ -488,6 +491,29 @@ void Expedition::adoptDown(const Tree& t) {
     else if (!report.text.empty()) notify(report.text);
 }
 
+void Expedition::traceTimber(const play::Change& c) {
+    // A member retains its loose log id when built in or taken down.
+    if (c.what==play::Do::Place) return;
+    GrainOrigin source;
+    for (auto id:c.logs_gone) {
+        auto it=grainOrigins.find(id);
+        if (it==grainOrigins.end()) continue;
+        source=it->second;
+        grainOrigins.erase(it);
+    }
+    for (const auto& piece:c.logs) {
+        auto origin=source;
+        origin.lengthMM=piece.timber.length_mm;
+        if (piece.id!=c.logs.front().id) {
+            // The tip child ends at its parent's tip. Subtraction includes
+            // the actual kerf without assuming the current saw settings.
+            if (c.what==play::Do::Saw) origin.fromMM+=std::max(0,source.lengthMM-origin.lengthMM);
+            if (c.what==play::Do::Halve) origin.quadrant+=piece.timber.shape==play::Shape::HalfRound?2:1;
+        }
+        grainOrigins.try_emplace(piece.id,origin);
+    }
+}
+
 void Expedition::syncWood() {
     const auto& state=session->state();
     auto moving=session->moving();
@@ -509,12 +535,14 @@ void Expedition::syncWood() {
         auto rot=std::abs(axis.y)>.99999f?Quat{}:alignUp(axis);
         auto id=physics.add_static(PhysicsWorld::box_shape({x,float(length(b-a)*.5),z}),(a+b)*.5,rot,.7f,woodTag);
         woodBodies[l.id]={l.a,l.b,id};
+        groundStale=true;
     };
     for (auto& [id,l]:state.logs) if (l.where==play::Where::Ground &&
         std::none_of(moving.begin(),moving.end(),[&](auto& p){return p.first==id;})) add(l);
     for (auto& [_,m]:state.members) add(m);
     std::erase_if(woodBodies,[&](auto& p){
         if (live.contains(p.first)) return false;
+        groundStale=true;
         physics.remove(p.second.body);
         return true;
     });
@@ -1272,7 +1300,7 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         // Stand beside the loose piece nearest this length and look at it: "wood 1000" or "wood 1000 end".
         size_t used=0;
         const int want=std::stoi(op.substr(5),&used);
-        const bool end=op.ends_with(" end"),tip=op.ends_with(" tip");
+        const bool end=op.ends_with(" end"),tip=op.ends_with(" tip"),face=op.ends_with(" face");
         const play::Log* pick=nullptr;
         double best=1e9;
         for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Ground) {
@@ -1282,16 +1310,16 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         ok=false;
         if (pick) {
             const auto a=metres(pick->a),b=metres(pick->b);
-            const auto at=end?a+(b-a)*.04:tip?a+(b-a)*.96:(a+b)*.5;
+            const auto at=face?a:end?a+(b-a)*.04:tip?a+(b-a)*.96:(a+b)*.5;
             const auto along=std::atan2(b.x-a.x,b.z-a.z);
             for (int k=0;k<16 && !ok;++k) {
-                const double way=along+forge::kPi*(.5+(k%2?1:0)+(k/2)*.125*(k%4<2?1:-1));
-                const double range=.62+pick->timber.a_mm*.0005;
+                const double way=along+forge::kPi*(face?1.+(k%2?1:-1)*(.13+(k/2)*.08):.5+(k%2?1:0)+(k/2)*.125*(k%4<2?1:-1));
+                const double range=face?1.42:.62+pick->timber.a_mm*.0005;
                 auto p=play::on_ground(terrain,at.x+range*std::sin(way),at.z+range*std::cos(way));
                 if (terrain.blocked(p+forge::DVec3{0,1,0},at+forge::DVec3{0,.3,0}) || !terrain.trunks(p.x,p.z,.45).empty()) continue;
                 game.character().place(asLocal(p)+DVec3{0,.18,0},float(way));
                 game.camera_rig().set_yaw(float(way));
-                game.camera_rig().set_pitch(-float(std::atan2(1.6,range)));
+                game.camera_rig().set_pitch(-float(std::atan2(face?p.y+1.63-at.y:1.6,range)));
                 targetId=lookedAt=0;
                 ok=true;
             }
