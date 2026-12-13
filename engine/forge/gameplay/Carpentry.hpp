@@ -77,7 +77,7 @@ struct Shelter {
 // Returns an empty bill and a reason when the geometry is impossible.
 Bill shelter_bill(const Shelter& s, std::string& err);
 
-enum class Shape : uint8_t { Round = 1, Sawn = 2, HalfRound = 3 };
+enum class Shape : uint8_t { Round = 1, Sawn = 2, HalfRound = 3, QuarterRound = 4 };
 struct Timber {  // one physical piece
     Uuid id;
     Shape shape = Shape::Round;

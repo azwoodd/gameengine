@@ -332,3 +332,38 @@ FT_TEST(field_split_and_haul_half_logs_and_lashed_boards) {
     std::string err;
     CHECK_MSG(c.field->save() && c.reload(err) && c.wood_balances(),err);
 }
+
+FT_TEST(field_freight_quarters_and_ripping_a_half_log) {
+    FieldRules rules;
+    rules.freight=true;
+    Camp c(rules);
+    c.tools();
+    c.stand({0,0,1});
+    auto whole=c.adopt(c.stem(982,{0,0,0},210,6000));
+    DONE(whole);
+    DONE(c.act(Do::Limb,whole.made));
+    c.wait(180);
+    auto cut=c.cut(whole.made,550);
+    DONE(cut);
+    c.wait(180);
+    if (!cut.made) return;
+    DENIED(c.act(Do::PackLog,cut.made),Deny::TooHeavy);
+    auto halves=c.act(Do::Halve,cut.made);
+    DONE(halves);
+    if (!halves.made) return;
+    DENIED(c.act(Do::PackLog,halves.made),Deny::TooHeavy);
+    auto quarters=c.act(Do::Halve,halves.made);
+    DONE(quarters);
+    if (!quarters.made) return;
+    CHECK(c.wood(quarters.made).timber.shape==Shape::QuarterRound);
+    DONE(c.act(Do::PackLog,quarters.made));
+    DENIED(c.act(Do::Halve,quarters.made+1),Deny::BadOrder);
+    auto boards=c.act(Do::Mill,halves.made+1);
+    DONE(boards);
+    if (!boards.made) return;
+    CHECK(c.wood(boards.made+1).timber.shape==Shape::Sawn);
+    DENIED(c.act(Do::PackLog,boards.made),Deny::TooHeavy);
+    CHECK(c.wood_balances());
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err) && c.wood_balances(),err);
+}

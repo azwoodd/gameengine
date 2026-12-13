@@ -97,6 +97,8 @@ const std::vector<Recipe>& recipes() {
         {8, "Stone axe", Craft::Tools, Station::Hands, {{Stone, 1}, {Stick, 1}, {Cord, 3}}, {{StoneAxe, 1}}, edge, 420},
         {9, "Bark vessel", Craft::Tools, Station::Hands, {{Bark, 2}, {Cord, 1}}, {{Vessel, 1}}, edge, 300},
         {10, "Bandage", Craft::Care, Station::Hands, {{Fibre, 2}, {Cord, 1}}, {{Bandage, 1}}, {}, 180},
+        {11, "Stone pick", Craft::Tools, Station::Hands, {{Stone, 3}, {Stick, 2}}, {{Pick, 1}}, {}, 480},
+        {12, "Split kindling", Craft::Fire, Station::Hands, {{Stick, 1}}, {{Tinder, 1}}, edge, 90},
         {20, "Boil water", Craft::Food, Station::Fire, {{RawWater, 1}}, {{CleanWater, 1}}, {}, 600},
         {21, "Roast root", Craft::Food, Station::Fire, {{Root, 1}}, {{RoastRoot, 1}}, {}, 900},
     };

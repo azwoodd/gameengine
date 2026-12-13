@@ -42,7 +42,7 @@ struct Order {
     uint32_t recipe = 0;            // Craft, Cook
     int32_t count = 1;              // units. Rest: game hours. TakeFood: the place on the fire.
     DVec3 at, dir;                  // Drink, Fill, BuildFire, PutDown, Place. Tie: dir unused.
-    int32_t mm[3] = {};             // Saw: distance from the butt. Mill: length, width, thickness. Tie: rope length.
+    int32_t mm[3] = {};             // Saw: distance from the butt. Mill: length, width, thickness (zeroes rip planks). Tie: rope length.
     bool tip = false;               // Tie: at the thin end
     bool force = false;             // Remove: even if other pieces come down too
 };

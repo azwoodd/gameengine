@@ -256,7 +256,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             Log bare = o;
             bare.branches_cm3 = 0, bare.crown_mm = 0;
             if (!same_place(c.what == Do::Limb ? bare : o, l)) return bad("a piece of wood changed on its own");
-            const bool moves = c.what == Do::PackLog    ? o.where == Where::Ground && l.where == Where::Pack && !l.branches_cm3 && l.timber.length_mm <= r.pack.max_length_mm
+            const bool moves = c.what == Do::PackLog    ? o.where == Where::Ground && l.where == Where::Pack && !l.branches_cm3 && l.timber.length_mm <= r.pack.max_length_mm && (!r.freight || l.timber.shape==Shape::QuarterRound)
                                : c.what == Do::Shoulder ? o.where == Where::Ground && l.where == Where::Shoulder && !l.branches_cm3
                                : c.what == Do::PutDown  ? (o.where == Where::Shoulder || o.where == Where::Pack) && l.where == Where::Ground
                                : c.what == Do::Pull || c.what == Do::Freed ? o.where == Where::Hung && (l.where == Where::Hung || l.where == Where::Ground)
@@ -375,10 +375,10 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         }
         case Do::Halve:
             if (c.logs_gone.size()!=1 || created!=2 || altered || source->branches_cm3 ||
-                source->timber.shape!=Shape::Round || source->where!=Where::Ground) return bad("only a clear round log splits");
-            for (const auto& l:c.logs) if (l.timber.shape!=Shape::HalfRound || l.timber.length_mm!=source->timber.length_mm ||
+                (source->timber.shape!=Shape::Round && source->timber.shape!=Shape::HalfRound) || source->where!=Where::Ground) return bad("only a clear round log splits");
+            for (const auto& l:c.logs) if (l.timber.shape!=(source->timber.shape==Shape::Round?Shape::HalfRound:Shape::QuarterRound) || l.timber.length_mm!=source->timber.length_mm ||
                 l.timber.a_mm!=source->timber.a_mm || l.timber.b_mm!=source->timber.b_mm || l.timber.log!=source->timber.log ||
-                l.where!=Where::Ground || l.branches_cm3) return bad("invalid half log");
+                l.where!=Where::Ground || l.branches_cm3) return bad("invalid lengthwise split");
             break;
         case Do::Saw:
             if (c.logs_gone.size() != 1 || created != 2 || altered) return bad("a cut makes two pieces of one");

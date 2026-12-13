@@ -27,11 +27,12 @@ ItemId first_owned(const Stock& s, std::initializer_list<ItemId> any) {
     return kEmptyHands;
 }
 double section_cm2(const Timber& t) {
-    return t.shape == Shape::Round ? kPi / 400 * t.a_mm * t.a_mm : t.a_mm * t.b_mm / 100.0;
+    if (t.shape==Shape::Sawn) return t.a_mm*t.b_mm/100.;
+    return kPi/400*t.a_mm*t.a_mm/(t.shape==Shape::Round?1:t.shape==Shape::HalfRound?2:4);
 }
 // A loose piece lying on the terrain, its near end at `at`.
 void lay(const FieldWorld& w, Log& l, const DVec3& at, const DVec3& dir) {
-    const double half = l.timber.shape==Shape::HalfRound ? l.timber.a_mm*.00025 : l.timber.shape == Shape::Round ? l.timber.a_mm * .0005 : l.timber.b_mm * .0005, len = l.timber.length_mm * .001;
+    const double half = (l.timber.shape==Shape::HalfRound || l.timber.shape==Shape::QuarterRound) ? l.timber.a_mm*.00025 : l.timber.shape == Shape::Round ? l.timber.a_mm * .0005 : l.timber.b_mm * .0005, len = l.timber.length_mm * .001;
     const FallPose p = lay_down(w, {len, half, 0, 0, 0}, on_ground(w, at.x, at.z), flat_length(dir) > 1e-6 ? dir : DVec3{1, 0, 0});
     l.where = Where::Ground, l.holder = 0, l.held_mm = 0;
     l.a = spot(p.butt), l.b = spot(p.butt + p.axis * len);
@@ -178,7 +179,7 @@ LogBody Field::body_of(const Log& l) const {
     const bool round = l.timber.shape == Shape::Round;
     b.ra = round ? l.timber.a_mm * .0005 : l.timber.b_mm * .0005;
     b.rb = round ? l.timber.b_mm * .0005 : b.ra;
-    if (l.timber.shape==Shape::HalfRound) b.ra=l.timber.a_mm*.00025,b.rb=l.timber.b_mm*.00025;
+    if ((l.timber.shape==Shape::HalfRound || l.timber.shape==Shape::QuarterRound)) b.ra=l.timber.a_mm*.00025,b.rb=l.timber.b_mm*.00025;
     b.mass_kg = log_g(l, cfg_.rules) * .001;
     b.limbed = l.branches_cm3 == 0;
     return b;
@@ -541,7 +542,7 @@ void Field::plan_wood(const Order& o, Plan& p) const {
         }
         case Do::Halve: {
             if (!axe) return no(Deny::NeedsTool,"Needs an axe");
-            if (l.timber.shape!=Shape::Round) return no(Deny::BadOrder,"Choose a round log");
+            if (l.timber.shape!=Shape::Round && l.timber.shape!=Shape::HalfRound) return no(Deny::BadOrder,"Choose a round or half log");
             if ((int)s_.logs.size()>=r.max_logs) return no(Deny::BadSite,"Clear some loose timber first");
             const auto dir=normalize(flattened(b-a));
             DVec3 side{-dir.z,0,dir.x};
@@ -549,7 +550,7 @@ void Field::plan_wood(const Order& o, Plan& p) const {
                 Log half=l;
                 half.id=id++;
                 half.timber.id=new_id(o.request,half.id);
-                half.timber.shape=Shape::HalfRound;
+                half.timber.shape=l.timber.shape==Shape::Round?Shape::HalfRound:Shape::QuarterRound;
                 half.timber.volume_cm3/=2;
                 lay(world_,half,a+side*(sign*(l.timber.a_mm*.0005+.045)),dir);
                 c.logs.push_back(half);
@@ -573,16 +574,40 @@ void Field::plan_wood(const Order& o, Plan& p) const {
         }
         case Do::Mill: {
             if (!count_of(s_.pack, item::Saw)) return no(Deny::NeedsTool, "Needs a saw");
-            if (l.timber.shape != Shape::Round) return no(Deny::BadOrder, "It is already sawn to size");
-            Part part;
-            part.count = std::max(1, o.count), part.length_mm = o.mm[0], part.width_mm = o.mm[1], part.thickness_mm = o.mm[2];
-            std::string err;
-            if (part.count > 64 || !check_bill({part}, r.saw, err)) return no(Deny::BadOrder, "That size cannot be sawn");
-            const CutPlan cut = plan_cuts({part}, r.saw, {l.timber});
-            if (!cut.complete || cut.parts.empty()) return no(Deny::TooSmall, "This log is too small for that");
+            if (l.timber.shape == Shape::Sawn) return no(Deny::BadOrder,"It is already sawn to size");
+            std::vector<Cut> all;
+            if (!o.mm[0] && !o.mm[1] && !o.mm[2]) {
+                // Rip from the flat face outwards. Each course must fit inside the
+                // debarked small end including the saw kerf between boards.
+                const auto& t=l.timber;
+                const int radius=t.b_mm/2-r.saw.bark_mm, kerf=r.saw.kerf_mm;
+                if (t.length_mm<r.saw.min_log_mm) return no(Deny::TooSmall,"Choose a longer section");
+                const int thickness=std::max(1,r.plank_mm);
+                for (int y=thickness+(t.shape==Shape::Round?(kerf+1)/2:0);y<radius && all.size()<64;y+=thickness+kerf) {
+                    const int span=int(std::sqrt(double(radius)*radius-double(y)*y))*(t.shape==Shape::QuarterRound?1:2);
+                    int n=(span+kerf)/std::max(1,r.plank_width_mm+kerf)+1;
+                    if (span<=r.plank_width_mm) n=1;
+                    int width=(span-(n-1)*kerf)/n;
+                    if (width<thickness) break;
+                    Cut q;
+                    q.length_mm=t.length_mm; q.width_mm=width; q.thickness_mm=thickness;
+                    q.volume_cm3=int64_t(t.length_mm)*width*thickness/1000;
+                    all.insert(all.end(),n*(t.shape==Shape::Round?2:1),q);
+                }
+                if (all.empty()) return no(Deny::TooSmall,"Crosscut the thin end first");
+                if (all.size()>64) return no(Deny::BadOrder,"Split lengthwise first");
+            } else {
+                if (l.timber.shape!=Shape::Round) return no(Deny::BadOrder,"Use the plank cut on split timber");
+                Part part;
+                part.count = std::max(1, o.count), part.length_mm = o.mm[0], part.width_mm = o.mm[1], part.thickness_mm = o.mm[2];
+                std::string err;
+                if (part.count > 64 || !check_bill({part}, r.saw, err)) return no(Deny::BadOrder, "That size cannot be sawn");
+                const CutPlan cut = plan_cuts({part}, r.saw, {l.timber});
+                if (!cut.complete || cut.parts.empty()) return no(Deny::TooSmall, "This log is too small for that");
+                all = cut.parts;
+                all.insert(all.end(), cut.offcuts.begin(), cut.offcuts.end());
+            }
             c.logs_gone = {l.id};
-            std::vector<Cut> all = cut.parts;
-            all.insert(all.end(), cut.offcuts.begin(), cut.offcuts.end());
             if (s_.logs.size() + all.size() > (size_t)r.max_logs) return no(Deny::BadSite, "There is too much loose wood about");
             const DVec3 dir = normalize(flattened(b - a)), across{-dir.z, 0, dir.x};
             int64_t kept = 0;
@@ -605,6 +630,7 @@ void Field::plan_wood(const Order& o, Plan& p) const {
         }
         case Do::PackLog:
             if (l.timber.length_mm > r.pack.max_length_mm) return no(Deny::TooLong, "Too long for the pack. Cut it shorter, carry it or drag it");
+            if (r.freight && l.timber.shape!=Shape::QuarterRound) return no(Deny::TooHeavy,"Only short quarter logs fit in the pack");
             l.where = Where::Pack;
             c.logs = {l};
             p.ticks = 45;
@@ -667,7 +693,7 @@ void Field::plan_cut(const Order& o, const Log& l, Plan& p) const {
         if (round) {
             if (t.shape==Shape::Round) n.log = n.id;
             n.a_mm = wide(from), n.b_mm = wide(to);
-            n.volume_cm3 = frustum_cm3(n.length_mm, n.a_mm, n.b_mm)/(t.shape==Shape::HalfRound?2:1);
+            n.volume_cm3 = frustum_cm3(n.length_mm, n.a_mm, n.b_mm)/(t.shape==Shape::HalfRound?2:t.shape==Shape::QuarterRound?4:1);
         } else {
             n.volume_cm3 = (int64_t)n.length_mm * n.a_mm * n.b_mm / 1000;
         }
@@ -736,6 +762,7 @@ void Field::plan_frame(const Order& o, Plan& p) const {
             if (p.deny == Deny::None) no(Deny::Blocked, "Wait until it lies still");
             return;
         }
+        if (r.freight && timber_g(l.timber,r)>r.shoulder_g) return no(Deny::TooHeavy,"Too heavy to set by hand. Split it or cut it shorter");
         const Placement place = propose(world_, r.frame, frame(), l.timber, o.at, o.dir);
         if (!place.fits) return no(Deny::NoFit, place.why);
         if (!reach_piece(place.a, place.b)) return;
@@ -1258,14 +1285,14 @@ std::vector<Target> Field::nearby(double radius, size_t most) const {
     for (const auto& [id, l] : s_.logs) {
         if (l.where != Where::Ground && l.where != Where::Hung) continue;
         double u;
-        const bool hung = l.where == Where::Hung, small = l.timber.length_mm <= cfg_.rules.pack.max_length_mm;
+        const bool hung = l.where == Where::Hung, small = l.timber.length_mm <= cfg_.rules.pack.max_length_mm && (!cfg_.rules.freight || l.timber.shape==Shape::QuarterRound);
         point_gap(flattened(who_.feet), flattened(metres(l.a)), flattened(metres(l.b)), u);
         Order o = order(hung ? Do::Pull : l.branches_cm3 ? Do::Limb : small ? Do::PackLog : timber_g(l.timber, cfg_.rules) <= cfg_.rules.shoulder_g ? Do::Shoulder : Do::Saw);
         o.mm[0] = std::min(cfg_.rules.pack.max_length_mm, l.timber.length_mm / 2);
         const DVec3 at = lerp3(metres(l.a), metres(l.b), hung ? 0 : u);
         auto moving = loose_.find(id);
         add(TargetKind::Log, id, moving == loose_.end() ? at : lerp3(moving->second.body.a, moving->second.body.b, u),
-            hung ? "Hanging tree" : l.branches_cm3 ? "Felled tree" : l.timber.shape == Shape::Round ? "Log" : l.timber.shape==Shape::HalfRound ? "Half log" : "Sawn timber", (int32_t)(log_g(l, cfg_.rules) / 1000), o);
+            hung ? "Hanging tree" : l.branches_cm3 ? "Felled tree" : l.timber.shape == Shape::Round ? "Log" : l.timber.shape==Shape::HalfRound ? "Half log" : l.timber.shape==Shape::QuarterRound ? "Quarter log" : "Plank", (int32_t)(log_g(l, cfg_.rules) / 1000), o);
     }
     for (const auto& [id, p] : s_.piles) {
         int64_t n = 0;

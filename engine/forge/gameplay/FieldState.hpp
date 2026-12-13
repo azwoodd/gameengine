@@ -79,6 +79,8 @@ struct FieldRules {
     FallRules fall;
     ColdRules cold;
     bool loan_rope = false;
+    bool freight = false;  // Expedition: only short quarters fit, every structural piece must be liftable
+    int32_t plank_mm = 22, plank_width_mm = 140;
     int32_t bundle_limit = 8;
     double bundle_radius_m = 1.6;
     double haul_brace = 3.8;  // short, slow heaves while braced
