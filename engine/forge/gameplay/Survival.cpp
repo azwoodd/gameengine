@@ -211,6 +211,12 @@ bool Survival::harm(int32_t milli_points) {
     return true;
 }
 
+bool Survival::tire(int32_t milli_points) {
+    if (milli_points < 0) return false;
+    add(kEnergy, -milli_points * (kPoint / 1000));
+    return true;
+}
+
 Snapshot Survival::snapshot() const {
     Snapshot out;
     out.tick = s_.tick;

@@ -8,6 +8,10 @@
 // out. An order that takes time reserves nothing: it is planned again when it finishes, so whatever is
 // gone by then is refused and nothing was spent. One thing is done at a time. Walking away stops it.
 //
+// Cuts. An order to limb, saw, split or mill is one stroke. It lands when its time is up and is reported as
+// Struck, or as Done when it was the last one and the piece came apart. The next stroke is the same order
+// again with a new number, so holding a key repeats and one press is one stroke. What was cut stays cut.
+//
 // Saving. Every finished action is one Change, offered to the store before it takes effect. If the store
 // refuses, the action is refused and nothing changes. replay() feeds the same changes back in.
 #include <functional>
@@ -43,7 +47,8 @@ struct Order {
     int32_t count = 1;              // units. Rest: game hours. TakeFood: the place on the fire.
     DVec3 at, dir;                  // Drink, Fill, BuildFire, PutDown, Place. Tie: dir unused.
     int32_t mm[3] = {};             // Saw: distance from the butt. Mill: length, width, thickness (zeroes rip planks). Tie: rope length.
-    bool tip = false;               // Tie: at the thin end
+                                    // Halve: mm[1] is how the split is turned, -90 to 90 degrees, 0 upright
+    bool tip = false;               // Tie, Drag: at the thin end
     bool force = false;             // Remove: even if other pieces come down too
 };
 
@@ -51,7 +56,7 @@ enum class Deny : uint8_t {
     None = 0, Duplicate, Busy, Collapsed, HandsFull, TooFar, Blocked, NothingThere, Missing, NeedsTool, PackFull, NoVessel,
     BadSite, NotNeeded, TooWet, NotLit, StillBurning, TooHeavy, TooLong, TooSmall, NotLimbed, HoldsOthers, NoFit, NotSaved, BadOrder
 };
-enum class Phase : uint8_t { Started, Done, Refused, Cancelled, Note };  // Note: something happened by itself
+enum class Phase : uint8_t { Started, Done, Refused, Cancelled, Note, Struck };  // Note: something happened by itself
 
 struct Report {
     uint64_t request = 0;
@@ -60,7 +65,9 @@ struct Report {
     Deny deny = Deny::None;
     std::string text;               // ready to show
     std::vector<Stack> items;       // what went in (negative) and came out
-    uint32_t made = 0;              // the first new fire, log, pile or member
+    uint32_t made = 0;              // the first new fire, log, pile or member. Struck: the piece.
+    int32_t left = 0;               // Struck: strokes still to go
+    DVec3 at;                       // a cut: where the tool meets the wood
 };
 struct Preview {
     Deny deny = Deny::None;
@@ -68,6 +75,7 @@ struct Preview {
     int32_t ticks = 0;
     std::vector<Stack> items;
     std::vector<Stack> missing;
+    int32_t strokes = 0, left = 0;  // a cut: in all, and still to go
     bool ok() const { return deny == Deny::None; }
 };
 
@@ -90,13 +98,18 @@ struct RecipeView {
 struct JobView {
     Do what = Do::None;
     uint64_t request = 0;
-    double progress = 0;            // 0..1
+    double progress = 0;            // 0..1. Of a cut: this stroke, with contact at 1.
     int32_t ticks_left = 0;
+    int32_t strokes = 0, left = 0;  // a cut: in all, and still to go with this one
+    ItemId tool = kEmptyHands;      // a cut
 };
 struct RopeView {
     bool tied = false;
     uint32_t log = 0;
-    std::vector<DVec3> path;        // hand to knot, bent around trunks
+    std::vector<DVec3> path;        // hand to knot, bent around trunks. Empty when an end is held by hand.
+    bool hand = false;              // no rope: one end is held up and dragged
+    double at = 0;                  // the knot or the hands, 0 butt to 1 tip
+    double lift_kg = 0;             // weight in the hands
     double slack_m = 0, tension_n = 0;
     std::vector<uint32_t> load; // lead piece followed by the lashed boards
     double mass_kg = 0;
@@ -111,6 +124,9 @@ struct FieldView {
     Load pack;                      // with timber in the pack
     uint32_t shoulder = 0;          // the log on the shoulder
     double pace = 1;                // 0..1: how much of the walking speed the load leaves
+    bool run = true;                // false: too much in hand to run
+    double strain = 0;              // 0..1 of what the arms can do
+    uint64_t strikes = 0;           // strokes landed since the field was loaded
     RopeView rope;
 };
 
@@ -156,6 +172,7 @@ public:
 
     Preview preview(const Order& o) const;             // from where the person stood last
     uint32_t top_board(const Log& l) const;           // same id unless another board lies on it
+    Handling handle(const Log& l, int end = -1) const;  // how the person could move it now
     Placement preview_place(uint32_t log, const DVec3& at, const DVec3& dir) const;  // for a ghost
     std::vector<Target> nearby(double radius, size_t most = 16) const;               // nearest first
     std::vector<RecipeView> crafting() const;          // every recipe, makeable or not
@@ -179,6 +196,13 @@ private:
         std::vector<Stack> missing;
         std::optional<Fall> fall;
         std::vector<uint32_t> wake;  // logs that may roll afterwards
+        int32_t strokes = 0;         // a cut: in all
+        Mark mark;                   // and how far it was before this stroke
+        ItemId tool = kEmptyHands;
+        DVec3 at;
+        int32_t tire = 0;            // energy taken when it is done, in milli-points
+        int32_t step() const { return (999 + strokes) / strokes; }
+        int32_t left() const { return (999 - mark.done + step()) / step(); }
         uint32_t made = 0;
     };
     struct Job {
@@ -186,6 +210,8 @@ private:
         int32_t done = 0, ticks = 0;
         DVec3 feet;
         bool meal = false;           // Survival runs it
+        int32_t strokes = 0, left = 0;
+        ItemId tool = kEmptyHands;
     };
     struct Loose {
         LogBody body;
@@ -203,6 +229,9 @@ private:
     void plan_fire(const Order& o, Plan& p) const;
     void plan_wood(const Order& o, Plan& p) const;
     void plan_cut(const Order& o, const Log& l, Plan& p) const;
+    void in_strokes(Plan& p, const Log& l, Do cut, int32_t at, int32_t strokes, ItemId tool) const;
+    bool lay_boards(const Log& from, const std::vector<Cut>& cuts, Plan& p) const;
+    bool clear_strip(const DVec3& a, const DVec3& b, double half_width, uint32_t but, const std::vector<Log>& also) const;
     void plan_frame(const Order& o, Plan& p) const;
     bool in_reach(const DVec3& at, double reach, Plan& p) const;
     bool afford(const std::vector<Stack>& need, Plan& p) const;
@@ -222,6 +251,7 @@ private:
     void move_logs(std::vector<Report>& out);
     void wake(uint32_t id);
     void tie(const Order& o);
+    void let_go();
     bool covered(const Log& l) const { return top_board(l) != l.id; }
     bool supports_timber(const Log& l, const std::vector<uint32_t>& load = {}) const;
     std::vector<uint32_t> boards_for(const Order& o) const;
@@ -260,6 +290,7 @@ private:
     uint64_t seen_ = 0;              // highest request accepted, saved or not
     std::map<uint32_t, Loose> loose_;  // logs in motion, and the one on the rope
     uint32_t tied_ = 0;
+    uint64_t strikes_ = 0;
     double pace_ = 1;
     bool caught_ = false;
     std::optional<Fall> fall_;

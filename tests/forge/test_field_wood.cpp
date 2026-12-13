@@ -401,7 +401,7 @@ FT_TEST(field_freight_quarters_and_ripping_a_half_log) {
     DONE(boards);
     if (!boards.made) return;
     CHECK(c.wood(boards.made+1).timber.shape==Shape::Sawn);
-    DENIED(c.act(Do::PackLog,boards.made),Deny::TooHeavy);
+    DENIED(c.act(Do::PackLog,c.field->top_board(c.wood(boards.made))),Deny::TooHeavy);
     CHECK(c.wood_balances());
     std::string err;
     CHECK_MSG(c.field->save() && c.reload(err) && c.wood_balances(),err);

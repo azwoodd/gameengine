@@ -37,6 +37,14 @@ def exercise(out, view):
             result=play("crown",steps[:8],14,True)
             assert result["down"]==result["pieces"]==1 and not result["falling"]
             return
+        if view=="cuts":    # what the player sees of a cut begun and left, and of a turned split
+            limbed=steps[:8]+[(13.2,"slot 1"),(13.8,"hold"),(18,"release"),(18.3,"view")]
+            part=limbed+[(18.6,"slot 2"),(19,"wood 12000"),(20,"cut 5800"),(20.4,"hold"),(22.6,"release"),(24,"ready")]
+            begun=play("across",part,25,True)
+            assert begun["marks"]==1 and begun["pieces"]==1 and 2<=begun["strikes"]-4<8
+            turned=play("along",[(3,"ready"),(3.3,"view"),(3.6,"slot 1"),(4,"wood 12000"),(5,"scroll 3"),(6,"ready")],7,True)
+            assert turned["pieces"]==1 and turned["marks"]==1   # the begun cut outlives the visit
+            return
         if view=="rack":
             play("stand",[(5,"key g")],7,True)
             return
@@ -71,56 +79,143 @@ def exercise(out, view):
                 dict(t0=3.3,t1=3.42,action="yaw 25"),dict(t0=3.6,t1=3.72,action="camp view")],6,True)
             assert back["planted"]==result["planted"] and back["pack"]==result["pack"]
             return
-        if view in ("work","build","beam","planks"):
-            steps+=[(15,"key e"),(16.5,"slot 2"),(17,"hold"),(17.4,"release"),
-                    (31,"ready"),(31.2,"hold"),(31.5,"release"),(105,"ready"),
-                    (106,"slot 1"),(106.2,"key c"),(119,"ready"),
-                    (120,"slot 2"),(120.3,"key c"),(184,"ready"),
-                    (185,"slot 9"),(185.3,"key c"),(191,"ready")]
-            if view=="planks":
-                # Save a real sawing run. On the second visit only the walk
-                # back to the log is skipped. Finish tying in the rendered game.
-                before=play("cut",steps[:-2],186)
-                report=json.loads((out/"cut.json").read_bytes())
-                x,y,z=report["final"]["position"]
-                bx,bz=min((p[3:] for p in before["wood"] if p[1]==2),key=lambda p:math.dist(p,(x,z)))
-                yaw=math.degrees(math.atan2(x-bx,z-bz))
-                actions=[(4,f"teleport {x} {y+.2} {z}"),(4.2,f"yaw {yaw}"),(4.6,"camp view"),
-                         (5,"camp slot 9"),(5.4,"camp key c"),(11,"camp hold")]
-                route=[dict(t0=t,t1=t+.12,action=a) for t,a in actions]
-                route.append(dict(t0=11,t1=13,move_y=-.6))
-                result=trial.play(root,out,"planks",route,13,True)
-                assert len(result["rope"])>1
-                return
-            if view=="beam":
-                steps=[s for s in steps if s[0]<=105]
-                steps+=[(106,"key f"),(179,"ready"),(180,"key e"),(182,"key b"),
-                        (182.4,"key r"),(182.8,"key c"),(183.2,"ready"),(184,"hold"),
-                        (184.4,"release"),(218,"built")]
-                result=play("beam",steps,220)
-                states=observations("beam")
-                assert any(s["horizontal"] and s["preview"] and not s["placement"] for s in states)
-                assert result["horizontal"] and result["members"]==1 and not result["shoulder"]
-            elif view=="build":
-                steps+=[(192,"key e"),(195,"slot 3"),(195.4,"key e"),(197,"key b"),
-                        (197.3,"key r"),(197.6,"key c"),(198,"ready"),(198.2,"key r"),
-                        (198.6,"hold"),(199,"release"),(206,"built"),(206.5,"slot 1"),
-                        (207,"hold"),(207.4,"release"),(212,"ready")]
-                result=play("frame",steps,213)
-                states=observations("frame")
-                stack=next(s["rope"] for s in states if len(s["rope"])>1)
-                assert any(s["shoulder"]==stack[-1] for s in states)
-                assert any(s["members"]==1 for s in states)
-                assert any(s["horizontal"] and s["preview"] and s["shoulder"] for s in states)
-                assert not result["members"] and result["pieces"]==max(s["pieces"] for s in states)
-            else:
-                result=play("work",steps+[(192,"hold")],196,walk=(192,196))
-                stack=observations("work")[-1]
-                assert result["pieces"]>3 and len(result["rope"])>1
-                def board(s,key):
-                    return next(piece[3:] for piece in s["wood"] if piece[0]==key)
-                for key in result["rope"]:
-                    assert math.dist(board(stack,key),board(result,key))>1
+        if view in ("work","build","beam","hands","split"):
+            actions=steps[:8]   # felled, the tree on the ground
+            clock=13.2
+            walks=[]
+            def do(action,wait=.3):
+                nonlocal clock
+                actions.append((clock,action))
+                clock=round(clock+wait,2)
+            def cut(seconds):   # a held button: strokes follow one another until the piece is through
+                do("hold",seconds)
+                do("release",1.)
+            def walk(seconds,y=-.7):
+                nonlocal clock
+                walks.append((clock,clock+seconds,y))
+                clock=round(clock+seconds,2)
+            def run(name):
+                route=[dict(t0=t+360,t1=t+360.12,action="camp "+a) for t,a in actions]
+                route+=[dict(t0=a+360,t1=b+360,move_y=y) for a,b,y in walks]
+                return trial.play(root,out,name,route,clock+360.5)
+            def sizes(s):
+                return sorted(p[2] for p in s["wood"])
+            do("slot 1",.6)
+            cut(4.2)            # limbs, at most four strokes
+            do("ready")
+            if view=="split":   # the whole trunk along the grain, then one half again
+                cut(5.)
+                do("ready")
+                cut(5.)
+                do("ready")
+                result=run("split")
+                shapes=lambda s: sorted(p[1] for p in s["wood"])
+                assert shapes(result)==[3,4,4],shapes(result)
+                assert len(set(sizes(result)))==1 and sizes(result)[0]>6000
+            elif view=="hands":
+                do("view")
+                do("slot 2",.6)
+                for mm,rest in ((300,12000),(500,11700),(1000,11200)):   # the three smallest sections, from the butt
+                    do("wood %d end"%rest,.8)
+                    do("cut %d"%mm,.4)
+                    cut(7.)
+                    do("ready")
+                do("slot 0")
+                for mm in (300,500):
+                    do("wood %d"%mm,.8)
+                    do("key e",1.2)
+                    do("ready")
+                    walk(2.)
+                    do("key e",4.)      # laid down, it may settle for a moment
+                do("wood 1000 end",.8)
+                do("key e",1.2)
+                do("ready")
+                walk(4.)            # backwards, pulling the end along
+                do("ready")
+                do("key e",4.)
+                do("ready")
+                result=run("hands")
+                seen=observations("hands")
+                length=lambda s,key: next((p[2] for p in s["wood"] if p[0]==key),0)
+                carried=[(length(s,s["shoulder"]),s["pace"]) for s in seen if s["shoulder"] and not s["job"]]
+                assert [mm for mm,_ in carried][::2]==[300,500],carried
+                assert 1>carried[0][1]>carried[-1][1]>.45,carried     # heavier is slower, neither is refused
+                pulled=[s for s in seen if s["hand"]]
+                assert len(pulled)==3 and length(pulled[0],pulled[0]["rope"][0])==1000
+                assert 85<pulled[0]["load_kg"]<120
+                butt=lambda s: next(p[3:] for p in s["wood"] if p[2]==1000)
+                moved=math.dist(butt(pulled[0]),butt(result))
+                print("Dragged by one end",moved,"m")
+                assert moved>.8 and result["energy"]>60000
+            else:   # boards or a beam from a two metre log, sawn across and then along
+                do("view")
+                do("slot 2",.6)
+                do("wood 12000 end",.8)
+                do("cut 2000",.4)
+                cut(7.)
+                do("wood 2000",.8)
+                do("key r")                     # boards
+                if view=="beam":
+                    do("key r")                 # and on to a beam
+                do("ready")
+                cut(7.5)
+                do("ready")
+                if view=="beam":
+                    do("key e",1.5)
+                    do("key b")
+                    do("key r")
+                    do("key c")
+                    do("ready")
+                    do("hold",.4)
+                    do("release",6.)
+                    do("built")
+                    result=run("beam")
+                    states=observations("beam")
+                    assert any(s["horizontal"] and s["preview"] and not s["placement"] for s in states)
+                    assert result["horizontal"] and result["members"]==1 and not result["shoulder"]
+                elif view=="build":
+                    do("slot 9",.6)
+                    do("key c",4.)              # lash the stack, then untie and lift the top board
+                    do("ready")
+                    do("key e",3.)
+                    do("slot 3",.6)
+                    do("key b",1.6)             # lifts it, then goes straight on to placing
+                    do("key r")
+                    do("key c",.4)
+                    do("ready")
+                    do("key r",.4)
+                    do("hold",.4)
+                    do("release",6.)
+                    do("built",.5)
+                    do("slot 1",.6)
+                    do("hold",.4)
+                    do("release",5.)
+                    do("ready")
+                    result=run("frame")
+                    states=observations("frame")
+                    stack=next(s["rope"] for s in states if len(s["rope"])>1)
+                    assert any(s["shoulder"]==stack[-1] for s in states)
+                    assert any(s["members"]==1 for s in states)
+                    assert any(s["horizontal"] and s["preview"] and s["shoulder"] for s in states)
+                    assert not result["members"] and result["pieces"]==max(s["pieces"] for s in states)
+                else:
+                    boards=lambda s: [p for p in s["wood"] if p[1]==2]
+                    do("slot 9",.6)
+                    do("key c",4.)
+                    do("ready")
+                    walk(6.)
+                    result=run("work")
+                    states=observations("work")
+                    sawn=next(s for s in states if boards(s))
+                    spread=max(math.dist(a[3:],b[3:]) for a in boards(sawn) for b in boards(sawn))
+                    print(len(boards(sawn)),"boards, butts within",spread,"m")
+                    assert len(boards(sawn))>=5 and spread<1.3
+                    stack=states[-1]
+                    assert len(result["rope"])>1
+                    def board(s,key):
+                        return next(piece[3:] for piece in s["wood"] if piece[0]==key)
+                    for key in result["rope"]:
+                        assert math.dist(board(stack,key),board(result,key))>1
         else:
             result=play("haul",steps+[(15,"hold"),(22,"ready")],23,walk=(15,23))
             dist=travel(observations("haul")[-2],result)
@@ -135,6 +230,6 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","planks","beam","plant","foliage","snow"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","cuts","beam","plant","foliage","snow"])
     a=p.parse_args()
     exercise(a.out,a.view)

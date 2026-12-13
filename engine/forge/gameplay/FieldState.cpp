@@ -33,16 +33,18 @@ const char* do_name(Do d) {
         case Do::Split: return "Split for firewood";
         case Do::Mill: return "Saw to size";
         case Do::PackLog: return "Put in the pack";
-        case Do::Shoulder: return "Lift onto the shoulder";
+        case Do::Shoulder: return "Lift";
         case Do::PutDown: return "Put the wood down";
         case Do::Pull: return "Pull the butt back";
         case Do::Place: return "Build in";
         case Do::Remove: return "Take down";
         case Do::Plant: return "Plant a birch cutting";
+        case Do::Strike: return "Cut";
         case Do::Rest: return "Rest";
         case Do::ComeRound: return "Come round";
         case Do::Tie: return "Tie the rope on";
         case Do::Untie: return "Untie the rope";
+        case Do::Drag: return "Raise one end";
         case Do::Cancel: return "Stop";
         default: return "";
     }
@@ -59,6 +61,13 @@ std::vector<Consumable> FieldRules::default_food() {
 
 int64_t timber_g(const Timber& t, const FieldRules& r) { return t.volume_cm3 * r.wood_g_per_l / 1000; }
 int64_t log_g(const Log& l, const FieldRules& r) { return (l.timber.volume_cm3 + l.branches_cm3) * r.wood_g_per_l / 1000; }
+
+const Mark* mark_on(const FieldState& s, uint32_t log, Do cut, int32_t at, int32_t near_by) {
+    const Mark* best = nullptr;
+    for (const Mark& m : s.marks)
+        if (m.log == log && m.cut == cut && std::abs(m.at - at) <= near_by && (!best || std::abs(m.at - at) < std::abs(best->at - at))) best = &m;
+    return best;
+}
 
 int64_t standing_wood(const FieldState& s) {
     int64_t v = 0;
@@ -113,6 +122,7 @@ int allowed(Do d) {
         case Do::Place: return kPack | kLogsGone | kMembers;
         case Do::Remove:
         case Do::Collapse: return kPack | kPiles | kLogs | kMembersGone;
+        case Do::Strike:
         case Do::Drink:
         case Do::Rest:
         case Do::ComeRound:
@@ -146,6 +156,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
                           (c.members_gone.empty() ? 0u : kMembersGone) | (c.fires_gone.empty() ? 0u : kFiresGone);
     if (used & ~(unsigned)may) return bad("it changes something it has no business with");
     if (c.what!=Do::Plant && c.plant_at!=Spot{}) return bad("unexpected planting");
+    if (c.what != Do::Strike && c.mark != Mark{}) return bad("unexpected stroke");
     if (unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
     if (c.tick < s.tick || c.body.tick != c.tick || c.body.elapsed < s.body.elapsed) return bad("time runs backwards");
     if (c.warmth < 0 || c.warmth > kFullWarmth || c.wood_waste < 0 || c.wood_in < 0) return bad("an amount is outside its bounds");
@@ -315,6 +326,18 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
                 if (flat_length(metres(sapling.at)-metres(c.plant_at))<kTreeSpacing) return bad("trees too close");
             expect[item::Stick]=-1;
             break;
+        case Do::Strike: {
+            const Mark& m = c.mark;
+            auto it = s.logs.find(m.log);
+            if (it == s.logs.end() || (it->second.where != Where::Ground && it->second.where != Where::Hung)) return bad("there is no such piece of wood");
+            if (m.cut != Do::Limb && m.cut != Do::Saw && m.cut != Do::Halve && m.cut != Do::Split && m.cut != Do::Mill) return bad("that is not a cut");
+            if (m.cut == Do::Saw ? m.at <= 0 || m.at >= it->second.timber.length_mm : std::abs((int64_t)m.at) > 100'000) return bad("the cut is not on that piece");
+            const Mark* was = mark_on(s, m.log, m.cut, m.at);
+            if (m.done <= (was ? was->done : 0) || m.done >= 1000) return bad("a stroke must get further");
+            if (!was && std::count_if(s.marks.begin(), s.marks.end(), [&](const Mark& x) { return x.log == m.log; }) >= (std::ptrdiff_t)kMaxMarks)
+                return bad("too many cuts were begun on one piece");
+            break;
+        }
         case Do::Pick: {
             Node n;
             const Picked& p = c.picked.empty() ? Picked{} : c.picked[0];
@@ -441,6 +464,11 @@ void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
     for (uint32_t id : c.fires_gone) s.fires.erase(id);
     for (const Fire& f : c.fires) s.fires[f.id] = f, s.next_id = std::max(s.next_id, f.id + 1);
     for (uint32_t id : c.logs_gone) s.logs.erase(id);
+    std::erase_if(s.marks, [&](const Mark& m) {  // the piece is gone, or that cut is finished
+        return std::find(c.logs_gone.begin(), c.logs_gone.end(), m.log) != c.logs_gone.end() || (c.what == Do::Limb && m.cut == Do::Limb && c.logs[0].id == m.log) ||
+               (c.what == Do::Strike && m.log == c.mark.log && m.cut == c.mark.cut && m.at == c.mark.at);
+    });
+    if (c.what == Do::Strike) s.marks.push_back(c.mark);
     for (uint32_t id : c.members_gone) s.members.erase(id);
     for (const Log& l : c.logs) s.logs[l.id] = l, s.next_id = std::max(s.next_id, l.id + 1);
     for (const Member& m : c.members) s.members[m.id] = m;
@@ -541,6 +569,7 @@ template <class A> void put(A& a, Fire& v) {
 }
 template <class A> void put(A& a, Timber& v) { all(a, v.id, v.shape, v.tree, v.log, v.species, v.length_mm, v.a_mm, v.b_mm, v.volume_cm3); }
 template <class A> void put(A& a, Log& v) { all(a, v.id, v.timber, v.where, v.a, v.b, v.branches_cm3, v.crown_mm, v.holder, v.held_mm); }
+template <class A> void put(A& a, Mark& v) { all(a, v.log, v.cut, v.at, v.done); }
 template <class A> void put(A& a, Member& v) { all(a, v.id, v.timber, v.a, v.b, v.cord); }
 template <class A> void put(A& a, Pile& v) {
     all(a, v.id, v.at);
@@ -565,6 +594,7 @@ template <class A> void put(A& a, Change& c) {
         c.members_gone, c.wood_in, c.wood_waste, c.body, c.warmth);
     // Preserve the byte layout of all existing v2 actions.
     if (c.what==Do::Plant) put(a,c.plant_at);
+    if (c.what==Do::Strike) put(a,c.mark);
 }
 
 }  // namespace
@@ -598,6 +628,7 @@ uint64_t state_hash(const FieldState& s) {
     for (const auto& [k, p] : s.piles) add(p);
     for (const auto& [k, m] : s.members) add(m);
     for (const auto& p:s.planted) add(p.at),add(p.planted);
+    for (const Mark& m : s.marks) add(m);
     for (uint64_t t : s.trees) add(t);
     for (ItemId i : s.issued) add(i);
     for (int64_t v : {s.wood_in, s.wood_waste, s.wood_split, s.tick, s.changes, (int64_t)s.warmth, (int64_t)s.next_id, (int64_t)s.last_request}) add(v);

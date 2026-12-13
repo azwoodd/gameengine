@@ -419,8 +419,8 @@ FT_TEST(field_random_orders_keep_the_books_and_replay_exactly) {
                 c.stand(t.at + DVec3{.4 * roll(3), 0, .5});
                 o = t.order;
                 if (t.kind == TargetKind::Log && roll(2)) {
-                    const Do any[] = {Do::Limb, Do::Saw, Do::Split, Do::Mill, Do::PackLog, Do::Shoulder, Do::Pull, Do::Tie, Do::Place};
-                    o.what = any[roll(9)];
+                    const Do any[] = {Do::Limb, Do::Saw, Do::Split, Do::Mill, Do::PackLog, Do::Shoulder, Do::Pull, Do::Tie, Do::Place, Do::Halve, Do::Drag};
+                    o.what = any[roll(11)];
                     o.mm[0] = 200 + (int32_t)roll(3000), o.mm[1] = 100, o.mm[2] = 50;
                     o.at = c.who.feet + DVec3{1, (double)roll(3), 0}, o.dir = {(double)roll(2), (double)roll(2), 1};
                 }
@@ -447,6 +447,11 @@ FT_TEST(field_random_orders_keep_the_books_and_replay_exactly) {
             c.tick({o});
             if (roll(6)) for (int w = 0; w < 9000 && c.field->view().job.request; ++w) c.tick();
             else c.wait((int)roll(900));
+            for (int more = 0; more < 12 && !c.log.empty() && c.log.back().phase == Phase::Struck && roll(7); ++more) {  // most cuts are finished
+                o.request = c.field->next_request();
+                c.tick({o});
+                for (int w = 0; w < 600 && c.field->view().job.request; ++w) c.tick();
+            }
             c.store_works = true;
             books &= c.wood_balances() && fits(c.field->state().pack, c.cfg.rules.pack, timber_load(c.field->state(), c.cfg.rules)) == Fit::Yes;
             CHECK_MSG(c.field->fault().empty(), do_name(o.what) << " " << c.field->fault());

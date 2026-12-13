@@ -43,6 +43,8 @@ struct Rope {
     bool tied = false;
     double length = 10;       // rest length in use: the hauler may hold it shorter than the whole coil
     double at = 0;            // where on the log, 0 butt to 1 tip
+    bool hand = false;        // no rope: this point is held up in the hands, at `hand` itself
+    double lift_n = 0;        // and the weight they can take
     struct Bend {
         uint64_t trunk = 0;
         double side = 0;      // +1 or -1: which way round

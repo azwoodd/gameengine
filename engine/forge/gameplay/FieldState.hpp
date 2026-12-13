@@ -19,6 +19,7 @@
 #include "forge/gameplay/Carpentry.hpp"
 #include "forge/gameplay/Forage.hpp"
 #include "forge/gameplay/Framing.hpp"
+#include "forge/gameplay/Handwork.hpp"
 #include "forge/gameplay/Haul.hpp"
 #include "forge/gameplay/Survival.hpp"
 #include "forge/gameplay/TreeFall.hpp"
@@ -31,8 +32,9 @@ enum class Do : uint8_t {  // what a player can order. The numbers are saved: ne
     BuildFire = 10, FeedFire = 11, Light = 12, Cook = 13, TakeFood = 14, Dismantle = 15,
     Adopt = 20, Limb = 21, Saw = 22, Split = 23, Mill = 24, PackLog = 25, Shoulder = 26, PutDown = 27, Pull = 28, Halve = 29,
     Place = 30, Remove = 31, Plant = 32,
+    Strike = 33,  // one stroke of a cut that is not through yet. Ordered as the cut itself.
     Rest = 40, ComeRound = 41,
-    Tie = 50, Untie = 51, Cancel = 52,  // never saved
+    Tie = 50, Untie = 51, Cancel = 52, Drag = 53,  // never saved
     // Saved without an order:
     Moved = 60, Collapse = 61, Freed = 62, Save = 63
 };
@@ -49,6 +51,15 @@ struct Log {  // any loose piece of timber: a whole stem, a sawn log, a beam, a 
     uint64_t holder = 0;       // Hung: the tree it hangs in
     int32_t held_mm = 0;       // Hung: distance from the butt to the holder
     bool operator==(const Log&) const = default;
+};
+// A cut that was begun. It stays on the piece until the piece is cut up, so it can be left and finished
+// later, with another tool if need be.
+struct Mark {
+    uint32_t log = 0;
+    Do cut = Do::None;         // Limb, Saw, Halve, Split or Mill
+    int32_t at = 0;            // Saw: mm from the butt. Halve: how the split is turned, degrees. Mill: the width asked for.
+    int32_t done = 0;          // thousandths, below 1000
+    bool operator==(const Mark&) const = default;
 };
 struct Pile {  // loose items on the ground
     uint32_t id = 0;
@@ -76,13 +87,15 @@ struct FieldRules {
     SawRules saw;
     FrameRules frame;
     HaulRules haul;
+    HandlingRules hand;
+    StrokeRules stroke;
     FallRules fall;
     ColdRules cold;
     bool loan_rope = false;
     bool freight = false;  // Expedition: only short quarters fit, every structural piece must be liftable
     int32_t plank_mm = 22, plank_width_mm = 140;
     int32_t bundle_limit = 8;
-    int32_t knot_ticks = 60, lash_ticks = 30;
+    int32_t knot_ticks = 60, lash_ticks = 15;
     double bundle_radius_m = 1.6;
     double haul_brace = 8.;           // game leverage during a slow, braced pull
     double haul_pace_kg = 210.;       // above this load, shorten the stride further
@@ -94,7 +107,10 @@ struct FieldRules {
     int32_t billet_cm3 = 2500;        // one unit of firewood, so 2 kg
     int32_t saw_kerf_mm = 4, axe_kerf_mm = 60;
     int32_t min_cut_mm = 200;         // shortest piece that may be cut off
-    int32_t shoulder_g = 40'000;
+    int32_t mark_mm = 30;             // a cut this close to a begun one carries on with it
+    double stack_width_m = .6;        // boards are laid side by side up to this, then on top of each other
+    int32_t stack_layers = 16;
+    double stack_away_m = 2.4;        // how far from the log a place for them is looked for
     int32_t max_fires = 16, max_logs = 512, max_piles = 256;
     int32_t pull_mm = 750;            // a hanging butt moves this far per pull
     double pull_brace = 2.2;          // a short pull braced with a turn round a trunk, against a steady drag
@@ -113,6 +129,7 @@ struct Sapling {
     double growth(int64_t tick) const { return std::clamp(double(tick-planted)/mature,0.,1.); }
 };
 constexpr size_t kMaxSaplings = 64;
+constexpr size_t kMaxMarks = 8;  // on one piece
 constexpr double kTreeSpacing = 3.;
 
 struct Change {
@@ -125,6 +142,7 @@ struct Change {
     std::vector<Stack> pack;    // signed
     std::vector<Picked> picked;
     Spot plant_at;             // only Do::Plant carries the new root position
+    Mark mark;                 // only Do::Strike: the cut as it is after the stroke
     std::vector<Fire> fires;    // all of them, as they burn at this tick
     std::vector<uint32_t> fires_gone;
     std::vector<Log> logs;      // new or altered
@@ -147,6 +165,7 @@ struct FieldState {
     std::map<uint32_t, Log> logs;
     std::map<uint32_t, Pile> piles;
     std::map<uint32_t, Member> members;
+    std::vector<Mark> marks;            // begun cuts, oldest first
     std::set<uint64_t> trees;           // stems taken over from the forest, once each
     std::set<ItemId> issued;            // tools taken from the rack, once each
     int64_t wood_in = 0, wood_waste = 0, wood_split = 0;  // in == lying and built + waste + split
@@ -157,6 +176,7 @@ struct FieldState {
     int64_t tick = 0;
     int64_t changes = 0;
 };
+const Mark* mark_on(const FieldState& s, uint32_t log, Do cut, int32_t at, int32_t near_by = 0);  // null: not begun
 int64_t standing_wood(const FieldState& s);  // timber and branches in logs and members
 Load timber_load(const FieldState& s, const FieldRules& r);  // timber in the pack
 uint64_t state_hash(const FieldState& s);

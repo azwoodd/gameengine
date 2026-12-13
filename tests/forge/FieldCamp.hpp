@@ -86,8 +86,14 @@ struct Camp {
     void wait(int ticks) {
         for (int i = 0; i < ticks; ++i) tick();
     }
-    // Gives one order and waits for its end.
-    Report act(Order o, int most = 200'000) {
+    // Gives one order and waits for its end. A cut is struck until the piece comes apart.
+    Report act(const Order& o, int most = 200'000) {
+        Report r = once(o, most);
+        for (int i = 0; i < 60 && r.phase == Phase::Struck; ++i) r = once(o, most);
+        return r;
+    }
+    // One order: of a cut, a single stroke.
+    Report once(Order o, int most = 200'000) {
         o.request = request = std::max(request + 1, field->next_request());
         auto r = tick({o});
         for (int i = 0; i <= most; ++i) {
@@ -184,6 +190,11 @@ inline std::string said(const Report& r) { return r.text + " (phase " + std::to_
     do {                                                                                             \
         const forge::play::Report done_ = (call);                                                    \
         CHECK_MSG(done_.phase == forge::play::Phase::Done, #call << ": " << fieldfx::said(done_));    \
+    } while (0)
+#define DONE_OR_STRUCK(call)                                                                          \
+    do {                                                                                             \
+        const forge::play::Report done_ = (call);                                                    \
+        CHECK_MSG(done_.phase == forge::play::Phase::Done || done_.phase == forge::play::Phase::Struck, #call << ": " << fieldfx::said(done_)); \
     } while (0)
 #define DENIED(call, reason)                                                                          \
     do {                                                                                             \

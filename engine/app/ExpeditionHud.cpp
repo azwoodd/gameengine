@@ -569,8 +569,13 @@ void Expedition::hud() const {
         std::string prompt;
         float progress=-1;
         if (view.job.request) {
-            prompt=format("%s    /    %.1f s    Backspace   Cancel",play::do_name(view.job.what),view.job.ticks_left/60.);
-            progress=float(view.job.progress);
+            if (view.job.strokes) {  // strokes so far, with the one on its way
+                prompt=format("%s    /    %d to go",play::do_name(view.job.what),view.job.left);
+                progress=(float(view.job.strokes-view.job.left)+float(view.job.progress))/view.job.strokes;
+            } else {
+                prompt=format("%s    /    %.1f s    Backspace   Cancel",play::do_name(view.job.what),view.job.ticks_left/60.);
+                progress=float(view.job.progress);
+            }
             d->PathArcTo(pt(X,H*.5f),22*s,-.5f*kPi,(-.5f+progress*2)*kPi,56);
             d->PathStroke(gold,0,3*s);
         } else if (build || view.rope.tied) {
@@ -613,8 +618,12 @@ void Expedition::hud() const {
         } else if (build) label(X,H-160,format("%s    /    %03d degrees    /    R   Post or beam    C or scroll   Rotate",horizontal?"Beam":"Post",(360-turn*15)%360),16,gold);
         else if (focus && focus->kind==play::TargetKind::Log && selection.held==play::item::Rope)
             label(X,H-160,"E   Tie one     Hold LMB while pulling to brace     X   Next",16,gold);
-        else if (focus && focus->kind==play::TargetKind::Log)
-            label(X,H-160,"E   Lift or pack short quarter     B   Lift to build     9   Haul     Q   More     X   Next",16,gold);
+        else if (focus && focus->kind==play::TargetKind::Log && !view.job.request) {
+            const bool saw=selection.held==Saw,edge=selection.held==Axe || selection.held==play::item::StoneAxe;
+            label(X,H-160,saw && cutMode==CutMode::Across?"C   Next size     R   Change cut     E   Carry, drag or pack     X   Next":
+                saw || edge?"R   Change cut     E   Carry, drag or pack     9   Rope     X   Next":
+                "1   Axe splits     2   Saw cuts across     B   Lift to build     9   Rope     X   Next",16,gold);
+        }
         else label(X,H-160,format("H  Fire ring    L  Add fuel    U  Eat    Y  Drink    Z  Rest %d h    X  Next target",sleepHours()),16,muted);
         label(X,H-137,build?"LMB   Place      B   Cancel      WASD   Move":
               controlsActive?"E  Gather     Q  Craft     I  Pack     N  Track     T  Tools     V  View     M  Map     Esc  Pause":"Click to capture mouse      /      Esc  Pause",16,paper);

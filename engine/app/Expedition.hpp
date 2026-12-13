@@ -132,7 +132,7 @@ private:
                                       Axe=forge::play::item::Axe, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel };
     struct Slot { forge::play::ItemId id; int art; const char* name; const char* action; };
     static constexpr Slot tools[] = {
-        {Axe,16,"Wood axe","Fell tree"}, {Saw,17,"Hand saw","Process timber"},
+        {Axe,16,"Wood axe","Fell, limb and split"}, {Saw,17,"Hand saw","Cut across or saw boards"},
         {Hammer,18,"Hammer","Set timber"}, {Pick,19,"Pickaxe","Break rock"},
         {Knife,20,"Field knife","Cut brush"}, {Hoe,21,"Hoe","Turn earth"},
         {Rake,22,"Rake","Clear ground"}, {Chisel,23,"Chisel","Shape timber"},
@@ -174,7 +174,7 @@ private:
     const forge::play::Recipe* matchPattern() const;
     void openMat();
     std::string craftNote;
-    uint64_t targetId=0;
+    uint64_t targetId=0, lookedAt=0;
     std::string hint, task, objective;
     int artFor(forge::play::ItemId item) const;
     int sleepHours() const;
@@ -229,6 +229,22 @@ private:
     void adoptDown(const Tree& tree);
     bool timberKeys(unsigned& press,unsigned down,Game& game);
     forge::play::Order tieAt(const forge::play::Log& l,bool bundle) const;
+    forge::play::Order dragEnd(const forge::play::Log& l) const;
+    double aimAlong(const forge::play::Log& l) const;
+    mutable DVec3 eye{};                     // the view last drawn
+    mutable Vec3 gaze{};
+    // Cutting. One press is one stroke. Holding repeats until the piece comes apart.
+    enum class CutMode : uint8_t { Across, Boards, Beam, Halves, Billets };
+    CutMode sawMode=CutMode::Across, axeMode=CutMode::Halves, cutMode=CutMode::Across;
+    int splitTurn=0, aimMm=-1, cutRoute=0;
+    bool cutting=false, strikeNext=false;
+    forge::play::Order stroke;
+    forge::play::ItemId strokeTool=0;
+    forge::play::Preview cutCheck;
+    std::int64_t cutChecked=-60, landedTick=-60;
+    uint32_t buildPiece=0;                   // on its way to the shoulder, to be built with
+    std::int64_t buildAsked=0;
+    float swingPhase(float alpha) const;     // -1 drawn back, 0 at rest, 1 at contact
     forge::play::Order putDown(uint32_t id) const;
     std::int64_t lastWork=-60;
     struct Creature {
@@ -301,5 +317,8 @@ private:
     int kits() const { return int(milled/unit) - int(huts.size())*cost; }
     forge::play::RestPose rest(const Tree& tree,DVec3 direction) const;
     void art(Renderer& r, const fs::path& dir);
+    std::map<uint32_t,std::pair<forge::play::Timber,std::shared_ptr<GpuMesh>>> boles;
+    std::vector<const GpuMaterial*> woodSlots;   // bark, split face, end grain
+    const GpuMesh* bole(Renderer& r,uint32_t id,const forge::play::Timber& t);
 };
 } // namespace bm

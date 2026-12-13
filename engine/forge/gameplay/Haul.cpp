@@ -160,7 +160,19 @@ HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope,
         // The ends carry half the mass each. Gravity first, then the rope.
         log.va.y -= r.gravity * dt;
         log.vb.y -= r.gravity * dt;
-        if (rope.tied) {
+        if (rope.tied && rope.hand) {  // carried along at the hands, as far as they are strong enough
+            const double u = rope.at, give = 2 * ((1 - u) * (1 - u) + u * u) / log.mass_kg * dt;  // speed per newton
+            DVec3 want = (hand - lerp3(log.a, log.b, u)) * 9;
+            if (const double s = forge::length(want); s > 2.5) want = want * (2.5 / s);
+            DVec3 f = (want - lerp3(log.va, log.vb, u)) * (1 / give);
+            const double up = std::clamp(f.y, 0.0, rope.lift_n);
+            f.y = 0;
+            if (const double s = forge::length(f); s > strong) f = f * (strong / s);
+            rope.tension_n = forge::length(f);
+            f.y = up;
+            log.va = log.va + f * (2 * (1 - u) / log.mass_kg * dt);
+            log.vb = log.vb + f * (2 * u / log.mass_kg * dt);
+        } else if (rope.tied) {
             const DVec3 knot = lerp3(log.a, log.b, rope.at);
             route(w, rope, hand, knot);
             const std::vector<DVec3> path = rope_path(rope, hand, log);
@@ -252,7 +264,7 @@ HaulTick haul(const FieldWorld& w, const HaulRules& r, LogBody& log, Rope& rope,
         log.b = b;
         moved = std::max(forge::length(log.va), forge::length(log.vb));
     }
-    if (rope.tied) out.pace = std::clamp(1 - rope.tension_n / strong, 0.0, 1.0);
+    if (rope.tied && !rope.hand) out.pace = std::clamp(1 - rope.tension_n / strong, 0.0, 1.0);
     log.still_s = moved < r.rest_speed ? log.still_s + 1 / 60.0 : 0;
     out.at_rest = log.still_s >= r.rest_s;
     return out;

@@ -26,9 +26,10 @@ ItemId first_owned(const Stock& s, std::initializer_list<ItemId> any) {
         if (count_of(s, i) > 0) return i;
     return kEmptyHands;
 }
-double section_cm2(const Timber& t) {
+double section_cm2(const Timber& t, int32_t at_mm = 0) {
     if (t.shape==Shape::Sawn) return t.a_mm*t.b_mm/100.;
-    return kPi/400*t.a_mm*t.a_mm/(t.shape==Shape::Round?1:t.shape==Shape::HalfRound?2:4);
+    const double d = t.a_mm - double(t.a_mm - t.b_mm) * at_mm / std::max(1, t.length_mm);
+    return kPi/400*d*d/(t.shape==Shape::Round?1:t.shape==Shape::HalfRound?2:4);
 }
 // A loose piece lying on the terrain, its near end at `at`.
 void lay(const FieldWorld& w, Log& l, const DVec3& at, const DVec3& dir) {
@@ -157,8 +158,18 @@ Exertion Field::effort() const {
     if (job_) return job_->order.what == Do::Rest ? Exertion::Rest : heavy(job_->order.what) ? Exertion::Work : job_->meal ? who_.exertion : Exertion::Still;
     if (tied_ && who_.brace && pace_<.95) return Exertion::Work;
     const bool walking = who_.exertion >= Exertion::Walk;
-    if (walking && (shouldered() || pace_ < .95)) return std::max(Exertion::Work, who_.exertion);
+    if (const Log* l = shouldered()) {  // an easy load costs little more than walking, a heavy one tires even at rest
+        const double load = handle(*l).effort;
+        if (load > .35 && walking) return std::max(Exertion::Work, who_.exertion);
+        return load > .6 ? std::max(Exertion::Walk, who_.exertion) : who_.exertion;
+    }
+    if (walking && pace_ < .95) return std::max(Exertion::Work, who_.exertion);
     return who_.exertion;
+}
+
+Handling Field::handle(const Log& l, int end) const {
+    const bool up = l.where == Where::Shoulder;  // once it is up it stays up, however tired the arms get
+    return handling(l.timber, log_g(l, cfg_.rules) * .001, cfg_.rules.hand, up ? 1 : energy(), end);
 }
 
 Stem Field::stem_of(const Log& l) const {
@@ -272,6 +283,7 @@ Field::Plan Field::plan(const Order& o) const {
     if (down) return no(Deny::Collapsed, "You have collapsed");
     if (shouldered() && o.what != Do::PutDown && o.what != Do::Place && o.what != Do::Untie) return no(Deny::HandsFull, "Put the log down first");
     if (o.count < 0 || o.count > 1000 || !std::isfinite(length(o.at) + length(o.dir))) return no(Deny::BadOrder, "That is not possible");
+    if (tied_ && loose_.at(tied_).rope.hand && o.what != Do::Untie) return no(Deny::HandsFull, "Let go of the timber first");
     if (tied_ && cfg_.rules.freight && o.what!=Do::Untie && o.what!=Do::Tie)
         return no(Deny::HandsFull,"Untie the rope first");
     if (tied_ && ((o.what==Do::Drop || o.what==Do::ReturnTool) && o.item==item::Rope))
@@ -440,6 +452,23 @@ Field::Plan Field::plan(const Order& o) const {
             in_reach(metres(o.tip ? it->second.b : it->second.a), r.reach_m + .3, p);
             return p;
         }
+        case Do::Drag: {
+            auto it = s_.logs.find((uint32_t)o.target);
+            if (it == s_.logs.end() || o.target > UINT32_MAX || it->second.where != Where::Ground) return no(Deny::NothingThere, "There is no wood to take hold of");
+            const Log& l = it->second;
+            if (tied_) return no(Deny::HandsFull, "Untie the rope first");
+            if (!in_reach(metres(o.tip ? l.b : l.a), r.reach_m, p)) return p;
+            if (l.branches_cm3) return no(Deny::NotLimbed, "Cut the branches off first");
+            if (!still(l.id)) return no(Deny::Blocked, "Wait until it lies still");
+            if (covered(l) || supports_timber(l)) return no(Deny::Blocked, "Move the timber resting on it first");
+            const Handling h = handle(l, o.tip), other = handle(l, !o.tip);
+            if (h.grip == Grip::Rope)
+                return no(Deny::TooHeavy, other.grip != Grip::Rope ? (o.tip ? "Too heavy at this end. Take the butt" : "Too heavy at this end. Take the thin end")
+                                                                   : std::to_string(std::lround(h.mass_kg)) + " kg is too heavy to drag by hand. Use a rope or cut it smaller");
+            p.ticks = 25 + (int32_t)(40 * h.effort);
+            p.tire = (int32_t)(400 * h.effort);
+            return p;
+        }
         case Do::Untie:
             if (!tied_) return no(Deny::NotNeeded, "No rope is tied");
             return p;
@@ -595,13 +624,13 @@ void Field::plan_wood(const Order& o, Plan& p) const {
     switch (o.what) {
         case Do::Limb: {
             if (!l.branches_cm3) return no(Deny::NotNeeded, "It has no branches left");
-            if (!axe && !count_of(s_.pack, item::Saw)) return no(Deny::NeedsTool, "Needs an axe or a saw");
+            if (!axe) return no(Deny::NeedsTool, "Needs an axe");
             const int32_t n = (int32_t)std::min<int64_t>(r.sticks_per_stem, l.branches_cm3 / r.stick_cm3);
             c.wood_waste = l.branches_cm3 - (int64_t)n * r.stick_cm3;
             l.branches_cm3 = 0, l.crown_mm = 0;
             c.logs = {l};
             if (n) add_pile(c, mid, {{item::Stick, n}}, id);
-            p.ticks = (axe == item::StoneAxe ? 2 : 1) * (180 + 20 * n);
+            in_strokes(p, l, Do::Limb, 0, strokes_for(Work::Limb, l.timber, 0, n, axe == item::StoneAxe), axe);
             p.wake = {l.id};
             return;
         }
@@ -611,6 +640,8 @@ void Field::plan_wood(const Order& o, Plan& p) const {
             if ((int)s_.logs.size()>=r.max_logs) return no(Deny::BadSite,"Clear some loose timber first");
             const auto dir=normalize(flattened(b-a));
             DVec3 side{-dir.z,0,dir.x};
+            int32_t turn=std::clamp(o.mm[1],-90,90);  // how far the split leans over from upright
+            if (const Mark* begun=mark_on(s_,l.id,Do::Halve,turn,180)) turn=begun->at;
             for (double sign:{-1.,1.}) {
                 Log half=l;
                 half.id=id++;
@@ -621,13 +652,15 @@ void Field::plan_wood(const Order& o, Plan& p) const {
                 // each half. Splitting both sides must not put two at centre.
                 double offset=l.timber.a_mm*.0005+.045;
                 if (half.timber.shape==Shape::QuarterRound) offset*=.5;
-                lay(world_,half,a+side*(sign*offset),dir);
+                // Split upright, the halves open to both sides. Split flat, the lower
+                // one stays and the upper one comes to lie next to it.
+                lay(world_,half,a+side*((sign+std::sin(deg2rad(turn)))*offset),dir);
                 c.logs.push_back(half);
             }
             c.logs_gone={l.id};
             c.wood_waste=l.timber.volume_cm3%2;
             p.made=c.logs[0].id;
-            p.ticks=(axe==item::StoneAxe?2:1)*(120+l.timber.length_mm/10);
+            in_strokes(p,l,Do::Halve,turn,strokes_for(Work::Cleave,l.timber,section_cm2(l.timber),2,axe==item::StoneAxe),axe);
             return;
         }
         case Do::Split: {
@@ -638,7 +671,7 @@ void Field::plan_wood(const Order& o, Plan& p) const {
             c.logs_gone = {l.id};
             c.wood_waste = l.timber.volume_cm3 - n * r.billet_cm3;
             add_pile(c, mid, {{item::Firewood, n}}, id);
-            p.ticks = (int32_t)((axe == item::StoneAxe ? 2 : 1) * (45 + 25 * n));
+            in_strokes(p, l, Do::Split, 0, strokes_for(Work::Firewood, l.timber, section_cm2(l.timber), n, axe == item::StoneAxe), axe);
             return;
         }
         case Do::Mill: {
@@ -678,22 +711,11 @@ void Field::plan_wood(const Order& o, Plan& p) const {
             }
             c.logs_gone = {l.id};
             if (s_.logs.size() + all.size() > (size_t)r.max_logs) return no(Deny::BadSite, "There is too much loose wood about");
-            const DVec3 dir = normalize(flattened(b - a)), across{-dir.z, 0, dir.x};
             int64_t kept = 0;
-            double side = 0;
-            for (const Cut& q : all) side -= (q.width_mm * .001 + .04) / 2;
-            for (const Cut& q : all) {
-                Log n;
-                n.id = id++;
-                n.timber = {new_id(o.request, n.id), Shape::Sawn, l.timber.tree, l.timber.log, l.timber.species, q.length_mm, q.width_mm, q.thickness_mm, q.volume_cm3};
-                side += (q.width_mm * .001 + .04) / 2;
-                lay(world_, n, a + across * side, dir);
-                side += (q.width_mm * .001 + .04) / 2;
-                kept += q.volume_cm3;
-                c.logs.push_back(n);
-            }
+            for (const Cut& q : all) kept += q.volume_cm3;
             c.wood_waste = l.timber.volume_cm3 - kept;
-            p.ticks = 120 + (int32_t)(all.size() * 90);
+            if (!lay_boards(l, all, p)) return no(Deny::BadSite, "There is no clear ground here to lay the boards. Move the log first");
+            in_strokes(p, l, Do::Mill, o.mm[1], strokes_for(Work::Boards, l.timber, section_cm2(l.timber), (int64_t)all.size(), false), item::Saw);
             p.made = c.logs[0].id;
             return;
         }
@@ -705,13 +727,17 @@ void Field::plan_wood(const Order& o, Plan& p) const {
             p.ticks = 45;
             carry(p, {timber_g(l.timber, r), l.timber.volume_cm3, 0, 0});
             return;
-        case Do::Shoulder:
-            if (timber_g(l.timber, r) > r.shoulder_g)
-                return no(Deny::TooHeavy, "Too heavy to lift at " + std::to_string(timber_g(l.timber, r) / 1000) + " kg. Cut it or drag it with a rope");
+        case Do::Shoulder: {
+            const Handling h = handle(l);
+            if (h.grip != Grip::Carry)
+                return no(Deny::TooHeavy, std::to_string(std::lround(h.mass_kg)) + " kg is too much to carry. " +
+                                              (h.grip == Grip::Drag ? "Drag it by one end, or cut it smaller" : "Use a rope or cut it smaller"));
             l.where = Where::Shoulder;
             c.logs = {l};
-            p.ticks = 60;
+            p.ticks = 25 + (int32_t)(45 * h.effort);
+            p.tire = (int32_t)(500 * h.effort);
             return;
+        }
         case Do::PutDown: {
             if (!in_reach(on_ground(world_, o.at.x, o.at.z), r.reach_m + .6, p)) return;
             if (world_.habitat(o.at.x, o.at.z).water >= kWaterEdge) return no(Deny::BadSite, "Not into the water");
@@ -743,10 +769,11 @@ void Field::plan_cut(const Order& o, const Log& l, Plan& p) const {
     const FieldRules& r = cfg_.rules;
     Change& c = p.change;
     auto no = [&](Deny d, const char* t) { p.deny = d, p.text = t; };
-    const ItemId tool = o.item==item::Axe || o.item==item::Saw || o.item==item::StoneAxe ?
-        (count_of(s_.pack,o.item)?o.item:kEmptyHands) : first_owned(s_.pack, {item::Saw, item::Axe, item::StoneAxe});
-    if (!tool) return no(Deny::NeedsTool, "Needs a saw or an axe");
-    const int32_t kerf = tool == item::Saw ? r.saw_kerf_mm : r.axe_kerf_mm, x = o.mm[0], len = l.timber.length_mm;
+    // Across the grain is the saw's work. An axe splits along it.
+    if (!count_of(s_.pack, item::Saw) || (o.item != kEmptyHands && o.item != item::Saw)) return no(Deny::NeedsTool, "Cut across the grain with a saw");
+    const int32_t kerf = r.saw_kerf_mm, len = l.timber.length_mm;
+    const Mark* begun = mark_on(s_, l.id, Do::Saw, o.mm[0], r.mark_mm);
+    const int32_t x = begun ? begun->at : o.mm[0];
     if (x < r.min_cut_mm || len - x - kerf < r.min_cut_mm) return no(Deny::TooSmall, "Cut further from the end");
     if ((int)s_.logs.size() >= r.max_logs) return no(Deny::BadSite, "There is too much loose wood about");
     const Timber& t = l.timber;
@@ -789,8 +816,110 @@ void Field::plan_cut(const Order& o, const Log& l, Plan& p) const {
     c.logs_gone = {l.id};
     c.logs = {low, high};
     c.wood_waste = t.volume_cm3 - low.timber.volume_cm3 - high.timber.volume_cm3;
-    p.ticks = 60 + (int32_t)(section_cm2(t) * (tool == item::Saw ? 1.0 : tool == item::Axe ? 1.4 : 3.0));
+    in_strokes(p, l, Do::Saw, x, strokes_for(Work::Crosscut, t, section_cm2(t, x), 0, false), item::Saw);
+    p.at = lerp3(a, b, (double)x / len) + DVec3{0, wide(x) * .0005, 0};
     p.made = low.id;
+}
+
+void Field::in_strokes(Plan& p, const Log& l, Do cut, int32_t at, int32_t strokes, ItemId tool) const {
+    const StrokeRules& r = cfg_.rules.stroke;
+    const Mark* begun = mark_on(s_, l.id, cut, at);
+    p.strokes = strokes;
+    p.mark = begun ? *begun : Mark{l.id, cut, at, 0};
+    p.tool = tool;
+    p.ticks = tool == item::Saw ? r.saw_ticks : r.axe_ticks;
+    p.tire = tool == item::Saw ? r.saw_energy : r.axe_energy;
+    p.at = lerp3(metres(l.a), metres(l.b), .5);
+}
+
+// Nothing on a strip of ground that a stack or a person would run into. `but`: the piece about to be cut up.
+bool Field::clear_strip(const DVec3& a, const DVec3& b, double half, uint32_t but, const std::vector<Log>& also) const {
+    const DVec3 mid = lerp3(a, b, .5);
+    const double len = length(flattened(b - a)), reach = len / 2 + half + 1;
+    if (!world_.ready(mid.x, mid.z, reach)) return false;
+    double u;
+    auto near = [&](const DVec3& p, double gap) { return point_gap(flattened(p), flattened(a), flattened(b), u) < half + gap; };
+    for (int i = 0, n = std::max(2, (int)std::ceil(len / .5)); i <= n; ++i) {
+        const DVec3 p = lerp3(a, b, double(i) / n);
+        if (world_.habitat(p.x, p.z).water >= kWaterEdge) return false;
+    }
+    for (const Trunk& t : world_.trunks(mid.x, mid.z, reach + 1)) if (near(t.foot, t.radius + .05)) return false;
+    for (const Boulder& k : world_.boulders(mid.x, mid.z, reach + 2)) if (near(k.centre, k.radius + .05)) return false;
+    for (const auto& [id, f] : s_.fires) if (near(metres(f.at), .7)) return false;
+    for (const auto& [id, p] : s_.piles) if (near(metres(p.at), .25)) return false;
+    for (const Sapling& t : s_.planted) if (near(metres(t.at), .4)) return false;
+    if (near(who_.feet, .25)) return false;
+    LogBody strip;
+    strip.a = a, strip.b = b, strip.ra = strip.rb = .1, strip.half_width = half + .02;
+    auto taken = [&](const Log& l) { return l.where == Where::Ground && timber_lift(strip, body_of(l)) > -1.5; };  // over or under it
+    for (const auto& [id, l] : s_.logs) if (id != but && taken(l)) return false;
+    for (const Log& l : also) if (taken(l)) return false;
+    for (const auto& [id, m] : s_.members) {
+        double v;
+        if (std::min(m.a.y, m.b.y) * .001 < mid.y + 1.5 &&
+            segment_gap(flattened(metres(m.a)), flattened(metres(m.b)), flattened(a), flattened(b), u, v) < half + m.timber.a_mm * .0005 + .05) return false;
+    }
+    return true;
+}
+
+// Boards of one size go on one stack, in line with the log they came from: side by side, then on top of each
+// other with the widest at the bottom. The log leaves its own place free, so that is tried first, then the
+// ground beside it. Every board keeps its own pose, and the top one of each column is free to take.
+bool Field::lay_boards(const Log& from, const std::vector<Cut>& cuts, Plan& p) const {
+    const FieldRules& r = cfg_.rules;
+    const DVec3 a = metres(from.a), dir = normalize(flattened(metres(from.b) - a)), across{-dir.z, 0, dir.x};
+    std::map<std::pair<int32_t, int32_t>, std::vector<size_t>> stacks;  // by thickness and length, heavy pieces first
+    for (size_t i = 0; i < cuts.size(); ++i) stacks[{-cuts[i].thickness_mm, -cuts[i].length_mm}].push_back(i);
+    std::vector<Log> laid(cuts.size()), done;
+    for (auto& [size, list] : stacks) {
+        std::stable_sort(list.begin(), list.end(), [&](size_t x, size_t y) { return cuts[x].width_mm > cuts[y].width_mm; });
+        const double lane = cuts[list[0]].width_mm * .001 + .03, len = cuts[list[0]].length_mm * .001;
+        const int n = (int)list.size();
+        const int lanes = std::min(n, std::max({1, (int)(r.stack_width_m / lane), (n + r.stack_layers - 1) / r.stack_layers}));
+        const double half = lanes * lane / 2;
+        double best = 1e9;
+        DVec3 site;
+        for (int i = 0; i <= (int)(r.stack_away_m / .2); ++i)
+            for (double sign : {1., -1.})
+                for (double shift : {0., .6, -.6, 1.2, -1.2}) {
+                    const double side = i * .2 * sign;
+                    const DVec3 near = a + across * side + dir * shift, far = near + dir * len;
+                    const double cost = std::abs(side) + .5 * std::abs(shift);
+                    if (cost >= best || (i == 0 && sign < 0)) continue;
+                    const DVec3 g = on_ground(world_, near.x, near.z), h = on_ground(world_, far.x, far.z);
+                    double rough = 0;  // hollows and humps under it, and a slope it could slide on
+                    for (int k = 0, m = std::max(2, (int)std::ceil(len / .5)); k <= m; ++k) {
+                        const DVec3 q = lerp3(g, h, (double)k / m);
+                        rough = std::max(rough, std::abs(world_.ground(q.x, q.z) - q.y) * 4);
+                        rough = std::max(rough, (.95 - ground_normal(world_, q.x, q.z).y) * 20);
+                    }
+                    if (cost + rough >= best || !clear_strip(g, h, half, from.id, done)) continue;
+                    best = cost + rough;
+                    site = near;
+                }
+        if (best > 1e8) return false;
+        std::vector<Log> foot((size_t)lanes);
+        std::vector<int32_t> high((size_t)lanes, 0);
+        for (int k = 0; k < n; ++k) {
+            const Cut& q = cuts[list[(size_t)k]];
+            const size_t col = (size_t)(k % lanes);
+            Log& l = laid[list[(size_t)k]];
+            l.timber = {{}, Shape::Sawn, from.timber.tree, from.timber.log, from.timber.species, q.length_mm, q.width_mm, q.thickness_mm, q.volume_cm3};
+            if (k < lanes) {
+                lay(world_, l, site + across * ((k + .5) * lane - half), dir);
+                foot[col] = l;
+            } else {
+                l.a = foot[col].a, l.b = foot[col].b;
+                l.a.y += high[col], l.b.y += high[col];
+            }
+            high[col] += q.thickness_mm;
+            done.push_back(l);
+        }
+    }
+    uint32_t id = s_.next_id;
+    for (Log& l : laid) l.id = id++, l.timber.id = new_id(p.change.request, l.id);
+    p.change.logs = std::move(laid);
+    return true;
 }
 
 std::vector<Member> Field::frame() const {
@@ -832,14 +961,14 @@ void Field::plan_frame(const Order& o, Plan& p) const {
             if (p.deny == Deny::None) no(Deny::Blocked, "Wait until it lies still");
             return;
         }
-        if (r.freight && timber_g(l.timber,r)>r.shoulder_g) return no(Deny::TooHeavy,"Too heavy to set by hand. Split it or cut it shorter");
         const Placement place = propose(world_, r.frame, frame(), l.timber, o.at, o.dir);
         if (!place.fits) return no(Deny::NoFit, place.why);
         if (!reach_piece(place.a, place.b)) return;
         c.members = {{l.id, l.timber, place.a, place.b, place.cord}};
         c.logs_gone = {l.id};
         if (place.cord) c.pack = {{item::Cord, -place.cord}};
-        p.ticks = 120 + 60 * (int32_t)place.joints.size();
+        // Only lashed joints take time. A beam on rough ground touches it in many places.
+        p.ticks = std::min(300, 120 + 30 * place.cord);
         p.made = l.id;
         afford({{item::Cord, place.cord}}, p);
         return;
@@ -971,9 +1100,21 @@ void Field::stop(const std::string& why, std::vector<UseCommand>* meals, std::ve
 }
 
 void Field::tie(const Order& o) {
-    Loose& l = loose_[(uint32_t)o.target];
-    l.body = body_of(s_.logs.at((uint32_t)o.target));
-    l.boards=boards_for(o);
+    // Of a lashed stack the lowest board carries the rest, so that they keep their places.
+    uint32_t lead=(uint32_t)o.target;
+    auto boards=boards_for(o);
+    const Log& held=s_.logs.at(lead);
+    for (auto id:boards) {
+        const Log& other=s_.logs.at(id);
+        if (other.a.y<s_.logs.at(lead).a.y && flat_length(metres(other.a)-metres(held.a))<.003) lead=id;
+    }
+    if (lead!=o.target) {
+        std::replace(boards.begin(),boards.end(),lead,(uint32_t)o.target);
+        std::stable_sort(boards.begin(),boards.end(),[&](uint32_t x,uint32_t y) {return s_.logs.at(x).a.y<s_.logs.at(y).a.y;});
+    }
+    Loose& l = loose_[lead];
+    l.body = body_of(s_.logs.at(lead));
+    l.boards=std::move(boards);
     for (auto id:l.boards) {
         loose_.erase(id);
         auto q=body_of(s_.logs.at(id));
@@ -987,8 +1128,20 @@ void Field::tie(const Order& o) {
     l.body.still_s = cfg_.rules.haul.rest_s;
     l.rope = {};
     l.rope.tied = true, l.rope.at = o.tip ? 1 : 0;
+    if (o.what == Do::Drag) {
+        l.rope.hand = true, l.rope.lift_n = l.body.mass_kg * cfg_.rules.haul.gravity * .75;  // enough for half of it, with some to spare
+        pace_ = handle(s_.logs.at((uint32_t)o.target), o.tip).pace;
+    }
     l.rope.length = std::clamp(o.mm[0] ? o.mm[0] * .001 : 3.0, 1.0, 9.0);
-    tied_ = (uint32_t)o.target;
+    tied_ = lead;
+}
+
+void Field::let_go() {
+    if (!tied_) return;
+    Loose& l = loose_.at(tied_);
+    if (l.rope.hand) l.body.still_s = 0;  // the raised end has yet to come down
+    l.rope = {};
+    tied_ = 0, pace_ = 1;
 }
 
 void Field::begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Report>& out) {
@@ -1007,11 +1160,10 @@ void Field::begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Re
     if (o.what == Do::Tie && !p.ticks) {
         tie(o);
     } else if (o.what == Do::Untie) {
-        loose_[tied_].rope = {};
-        tied_ = 0, pace_ = 1;
+        let_go();
     } else if (p.ticks > 0) {
         const bool meal = o.what == Do::Use || o.what == Do::Drink;
-        job_ = Job{o, 0, p.ticks, who_.feet, meal};
+        job_ = Job{o, 0, p.ticks, who_.feet, meal, p.strokes, p.strokes ? p.left() : 0, p.tool};
         if (meal) meals.push_back({UseKind::Begin, o.request, o.what == Do::Use ? o.item : (ItemId)item::RawWater});
         out.push_back({o.request, o.what, Phase::Started, Deny::None, do_name(o.what), {}, 0});
         return;
@@ -1024,11 +1176,12 @@ void Field::begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Re
 
 void Field::finish(std::vector<Report>& out) {
     Plan p = plan(job_->order);  // again, from what is there now
-    if (job_->order.what==Do::Tie && p.deny==Deny::None) {
+    if ((job_->order.what==Do::Tie || job_->order.what==Do::Drag) && p.deny==Deny::None) {
         // The line is transient. Only the settled timber poses enter the journal.
         auto& o=job_->order;
+        body_.tire(p.tire);
         tie(o);
-        out.push_back({o.request,Do::Tie,Phase::Done,Deny::None,"",{},tied_});
+        out.push_back({o.request,o.what,Phase::Done,Deny::None,"",{},tied_});
         job_.reset();
         return;
     }
@@ -1041,8 +1194,20 @@ void Field::finish(std::vector<Report>& out) {
         body_.restore(s, err);
         warmth_ = std::max(warmth_, kFullWarmth / 2);
     }
-    out.push_back(carry_out(p));
-    if (out.back().phase != Phase::Done) body_.restore(before, err), warmth_ = warm;
+    if (p.deny == Deny::None && p.tire) body_.tire(p.tire);
+    if (p.deny == Deny::None && p.strokes && p.mark.done + p.step() < 1000) {  // not through yet
+        Change c;
+        c.what = Do::Strike, c.request = p.change.request;
+        c.mark = p.mark, c.mark.done += p.step();
+        Report r{c.request, job_->order.what, Phase::Struck, commit(c), "", {}, c.mark.log, p.left() - 1, p.at};
+        if (r.deny != Deny::None) r.phase = Phase::Refused, r.text = r.deny == Deny::NotSaved ? "That could not be saved, so it did not happen" : fault_;
+        out.push_back(std::move(r));
+    } else {
+        out.push_back(carry_out(p));
+        out.back().at = p.at;
+    }
+    if (out.back().phase == Phase::Refused) body_.restore(before, err), warmth_ = warm;
+    else if (p.strokes) ++strikes_;
     job_.reset();
 }
 
@@ -1125,16 +1290,29 @@ std::vector<uint32_t> Field::boards_for(const Order& o) const {
     const auto& r=cfg_.rules;
     if (o.count<2 || lead.timber.shape!=Shape::Sawn) return v;
     auto a=metres(lead.a),b=metres(lead.b);
+    struct Near { double away, high; uint32_t id; };
+    std::vector<Near> near;
     for (auto& [id,l]:s_.logs) {
-        if (int(v.size())+1>=std::min(o.count,r.bundle_limit)) break;
         if (id==lead.id || l.where!=Where::Ground || l.timber.shape!=Shape::Sawn ||
             l.timber.length_mm!=lead.timber.length_mm || !still(id)) continue;
         auto p=metres(l.a),q=metres(l.b);
         if (dot(b-a,q-p)<0) std::swap(p,q);
         if (std::max(length(a-p),length(b-q))<=r.bundle_radius_m &&
             !world_.blocked(a+DVec3{0,.2,0},p+DVec3{0,.2,0}) &&
-            !world_.blocked(b+DVec3{0,.2,0},q+DVec3{0,.2,0})) v.push_back(id);
+            !world_.blocked(b+DVec3{0,.2,0},q+DVec3{0,.2,0})) near.push_back({flat_length(a-p)<.003?0.:flat_length(a-p),p.y,id});
     }
+    // The lead's own stack from the top down, then the stacks beside it. A board that holds up others stays.
+    std::sort(near.begin(),near.end(),[](const Near& x,const Near& y) {
+        return std::abs(x.away-y.away)>.003?x.away<y.away:x.high!=y.high?x.high>y.high:x.id<y.id;
+    });
+    std::vector<uint32_t> taken{lead.id};
+    for (const Near& n:near) {
+        if (int(taken.size())>=std::min(o.count,r.bundle_limit)) break;
+        if (supports_timber(s_.logs.at(n.id),taken)) continue;
+        taken.push_back(n.id);
+        v.push_back(n.id);
+    }
+    std::stable_sort(v.begin(),v.end(),[&](uint32_t x,uint32_t y) {return s_.logs.at(x).a.y<s_.logs.at(y).a.y;});
     return v;
 }
 
@@ -1178,8 +1356,20 @@ void Field::move_logs(std::vector<Report>& out) {
         if (who_.brace && l.rope.tied) r.strength_n*=cfg_.rules.haul_brace;
         if (s_.logs.at(id).timber.shape != Shape::Round) r.roll = r.slide;  // a beam does not roll
         const bool was_still = l.body.still_s >= r.rest_s;
-        const HaulTick t = haul(world_, r, l.body, l.rope, who_.hand, energy(), weather_.rain_pct > 20, neighbours(id,l.body));
+        DVec3 hold = who_.hand;
+        if (l.rope.hand) {  // at knee height, just clear of the feet, on the side the timber lies
+            DVec3 out_to = flattened(lerp3(l.body.a, l.body.b, l.rope.at) - who_.feet);
+            if (const double d = length(out_to); d > .45) out_to = out_to * (.45 / d);
+            hold = who_.feet + out_to + DVec3{0, .55, 0};
+        }
+        const HaulTick t = haul(world_, r, l.body, l.rope, hold, energy(), weather_.rain_pct > 20, neighbours(id,l.body));
         ++l.ticks;
+        if (l.rope.hand) {
+            const double behind = length(flattened(lerp3(l.body.a, l.body.b, l.rope.at) - hold));
+            pace_ = handle(s_.logs.at(id), l.rope.at > .5).pace * std::clamp(1.2 - behind / .5, 0., 1.);
+            caught_ = t.caught;
+            continue;  // it is not at rest while an end is in the air
+        }
         if (l.rope.tied) {
             pace_ = t.pace;
             if (l.rope.tension_n>1) pace_*=std::min(1.,cfg_.rules.haul_pace_kg/std::max(1.,l.body.mass_kg))*(who_.brace?cfg_.rules.braced_pace:1.);
@@ -1191,10 +1381,10 @@ void Field::move_logs(std::vector<Report>& out) {
     if (tied_) {
         const Loose& l = loose_.at(tied_);
         const DVec3 knot = lerp3(l.body.a, l.body.b, l.rope.at);
-        if (length(knot - who_.hand) > l.rope.length + 3) {
-            loose_.at(tied_).rope = {};
-            tied_ = 0;
-            out.push_back({0, Do::None, Phase::Note, Deny::None, "The rope slipped out of your hands", {}, 0});
+        const bool hand = l.rope.hand;
+        if (hand ? length(flattened(knot - who_.feet)) > 1.8 : length(knot - who_.hand) > l.rope.length + 3) {
+            let_go();
+            out.push_back({0, Do::None, Phase::Note, Deny::None, hand ? "It slipped out of your hands" : "The rope slipped out of your hands", {}, 0});
         }
     }
     for (const auto& [id, b] : rested)
@@ -1357,7 +1547,7 @@ bool Field::save() {
 
 Preview Field::preview(const Order& o) const {
     Plan p = plan(o);
-    return {p.deny, p.text, p.ticks, p.change.pack, p.missing};
+    return {p.deny, p.text, p.ticks, p.change.pack, p.missing, p.strokes, p.strokes ? p.left() : 0};
 }
 
 Placement Field::preview_place(uint32_t log, const DVec3& at, const DVec3& dir) const {
@@ -1431,7 +1621,9 @@ std::vector<Target> Field::nearby(double radius, size_t most) const {
         double u;
         const bool hung = l.where == Where::Hung, small = l.timber.length_mm <= cfg_.rules.pack.max_length_mm && (!cfg_.rules.freight || l.timber.shape==Shape::QuarterRound);
         point_gap(flattened(who_.feet), flattened(metres(l.a)), flattened(metres(l.b)), u);
-        Order o = order(hung ? Do::Pull : l.branches_cm3 ? Do::Limb : small ? Do::PackLog : timber_g(l.timber, cfg_.rules) <= cfg_.rules.shoulder_g ? Do::Shoulder : Do::Saw);
+        const Grip grip = handle(l).grip;
+        Order o = order(hung ? Do::Pull : l.branches_cm3 ? Do::Limb : small ? Do::PackLog : grip == Grip::Carry ? Do::Shoulder : grip == Grip::Drag ? Do::Drag : Do::Saw);
+        o.tip = o.what == Do::Drag && u > .5;
         o.mm[0] = std::min(cfg_.rules.pack.max_length_mm, l.timber.length_mm / 2);
         const DVec3 at = lerp3(metres(l.a), metres(l.b), hung ? 0 : u);
         auto moving = loose_.find(id);
@@ -1463,16 +1655,29 @@ FieldView Field::view() const {
     v.felt = felt();
     v.warmth = (double)warmth_ / kFullWarmth;
     if (job_) {
-        v.job = {job_->order.what, job_->order.request, std::min(1.0, (double)job_->done / job_->ticks), std::max(0, job_->ticks - job_->done)};
+        v.job = {job_->order.what, job_->order.request, std::min(1.0, (double)job_->done / job_->ticks), std::max(0, job_->ticks - job_->done), job_->strokes, job_->left, job_->tool};
     }
     v.pack = load_of(s_.pack, cfg_.rules.pack);
     const Load extra = timber_load(s_, cfg_.rules);
     v.pack.mass_g += extra.mass_g, v.pack.bulk_cm3 += extra.bulk_cm3;
     v.pace = pace_;
-    if (const Log* l = shouldered()) v.shoulder = l->id, v.pace *= .75;
+    v.strikes = strikes_;
+    if (const Log* l = shouldered()) {
+        const Handling h = handle(*l);
+        v.shoulder = l->id, v.pace *= h.pace, v.run = h.run, v.strain = h.effort;
+    }
     if (tied_) {
         const Loose& l = loose_.at(tied_);
-        v.rope = {true, tied_, rope_path(l.rope, who_.hand, l.body), l.rope.slack_m, l.rope.tension_n, {tied_}, l.body.mass_kg, caught_};
+        v.rope.tied = true, v.rope.log = tied_, v.rope.load = {tied_};
+        v.rope.hand = l.rope.hand, v.rope.at = l.rope.at;
+        if (!l.rope.hand) v.rope.path = rope_path(l.rope, who_.hand, l.body);
+        v.rope.slack_m = l.rope.slack_m, v.rope.tension_n = l.rope.tension_n, v.rope.mass_kg = l.body.mass_kg, v.rope.caught = caught_;
+        if (l.rope.hand) {
+            const Handling h = handle(s_.logs.at(tied_), l.rope.at > .5);
+            v.rope.lift_kg = h.lift_kg[h.end], v.run = false, v.strain = h.effort;
+        } else {
+            v.strain = l.rope.tension_n / cfg_.rules.haul.strength_n;
+        }
         v.rope.load.insert(v.rope.load.end(),l.boards.begin(),l.boards.end());
     }
     return v;

@@ -691,6 +691,7 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         in.move_x*=float(view.pace);
         in.move_y*=float(view.pace);
     }
+    if (!view.run) in.sprint=false;
     if (snowBody!=~0u) {
         float pace=float(play::Snowpack(snowDepth(feet.x,feet.z)/play::Snowpack::full).pace());
         in.move_x*=pace;
@@ -735,15 +736,29 @@ void Expedition::needs(Game& game) {
     status=view.body;
     downTicks=status.collapsed ? downTicks+1 : 0;
     for (const auto& r:reports) {
+        using play::Do;
+        if (r.what==Do::Saw || r.what==Do::Limb || r.what==Do::Halve || r.what==Do::Mill || r.what==Do::Split) {
+            if (r.phase==play::Phase::Struck || r.phase==play::Phase::Done) {  // steel meets wood on this tick
+                landedTick=chipTick=now;
+                chipPoint=asLocal(r.at);
+                auto out=feet-chipPoint;
+                out.y=.4;
+                chipOut=normalize(out);
+                cutChecked=-60;
+            }
+            if (r.phase==play::Phase::Struck) cutting=true;
+            else if (r.phase!=play::Phase::Started) cutting=strikeNext=false;
+        }
         if (r.phase==play::Phase::Done) {
             if (r.what==play::Do::Place || r.what==play::Do::Remove) targetId=r.made;
             if (r.what==play::Do::Place) notify("Timber set    /    Axe or chisel to recover");
-            if (r.what==play::Do::Remove) notify("Timber released    /    E   Lift");
+            if (r.what==play::Do::Remove) notify("Timber released    /    E   Carry");
             if (r.what==play::Do::Mill && session->state().logs.contains(r.made)) {
                 targetId=r.made;
                 notify(session->state().logs.at(r.made).timber.b_mm==100 ?
-                    "Beam cut    /    E   Lift    B   Build":"Planks cut    /    9   Rope    C   Lash nearby planks");
+                    "Beam cut    /    E   Carry    B   Build":"Boards stacked    /    E   Take one    9   Rope the stack");
             }
+            if (r.what==play::Do::Drag) notify("Walk to drag it    /    E   Let go");
             if (r.what==play::Do::Halve || r.what==play::Do::Saw) targetId=r.made;
             markGoals(r.what,r.items,status.clock.day);
             refreshPack();
@@ -887,7 +902,7 @@ void Expedition::tick(Game& game) {
     facing = firstPerson || selection.held==Hammer ? game.camera_rig().yaw() : ch.yaw();
     if (flat(feet-bench)<15) bench.y=floorAt(bench,bench.y);
     nearKit=length(feet-bench)<2.6;
-    if (nearKit && (press&takeKit) && !(selection.held==Saw && focus && focus->kind==play::TargetKind::Log)) {
+    if (nearKit && (press&takeKit)) {
         for (auto& tool:tools) if (tool.id && !session->state().issued.contains(tool.id)) {
             play::Order o{play::Do::Collect};
             o.item=tool.id;
@@ -1108,7 +1123,8 @@ TripJson Expedition::report() const {
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
             {"wood",pieces},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
-            {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",removedStumps.size()},
+            {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"hand",view.rope.hand},{"pace",view.pace},{"strain",view.strain},{"energy",status.energy.value},
+            {"strikes",view.strikes},{"marks",session->state().marks.size()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",removedStumps.size()},
             {"patches",nature.patches.size()},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
             {"snow_depth_m",snowDepth(feet.x,feet.z)},{"snow_surface",snowBody!=~0u},
             {"snow_at_tool_m",snowDepth(impactAt.x,impactAt.z)},{"feet_m",feet.y},
@@ -1163,6 +1179,34 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
                 if (item==1 || item==103) game.camera_rig().set_pitch(-.98f);
                 targetId=0;
                 break;
+            }
+        }
+    } else if (op.starts_with("wood ")) {
+        // Stand beside the loose piece nearest this length and look at it: "wood 1000" or "wood 1000 end".
+        size_t used=0;
+        const int want=std::stoi(op.substr(5),&used);
+        const bool end=op.ends_with(" end"),tip=op.ends_with(" tip");
+        const play::Log* pick=nullptr;
+        double best=1e9;
+        for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Ground) {
+            const double score=std::abs(l.timber.length_mm-want)+.01*length(asLocal(metres(l.a))-feet);
+            if (score<best) best=score,pick=&l;
+        }
+        ok=false;
+        if (pick) {
+            const auto a=metres(pick->a),b=metres(pick->b);
+            const auto at=end?a+(b-a)*.04:tip?a+(b-a)*.96:(a+b)*.5;
+            const auto along=std::atan2(b.x-a.x,b.z-a.z);
+            for (int k=0;k<16 && !ok;++k) {
+                const double way=along+forge::kPi*(.5+(k%2?1:0)+(k/2)*.125*(k%4<2?1:-1));
+                const double range=.62+pick->timber.a_mm*.0005;
+                auto p=play::on_ground(terrain,at.x+range*std::sin(way),at.z+range*std::cos(way));
+                if (terrain.blocked(p+forge::DVec3{0,1,0},at+forge::DVec3{0,.3,0}) || !terrain.trunks(p.x,p.z,.45).empty()) continue;
+                game.character().place(asLocal(p)+DVec3{0,.18,0},float(way));
+                game.camera_rig().set_yaw(float(way));
+                game.camera_rig().set_pitch(-float(std::atan2(1.6,range)));
+                targetId=lookedAt=0;
+                ok=true;
             }
         }
     } else if (op=="survey") {
@@ -1247,6 +1291,8 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
             game.camera_rig().set_yaw(yaw);
         }
     } else if (op=="hold") route.actions|=play::kUse;
+    else if (op.starts_with("cut ")) cutRoute=std::stoi(op.substr(4));
+    else if (op.starts_with("scroll ")) scroll+=std::stoi(op.substr(7));
     else if (op=="snow") selectForecast(Flurries);
     else if (op=="rain") selectForecast(Wet);
     else if (op=="auto") selectForecast(Auto);

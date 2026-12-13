@@ -148,6 +148,7 @@ public:
     void step(Exertion exertion, const std::vector<UseCommand>& commands, const Supplies& supplies,
               std::vector<UseEvent>& events);
     bool harm(int32_t milli_points);  // false for a negative amount
+    bool tire(int32_t milli_points);  // takes energy at once, for a stroke or a lift
 
     Snapshot snapshot() const;
     const State& state() const { return s_; }

@@ -116,7 +116,26 @@ void Expedition::loadField(Renderer& r) {
     BM_INFO("field: skinned survivor, 8 hand tools, hind and fox loaded");
 }
 
+// Follows the simulation: contact is drawn on the tick the stroke lands, whatever its length. Between two
+// strokes the tool is drawn back from where it struck.
+float Expedition::swingPhase(float alpha) const {
+    const float since=float(now-landedTick)+alpha;
+    const float recover=std::max(0.f,1.f-since/13.f);
+    if (!view.job.strokes) return recover*recover;
+    const float u=std::clamp(float(view.job.progress),0.f,1.f), back=.56f;
+    if (u<back) {
+        const float k=u/back;
+        return recover*recover-(1-recover)*std::sin(k*kPi*.5f)*.55f;
+    }
+    const float k=(u-back)/(1-back);
+    return -.55f+1.55f*k*k;
+}
+
 void Expedition::camera(Camera& cam,Game& game,float alpha) const {
+    struct Look {  // whichever view is drawn is the one the player aims with
+        const Expedition& e; Camera& c;
+        ~Look() { e.eye=c.position; e.gaze=c.forward; }
+    } look{*this,cam};
     if (status.collapsed && game.spawned()) {
         float k=std::min(1.f,downTicks/76.f);
         cam.position=feet+DVec3{0,1.63-1.36*k*k,0};
@@ -268,7 +287,8 @@ void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha)
     const bool rope=view.rope.tied || selection.held==forge::play::item::Rope;
     const bool tool=usingTool() && !rope;
     const float phase=std::clamp((float(now-std::max(lastSwing,lastWork))+alpha)/26.f,0.f,1.f);
-    const float hit=std::pow(std::sin(kPi*std::pow(phase,.73f)),2.f);
+    const bool cut=view.job.strokes || now-landedTick<13;
+    const float hit=cut ? swingPhase(alpha) : std::pow(std::sin(kPi*std::pow(phase,.73f)),2.f);
     const bool low=selection.held==Saw || selection.held==Knife || selection.held==Chisel;
     float yaw=actor.previous_yaw()+wrap_angle(actor.yaw()-actor.previous_yaw())*alpha;
     if (selection.held==Hammer) yaw=facing;
@@ -286,7 +306,7 @@ void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha)
     // A separate view model stays in front of close bark. Scaling the whole
     // assembly about the eye preserves its projection and all finger contacts.
     if (firstPerson && rig.mode()==CameraMode::Follow) {
-        if (!tool && !rope && hit<.01f) return;
+        if (!tool && !rope && std::abs(hit)<.01f) return;
         auto view=Mat4::trs({},Quat::yaw(rig.yaw())*pitch(rig.pitch()),.43f);
         float sway=.005f*std::sin(time*2)+.009f*std::min(1.f,actor.horizontal_speed())*std::sin(time*9);
         const bool longTool=selection.held==Rake || selection.held==Hoe || selection.held==Pick;

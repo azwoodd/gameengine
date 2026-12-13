@@ -284,6 +284,38 @@ void Expedition::scan(bool cycle) {
             break;
         }
     }
+    // What the player looks at comes first, then whatever is nearest. X still steps through the rest,
+    // and its choice stands until the view moves on to something else.
+    uint64_t looked=0;
+    if (gaze.x!=0 || gaze.y!=0 || gaze.z!=0) {
+        const forge::DVec3 from{eye.x,eye.y,eye.z},to=from+forge::DVec3{gaze.x,gaze.y,gaze.z}*9.;
+        const auto& made=session->state();
+        double first=1e9;
+        for (auto& t:near) {
+            auto a=t.at,b=t.at;
+            double wide=t.kind==K::Place || t.kind==K::Pile?.16:.0;
+            const play::Timber* timber=nullptr;
+            if (auto l=made.logs.find(uint32_t(t.id));t.kind==K::Log && l!=made.logs.end())
+                a=metres(l->second.a),b=metres(l->second.b),timber=&l->second.timber;
+            else if (auto m=made.members.find(uint32_t(t.id));t.kind==K::Member && m!=made.members.end())
+                a=metres(m->second.a),b=metres(m->second.b),timber=&m->second.timber;
+            if (timber) wide=timber->a_mm*.0005+.05;
+            if (wide<=0) continue;
+            double u,v;
+            const double gap=play::segment_gap(from,to,a,b,u,v);
+            if (gap>=wide) continue;
+            // Pieces sawn from one stem lie end to end. The one really hit beats a near miss.
+            const auto seen=from+(to-from)*u, line=b-a;
+            const double size=forge::length(line);
+            const double past=size>0?std::abs(forge::dot(seen-(a+b)*.5,line)/size)-size*.5:0;
+            const double rank=u*9.+(past>0?4.+past*8.:0.);
+            if (rank<first) first=rank,looked=t.id;
+        }
+        if (looked && looked<=UINT32_MAX)
+            if (auto it=logs.find(uint32_t(looked));it!=logs.end()) looked=session->top_board(it->second);
+    }
+    if (looked && looked!=lookedAt) targetId=0;
+    if (looked) lookedAt=looked;
     auto best=near.end();
     double score=1e9;
     for (auto it=near.begin();it!=near.end();++it) {
@@ -292,7 +324,7 @@ void Expedition::scan(bool cycle) {
             selection.held==Hammer || selection.held==Chisel || selection.held==item::Rope;
         const double d=it->distance-(working && wood?4.:0.)-(it->kind==K::Fire?.55:0)+(it->preview.deny==play::Deny::Blocked || it->preview.deny==play::Deny::TooFar?5:0);
         if (d<score) best=it,score=d;
-        if (targetId && it->id==targetId) {best=it; break;}
+        if (targetId ? it->id==targetId : looked && it->id==looked) {best=it; break;}
     }
     if (targetId && (best==near.end() || best->id!=targetId)) targetId=0;
     if (cycle && best!=near.end()) {

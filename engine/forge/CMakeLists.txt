@@ -53,7 +53,7 @@ endif()
 add_library(forge_systems STATIC
   gameplay/ItemWheel.cpp gameplay/Survival.cpp gameplay/MapView.cpp gameplay/Carpentry.cpp
   gameplay/Items.cpp gameplay/Forage.cpp gameplay/Campfire.cpp gameplay/TreeFall.cpp gameplay/Haul.cpp
-  gameplay/Framing.cpp gameplay/Wildlife.cpp gameplay/FieldState.cpp gameplay/Field.cpp
+  gameplay/Handwork.cpp gameplay/Framing.cpp gameplay/Wildlife.cpp gameplay/FieldState.cpp gameplay/Field.cpp
 )
 target_link_libraries(forge_systems PUBLIC forge_trees)
 
@@ -89,6 +89,7 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_field_wildlife.cpp"
   "${WF_REPO}/tests/forge/test_field.cpp"
   "${WF_REPO}/tests/forge/test_field_wood.cpp"
+  "${WF_REPO}/tests/forge/test_field_handling.cpp"
   "${WF_REPO}/tests/forge/test_field_example.cpp"
   "${WF_REPO}/tests/forge/test_field_store.cpp"
 )
