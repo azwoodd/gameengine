@@ -471,22 +471,35 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         cylinder(p,p+up*.015f,radius*.98f,Cut);
         if (tree.state==S::Cleared) continue;
         const float len = tree.dims.height_mm*.001f-.30f;
-        const auto it=landing.find(id);
-        auto pose = tree.state==S::Falling ? (it!=landing.end()?it->second:rest(tree)) : tree.rest;
-        auto axis = frame.dir_to_local(pose.axis);
-        Vec3 dir{float(axis.x),float(axis.y),float(axis.z)};
-        Vec3 a(local(pose.base)-cam.position);
-        if (tree.state==S::Falling) {
-            float t = std::clamp((float(now-tree.fall.start_tick)+alpha)/duration,0.f,1.f);
-            // Different stem lengths accelerate differently. Crown compression
-            // and a small rebound end exactly on the authoritative support axis.
-            const float impact=.78f+std::clamp((len-8.f)*.008f,0.f,.093f);
-            const float u=std::min(1.f,t/impact);
-            const float rebound=std::max(0.f,(t-impact)/(1-impact));
-            float arc=std::pow(u,1.85f+.24f*float(id%17)/16);
-            arc-=.029f*std::abs(std::sin(rebound*2*kPi))*(1-rebound);
-            dir=slerp({},point(dir),arc).rotate(up);
-            a=p+(a-p)*arc;
+        Vec3 dir=up,a=p;
+        if (tree.state==S::Downed) {
+            auto axis=frame.dir_to_local(tree.rest.axis);
+            dir={float(axis.x),float(axis.y),float(axis.z)};
+            a=Vec3(local(tree.rest.base)-cam.position);
+        } else if (auto it=landing.find(id); it!=landing.end()) {
+            const auto& path=it->second;
+            const auto& fall=path.fall;
+            float t=std::clamp((float(now-path.start)+alpha)/duration,0.f,1.f);
+            bool lodged=fall.end==forge::play::FallEnd::Lodged;
+            float u=std::min(t/.88f,1.f);
+            double sample=u*fall.rest.seconds;
+            auto hi=std::lower_bound(fall.track.begin(),fall.track.end(),sample,
+                [](auto& pose,double time){ return pose.seconds<time; });
+            auto axis=hi==fall.track.end()?fall.rest.axis:hi->axis;
+            if (hi!=fall.track.end() && hi!=fall.track.begin()) {
+                auto lo=std::prev(hi);
+                axis=forge::play::lerp3(lo->axis,axis,(sample-lo->seconds)/std::max(.000001,hi->seconds-lo->seconds));
+            }
+            if (!lodged) {
+                // Ease into the last rocky or timber contact before the rebound.
+                const auto end=frame.dir_to_local(path.finalPose.axis);
+                const float blend=std::clamp((u-.56f)/.44f,0.f,1.f);
+                axis=forge::play::lerp3(axis,end,blend*blend*(3-2*blend));
+                a=p+Vec3(local(path.finalPose.base)-cam.position-DVec3(p))*blend;
+            }
+            float bounce=std::max(0.f,(t-.88f)/.12f);
+            dir=normalize(Vec3{float(axis.x),float(axis.y),float(axis.z)}+
+                up*(.043f*std::abs(std::sin(bounce*2*kPi))*(1-bounce)));
         }
         NatureTile fallen;
         const unsigned model=unsigned(tree.species)-1;

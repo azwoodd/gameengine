@@ -95,7 +95,15 @@ private:
     std::map<std::uint64_t, Cluster> clusters;
     std::map<std::uint64_t, std::uint32_t> trunks;
     std::vector<std::uint32_t> hutBodies;
-    std::map<std::uint64_t,forge::play::RestPose> landing;
+    struct Flight {
+        forge::play::Fall fall;
+        forge::play::RestPose finalPose;
+        int64_t start=0;
+    };
+    std::map<uint64_t,Flight> landing;
+    Flight predictFall(const Tree& tree,const forge::play::Fall* releasing=nullptr) const;
+    std::uint64_t hungNear=0;
+    bool supportsLog(const Tree& tree) const;
     std::int64_t chipTick=-60;
     DVec3 chipPoint{}, chipOut{},impactAt{};
     int64_t impactTick=-1,stepTick=-1;
@@ -270,7 +278,7 @@ private:
     void replay(const TripJson& op);
     std::int64_t stock() const;
     int kits() const { return int(milled/unit) - int(huts.size())*cost - int(frameWood.size()); }
-    forge::play::RestPose rest(const Tree& tree) const;
+    forge::play::RestPose rest(const Tree& tree,DVec3 direction) const;
     void art(Renderer& r, const fs::path& dir);
 };
 } // namespace bm

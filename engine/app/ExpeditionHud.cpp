@@ -517,6 +517,11 @@ void Expedition::hud() const {
             prompt=slot.action;
             progress=float(status.using_progress);
         } else if (now<messageUntil) prompt=message;
+        else if (hungNear && !aim && !gatherSite) {
+            const auto* site=sim.site(hungNear);
+            auto p=site?local(site->anchor.ecef):feet;
+            prompt=format("Lodged tree    /    Supporting trunk at %03d degrees",int(play::bearing_to(feet.x,feet.z,p.x,p.z))%360);
+        } else if (gatherSite && focus) prompt="Q   Take timber     /     "+hint;
         else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
         else if (gatherSite) { prompt="E   Gather fallen timber"; art=2; }
         else if (slot.id==Rake && snow.cover>0) prompt="LMB   Clear snow";

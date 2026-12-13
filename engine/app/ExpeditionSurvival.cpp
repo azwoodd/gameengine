@@ -80,6 +80,7 @@ const play::Recipe* Expedition::matchPattern() const {
 }
 
 std::vector<std::pair<std::string,Order>> Expedition::contextActions() const {
+    if (gatherSite) return {{"Take timber",Order{}}};
     if (!focus) return {};
     auto o=focus->order;
     if (focus->kind==TargetKind::Fire) {
@@ -159,7 +160,9 @@ void Expedition::menuKey(int key) {
     if (key==SDL_SCANCODE_D) cell=(cell+1)%9;
     if ((key==SDL_SCANCODE_E || key==SDL_SCANCODE_F) && size) {
         if (row>=int(tray.size())) {
-            orders.push_back(context[row-tray.size()].second);
+            auto cmd=context[row-tray.size()].second;
+            if (cmd.what==Do::None && gatherSite) collect=true;
+            else orders.push_back(cmd);
             book=false;
             return;
         }

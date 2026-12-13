@@ -33,7 +33,7 @@ def day(view,pin):
     # menu rows, live target checks, item costs and job durations as a player.
     steps = []
     # Allow asynchronous terrain workers to populate the full census circle in virtual time.
-    t = 360.0 if view=="day" else 22.0 if view in ("morning","fire") else 9.0
+    t = 360.0 if view in ("day","book","rack") else 22.0 if view in ("morning","fire") else 9.0
 
     def do(action, wait=.2):
         nonlocal t
@@ -92,6 +92,18 @@ def day(view,pin):
             if pin=="holme":
                 key("z", 3)   # cold can interrupt the last hours
             do("ready")
+    elif view == "rack":
+        key("f", 1)
+        for i in range(1,10):
+            do("slot "+str(i))
+        do("slot 0")
+    elif view == "book":
+        # Check the suggested page tracks the next recipe. No preloaded stock.
+        for item, gather_time, work_time in ((100,2.5,3), (102,4.8,4.5), (101,2.8,5.5)):
+            gather(item, gather_time)
+            key("q")
+            key("b")
+            key("c", work_time)
     elif view == "pickups":
         do("look 103", 2)
         do("view")
@@ -136,7 +148,7 @@ def play(work, out, name, steps, duration, render=False, hour=8, expect=0):
 if __name__=="__main__":
     parser=argparse.ArgumentParser()
     parser.add_argument("pin", choices=PINS)
-    parser.add_argument("view", choices=["day","morning","fire","pickups","crafting","landing"])
+    parser.add_argument("view", choices=["day","morning","fire","pickups","crafting","landing","book","rack"])
     parser.add_argument("out",type=Path)
     args=parser.parse_args()
     args.out.mkdir(exist_ok=True)
@@ -144,9 +156,14 @@ if __name__=="__main__":
         work=Path(root)
         inputs(args.pin,work)
         steps,duration=day(args.view,args.pin)
-        result=play(work,args.out,args.pin+"-"+args.view,steps,duration,args.view!="day",
+        result=play(work,args.out,args.pin+"-"+args.view,steps,duration,args.view not in ("day","book","rack"),
                     21 if args.view=="fire" else 11 if args.view=="morning" else 8)
         if args.view in ("day","morning"):
             assert result["goals"]==63 and result["day"]>=2 and result["health"]>0
+        if args.view=="rack":
+            assert result["kit"] and result["hotbar"]==[1]*8+[0]*2
+            assert result["selection_count"]==9 and result["slot"]==9 and not result["tool"]
+        if args.view=="book":
+            assert result["goals"]==3 and result["pack"]["Fire drill"]==1
         if args.view=="fire":
             assert result["fires"] and result["goals"]&4
