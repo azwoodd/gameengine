@@ -125,6 +125,7 @@ MeshData tree(unsigned species,bool cut=false) {
 MeshData groundcover(unsigned kind) {
     Geometry g;
     Random rand{474241+kind};
+    std::vector<Vec3> roots;  // where every vertex is rooted
     g.lod(0);
     if (kind == Boulder) {
         for (int i = 0; i < 8; ++i) {
@@ -156,7 +157,7 @@ MeshData groundcover(unsigned kind) {
         g.slot(0);
     } else {
         int tufts = kind == Reeds ? 20 : 58;
-        std::vector<Vec3> buds;
+        std::vector<Vec3> buds,feet;
         for (int i = 0; i < tufts; ++i) {
             Vec3 centre = radial(rand.angle())*(1.53f*std::sqrt(rand()));
             float h = kind == Reeds ? .72f+.72f*rand() : .14f+.28f*rand();
@@ -166,17 +167,20 @@ MeshData groundcover(unsigned kind) {
                 Vec3 tip = foot+Up*(.11f+h*(.51f+.61f*rand()))+out*(.05f+.16f*rand())+Vec3{.08f,0,0};
                 Vec3 n = normalize(Up+out*.48f);
                 Vec3 mid = lerp(foot,tip,.48f)+Up*.052f-out*.043f;
+                roots.resize(g.mesh.vertices.size()+5,foot);
                 auto k = g.vertex(foot-side,n,0,1);
                 g.vertex(foot+side,n,1,1);
                 g.vertex(mid-side*.67f,n,0,.5f);
                 g.vertex(mid+side*.67f,n,1,.5f);
                 g.vertex(tip,n,.5f,0);
                 g.mesh.indices.insert(g.mesh.indices.end(), {k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4});
-                if (kind == Flowers && j < 2) buds.push_back(tip);
+                if (kind == Flowers && j < 2) buds.push_back(tip),feet.push_back(foot);
             }
         }
         g.slot(0);
-        for (auto tip : buds) {
+        for (size_t bud = 0; bud < buds.size(); ++bud) {
+            const auto tip = buds[bud];
+            roots.resize(g.mesh.vertices.size()+20,feet[bud]);
             float phase = rand.angle(), size = .023f+.019f*rand();
             for (int i = 0; i < 5; ++i) {
                 Vec3 d = radial(phase+i*1.256637f)*size, side = cross(Up,d)*.43f;
@@ -185,12 +189,21 @@ MeshData groundcover(unsigned kind) {
             }
         }
         if (!buds.empty()) g.slot(1);
-        for (auto tip : buds) {
+        for (size_t bud = 0; bud < buds.size(); ++bud) {
+            auto tip = buds[bud];
+            roots.resize(g.mesh.vertices.size()+4,feet[bud]);
             tip.y += .008f;
             Vec3 a{.012f,0,0}, b{0,0,.012f};
             g.quad(tip-a,tip+b,tip+a,tip-b,Up);
         }
         if (!buds.empty()) g.slot(2);
+    }
+    if (kind != Boulder) {  // the shaders read the foot of a blade from here. A fern has one, in the middle.
+        roots.resize(g.mesh.vertices.size());
+        for (size_t i = 0; i < roots.size(); ++i) {
+            auto& v = g.mesh.vertices[i];
+            v.tx = roots[i].x, v.ty = roots[i].z, v.tz = 0;
+        }
     }
     return std::move(g.mesh);
 }
@@ -349,6 +362,35 @@ const std::uint8_t* WorldForgeNature::field(double x, double z) const {
     return &habitat_[4*(i+Side*j)];
 }
 
+void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& field, DVec3 centre) {
+    namespace play = forge::play;
+    constexpr int side = int(Renderer::kGroundMap);
+    if (field.ground.empty() && field.planted.empty() && field.fires.empty() && ground_.empty()) return;
+    ground_.assign(std::size_t(4)*side*side,0);
+    const auto mid = play::ground_at(centre.x,centre.z);
+    auto texel = [&](const play::GroundAt& c) -> std::uint8_t* {
+        if (std::abs(c.x-mid.x) >= side/2 || std::abs(c.z-mid.z) >= side/2) return nullptr;
+        return &ground_[4*(std::size_t(c.x&(side-1))+side*std::size_t(c.z&(side-1)))];
+    };
+    for (const auto& [at,cell] : field.ground)
+        if (auto* p = texel(at)) p[0] = cell.soil, p[1] = cell.path, p[2] = cell.clear;
+    auto ring = [&](const forge::DVec3& foot, double radius, bool soil) {
+        const auto c = play::ground_at(foot.x,foot.z);
+        for (int z = -5; z <= 5; ++z) for (int x = -5; x <= 5; ++x) {
+            const play::GroundAt q{c.x+x,c.z+z};
+            auto* p = texel(q);
+            if (!p) continue;
+            const double far = play::flat_length(metres(play::ground_centre(q,0))-play::flattened(foot));
+            const auto v = std::uint8_t(255*std::clamp((radius-far)/.28,0.,1.));
+            if (soil) p[0] = std::max(p[0],v), p[1] = std::min<std::uint8_t>(p[1],255-p[0]);
+            p[2] = std::max(p[2],v);
+        }
+    };
+    for (const auto& tree : field.planted) ring(metres(tree.at),.56,true);
+    for (const auto& [_,fire] : field.fires) ring(metres(fire.at),1.05,false);
+    r.set_ground_map(ground_.data());
+}
+
 void WorldForgeNature::scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const {
     for (auto& v : ground.vertices) {
         v.u = .5f+float(offset.x+v.px)/Span;
@@ -400,13 +442,6 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
         if (s.species==Boulder && !quarried.empty()) {
             const auto world=offset+DVec3(s.local);
             for (const auto& hole:quarried) if (length(hole-world)<.02) return;
-        }
-        if (s.species>Boulder && !patches.empty()) {
-            const auto world=offset+DVec3(s.local);
-            for (const auto& patch:patches) {
-                auto delta=world-patch.center;
-                if (dot(delta,delta)<patch.radius*patch.radius) return;
-            }
         }
         if (s.key && sim && sim->state_of(s.key) != forge::play::TreeState::Standing) return;
         const auto& model = models_[s.species];

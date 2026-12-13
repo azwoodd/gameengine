@@ -19,6 +19,7 @@
 #include "forge/gameplay/Carpentry.hpp"
 #include "forge/gameplay/Forage.hpp"
 #include "forge/gameplay/Framing.hpp"
+#include "forge/gameplay/Groundwork.hpp"
 #include "forge/gameplay/Handwork.hpp"
 #include "forge/gameplay/Haul.hpp"
 #include "forge/gameplay/Survival.hpp"
@@ -34,6 +35,8 @@ enum class Do : uint8_t {  // what a player can order. The numbers are saved: ne
     Place = 30, Remove = 31, Plant = 32,
     Strike = 33,  // one stroke of a cut that is not through yet. Ordered as the cut itself.
     Lash = 34, Unlash = 35,  // one rope between two loose pieces
+    Till = 36, Weed = 37, Tread = 38,  // one stroke on the ground
+    Flush = 39,  // a stump cut level with the ground
     Rest = 40, ComeRound = 41,
     Tie = 50, Untie = 51, Cancel = 52, Drag = 53,  // never saved
     // Saved without an order:
@@ -100,6 +103,7 @@ struct FieldRules {
     HaulRules haul;
     HandlingRules hand;
     StrokeRules stroke;
+    GroundRules ground;
     FallRules fall;
     ColdRules cold;
     bool loan_rope = false;
@@ -162,6 +166,9 @@ struct Change {
     Spot plant_at;             // only Do::Plant carries the new root position
     Mark mark;                 // only Do::Strike: the cut as it is after the stroke
     Lashing lashing;           // only Do::Lash and Do::Unlash
+    Spot ground_at;            // only Do::Till, Weed and Tread: the cell in the middle
+    std::vector<GroundMark> ground;  // and the cells around it as they are now
+    uint64_t stump = 0;        // only Do::Flush: the tree it was
     std::vector<Fire> fires;    // all of them, as they burn at this tick
     std::vector<uint32_t> fires_gone;
     std::vector<Log> logs;      // new or altered
@@ -186,6 +193,8 @@ struct FieldState {
     std::map<uint32_t, Member> members;
     std::vector<Mark> marks;            // begun cuts, oldest first
     std::map<uint32_t, Lashing> lashings;
+    WorkedGround ground;
+    std::set<uint64_t> flushed;         // trees whose stumps are gone
     std::set<uint64_t> trees;           // stems taken over from the forest, once each
     std::set<ItemId> issued;            // tools taken from the rack, once each
     int64_t wood_in = 0, wood_waste = 0, wood_split = 0;  // in == lying and built + waste + split

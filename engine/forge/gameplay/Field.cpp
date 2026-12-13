@@ -19,7 +19,7 @@ std::string listed(const std::vector<Stack>& v) {
 }
 bool heavy(Do d) {
     return d == Do::Halve || d == Do::Limb || d == Do::Saw || d == Do::Split || d == Do::Mill || d == Do::Pull || d == Do::Place || d == Do::Remove ||
-           d == Do::BuildFire || d == Do::Shoulder;
+           d == Do::BuildFire || d == Do::Shoulder || d == Do::Till || d == Do::Weed || d == Do::Tread || d == Do::Flush;
 }
 ItemId first_owned(const Stock& s, std::initializer_list<ItemId> any) {
     for (ItemId i : any)
@@ -394,6 +394,68 @@ Field::Plan Field::plan(const Order& o) const {
                                                                                                     : no(Deny::PackFull, "There is no room in your pack");
             c.piles = {left};
             p.ticks = 20;
+            return p;
+        }
+        case Do::Till:
+        case Do::Weed:
+        case Do::Tread: {
+            const bool till = o.what == Do::Till, tread = o.what == Do::Tread;
+            const bool knife = o.what == Do::Weed && (o.item == item::Knife || !count_of(s_.pack, item::Rake));
+            if (!count_of(s_.pack, till ? item::Hoe : knife ? item::Knife : item::Rake)) return no(Deny::NeedsTool, till ? "Needs a hoe" : "Needs a rake");
+            if (flat_length(o.at - who_.feet) > r.reach_m) return no(Deny::TooFar, "Move closer");
+            const DVec3 at = on_ground(world_, o.at.x, o.at.z);
+            if (!in_reach(at, r.reach_m, p)) return p;
+            const Habitat h = world_.habitat(at.x, at.z);
+            if (h.water >= kWaterEdge || (till && h.water > kDryLimit)) return no(Deny::BadSite, "Find dry ground");
+            if (till && h.rock > .6) return no(Deny::BadSite, "Too stony to dig");
+            if (till && h.beach > .6) return no(Deny::BadSite, "Nothing would grow in this sand");
+            if (ground_normal(world_, at.x, at.z).y < .8) return no(Deny::BadSite, "Too steep to work");
+            const auto trunks = world_.trunks(at.x, at.z, 2);
+            const auto stumps = world_.stumps(at.x, at.z, 2);
+            const auto rocks = world_.boulders(at.x, at.z, 3);
+            const auto open = [&](double x, double z) {
+                const DVec3 q{x, 0, z};
+                const auto over = [&](const DVec3& p, double radius) { return flat_length(p - q) < radius; };
+                const auto under = [&](const auto& piece, double radius) {
+                    double u;
+                    return point_gap(q, flattened(metres(piece.a)), flattened(metres(piece.b)), u) < radius;
+                };
+                for (const Trunk& t : trunks) if (over(t.foot, t.radius + .05)) return false;
+                for (const Stump& k : stumps) if (over(k.foot, k.radius + .05)) return false;
+                for (const Boulder& k : rocks) if (over(k.centre, k.radius + .05)) return false;
+                for (const auto& [id, f] : s_.fires) if (over(metres(f.at), .75)) return false;
+                if (o.what != Do::Weed) for (const Sapling& t : s_.planted) if (over(metres(t.at), .3)) return false;
+                for (const auto& [id, l] : s_.logs) if (l.where == Where::Ground && under(l, l.timber.a_mm * .0005)) return false;
+                for (const auto& [id, m] : s_.members) if (std::min(m.a.y, m.b.y) * .001 < at.y + .5 && under(m, .1)) return false;
+                return world_.habitat(x, z).water < kWaterEdge;
+            };
+            const GroundRules& g = r.ground;
+            const Blade& b = till ? g.hoe : tread ? g.tread : knife ? g.knife : g.rake;
+            const GroundAt mid = ground_at(at.x, at.z);
+            const DVec3 way = flat_length(o.dir) > .1 ? o.dir : flat_length(at - who_.feet) > .1 ? at - who_.feet : DVec3{0, 0, 1};
+            bool blocked = false;
+            c.ground_at = ground_centre(mid, at.y);
+            c.ground = ground_stroke(s_.ground, till ? Ground::Till : tread ? Ground::Tread : Ground::Weed, b, mid, at, way, open, blocked);
+            if (c.ground.empty())
+                return blocked ? no(Deny::Blocked, "Something is in the way") :
+                       no(Deny::NotNeeded, till ? "The soil is already turned here" : tread ? "The path is already firm here" : "This is already clear");
+            if (s_.ground.size() + c.ground.size() > kMaxGround) return no(Deny::BadSite, "No more ground can be worked at this camp");
+            p.ticks = b.ticks, p.tire = b.energy;
+            p.at = at;
+            p.tool = till ? item::Hoe : knife ? item::Knife : item::Rake;
+            return p;
+        }
+        case Do::Flush: {
+            if (!count_of(s_.pack, item::Chisel)) return no(Deny::NeedsTool, "Needs a chisel");
+            if (s_.flushed.contains(o.target)) return no(Deny::NotNeeded, "That stump is gone");
+            const auto all = world_.stumps(who_.feet.x, who_.feet.z, r.reach_m + 1);
+            const auto it = std::find_if(all.begin(), all.end(), [&](const Stump& k) { return k.key == o.target; });
+            if (it == all.end()) return no(Deny::NothingThere, "There is no stump here");
+            p.at = it->foot + DVec3{0, it->height, 0};
+            if (!in_reach(p.at, r.reach_m + it->radius, p)) return p;
+            c.stump = o.target;
+            p.ticks = r.ground.flush_ticks, p.tire = r.ground.flush_energy;
+            p.tool = item::Chisel;
             return p;
         }
         case Do::Plant: {
@@ -1597,7 +1659,7 @@ void Field::step(const Walker& who, const std::vector<Order>& orders, std::vecto
     if (eating && !(job_ && job_->meal)) meals.push_back({UseKind::Cancel, eating, kEmptyHands});  // left over from a saved game
     check_supports(out);
     for (const Order& o : orders) begin(o, meals, out);
-    if (job_ && (!job_->meal || job_->order.what == Do::Drink) && length(who_.feet - job_->feet) > .6) stop("You walked away", &meals, out);
+    if (job_ && (!job_->meal || job_->order.what == Do::Drink) && length(who_.feet - job_->feet) > (job_->order.what == Do::Till || job_->order.what == Do::Weed || job_->order.what == Do::Tread ? cfg_.rules.ground.step_m : .6)) stop("You walked away", &meals, out);
 
     const Survival::State was = body_.state();
     const int32_t warm = warmth_;
@@ -1797,6 +1859,8 @@ FieldView Field::view() const {
     v.pack.mass_g += extra.mass_g, v.pack.bulk_cm3 += extra.bulk_cm3;
     v.pace = pace_;
     v.strikes = strikes_;
+    const GroundLook under = ground_look(s_.ground, who_.feet.x, who_.feet.z);
+    v.footing = 1 + under.path * cfg_.rules.ground.path_pace + under.soil * cfg_.rules.ground.soil_pace;
     if (const Log* l = shouldered()) {
         const Handling h = handle(*l);
         v.shoulder = l->id, v.pace *= h.pace, v.run = h.run, v.strain = h.effort;

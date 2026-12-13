@@ -136,6 +136,7 @@ struct FieldView {
     Load pack;                      // with timber in the pack
     uint32_t shoulder = 0;          // the log on the shoulder
     double pace = 1;                // 0..1: how much of the walking speed the load leaves
+    double footing = 1;             // the same for the ground underfoot: above 1 on a path
     bool run = true;                // false: too much in hand to run
     double strain = 0;              // 0..1 of what the arms can do
     uint64_t strikes = 0;           // strokes landed since the field was loaded

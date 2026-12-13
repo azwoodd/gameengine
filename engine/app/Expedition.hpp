@@ -212,7 +212,16 @@ private:
     void selectForecast(int mode);
     DVec3 bench{};
     int stones=0, fibre=0, cuts=0;
-    std::set<std::uint64_t> removedStumps;
+    bool stumpGone(std::uint64_t tree) const { return session->state().flushed.contains(tree); }
+    // Hoe, rake and knife on the ground. R changes what the rake does.
+    bool rakePath=false;
+    forge::play::Order groundWork{};
+    std::string groundHint;
+    bool groundStale=true;
+    DVec3 groundCentre{1e8,0,0};
+    DVec3 groundSpot() const;
+    bool groundTool() const { return selection.held==Hoe || selection.held==Rake || selection.held==Knife; }
+    void workGround(unsigned press,bool use,bool hold);
     std::map<std::uint64_t,uint32_t> stumpBodies;
     static constexpr uint64_t woodTag=0x4652000000000000ULL;
     struct Solid {

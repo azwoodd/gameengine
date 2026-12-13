@@ -174,7 +174,6 @@ void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
     view=session->view();
     status=view.body;
     refreshPack();
-    for (auto& [_,fire]:session->state().fires) nature.patches.push_back({asLocal(metres(fire.at)),.88,false});
     session->set_commit([this](const play::Change& change) {
         return store.enqueue({{"field",TripJson::binary(play::encode_change(change,frame))}});
     });
@@ -312,7 +311,7 @@ void Expedition::growTrees() {
         s.species=eco::Species::Birch;
         s.dims=eco::site_dimensions(s.key(),s.species);
         plantings.push_back(s);
-        nature.patches.push_back({asLocal(pos),.65,true});
+        groundStale=true;
     }
     // Promote on a committed tick so a replay knows the site before its first strike.
     while (matureTrees<plantings.size() && state.planted[matureTrees].growth(state.tick)>=1.) {
@@ -451,7 +450,7 @@ void Expedition::body(const Tree& tree) {
         physics.remove(it->second);
         trunks.erase(it);
     }
-    if (!stumpBodies.contains(tree.site) && !removedStumps.contains(tree.site)) {
+    if (!stumpBodies.contains(tree.site) && !stumpGone(tree.site)) {
         const float r=tree.dims.base_diameter_mm*.00045f;
         stumpBodies[tree.site]=physics.add_static(PhysicsWorld::box_shape({r,.15f,r}),local(tree.fall.pivot)-DVec3{0,.15,0},{},.7f,stumpTag);
     }
@@ -690,8 +689,8 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         in.move_y-=resist*y;
         in.sprint=false;
     } else {
-        in.move_x*=float(view.pace);
-        in.move_y*=float(view.pace);
+        in.move_x*=float(view.pace*view.footing);
+        in.move_y*=float(view.pace*view.footing);
     }
     if (!view.run) in.sprint=false;
     if (snowBody!=~0u) {
@@ -751,6 +750,21 @@ void Expedition::needs(Game& game) {
             if (r.phase==play::Phase::Struck) cutting=true;
             else if (r.phase!=play::Phase::Started) cutting=strikeNext=false;
         }
+        if (r.what==Do::Till || r.what==Do::Weed || r.what==Do::Tread || r.what==Do::Flush) {
+            if (r.phase==play::Phase::Done) {
+                impactAt=asLocal(r.at); impactTick=now;
+                impactType=r.what==Do::Till?Hoe:r.what==Do::Flush?Axe:selection.held==Knife?Knife:Rake;
+                groundStale=true;
+                if (r.what==Do::Flush) {
+                    for (auto it=stumpBodies.begin();it!=stumpBodies.end();) {
+                        if (!stumpGone(it->first)) { ++it; continue; }
+                        physics.remove(it->second);
+                        it=stumpBodies.erase(it);
+                    }
+                    notify("Stump cut flush");
+                }
+            }
+        }
         if (r.phase==play::Phase::Done) {
             if (r.what==play::Do::Place || r.what==play::Do::Remove) targetId=r.made;
             if (r.what==play::Do::Place) notify("Timber set    /    Axe or chisel to recover");
@@ -764,10 +778,7 @@ void Expedition::needs(Game& game) {
             if (r.what==play::Do::Halve || r.what==play::Do::Saw) targetId=r.made;
             markGoals(r.what,r.items,status.clock.day);
             refreshPack();
-            if (r.what==play::Do::BuildFire) {
-                const auto& fires=session->state().fires;
-                if (!fires.empty()) nature.patches.push_back({asLocal(metres(fires.rbegin()->second.at)),.88,false});
-            }
+            if (r.what==play::Do::BuildFire || r.what==play::Do::Dismantle) groundStale=true;
             if (r.what==play::Do::ComeRound) {
                 ch.place({0,terrain.ground(0,0)+.3,0},0);
                 notify("Back at the landing  /  Find warmth and water");
@@ -999,7 +1010,8 @@ void Expedition::tick(Game& game) {
         if (now%60==0 && tree.state==play::TreeState::Downed && !session->state().trees.contains(id)
             && flat(local(tree.rest.base)-feet)<40) adoptDown(tree);
     }
-    if (use && !view.job.request && usingTool() && selection.held!=Axe && selection.held!=Saw && ch.grounded()) fieldWork();
+    if (ch.grounded()) workGround(press,use,!timber && !book && !build && !selection.open && (down&play::kUse));
+    if (use && !view.job.request && selection.held==Pick && ch.grounded()) fieldWork();
     if (!build && held && ch.grounded() && now-lastSwing>=30) {
         lastSwing = now;
         ++swings;
@@ -1130,6 +1142,12 @@ TripJson Expedition::report() const {
         for (auto& [i,body]:moving) if (i==id) p=body.a;
         pieces.push_back({id,int(l.timber.shape),l.timber.length_mm,p.x,p.z});
     }
+    const auto under=groundSpot();
+    const auto here=play::ground_look(session->state().ground,under.x,under.z);
+    double bed=0,path=0,clear=0;  // square metres
+    for (const auto& [_,c]:session->state().ground) bed+=c.soil/4080.,path+=c.path/4080.,clear+=c.clear/4080.;
+    const TripJson worked={{"cells",session->state().ground.size()},{"soil_m2",bed},{"path_m2",path},{"clear_m2",clear},
+        {"aim",{here.soil,here.path,here.clear}},{"at",{under.x,under.z}}};
     double inStump=0;  // how deep any round log lies in a stump
     for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Ground && l.timber.shape==play::Shape::Round) {
         const auto a=metres(l.a),b=metres(l.b);
@@ -1154,8 +1172,8 @@ TripJson Expedition::report() const {
             {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
             {"wood",pieces},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
             {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"hand",view.rope.hand},{"pace",view.pace},{"strain",view.strain},{"energy",status.energy.value},
-            {"strikes",view.strikes},{"lashings",ties},{"effort",view.rope.effort},{"rope_at",view.rope.at},{"knot",{knotId,knotMm,joinId,joinMm}},{"marks",session->state().marks.size()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",removedStumps.size()},{"in_stump_m",inStump},
-            {"patches",nature.patches.size()},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
+            {"strikes",view.strikes},{"lashings",ties},{"effort",view.rope.effort},{"rope_at",view.rope.at},{"knot",{knotId,knotMm,joinId,joinMm}},{"marks",session->state().marks.size()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",session->state().flushed.size()},{"in_stump_m",inStump},
+            {"ground",worked},{"footing",view.footing},{"ground_hint",groundHint},{"rake_path",rakePath},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
             {"snow_depth_m",snowDepth(feet.x,feet.z)},{"snow_surface",snowBody!=~0u},
             {"snow_at_tool_m",snowDepth(impactAt.x,impactAt.z)},{"feet_m",feet.y},
             {"animals",int(fauna[0].spawned)+int(fauna[1].spawned)},{"alarm",fauna[0].alarm+fauna[1].alarm},
@@ -1211,6 +1229,15 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
                 break;
             }
         }
+    } else if (op.starts_with("ground ")) {
+        // Stand 1.3 m south of a place and look at it: "ground 6.5 -4".
+        size_t used=0;
+        const auto rest=op.substr(7);
+        const double x=std::stod(rest,&used),z=std::stod(rest.substr(used));
+        game.character().place({x,groundY(x,z+1.3)+.18,z+1.3},0);
+        game.camera_rig().set_yaw(0);
+        game.camera_rig().set_pitch(-.88f);
+        targetId=0;
     } else if (op.starts_with("wood ")) {
         // Stand beside the loose piece nearest this length and look at it: "wood 1000" or "wood 1000 end".
         size_t used=0;

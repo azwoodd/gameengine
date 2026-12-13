@@ -81,6 +81,41 @@ def exercise(out, view):
                 dict(t0=3.3,t1=3.42,action="yaw 25"),dict(t0=3.6,t1=3.72,action="camp view")],6,True)
             assert back["planted"]==result["planted"] and back["pack"]==result["pack"]
             return
+        if view=="ground":  # a bed, a path and a cleared place, a stroke at a time, and all of it on the next visit
+            actions=[(3,"ready"),(3.2,"view"),(3.4,"key f"),(4,"slot 6")]
+            clock=4.6
+            for x in (-3.2,-2.6,-2.):
+                for z in (3.,3.6,4.2):
+                    actions+=[(clock,f"ground {x} {z}"),(clock+.3,"hold"),(clock+1.9,"release")]
+                    clock=round(clock+2.4,2)
+            actions+=[(clock,"ready"),(clock+.4,"slot 7"),(clock+1,"key r"),(clock+1.4,"ground 2.4 1.5"),(clock+1.8,"hold")]
+            walk=clock+2.6      # backwards, raking as one goes
+            actions+=[(walk+9,"release"),(walk+10,"ready"),(walk+10.4,"key r"),(walk+10.8,"ground .2 4.6"),
+                      (walk+11.2,"hold"),(walk+12.6,"release"),(walk+13,"ready")]
+            route=[dict(t0=t+360,t1=t+360.12,action="camp "+a) for t,a in actions]
+            route.append(dict(t0=walk+360,t1=walk+368.6,move_y=-.16))
+            result=trial.play(root,out,"field",route,walk+374)
+            states=observations("field")
+            print("Worked",json.dumps(result["ground"]),"energy",result["energy"])
+            bed,way,bare=states[-12]["ground"],states[-6]["ground"],states[-1]["ground"]
+            assert bed["soil_m2"]>2.2 and not bed["path_m2"]        # 1.9 by 1.9 m, with soft edges
+            assert way["path_m2"]>2.5 and way["soil_m2"]==bed["soil_m2"]
+            assert bare["clear_m2"]>way["clear_m2"]+.8 and bare["path_m2"]==way["path_m2"]
+            assert bare["aim"][2]>.9 and not bare["aim"][0] and not bare["aim"][1]
+            assert 20_000<result["energy"]
+            spots=[(2.4,round(1.2+.3*i,1),1) for i in range(10)]+[(round(-3.2+.3*i,1),3.6,0) for i in range(5)]
+            trial.play(root,out,"survey",[dict(t0=364+i,t1=364.12+i,action=f"camp {a}") for i,a in
+                enumerate(a for x,z,_ in spots for a in (f"ground {x} {z}","ready"))],366+2*len(spots))
+            seen=[s["ground"] for s in observations("survey")][1::2]
+            print("Along the path and across the bed",[(g["at"],g["aim"]) for g in seen])
+            assert min(g["aim"][kind] for g,(_,_,kind) in zip(seen,spots))>.5     # no break anywhere
+            views=dict(bed=("ground -2.6 3.6",),way=("ground 2.4 2.6",),edge=("ground .2 4.2",))
+            for name,(at,) in views.items():
+                back=trial.play(root,out,name,[dict(t0=3,t1=3.12,action="camp ready"),dict(t0=3.3,t1=3.42,action="camp view"),
+                    dict(t0=3.6,t1=3.72,action="camp "+at)],6,True)
+                assert back["ground"]["cells"]==result["ground"]["cells"] and back["ground"]["soil_m2"]==result["ground"]["soil_m2"]
+                assert back["field_hash"]==result["field_hash"] or back["energy"]!=result["energy"]
+            return
         if view in ("work","build","beam","hands","split","lash"):
             actions=steps[:8]   # felled, the tree on the ground
             clock=13.2
@@ -279,6 +314,6 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground"])
     a=p.parse_args()
     exercise(a.out,a.view)

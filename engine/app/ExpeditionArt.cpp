@@ -318,6 +318,11 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
 }
 
 void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
+    if (groundStale || std::hypot(feet.x-groundCentre.x,feet.z-groundCentre.z)>6) {
+        groundCentre=feet;
+        groundStale=false;
+        nature.show_ground(r,session->state(),feet);
+    }
     if (snowBody!=~0u && nature.terrain) {
         if (!snowMesh) {
             snowMesh=r.create_mesh(snowData,"Local snow",true);
@@ -589,10 +594,6 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
         for (float y:{.48f,.84f,1.04f}) timber({0,y,.015f},{.94f,.072f,.04f},Beam);
         for (int i=0;i<8;++i) timber({(i-3.5f)*.204f,.78f,.108f},{.04f,.018f,.113f},Boot);
     }
-    for (auto& patch:nature.patches) if (patch.soil) {
-        auto q=Vec3(patch.center-cam.position);
-        for (int i=-2;i<=2;++i) draw(ball,Dark,Mat4::translation(q+Vec3{i*.24f,0,0}),{.15f,.072f,.56f});
-    }
     namespace wood=forge::play;
     auto here=[&](forge::DVec3 p) {return Vec3(DVec3{p.x,p.y,p.z}-cam.position);};
     auto moving=session->moving();
@@ -781,7 +782,7 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     }
     for (const auto& [id,tree] : sim.records()) {
         using S=forge::play::TreeState;
-        if (tree.state==S::Standing || removedStumps.contains(id)) continue;
+        if (tree.state==S::Standing || stumpGone(id)) continue;
         Vec3 p(local(tree.fall.pivot)-cam.position);
         if (dot(p,p)>180*180) continue;
         const float radius = tree.dims.base_diameter_mm*.0005f;

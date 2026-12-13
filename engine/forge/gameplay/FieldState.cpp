@@ -42,6 +42,10 @@ const char* do_name(Do d) {
         case Do::Strike: return "Cut";
         case Do::Lash: return "Lash together";
         case Do::Unlash: return "Undo the lashing";
+        case Do::Till: return "Turn the soil";
+        case Do::Weed: return "Clear the weeds";
+        case Do::Tread: return "Make a path";
+        case Do::Flush: return "Cut the stump flush";
         case Do::Rest: return "Rest";
         case Do::ComeRound: return "Come round";
         case Do::Tie: return "Tie the rope on";
@@ -137,12 +141,20 @@ int allowed(Do d) {
         case Do::Lash: return kPack;
         case Do::Unlash: return kPack | kPiles;
         case Do::Strike:
+        case Do::Till:
+        case Do::Weed:
+        case Do::Tread:
+        case Do::Flush:
         case Do::Drink:
         case Do::Rest:
         case Do::ComeRound:
         case Do::Save: return 0;
         default: return -1;
     }
+}
+bool on_ground_kind(Do d, Ground& kind) {
+    kind = d == Do::Till ? Ground::Till : d == Do::Tread ? Ground::Tread : Ground::Weed;
+    return d == Do::Till || d == Do::Tread || d == Do::Weed;
 }
 // Changes with no request number. A tree is taken over once by its key, and may land while a job is running.
 bool unordered(Do d) { return d == Do::Adopt || d == Do::Moved || d == Do::Collapse || d == Do::Freed || d == Do::Save; }
@@ -172,6 +184,9 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     if (c.what!=Do::Plant && c.plant_at!=Spot{}) return bad("unexpected planting");
     if (c.what != Do::Strike && c.mark != Mark{}) return bad("unexpected stroke");
     if (c.what != Do::Lash && c.what != Do::Unlash && c.lashing != Lashing{}) return bad("unexpected lashing");
+    Ground kind;
+    if (!on_ground_kind(c.what, kind) && (c.ground_at != Spot{} || !c.ground.empty())) return bad("unexpected groundwork");
+    if (c.what != Do::Flush && c.stump) return bad("unexpected stump");
     if (unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
     if (c.tick < s.tick || c.body.tick != c.tick || c.body.elapsed < s.body.elapsed) return bad("time runs backwards");
     if (c.warmth < 0 || c.warmth > kFullWarmth || c.wood_waste < 0 || c.wood_in < 0) return bad("an amount is outside its bounds");
@@ -347,6 +362,29 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
                 if (flat_length(metres(sapling.at)-metres(c.plant_at))<kTreeSpacing) return bad("trees too close");
             expect[item::Stick]=-1;
             break;
+        case Do::Till:
+        case Do::Weed:
+        case Do::Tread: {
+            if (c.what == Do::Till ? !count_of(s.pack, item::Hoe) : !count_of(s.pack, item::Rake) && (c.what == Do::Tread || !count_of(s.pack, item::Knife)))
+                return bad("there is no tool for it");
+            const GroundAt mid = ground_at(c.ground_at.x * .001, c.ground_at.z * .001);
+            if (ground_centre(mid, c.ground_at.y * .001) != c.ground_at) return bad("it is not on the grid");
+            if (c.ground.empty()) return bad("it changes nothing");
+            size_t fresh_cells = 0;
+            for (size_t i = 0; i < c.ground.size(); ++i) {
+                const GroundMark& g = c.ground[i];
+                if (std::abs(g.dx) > kStrokeCells || std::abs(g.dz) > kStrokeCells) return bad("it reaches too far");
+                if (i && std::pair(c.ground[i - 1].dz, c.ground[i - 1].dx) >= std::pair(g.dz, g.dx)) return bad("its cells are out of order");
+                const auto it = s.ground.find({mid.x + g.dx, mid.z + g.dz});
+                fresh_cells += it == s.ground.end();
+                if (!ground_follows(kind, it == s.ground.end() ? GroundCell{} : it->second, g.now)) return bad("the ground cannot become that");
+            }
+            if (s.ground.size() + fresh_cells > kMaxGround) return bad("too much ground is worked");
+            break;
+        }
+        case Do::Flush:
+            if (!c.stump || !count_of(s.pack, item::Chisel) || s.flushed.contains(c.stump)) return bad("there is no such stump");
+            break;
         case Do::Strike: {
             const Mark& m = c.mark;
             auto it = s.logs.find(m.log);
@@ -517,6 +555,11 @@ void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
     if (c.what == Do::Strike) s.marks.push_back(c.mark);
     if (c.what == Do::Lash) s.lashings[c.lashing.id] = c.lashing, s.next_id = std::max(s.next_id, c.lashing.id + 1);
     if (c.what == Do::Unlash) s.lashings.erase(c.lashing.id);
+    if (!c.ground.empty()) {
+        const GroundAt mid = ground_at(c.ground_at.x * .001, c.ground_at.z * .001);
+        for (const GroundMark& g : c.ground) s.ground[{mid.x + g.dx, mid.z + g.dz}] = g.now;
+    }
+    if (c.stump) s.flushed.insert(c.stump);
     for (uint32_t id : c.members_gone) s.members.erase(id);
     for (const Log& l : c.logs) s.logs[l.id] = l, s.next_id = std::max(s.next_id, l.id + 1);
     for (const Member& m : c.members) s.members[m.id] = m;
@@ -619,6 +662,8 @@ template <class A> void put(A& a, Timber& v) { all(a, v.id, v.shape, v.tree, v.l
 template <class A> void put(A& a, Log& v) { all(a, v.id, v.timber, v.where, v.a, v.b, v.branches_cm3, v.crown_mm, v.holder, v.held_mm); }
 template <class A> void put(A& a, Mark& v) { all(a, v.log, v.cut, v.at, v.done); }
 template <class A> void put(A& a, Lashing& v) { all(a, v.id, v.a, v.b, v.at_a, v.at_b, v.length_mm, v.cord); }
+template <class A> void put(A& a, GroundCell& v) { all(a, v.soil, v.path, v.clear); }
+template <class A> void put(A& a, GroundMark& v) { all(a, v.dx, v.dz, v.now); }
 template <class A> void put(A& a, Member& v) { all(a, v.id, v.timber, v.a, v.b, v.cord); }
 template <class A> void put(A& a, Pile& v) {
     all(a, v.id, v.at);
@@ -645,6 +690,8 @@ template <class A> void put(A& a, Change& c) {
     if (c.what==Do::Plant) put(a,c.plant_at);
     if (c.what==Do::Strike) put(a,c.mark);
     if (c.what==Do::Lash || c.what==Do::Unlash) put(a,c.lashing);
+    if (c.what==Do::Till || c.what==Do::Weed || c.what==Do::Tread) all(a,c.ground_at,c.ground);
+    if (c.what==Do::Flush) put(a,c.stump);
 }
 
 }  // namespace
@@ -680,6 +727,8 @@ uint64_t state_hash(const FieldState& s) {
     for (const auto& p:s.planted) add(p.at),add(p.planted);
     for (const Mark& m : s.marks) add(m);
     for (const auto& [k, l] : s.lashings) add(l);
+    for (const auto& [k, g] : s.ground) add(k.x), add(k.z), add(g);
+    for (uint64_t t : s.flushed) add(t);
     for (uint64_t t : s.trees) add(t);
     for (ItemId i : s.issued) add(i);
     for (int64_t v : {s.wood_in, s.wood_waste, s.wood_split, s.tick, s.changes, (int64_t)s.warmth, (int64_t)s.next_id, (int64_t)s.last_request}) add(v);

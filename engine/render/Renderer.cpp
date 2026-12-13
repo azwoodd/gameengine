@@ -190,6 +190,7 @@ struct Renderer::Impl {
     RefCntAutoPtr<IPipelineState> pso_window;   // V1.5 native interior-mapped Window material (opaque)
     RefCntAutoPtr<IShaderResourceBinding> srb_shadow, srb_sky, srb_lines;
     RefCntAutoPtr<IBuffer> cb_frame, cb_shadow, cb_sky, cb_ui;
+    RefCntAutoPtr<ITexture> ground_map;  // worked ground, see set_ground_map
     RefCntAutoPtr<IBuffer> instances, line_vb, ui_vb, ui_ib;
     Uint64 ui_vb_size = 0, ui_ib_size = 0;
     RefCntAutoPtr<ITexture> shadow_map;
@@ -446,7 +447,7 @@ bool Renderer::Impl::create_pipelines() {
         return b;
     };
     cb_frame = dyn_cb("cbFrame", sizeof(FrameCB));
-    cb_shadow = dyn_cb("cbShadowPass", 64);
+    cb_shadow = dyn_cb("cbShadowPass", 80);
     cb_sky = dyn_cb("cbSky", 64);
     cb_ao = dyn_cb("cbAO", 176);
     cb_ui = dyn_cb("cbUI", 64);
@@ -524,6 +525,28 @@ bool Renderer::Impl::create_pipelines() {
     linear_clamp.MinFilter = linear_clamp.MagFilter = linear_clamp.MipFilter = FILTER_TYPE_LINEAR;
     linear_clamp.AddressU = linear_clamp.AddressV = linear_clamp.AddressW = TEXTURE_ADDRESS_CLAMP;
 
+    {
+        TextureDesc td;
+        td.Name = "worked ground";
+        td.Type = RESOURCE_DIM_TEX_2D;
+        td.Width = td.Height = Renderer::kGroundMap;
+        td.MipLevels = 1;
+        td.Format = TEX_FORMAT_RGBA8_UNORM;
+        td.Usage = USAGE_DEFAULT;
+        td.BindFlags = BIND_SHADER_RESOURCE;
+        std::vector<std::uint32_t> none(std::size_t(td.Width) * td.Height, 0xff000000u);  // alpha 1: there is no map
+        TextureSubResData sub{none.data(), Uint64(4) * td.Width};
+        TextureData data{&sub, 1};
+        device->CreateTexture(td, &data, &ground_map);
+        if (!ground_map) return false;
+        StateTransitionDesc ready{ground_map, RESOURCE_STATE_UNKNOWN, RESOURCE_STATE_SHADER_RESOURCE, STATE_TRANSITION_FLAG_UPDATE_STATE};
+        ctx->TransitionResourceStates(1, &ready);
+    }
+    auto bind_ground = [&](IPipelineState* p) {
+        for (auto stage : {SHADER_TYPE_VERTEX, SHADER_TYPE_PIXEL})
+            if (auto* v = p->GetStaticVariableByName(stage, "g_GroundMap")) v->Set(ground_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
+    };
+
     auto base_pipeline = [&](GraphicsPipelineStateCreateInfo& ci, const char* name) {
         ci.PSODesc.Name = name;
         ci.PSODesc.PipelineType = PIPELINE_TYPE_GRAPHICS;
@@ -576,6 +599,7 @@ bool Renderer::Impl::create_pipelines() {
         device->CreateGraphicsPipelineState(ci, &pso[p]);
         if (!pso[p]) return false;
         pso[p]->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
+        bind_ground(pso[p]);
         pso[p]->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
         pso[p]->GetStaticVariableByName(SHADER_TYPE_PIXEL, "g_Shadow")->Set(shadow_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
     }
@@ -596,6 +620,7 @@ bool Renderer::Impl::create_pipelines() {
         device->CreateGraphicsPipelineState(ci, &pso_window);
         if (pso_window) {
             pso_window->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
+            bind_ground(pso_window);
             pso_window->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
             if (auto* v = pso_window->GetStaticVariableByName(SHADER_TYPE_PIXEL, "g_Shadow"))
                 v->Set(shadow_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
@@ -605,8 +630,10 @@ bool Renderer::Impl::create_pipelines() {
     // V1.3 layered terrain: the opaque mesh pipeline with the TERRAIN pixel shader (splat + 4 world-tiled layers).
     if (ps_terrain) {
         std::vector<ShaderResourceVariableDesc> tvars(mesh_vars, mesh_vars + 4);
-        // g_Base holds the splat (clamped, mip 0); the terrain shader never reads g_Normal/g_ORM, so no samplers for them.
-        std::vector<ImmutableSamplerDesc> tsamp{{SHADER_TYPE_PIXEL, "g_Base", linear_clamp}, {SHADER_TYPE_PIXEL, "g_Shadow", cmp}};
+        // g_Base holds the splat (clamped, mip 0); g_Normal and g_ORM are never read, so they have no samplers.
+        SamplerDesc linear_wrap = linear_clamp;  // the map of worked ground repeats
+        linear_wrap.AddressU = linear_wrap.AddressV = linear_wrap.AddressW = TEXTURE_ADDRESS_WRAP;
+        std::vector<ImmutableSamplerDesc> tsamp{{SHADER_TYPE_PIXEL, "g_Base", linear_clamp}, {SHADER_TYPE_PIXEL, "g_GroundMap", linear_wrap}, {SHADER_TYPE_PIXEL, "g_Shadow", cmp}};
         for (const char* n : kTerrainLayerVars) {
             tvars.push_back({SHADER_TYPE_PIXEL, n, SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE});
             tsamp.push_back({SHADER_TYPE_PIXEL, n, aniso});
@@ -625,6 +652,7 @@ bool Renderer::Impl::create_pipelines() {
         device->CreateGraphicsPipelineState(ci, &pso_terrain);
         if (pso_terrain) {
             pso_terrain->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
+            bind_ground(pso_terrain);
             pso_terrain->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
             pso_terrain->GetStaticVariableByName(SHADER_TYPE_PIXEL, "g_Shadow")->Set(shadow_map->GetDefaultView(TEXTURE_VIEW_SHADER_RESOURCE));
         } else {
@@ -652,6 +680,7 @@ bool Renderer::Impl::create_pipelines() {
         device->CreateGraphicsPipelineState(ci, &pso_water);
         if (!pso_water) return false;
         pso_water->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
+        bind_ground(pso_water);
         pso_water->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
     }
     // Shadow depth pipelines (standard Z, slope-scaled bias).
@@ -684,6 +713,7 @@ bool Renderer::Impl::create_pipelines() {
         device->CreateGraphicsPipelineState(ci, &target);
         if (!target) return false;
         target->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbShadowPass")->Set(cb_shadow);
+        bind_ground(target);
     }
     pso_shadow->CreateShaderResourceBinding(&srb_shadow, true);
     // Sky.
@@ -1132,6 +1162,15 @@ void Renderer::update_terrain_textures(GpuMaterial& m, std::shared_ptr<GpuTextur
     m.extra.assign(layers.begin(), layers.end());
 }
 
+void Renderer::set_ground_map(const std::uint8_t* rgba) {
+    Box whole{0, kGroundMap, 0, kGroundMap};
+    TextureSubResData data{rgba, Uint64(4) * kGroundMap};
+    d_->ctx->UpdateTexture(d_->ground_map, 0, 0, whole, data, RESOURCE_STATE_TRANSITION_MODE_TRANSITION, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
+    // It is a static resource of the pipelines, which do not transition it themselves.
+    StateTransitionDesc ready{d_->ground_map, RESOURCE_STATE_UNKNOWN, RESOURCE_STATE_SHADER_RESOURCE, STATE_TRANSITION_FLAG_UPDATE_STATE};
+    d_->ctx->TransitionResourceStates(1, &ready);
+}
+
 std::shared_ptr<GpuMaterial> Renderer::create_water_material(const float rgba[4]) {
     auto out = std::make_shared<GpuMaterial>();
     out->impl = std::make_unique<GpuMaterialImpl>();
@@ -1288,6 +1327,7 @@ void Renderer::Impl::shadow_pass() {
         {
             MapHelper<float> m(ctx, cb_shadow, MAP_WRITE, MAP_FLAG_DISCARD);
             store(m, cascade_vp[c]);
+            m[16] = float(camera->position.x), m[17] = float(camera->position.y), m[18] = float(camera->position.z), m[19] = 0;
         }
         Viewport vp;
         vp.TopLeftX = float(c * settings.shadow_resolution);

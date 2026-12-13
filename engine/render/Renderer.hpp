@@ -174,6 +174,10 @@ public:
     // pipeline it falls back to an ordinary material of the first layer.
     std::shared_ptr<GpuMaterial> create_terrain_material(const MaterialDef& def, const std::vector<const MaterialDef*>& layers);
     // layers: base, normal, orm of layer 0..3 (nullptr = flat default)
+    // Worked ground of an expedition: R soil, G path, B cleared, A 0. 25 cm texels, repeating every 128 m.
+    // The terrain is shaded by it and groundcover does not stand on it. Call before the scene is drawn.
+    static constexpr std::uint32_t kGroundMap = 512;
+    void set_ground_map(const std::uint8_t* rgba);
     void update_terrain_textures(GpuMaterial& m, std::shared_ptr<GpuTexture> splat,
                                  const std::array<std::shared_ptr<GpuTexture>, 12>& layers);
 

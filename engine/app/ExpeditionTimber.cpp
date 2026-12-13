@@ -245,7 +245,7 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
         timberHint=format("Carrying %.0f kg%s    E   Put down    B   Build",log_g(s.logs.at(view.shoulder),r)*.001,view.strain>.7?"  (heavy)":"");
         return true;
     }
-    if (member) {
+    if (member && !groundTool()) {
         press&=~kInteract;
         Order remove{Do::Remove};
         remove.target=focus->id;
@@ -283,6 +283,7 @@ bool Expedition::timberKeys(unsigned& press,unsigned down,Game& game) {
         if (primary || interact || (secondary && plank)) orders.push_back(tie);
         return true;
     }
+    if (groundTool() && !interact) return false;  // hoe and rake work on the ground beside it
     if (const auto load=session->lashed_to(id);load.size()>1) {
         double all=0;
         for (auto piece:load) all+=log_g(s.logs.at(piece),r)*.001;

@@ -590,8 +590,7 @@ void Expedition::hud() const {
             const auto* site=sim.site(hungNear);
             auto p=site?local(site->anchor.ecef):feet;
             prompt=format("Lodged tree    /    Supporting trunk at %03d degrees",int(play::bearing_to(feet.x,feet.z,p.x,p.z))%360);
-        } else if (slot.id==Hoe) prompt="LMB   Turn earth    /    C   Plant birch (1 stick)";
-        else if (slot.id==Rake && snow.cover>0) prompt="LMB   Clear snow";
+        } else if (!groundHint.empty()) {prompt=groundHint;art=0;}
         else if (nearKit && !aim) { art=9; prompt="F   Take all tools    /    G   Take or return one"; }
         else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
         else if (slot.id==Hammer) prompt="B   Build with nearby or carried timber";
@@ -618,7 +617,7 @@ void Expedition::hud() const {
         } else if (build) label(X,H-160,format("%s    /    %03d degrees    /    R   Post or beam    C or scroll   Rotate",horizontal?"Beam":"Post",(360-turn*15)%360),16,gold);
         else if (focus && focus->kind==play::TargetKind::Log && selection.held==play::item::Rope)
             label(X,H-160,"LMB   Tie, then walk to haul     Look at a second piece, C   Lash them together     X   Next",16,gold);
-        else if (focus && focus->kind==play::TargetKind::Log && !view.job.request) {
+        else if (focus && focus->kind==play::TargetKind::Log && !view.job.request && groundHint.empty()) {
             const bool saw=selection.held==Saw,edge=selection.held==Axe || selection.held==play::item::StoneAxe;
             label(X,H-160,saw && cutMode==CutMode::Across?"C   Next size     R   Change cut     E   Carry, drag or pack     X   Next":
                 saw || edge?"R   Change cut     E   Carry, drag or pack     9   Rope     X   Next":

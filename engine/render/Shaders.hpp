@@ -121,6 +121,19 @@ float3 LandscapeFog(float3 color, float3 wpos)
 // Same root-anchored bend in the colour and shadow passes. The instance carries
 // the two horizontal displacements. Existing meshes have no displacement.
 inline constexpr const char* kWind = R"(
+Texture2D g_GroundMap;  // worked ground, see Renderer::set_ground_map
+// No grass on worked ground: a blade whose foot is on it shrinks into its root. Groundcover meshes keep the
+// foot of every blade (object x, z) in the tangent. `cam` is the camera in world metres.
+float3 Rooted(float3 w, float4 tangent, float4 r0, float4 r1, float4 r2, float4 extra, float3 cam)
+{
+    if (extra.w > -2.9 || dot(w.xz, w.xz) > 3400.0) return w;
+    float4 f = float4(tangent.x, 0.0, tangent.y, 1.0);
+    float3 foot = float3(dot(r0, f), dot(r1, f), dot(r2, f));
+    float2 ragged = frac(sin(tangent.xy * float2(91.7, 47.3)) * 437.5) * 0.26 - 0.13;  // no straight edges
+    int2 cell = int2(floor((foot.xz + cam.xz + ragged) * 4.0)) & 511;
+    float4 worked = g_GroundMap.Load(int3(cell, 0));
+    return lerp(w, foot - float3(0, .05, 0), smoothstep(.16, .55, worked.b * (1.0 - worked.a)));
+}
 float3 WindOffset(float3 pos, float4 extra)
 {
     float3 offset = float3(0, 0, 0);
@@ -157,11 +170,13 @@ void main(in VSIn i, out PSIn o)
 {
     float4 p = float4(i.Pos, 1.0);
     float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p)) + WindOffset(i.Pos, i.Extra);
+    w = Rooted(w, i.Tan, i.R0, i.R1, i.R2, i.Extra, g_CameraPos.xyz);
     float3 n = float3(dot(i.R0.xyz, i.Nrm), dot(i.R1.xyz, i.Nrm), dot(i.R2.xyz, i.Nrm));
     float3 t = float3(dot(i.R0.xyz, i.Tan.xyz), dot(i.R1.xyz, i.Tan.xyz), dot(i.R2.xyz, i.Tan.xyz));
     o.Pos = mul(float4(w, 1.0), g_ViewProj);
     o.WPos = w;
     o.Nrm = normalize(n);
+    if (i.Extra.w < -2.5) t = cross(abs(n.z) > .9 ? float3(0,1,0) : float3(0,0,1), n);  // the tangent holds the foot
     o.Tan = float4(normalize(t), i.Tan.w);
     o.UV = i.UV;
     o.Extra = i.Extra.w < -1.5 ? float4(0,0,0,i.Extra.w) : i.Extra;
@@ -201,6 +216,8 @@ SamplerState g_Base_sampler;
 SamplerState g_Normal_sampler;
 SamplerState g_ORM_sampler;
 #if TERRAIN
+Texture2D g_GroundMap;
+SamplerState g_GroundMap_sampler;
 // g_Base/g_Normal/g_ORM hold the splat weights (g_Base) - see Shade(); the layers below tile in world metres.
 Texture2D g_L0Base; Texture2D g_L0Normal; Texture2D g_L0ORM;
 Texture2D g_L1Base; Texture2D g_L1Normal; Texture2D g_L1ORM;
@@ -421,6 +438,37 @@ float4 Shade(PSIn i, bool frontFace)
         float bank = saturate(sw.b);
         base.rgb *= lerp(float3(1.04,.83,.91),float3(.54,.51,.46),bank);
         rough = lerp(rough,.38,bank);
+        // Ground worked by hand. An alpha of 1 means there is no map.
+        float4 worked = g_GroundMap.SampleLevel(g_GroundMap_sampler, wuv/128., 0);
+        worked.rgb *= (1.-worked.a) * saturate((58.-length(i.WPos.xz))/10.);
+        if (max(worked.r,max(worked.g,worked.b)) > .004) {
+            float grain = VarNoise(wuv*9.,611u), crumb = VarNoise(wuv*31.,97u), broad = VarNoise(wuv*1.7,211u);
+            // The material's own detail goes on through the edge, so no outline shows.
+            float ragged = .34*(grain-.5)+.22*(crumb-.5);
+            float soil = smoothstep(.22,.74,worked.r+ragged*step(.004,worked.r));
+            float path = smoothstep(.20,.80,worked.g+ragged*step(.004,worked.g));
+            float bare = smoothstep(.30,.95,worked.b+1.3*ragged*step(.004,worked.b))*(1.-max(soil,path));
+            float detail = dot(albedoSum,float3(.3,.5,.2));
+            detail = .72+.56*saturate(detail/(detail+.09));
+            float3 earth = float3(.205,.140,.086)*detail;                    // dry loam, in linear light
+            // Raked: some of the earth shows between what is left of the cover.
+            base.rgb = lerp(base.rgb,lerp(base.rgb*.86,earth,.42+.3*(broad-.5)),bare);
+            // Trodden: earth in grass, pressed litter in a wood, smooth sand and mud at the shore, dusty stone.
+            float3 trodden = earth*(1.10+.16*(broad-.5));
+            trodden = lerp(trodden,lerp(base.rgb*.80,earth*.84,.55),saturate(w.y*1.3));
+            trodden = lerp(trodden,lerp(base.rgb,earth*1.15,.34),saturate(w.z*1.2));
+            trodden = lerp(trodden,base.rgb*(1.06+.10*(broad-.5)),saturate(w.w*1.3));
+            base.rgb = lerp(base.rgb,trodden,path);
+            rough = lerp(rough,lerp(.86,.62,saturate(w.w)),path);
+            nxySum *= 1.-.62*path;
+            // Turned: moist clods in loose rows.
+            float lift = .55*grain+.25*crumb+.20*(.5+.5*sin(wuv.y*18.5+3.*VarNoise(wuv*.8,57u)));
+            base.rgb = lerp(base.rgb,earth*(.50+.52*lift),soil);
+            rough = lerp(rough,.94,soil);
+            float2 clod = float2(VarNoise(wuv*9.+float2(.35,0),611u)-grain,grain-VarNoise(wuv*9.+float2(0,.35),611u));
+            nxySum = lerp(nxySum,clod*1.15+nxySum*.5,soil);
+            ao *= lerp(1.,.66+.34*lift,soil);
+        }
         if (g_Snow.x > .001) {
             float drift = VarNoise(wuv*.69,313u);
             float dust = VarNoise(wuv*23.,821u);
@@ -847,6 +895,7 @@ inline constexpr const char* kShadowVS = R"(
 cbuffer cbShadowPass
 {
     float4x4 g_LightViewProj;
+    float4   g_ShadowCamera;  // xyz camera position in metres
 };
 struct VSIn
 {
@@ -868,6 +917,7 @@ void main(in VSIn i, out PSIn o)
 {
     float4 p = float4(i.Pos, 1.0);
     float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p)) + WindOffset(i.Pos, i.Extra);
+    w = Rooted(w, i.Tan, i.R0, i.R1, i.R2, i.Extra, g_ShadowCamera.xyz);
     o.Pos = mul(float4(w, 1.0), g_LightViewProj);
     o.UV = i.UV;
 }

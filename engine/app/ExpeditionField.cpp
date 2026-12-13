@@ -347,63 +347,93 @@ void Expedition::drawField(Renderer& r,const Camera& cam,Game& game,float alpha)
 } // namespace bm
 
 namespace bm {
+namespace play = forge::play;
+
+// Where the hoe or rake comes down: the ground in view, as far as the arms reach. Seen from behind, straight ahead.
+DVec3 Expedition::groundSpot() const {
+    auto way=DVec3(Quat::yaw(facing).rotate({0,0,-1}));
+    double far=1.28;
+    if (firstPerson && gaze.y<-.05f && std::hypot(gaze.x,gaze.z)>.01f) {
+        const double down=(eye.y-feet.y)/-gaze.y;
+        const DVec3 hit{eye.x+gaze.x*down-feet.x,0,eye.z+gaze.z*down-feet.z};
+        const double ahead=std::hypot(hit.x,hit.z);
+        if (ahead>.2 && dot(hit,way)>0) way=hit*(1/ahead),far=std::clamp(ahead,.7,1.9);
+    }
+    auto p=feet+way*far;
+    p.y=groundY(p.x,p.z);
+    return p;
+}
+
+void Expedition::workGround(unsigned press,bool use,bool hold) {
+    using play::Do;
+    const auto tool=selection.held;
+    groundHint.clear();
+    if (tool==Chisel) {
+        if (!use || view.job.request) return;
+        double best=1.5;
+        play::Order flush{Do::Flush};
+        for (const auto& k:terrain.stumps(feet.x,feet.z,3)) if (sim.state_of(k.key)!=play::TreeState::Falling)
+            if (const double gap=length(groundSpot()-DVec3{k.foot.x,k.foot.y,k.foot.z});gap<best) best=gap,flush.target=k.key;
+        if (flush.target) orders.push_back(flush);
+        else notify("Face a stump or frame joint");
+        return;
+    }
+    if (!groundTool()) return;
+    if (tool==Rake && (press&play::kRotate)) {
+        rakePath=!rakePath;
+        messageUntil=0;
+    }
+    const auto at=groundSpot();
+    const bool snowy=snowDepth(at.x,at.z)>.02;
+    groundHint=tool==Hoe?"LMB   Turn the soil    /    C   Plant birch (1 stick)":tool==Knife?"LMB   Cut the weeds":
+        snowy?"LMB   Clear snow":rakePath?"LMB   Make a path    /    R   Clear weeds":"LMB   Clear weeds    /    R   Make a path";
+    if (view.job.request || (!use && !hold)) return;
+    if (snowy) {
+        if (tool!=Rake) { if (use) notify("Rake the snow away first"); return; }
+        if (!use && now-impactTick<36) return;
+        auto p=at;
+        p.y=floorAt(p,p.y);
+        impactAt=p; impactTick=now; impactType=Rake;
+        markSnow(p,facing,true);
+        return;
+    }
+    if (tool==Hoe && (std::hypot(at.x-bench.x,at.z-bench.z)<1.1 || std::hypot(at.x,at.z)<1.5)) {
+        if (use) notify("Leave the landing and the rack clear");
+        return;
+    }
+    groundWork=play::Order{tool==Hoe?Do::Till:tool==Rake && rakePath?Do::Tread:Do::Weed};
+    groundWork.item=tool;
+    groundWork.at={at.x,at.y,at.z};
+    const auto look=Quat::yaw(facing).rotate({0,0,-1});
+    groundWork.dir={look.x,0,look.z};
+    // Held down, it goes on as soon as there is something left to do in view.
+    if (use || session->preview(groundWork).ok()) orders.push_back(groundWork),lastWork=now;
+}
+
+// The pick, one blow at a time.
 void Expedition::fieldWork() {
     auto reach=DVec3(Quat::yaw(facing).rotate({0,0,-1.28f}));
     auto target=feet+reach;
-    auto tool=selection.held;
-    if (tool==Chisel) {
-        for (const auto& [key,tree]:sim.records()) {
-            if ((tree.state!=forge::play::TreeState::Cleared && !session->state().trees.contains(key)) || removedStumps.contains(key)) continue;
-            if (length(target-local(tree.fall.pivot))<1.26) {
-                removedStumps.insert(key);
-                if (auto it=stumpBodies.find(key);it!=stumpBodies.end()) {
-                    physics.remove(it->second);
-                    stumpBodies.erase(it);
-                }
-                return notify("Stump cut flush");
-            }
+    std::vector<Rock>* group=nullptr;
+    size_t index=0;
+    double best=1.25;
+    for (auto& [_,cluster]:clusters) for (size_t j=0;j<cluster.rocks.size();++j) {
+        auto& rock=cluster.rocks[j];
+        double dist=length(rock.p-target)-rock.scale*.58;
+        if (rock.body!=~0u && dist<best && dot(rock.p-feet,reach)>0) {
+            group=&cluster.rocks; index=j; best=dist;
         }
-        notify("Face a stump or frame joint");
-    } else if (tool==Pick) {
-        std::vector<Rock>* group=nullptr;
-        size_t index=0;
-        double best=1.25;
-        for (auto& [_,cluster]:clusters) for (size_t j=0;j<cluster.rocks.size();++j) {
-            auto& rock=cluster.rocks[j];
-            double dist=length(rock.p-target)-rock.scale*.58;
-            if (rock.body!=~0u && dist<best && dot(rock.p-feet,reach)>0) {
-                group=&cluster.rocks; index=j; best=dist;
-            }
-        }
-        if (!group) return notify("Face a nearby boulder");
-        auto& rock=(*group)[index];
-        impactAt=rock.p+DVec3{0,.39,0}; impactTick=now; impactType=Pick;
-        if (++rock.strikes<4) return notify(format("Breaking stone    /    %d of 4",rock.strikes));
-        if (nature.quarried.size()>=96) return notify("Stone trial limit reached");
-        nature.quarried.push_back(rock.p);
-        physics.remove(rock.body);
-        group->erase(group->begin()+index);
-        session->support_changed();
-        ++stones;
-        notify("Stone recovered");
-    } else {
-        if (nature.field(target.x,target.z)[3]>35) return notify("Find dry ground");
-        target.y=floorAt(target,groundY(target.x,target.z));
-        if (std::abs(target.y-feet.y)>.76) return notify("Move closer");
-        impactAt=target; impactTick=now; impactType=tool;
-        if (tool==Rake && snow.cover>0) {
-            markSnow(target,facing,true);
-            return notify("Snow cleared");
-        }
-        for (auto& patch:nature.patches) {
-            if (length(target-patch.center)>.68) continue;
-            if (tool==Hoe && !patch.soil) { patch.soil=true; return notify("Soil turned"); }
-            return notify("Already cleared");
-        }
-        if (nature.patches.size()>=64) return notify("Clearing trial limit reached");
-        nature.patches.push_back({target,tool==Rake?1.37:.81,tool==Hoe});
-        if (tool==Knife) { ++cuts; notify("Brush trimmed"); }
-        else notify(tool==Hoe?"Soil turned":"Ground raked");
     }
+    if (!group) return notify("Face a nearby boulder");
+    auto& rock=(*group)[index];
+    impactAt=rock.p+DVec3{0,.39,0}; impactTick=now; impactType=Pick;
+    if (++rock.strikes<4) return notify(format("Breaking stone    /    %d of 4",rock.strikes));
+    if (nature.quarried.size()>=96) return notify("Stone trial limit reached");
+    nature.quarried.push_back(rock.p);
+    physics.remove(rock.body);
+    group->erase(group->begin()+index);
+    session->support_changed();
+    ++stones;
+    notify("Stone recovered");
 }
 } // namespace bm

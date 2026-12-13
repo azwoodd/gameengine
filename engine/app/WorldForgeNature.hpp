@@ -2,6 +2,7 @@
 
 #include "render/Renderer.hpp"
 #include "world/Revision.hpp"
+#include "forge/gameplay/FieldState.hpp"
 #include "forge/gameplay/TreeInteraction.hpp"
 
 namespace bm {
@@ -29,8 +30,9 @@ public:
     const std::uint8_t* field(double x, double z) const;
     const forge::play::TreeSim* sim = nullptr;
     float windTime=0, windStrength=0;
-    struct Patch { DVec3 center; double radius; bool soil; };
-    std::vector<Patch> patches;
+    // Worked ground within 60 m of `centre`, for the terrain and the plants. Fire rings and cuttings keep a
+    // place clear as well.
+    void show_ground(Renderer& r, const forge::play::FieldState& field, DVec3 centre);
     std::vector<DVec3> quarried;
     std::shared_ptr<GpuTexture> timber;
     void scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const;
@@ -49,6 +51,7 @@ private:
     std::shared_ptr<GpuMaterial> water_;
     std::shared_ptr<GpuMesh> lake_;
     Bytes habitat_;
+    Bytes ground_;
 };
 
 }  // namespace bm
