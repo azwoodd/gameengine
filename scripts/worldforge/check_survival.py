@@ -1,0 +1,141 @@
+"""Guarded, offline live Field smoke test. Only test terrain and disposable saves."""
+import argparse
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import expedition_ground as earth
+
+GAME = Path(__file__).resolve().parents[2] / "build/windows-runtime/engine/BobbinMill.exe"
+TESTS = earth.ROOT / "tests"
+PINS = {"holme": earth.ANCHOR, "africa": (5.9669, 19.2485), "alps": (46.5982, 7.9075)}
+
+
+def inputs(pin, work):
+    # The cached templates provide immutable art and ground, never a saves directory.
+    base = earth.destination(TESTS, *earth.location(*PINS[pin]))
+    if not base.exists():
+        base = earth.prepare(TESTS, *PINS[pin], online=False)
+    for name in ("world.json", "ground.i32"):
+        if (base/name).is_file():
+            shutil.copyfile(base/name, work/name)
+    for name in ("terrain", "nature", "joinery"):
+        if (base/name).is_dir():
+            shutil.copytree(base/name, work/name)
+
+
+def day(view,pin):
+    # Only actor positioning is scripted. Orders go through the same scancodes,
+    # menu rows, live target checks, item costs and job durations as a player.
+    steps = []
+    # Allow asynchronous terrain workers to populate the full census circle in virtual time.
+    t = 360.0 if view=="day" else 22.0 if view in ("morning","fire") else 9.0
+
+    def do(action, wait=.2):
+        nonlocal t
+        steps.append(dict(t0=t, t1=t+.1, action="camp "+action))
+        t += wait
+
+    def key(name, wait=.2):
+        do("key "+name, wait)
+
+    def gather(i, seconds):
+        do("seek "+str(i), 1.25)
+        key("e", seconds)
+
+    def make(row, seconds):
+        key("q")
+        for _ in range(row):
+            key("down", .15)
+        key("e", seconds)
+
+    do("ready")
+    if view in ("day", "morning", "fire"):
+        if view=="day":
+            do("survey")
+        for _ in range(6):
+            gather(100, 2.3)
+        for _ in range(2):
+            gather(102, 4.8)
+        for _ in range(3):
+            gather(101, 2.8)
+        for _ in range(2):
+            gather(105, 3.4)
+        gather(104, 8)
+        gather(103, 4.4)
+        make(2, 3)     # sharp flakes
+        make(0, 4.5)   # cord
+        make(6, 2)     # tinder
+        make(8, 5.5)   # fire drill
+        make(5, 5.5)   # vessel
+        gather(120, 3.5)
+        do("seek 0", 1.8)
+        key("h", 5.6)
+        do("seek 1", 1.2)
+        key("e", 6.6)
+        key("l", 2)
+        make(9, 1)
+        make(10, 17)
+        key("e", 1)
+        key("e", 1)
+        key("u", 3)
+        key("y", 2)
+        if view != "fire":
+            key("z", 3)
+            key("z", 3)
+            if pin=="holme":
+                key("z", 3)   # cold can interrupt the last hours
+            do("ready")
+    elif view == "pickups":
+        do("seek 103", 2)
+    elif view == "crafting":
+        gather(100, 2.5)
+        key("q")
+        key("down")
+        key("down")
+    return steps, t+2
+
+
+def play(work, out, name, steps, duration, render=False, hour=8, expect=0):
+    route = out/(name+"-route.json")
+    route.write_text(json.dumps({"steps":steps}), encoding="utf8")
+    args = [GAME, "--worldforge", work, "--virtual-fps", "15" if not render or name.endswith(("morning","fire")) else "0", "--duration", str(duration),
+            "--time", str(hour), "--script", route, "--log", out/(name+".log"), "--report", out/name]
+    if render:
+        args += ["--backend","d3d11","--width","1600","--height","900",
+                 "--screenshot",out/(name+".png"),"--screenshot-at",str(duration-.45)]
+    else:
+        args.append("--headless")
+    proc = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if proc.returncode != expect:
+        raise RuntimeError((name,proc.returncode,proc.stdout.decode(errors="replace")[-1500:]))
+    if expect:
+        return
+    result = json.loads((out/(name+".json")).read_bytes())
+    state = result["worldforge"]["expedition"]
+    print(name, state, flush=True)
+    assert not result["script_failed"] and not state["fault"] and not state["save_failed"]
+    return state
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser()
+    parser.add_argument("pin", choices=PINS)
+    parser.add_argument("view", choices=["day","morning","fire","pickups","crafting","landing"])
+    parser.add_argument("out",type=Path)
+    args=parser.parse_args()
+    args.out.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=TESTS,prefix="first-day-") as root:
+        work=Path(root)
+        inputs(args.pin,work)
+        steps,duration=day(args.view,args.pin)
+        result=play(work,args.out,args.pin+"-"+args.view,steps,duration,args.view!="day",
+                    21 if args.view=="fire" else 8)
+        if args.view in ("day","morning"):
+            assert result["goals"]==63 and result["day"]>=2 and result["health"]>0
+        if args.view=="fire":
+            assert result["fires"] and result["goals"]&4

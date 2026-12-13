@@ -106,8 +106,8 @@ private:
     bool build = false, held = false, craft = false, collect = false, rotate = false, toggle = false, place = false;
     // Borrowed gear is picked up at the landing on each visit. It never changes Camp v1.
     enum Tool : forge::play::ItemId { Hands, Timber, Bundles, Berries, Bandage, Water, Split, Compass, Plan, Survey,
-                                      Axe, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel };
-    struct Slot { Tool id; int art; const char* name; const char* action; };
+                                      Axe=forge::play::item::Axe, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel };
+    struct Slot { forge::play::ItemId id; int art; const char* name; const char* action; };
     static constexpr Slot tools[] = {
         {Axe,16,"Wood axe","Fell tree"}, {Saw,17,"Hand saw","Process timber"},
         {Hammer,18,"Hammer","Set timber"}, {Pick,19,"Pickaxe","Break rock"},
@@ -115,12 +115,39 @@ private:
         {Rake,22,"Rake","Clear ground"}, {Chisel,23,"Chisel","Shape timber"},
         {Survey,11,"Survey","Inspect tree"}, {Hands,0,"Empty hands","Strike"}
     };
-    Slot belt[10] = {
-        {Timber,2,"Timber","Inspect timber"}, {Bundles,7,"Bundles","Inspect supplies"}, tools[0],
-        {Bandage,4,"Bandage","Apply bandage"}, {Water,6,"Water","Drink"},
-        {Split,1,"Split timber","Split into bundles"}, {Compass,8,"Compass","Change map scale"},
-        {Plan,10,"Shelter","Plan shelter"}, tools[8], tools[9]
+    Slot belt[10]{};
+    forge::play::Belt inventory;
+    void refreshPack();
+    // The same physical key path is used by the expedition script and the live player.
+    enum Button : unsigned {
+        Recipes=512, Ring=1024, Rest=2048, Drink=4096, Cycle=8192, Track=16384,
+        Eat=32768, Quench=65536, Cancel=131072, Fuel=262144
     };
+    struct Trail { forge::play::ItemId item; const char* name; };
+    static constexpr Trail trails[]={{0,"Next goal"},{100,"Stone"},{101,"Sticks"},{102,"Fibre"},
+        {103,"Berries"},{104,"Root"},{105,"Bark"},{120,"Water"},{1,"Campfire"}};
+    std::vector<forge::play::Target> places;
+    std::optional<forge::play::Target> focus;
+    std::vector<forge::DVec3> waterSources;
+    std::optional<forge::DVec3> destination;
+    std::map<uint64_t,std::vector<forge::play::Node>> forage;
+    std::optional<forge::DVec3> findSource(forge::play::ItemId item,forge::DVec3 from) const;
+    void guide();
+    void scan(bool cycle);
+    void survivalKeys(unsigned press,bool use,Game& game);
+    void markGoals(forge::play::Do what,const std::vector<forge::play::Stack>& items,int64_t day);
+    void menuKey(int key);
+    std::vector<forge::play::RecipeView> recipeList() const;
+    forge::play::Order cookOrder(const forge::play::Recipe& recipe) const;
+    int row=0, track=0, fade=0, downTicks=0;
+    unsigned goals=0;
+    bool cookbook=false;
+    uint64_t targetId=0;
+    std::string hint, task, objective;
+    int artFor(forge::play::ItemId item) const;
+    int sleepHours() const;
+    forge::DVec3 fireSite() const;
+    static constexpr unsigned complete=63;
     static constexpr unsigned takeKit=64, viewKey=128, mapKey=256;
     struct FieldArt;
     std::shared_ptr<FieldArt> field;
@@ -194,7 +221,7 @@ private:
     std::shared_ptr<GpuUiImage> icons, chart;
     ImFont *bodyFont = nullptr, *titleFont = nullptr;
     void prepareHud(Renderer& r);
-    void needs(Game& game, bool use);
+    void needs(Game& game);
     bool book = false;
     Hut ghost;
     std::string message, why, region;

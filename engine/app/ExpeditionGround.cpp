@@ -109,6 +109,7 @@ TripJson Expedition::survey() const {
             const double distance=std::hypot(p.x,p.z);
             for (int r:{25,50,100}) if (distance<=r) {
                 auto& stats=result[std::to_string(r)][config.rules.of(node.kind).name];
+                if (stats.is_null()) stats=TripJson::object();
                 stats["sites"]=stats.value("sites",0)+1;
                 stats["units"]=stats.value("units",0)+node.full;
                 stats["nearest_m"]=std::min(stats.value("nearest_m",1e6),distance);

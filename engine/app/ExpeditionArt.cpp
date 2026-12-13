@@ -6,7 +6,7 @@
 
 namespace bm {
 namespace {
-enum Finish { Skin, Coat, Dark, Boot, Hair, Scarf, Canvas, Trim, Brass, Bark, Grain, Beam, Slate, Valid, Invalid, Sapwood, Cut, Flake, Rain };
+enum Finish { Skin, Coat, Dark, Boot, Hair, Scarf, Canvas, Trim, Brass, Bark, Grain, Beam, Slate, Valid, Invalid, Sapwood, Cut, Flake, Rain, Leaf, Grass, Fruit, RockGray, Coal, Fire, Heart };
 constexpr Vec3 up{0,1,0};
 MeshData primitive(int kind) {
     MeshData m;
@@ -220,13 +220,15 @@ void Expedition::art(Renderer& r, const fs::path& dir) {
     const Vec3 colors[] = {{.62f,.34f,.20f},{.067f,.105f,.084f},{.046f,.044f,.039f},{.085f,.034f,.015f},
         {.046f,.027f,.015f},{.385f,.081f,.025f},{.253f,.119f,.046f},{.46f,.31f,.145f},{.91f,.55f,.13f},
         {.84f,.59f,.40f},{.82f,.65f,.43f},{.45f,.31f,.19f},{.50f,.41f,.35f},{.22f,.85f,.58f},{.85f,.16f,.10f},
-        {.98f,.82f,.6f},{.94f,.83f,.62f},{.88f,.94f,1.f},{.36f,.47f,.57f}};
+        {.98f,.82f,.6f},{.94f,.83f,.62f},{.88f,.94f,1.f},{.36f,.47f,.57f},
+        {.062f,.18f,.019f},{.28f,.39f,.06f},{.67f,.016f,.009f},{.31f,.28f,.23f},{.035f,.022f,.014f},{4.f,.34f,.012f},{6.f,2.5f,.17f}};
     for (auto c : colors) {
         MaterialDef m;
         for (int i=0;i<3;++i) m.base_color[i]=c[i];
         int id=int(mats.size());
         m.roughness=id==Boot ? .53f : id==Brass ? .35f : .78f;
         if (id==Brass) m.metallic=.65f;
+        if (id==Fire || id==Heart) m.emissive=2.f;
         auto tex=id==Bark ? nature.timber : id==Grain||id==Sapwood||id==Beam ? joinery[0] :
                  id==Slate ? joinery[1] : id==Cut ? joinery[2] : nullptr;
         mats.push_back(r.create_material(m,tex,nullptr,nullptr));
@@ -252,6 +254,68 @@ void Expedition::draw(Renderer& r, const Camera& cam, Game& game, float alpha) {
     auto cylinder = [&](Vec3 a, Vec3 b, float rad, int mat) {
         draw(log,mat,Mat4::trs((a+b)*.5f,point(normalize(b-a)),1),{rad,length(b-a)*.5f,rad});
     };
+    namespace item=forge::play::item;
+    for (const auto& t:places) {
+        if (t.kind!=forge::play::TargetKind::Place && t.kind!=forge::play::TargetKind::Pile) continue;
+        Vec3 p=Vec3(DVec3{t.at.x,t.at.y,t.at.z}-cam.position);
+        if (!cam.frustum.sphere_visible(p,1)) continue;
+        const float yaw=float(t.id%6283)*.001f;
+        auto around=[&](float a){return Quat::yaw(a+yaw);};
+        if (t.item==item::Stone) {
+            for (int j=0;j<t.count;++j) {
+                auto rot=around(2.41f*j);
+                draw(ball,RockGray,Mat4::trs(p+rot.rotate({.117f,.067f,0}),rot,1),{.145f,.101f,.085f});
+            }
+        } else if (t.item==item::Stick || t.item==item::Bark || !t.item) {
+            for (int j=0;j<std::min(t.count,8);++j) {
+                auto q=around(.55f*std::sin(j*2.45f));
+                auto a=p+q.rotate({-.33f,.039f+j*.021f,(j%3-1)*.091f});
+                if (t.item==item::Bark) draw(cube,Sapwood,Mat4::trs(a+q.rotate({.26f,0,0}),q,1),{.16f,.018f,.07f});
+                else {
+                    cylinder(a,a+q.rotate({.67f,0,0}),.028f,Bark);
+                    cylinder(a+q.rotate({.34f,0,0}),a+q.rotate({.49f,.09f,-.08f}),.015f,Beam);
+                }
+            }
+        } else {
+            const bool fruit=t.item==item::Berries, reed=t.item==item::Fibre;
+            for (int j=0;j<9;++j) {
+                auto q=around(2.4f*j);
+                auto end=p+q.rotate({.19f,(fruit?.63f:reed?.44f:.26f)+.1f*std::sin(1.8f*j),0});
+                cylinder(p,end,.011f,fruit?Beam:Grass);
+                draw(ball,j%2?Leaf:Grass,Mat4::trs(end,q*Quat::axis_angle({0,0,1},reed?.34f:1.18f),1),
+                     reed?Vec3{.022f,.19f,.032f}:Vec3{.087f,.143f,.042f});
+                if (fruit) for (int k=0;k<3;++k)
+                    draw(ball,Fruit,Mat4::translation(end+q.rotate({.08f,.015f*k-.08f,.039f*k-.04f})),{.028f,.029f,.028f});
+                if (reed) cylinder(end,end+up*.128f,.018f,Trim);
+            }
+            if (!fruit && !reed) draw(ball,Scarf,Mat4::translation(p+up*.087f),{.11f,.14f,.105f});
+        }
+    }
+    const float seconds=(float(now%36000)+alpha)/60.f;
+    for (const auto& [id,f]:session->state().fires) {
+        auto v=metres(f.at);
+        auto p=Vec3(DVec3{v.x,v.y,v.z}-cam.position);
+        if (length(p)>90) continue;
+        for (int i=0;i<f.stones;++i) {
+            auto q=Quat::yaw(2*kPi*i/f.stones);
+            draw(ball,RockGray,Mat4::trs(p+q.rotate({.39f,.076f,0}),q,1),{.124f,.13f,.17f});
+        }
+        draw(ball,f.embers?Fire:Coal,Mat4::translation(p+up*.04f),{.32f,.055f,.32f});
+        for (int i=0;i<6 && f.fuel_mg;++i) {
+            auto q=Quat::yaw(kPi*i/3);
+            cylinder(p+q.rotate({.32f,.09f,0}),p+q.rotate({-.07f,.27f,.05f}),.043f,f.lit?Coal:Bark);
+        }
+        for (int i=0;i<3;++i) if (f.cooking[i].recipe) {
+            auto q=Quat::yaw(kPi*i*2/3);
+            auto a=p+q.rotate({.34f,.224f,0});
+            draw(ball,f.cooking[i].recipe==20?Beam:Scarf,Mat4::translation(a),{.094f,.086f,.094f});
+        }
+        if (f.lit) for (int i=0;i<8;++i) {
+            auto a=p+Quat::yaw(i*2.4f).rotate({.109f,.16f,0});
+            float h=(.085f+.00014f*f.heat)*(.9f+.35f*std::sin(seconds*15+i*4.1f));
+            draw(ball,i%3?Fire:Heart,Mat4::translation(a+up*h),{.07f,h,.063f});
+        }
+    }
     // Deterministic, camera-centred wrapping volume. Motion remains in world
     // space, so stationary flakes do not turn with the player's mouse.
     auto weather=sky();

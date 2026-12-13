@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdlib>
 
@@ -189,8 +190,8 @@ void Expedition::hud() const {
     d->AddTriangleFilled(pt(X-6,30),pt(X+6,30),pt(X,40),gold);
     label(X,56,format("%03d\xc2\xb0",int(std::lround(bearing))%360),17,gold);
     icon(9,W-224,43,52);
-    label(W-27,28,format("I    Pack     %d  bundles",kits()),19,paper,1);
-    label(W-27,55,store.failed?"Save error":store.pending()?"Saving camp...":"Camp saved",16,store.failed?red:green,1);
+    label(W-27,28,format("I    Pack     %.1f kg",view.pack.mass_g*.001),19,paper,1);
+    label(W-27,55,store.failed?"Save error":store.pending()?"Saving camp...":"Field resets on exit",16,store.failed?red:green,1);
     // Vitals use the real fractional levels. Only the adjacent number is rounded.
     const play::Meter meters[]={status.health,status.hunger,status.thirst,status.energy};
     constexpr Color colors[]={0xff1618bd,0xff1854c5,0xffc67012,0xff237655};
@@ -209,6 +210,10 @@ void Expedition::hud() const {
         icon(12+i,40,y,30);
         label(248,y,format("%d / %d",m.shown(),m.max/1000),16,paper,0);
     }
+    label(25,H-262,format("Warmth   %.0f%%      Feels %.1f C",view.warmth*100,view.felt*.1),17,view.warmth<.35?red:paper,0);
+    fill(25,H-242,204,7,ink);
+    fill(25,H-242,204*float(view.warmth),7,view.warmth<.35?red:gold);
+    if (view.warmth<.35) label(25,H-292,view.warmth<=0?"Freezing! Losing health":"Cold   /   Find fire or shelter",18,red,0);
     // North-up relief. Use a textured disc with camera, camp and hut marks in the same frame.
     const float mx=mapOpen?X:W-132,my=mapOpen?H*.47f:H-149,r=mapOpen?H*.338f:102;
     if (mapOpen) {
@@ -267,11 +272,20 @@ void Expedition::hud() const {
     }
     label(mx,H-23,format("%s   /   %d m",region.c_str(),int(span)),15,paper);
 
-    auto qty=[&](Tool item){
-        if (item==Timber) return stock()<100 ? format("%lld mL",(long long)stock()) : format("%.1f L",stock()*.001);
-        if ((item>=Berries && item<=Water) || item==Bundles) return std::to_string(count(item));
-        return std::string{};
-    };
+    if (!book && !selection.open) {
+        panel(24,98,470,task.empty()?81:113);
+        label(43,119,format("FIRST NIGHT     %d / 6",int(std::popcount(goals))),16,gold,0);
+        label(43,151,objective,18,paper,0);
+        if (!task.empty()) label(43,184,task+(track?"    N   Change":"    N   Track"),16,green,0);
+        if (destination) {
+            const auto a=play::bearing_to(feet.x,feet.z,destination->x,destination->z);
+            const auto tick=play::tape_mark(a,bearing,66);
+            if (tick.visible) {
+                float x=X+float(tick.x)*313;
+                d->AddTriangleFilled(pt(x-5,73),pt(x+5,73),pt(x,65),green);
+            }
+        }
+    }
     auto carried=hotbar();
     panel(X-423,H-118,846,98);
     for (int i=0;i<10;++i) {
@@ -280,8 +294,13 @@ void Expedition::hud() const {
         bool chosen=carried[i]>0 && selection.held_slot==i;
         panel(x-39,H-111,78,84,chosen);
         if (carried[i]>0) {
-            icon(slot.art,x,H-68,61);
-            label(x+31,H-40,qty(slot.id),16,paper,1);
+            if (slot.id>=Axe) icon(slot.art,x,H-68,61);
+            else {
+                std::string name=slot.name;
+                if (name.size()>9) name=name.substr(0,name.find(' '));
+                label(x,H-68,name,15,paper);
+                label(x,H-44,std::to_string(carried[i]),17,gold);
+            }
         }
         label(x-31,H-100,std::to_string((i+1)%10),16,chosen?gold:muted,0);
     }
@@ -322,39 +341,57 @@ void Expedition::hud() const {
         label(x,y+51,i<0?"Move mouse":selection.hover_ready?(toolsPage?"Release T":"Release Q"):"Out of stock",16,selection.hover_ready?gold:muted);
         circle(x+float(selection.pointer_x)*104,y+float(selection.pointer_y)*104,5,gold);
     } else if (book) {
-        float x=W-410;
-        panel(x,94,385,475);
-        icon(9,x+46,138,60);
-        label(x+86,127,"Field pack",28,paper,0,true);
-        label(x+86,158,"I   Close",16,gold,0);
-        line(x+21,184,x+364,184,brass);
-        int j=0;
-        for (int i=0;i<play::kWheelSlots;++i) {
-            if (carried[i]<=0 || i==2) continue;
-            const auto& slot=belt[i];
-            auto item=slot.id;
-            float y=211+42*j++;
-            icon(slot.art,x+43,y,38);
-            label(x+75,y,slot.name,18,paper,0);
-            label(x+358,y,qty(item),18,gold,1);
+        const float x=W-606, y=94;
+        panel(x,y,580,688);
+        icon(cookbook?1:9,x+50,y+49,54);
+        label(x+93,y+35,cookbook?"Crafting":"Field pack",30,paper,0,true);
+        label(x+93,y+68,cookbook?"Q   Close     I   Pack     Left / Right   Category":
+              format("I   Close     Q   Craft     %.1f / %.0f kg    %.1f / %.0f L",view.pack.mass_g*.001,session->rules().pack.max_mass_g*.001,
+                     view.pack.bulk_cm3*.001,session->rules().pack.max_bulk_cm3*.001),17,muted,0);
+        line(x+20,y+92,x+560,y+92,brass);
+        auto list=recipeList();
+        auto& pack=session->state().pack;
+        const int n=cookbook?int(list.size()):int(pack.size());
+        int current=std::clamp(row,0,std::max(0,n-1)),first=std::max(0,current-11);
+        if (!n) label(x+290,y+199,"Pack empty    /    E   Gather nearby supplies",20,muted);
+        constexpr const char* groups[]={"Materials","Tools","Fire","Food","Care"};
+        std::string details,statusLine;
+        for (int j=first;j<std::min(first+12,n);++j) {
+            float v=y+121+36*(j-first);
+            if (j==current) fill(x+16,v-17,548,34,0xb3275084,4);
+            if (cookbook) {
+                auto& entry=list[j];
+                const auto& r=*entry.recipe;
+                const auto& pre=entry.preview;
+                label(x+30,v,groups[int(r.group)],16,muted,0);
+                label(x+151,v,r.name,19,j==current?gold:paper,0);
+                label(x+548,v,pre.ok()?format("%.1f s",r.ticks/60.):pre.deny==play::Deny::Missing?"Missing":"Check",16,pre.ok()?green:muted,1);
+                if (j==current) {
+                    for (const auto& ingredient:r.in) details+=format("%s %d/%d    ",play::find_item(ingredient.item)->name,
+                        int(count(ingredient.item)),int(ingredient.count));
+                    statusLine=pre.ok()?format("Makes %d  %s",int(r.out.front().count),play::find_item(r.out.front().item)->name):pre.text;
+                }
+            } else {
+                auto [id,total]=*std::next(pack.begin(),j);
+                auto& def=*play::find_item(id);
+                if (artFor(id)) icon(artFor(id),x+46,v,32);
+                label(x+80,v,def.name,19,j==current?gold:paper,0);
+                label(x+545,v,format("%lld    /    %.2f kg",(long long)total,total*def.mass_g*.001),17,muted,1);
+                if (j==current) {
+                    details=format("%s    /    %s    /    %d g",def.name,def.unit,def.mass_g);
+                    statusLine=id==play::item::RawWater?"Untreated water costs 1.5 health. Boil it by a fire.":
+                        def.tool?"Tools are available when working and crafting.":"U   Eat     Y   Drink clean water     R   Drop one";
+                }
+            }
         }
-        if (hasGear && gearIcons) {
-            label(x+24,303,format("T   Tools     /     Stone   %d     /     Frame   %d",stones,int(frameWood.size())),17,muted,0);
-            for (int i=0;i<8;++i) icon(16+i,x+42+i*43,361,40);
-        }
-        if (!j && !hasGear) {
-            label(x+192,258,"Your pack is empty",24,paper,.5f,true);
-            label(x+192,300,nearKit?"Press F at the rack for field tools.":"Fell a tree with empty hands.",18,muted);
-            label(x+192,329,"Press E by the fallen trunk to gather.",17,muted);
-        }
-        line(x+21,414,x+364,414,brass);
-        label(x+24,445,format("C    Split wood   /   %lld bundles available",(long long)(stock()/unit)),17,muted,0);
-        label(x+24,476,format("B    Shelter   /   %d of 16 bundles",kits()),18,paper,0);
-        label(x+24,505,format("3 x 3 m     /     %d built",int(huts.size())),16,muted,0);
-        label(x+24,540,"One bundle takes 50 L of timber.",16,gold,0);
+        line(x+20,y+549,x+560,y+549,brass);
+        label(x+28,y+577,details,18,paper,0);
+        label(x+28,y+608,statusLine,16,muted,0);
+        label(x+28,y+653,cookbook?"Wheel or W / S   Select     E   Make     H   Fire ring (in world)":
+              "Wheel or W / S   Select     E   Use     R   Drop",17,gold,0);
     }
     if (!selection.open && !book) {
-        if (firstPerson || aim || gatherSite || build) {
+        if (firstPerson || aim || gatherSite || build || view.job.request) {
             ring(X,H*.5f,16,0x94ffffff,1.5f);
             circle(X,H*.5f,2,paper);
         }
@@ -362,18 +399,24 @@ void Expedition::hud() const {
         int art=slot.art;
         std::string prompt;
         float progress=-1;
-        if (build) {
+        if (view.job.request) {
+            prompt=format("%s    /    %.1f s    Backspace   Cancel",play::do_name(view.job.what),view.job.ticks_left/60.);
+            progress=float(view.job.progress);
+            d->PathArcTo(pt(X,H*.5f),22*s,-.5f*kPi,(-.5f+progress*2)*kPi,56);
+            d->PathStroke(gold,0,3*s);
+        } else if (build) {
             prompt=why.empty()?"LMB   Build shelter    /    16 bundles":why;
             art=10;
         } else if (status.using_request) {
             prompt=slot.action;
             progress=float(status.using_progress);
         } else if (now<messageUntil) prompt=message;
+        else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
         else if (gatherSite) { prompt="E   Gather fallen timber"; art=2; }
         else if (slot.id==Rake && snow.cover>0) prompt="LMB   Clear snow";
         else if (slot.id==Hammer) prompt=blocked.empty()?(horizontal?"LMB   Join beam     R   Post":"LMB   Set post     R   Beam"):blocked+"    /    R   Mode";
         else if (nearKit && !aim) { art=9; prompt="F    Collect field tools"; }
-        else if (slot.id!=Hands && !(aim && slot.id==Axe)) prompt=std::string("LMB   ")+slot.action;
+        else if (usingTool() && !(aim && slot.id==Axe)) prompt=std::string("LMB   ")+slot.action;
         else if (aim) {
             auto tree=sim.record(aim);
             int contacts=tree?tree->contacts:0;
@@ -383,17 +426,22 @@ void Expedition::hud() const {
         } else if (kits()>=cost) { prompt="B   Plan a timber shelter"; art=10; }
         else if (stock()>=unit) { prompt="C   Split timber into bundles"; art=1; }
         if (!prompt.empty()) {
-            panel(X-217,H-238,434,59);
-            icon(art,X-184,H-209,42);
-            label(X+22,H-211,prompt,18,paper);
+            panel(X-320,H-238,640,59);
+            if (art) icon(art,X-282,H-209,42);
+            label(X+12,H-211,prompt,prompt.size()>59?15.f:18.f,paper);
             if (progress>=0) {
                 fill(X-140,H-191,326,5,black);
                 fill(X-140,H-191,326*progress,5,gold);
             }
         }
-        label(X,H-141,build?"R   Rotate      B   Cancel      WASD   Move":
-              controlsActive?(hasGear?"T  Tools     Q  Actions     0  Hands     V  View     I  Pack     M  Map     P  Pause":
-              "Q  Actions     V  View     E  Gather     I  Pack     M  Map     P  Pause"):"Click to capture mouse      /      Tab to release",16,paper);
+        label(X,H-160,format("H  Fire ring    L  Add fuel    U  Eat    Y  Drink    Z  Rest %d h    X  Next target",sleepHours()),16,muted);
+        label(X,H-137,build?"R   Rotate      B   Cancel      WASD   Move":
+              controlsActive?"E  Gather     Q  Craft     I  Pack     N  Track     T  Tools     V  View     M  Map     P  Pause":"Click to capture mouse      /      Tab to release",16,paper);
+    }
+    if (fade || status.collapsed) {
+        fill(0,0,W,H,IM_COL32(7,5,4,std::min(250,fade*6+downTicks*3)));
+        label(X,H*.48f,status.collapsed?"You collapsed":"Resting",36,paper,.5f,true);
+        label(X,H*.54f,status.collapsed?(view.job.request?"Recovering...":"E   Recover at the landing"):format("%02d:%02d",clock.hour,clock.minute),21,gold);
     }
 }
 } // namespace bm
