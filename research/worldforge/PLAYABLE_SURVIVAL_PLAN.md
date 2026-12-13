@@ -66,11 +66,11 @@ A AAA game is hundreds of people for years. What we can copy is the reason those
 | World | One wood everywhere | Temperature, water and weather by place | Trees, plants and animals by biome |
 | Feel | Silent; chips on an axe hit | Fire, smoke, hit effects, basic sound | Full soundscape, seasons |
 | Reason to go on | None | A short list of goals, days survived | Journal, discoveries, harder landings |
-| Saving | Trees, wood and huts | Needs Aaron's answer (below) | Everything |
+| Saving | Trees, wood and huts | Pack, fires, goals and day count too (approved, D-35) | Everything |
 
 ## What to do tonight, in order
 
-Commit and push after each part. If usage runs low, stop at the end of a part, not in the middle of one. **A and B together are the first playable game. Finish them before anything below.**
+Commit and push after each part. If usage runs low, stop at the end of a part, not in the middle of one. **A and B together are the first playable game. Finish them before anything below.** The order is A, B, S, C, D.
 
 ### Part A. Make the first day visible and playable
 
@@ -98,6 +98,18 @@ All of this goes in the landing setup and `GroundView`. Existing landings keep t
 
 **Done when** the same scripted day passes in Central Africa and the Bernese Alps, the two captures look like different places, and an existing saved camp still loads with the same trees.
 
+### Part S. Save the visit (approved by Aaron, D-35)
+
+Do this **after Part B and before Part C**. The order matters: loading checks every old record against the recipes, food numbers and habitat it was made with, and streams are part of habitat. Settle the Part B numbers first, or the first saves will stop loading.
+
+1. Follow the "Camp v2" proposal in [CLAUDE_GAMEPLAY_RESULTS.md](CLAUDE_GAMEPLAY_RESULTS.md#saving): a new `camp-v2.sqlite`, one ordered chain, one writer, SHA-256, and a rules version in its identity that also covers streams and food numbers. `FieldStore` is a tested starting point, not the finished live store.
+2. **Never write to `camp-v1.sqlite`.** Verify it read-only, copy its records to a temporary file, reopen and compare trees, stock and huts, then rename. If v2 does not verify, refuse it and say so. Never fall back to v1 silently.
+3. Meters, time and the day count are already inside the field's records. Work out finished goals from the history, so they need no record of their own.
+4. Test in disposable worlds only: leave and return, kill the program during a write, a damaged file, a full queue, and an upgrade from a copied v1 camp. Aaron's real camps must not be the first test.
+5. Change the pause text that says the pack and fires reset on leaving only when this works.
+
+**Done when** a player can pick up berries, light a fire, leave, return, and find the same pack, fire, hour and day, and every failure above leaves the old file as it was. **If any of those tests fails, leave saving switched off**, keep the old pause text and go on to Part C. A lost camp is worse than a missing feature.
+
 ### Part C. Effects, sky and sound
 
 Aaron asked for this directly: snow, fog, smoke, northern lights, shooting stars, hit effects on materials and many more particles. Build **one** system, then add presets. Do not write each effect separately.
@@ -113,7 +125,7 @@ Aaron asked for this directly: snow, fog, smoke, northern lights, shooting stars
 5. **Snow that builds and melts.** `snow.cover` is only ever 0 or 1. Let it rise with snowfall and fall with warmth. Let fog gather in low ground at dawn.
 6. **Basic sound.** SDL3 is already linked, so it can be generated in code with no downloads: wind, rain, fire crackle, footsteps, axe hits, water. Even rough sound will change the feel more than any other hour of work here.
 
-### Part D. Only if A to C are finished
+### Part D. Only if everything above is finished
 
 1. **Hunting**: one spear, one animal. The deer model and the tested `Wildlife` decisions exist (`Wildlife.hpp`); damage, carcasses, meat and hide do not. Keep it to wildlife, not graphic. Write headless tests first.
 2. **Cold that matters.** Make harm grow with how cold it is. Show a warning well before it hurts.
@@ -155,7 +167,9 @@ Two gaps in the rules: the vessel needs **birch** bark, so hot biomes need anoth
 
 ## Aaron's decisions
 
-1. **Saving.** D-32 covers trees, wood and huts only, so the pack, fires, goals and day count are lost on leaving. A tested trial store exists, and "Camp v2" in the results file describes it. Until Aaron says yes, keep progress to one session and say so on screen. This is the largest remaining gap for a survival game.
+Numbers 2 and 3 are still open. Use the suggested values and list them for him in the morning.
+
+1. **Saving: approved on 13 December 2026** (D-35, Part S).
 2. **Winter start** for northern landings, so northern lights and snow can be seen.
 3. **Food scarcity**: the Part B numbers passed a scripted first day, but nobody has played them.
 

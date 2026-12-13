@@ -126,7 +126,7 @@ In the live prototype a blocked animal forgets its alarm, so a cornered deer cal
 
 ## Saving
 
-**Do not save the field in live worlds yet.** D-32 covers trees, wood and huts. Until Aaron approves more, leave `set_commit` unset. The field then lasts for one visit, like the rack and the animals do now. Wood worked in the field is lost on leaving, and the tree lies whole in Camp v1 again, so nothing is duplicated. A tree that still hangs falls again, to the ground, on the next visit.
+**Aaron approved saving the field on 13 December 2026 (D-35).** Follow [Part S of tonight's plan](PLAYABLE_SURVIVAL_PLAN.md#part-s-save-the-visit-approved-by-aaron-d-35). Until Camp v2 passes its tests, leave `set_commit` unset. The field then lasts for one visit, like the rack and the animals do now. Wood worked in the field is lost on leaving, and the tree lies whole in Camp v1 again, so nothing is duplicated. A tree that still hangs falls again, to the ground, on the next visit.
 
 One finished action is one record. Each is checked against the state before it, both live and on loading: items, wood volume, places, ids and time must balance. If the store refuses, nothing happens. Physics is not replayed. A record says where a log came to rest. Positions are saved as ECEF.
 
@@ -144,7 +144,7 @@ The trial store takes about 1.2 kB per action.
 
 These are my recommendations.
 
-1. **Save the field between visits?** Yes, as Camp v2, after the live connection has been played.
+1. **Save the field between visits?** Approved by Aaron on 13 December 2026 (D-35), as Camp v2.
 2. **Can the cold hurt you?** Keep it on, with a clear warning. `ColdRules::on` switches it off.
 3. **Untreated water costs 1.5 health a drink.** Keep it. It gives boiling a purpose.
 4. **What happens at zero health?** Nothing is decided. For now orders are refused until `ComeRound`, which lifts each meter to at least 30 and takes nothing.

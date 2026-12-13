@@ -53,6 +53,7 @@ These decisions supersede conflicting instructions in earlier plans. Source for 
 | D-32 | On 2026-12-12 Aaron approved retaining trees, wood and huts after restart in the new survival mode only. | [Camp v1 decision](EXPEDITION.md#camp-v1-decision). Separate background save per pin. Preserve old stores, launchers and builds' world formats. The shared WorldStore schema 2 proposal stays open. |
 | D-33 | On 2026-12-12 Aaron approved one NASA Blue Marble texture and Natural Earth populated places for the globe and offline search. | Local only, 35,000,000 bytes combined. [Pinned resources](ASSET_PROVENANCE.md#expedition-atlas-and-interface-2026-12-12) acquired. Never transmit search text. No online geocoding or other sources approved. |
 | D-34 | Aaron ruled out the inspected Meshy FBX for the player. | Leave it untouched and out of WorldForge. The next character needs continuous clothing and body surfaces on the existing rig. No new character packs or extensions approved. |
+| D-35 | On 2026-12-13 Aaron approved saving the pack, fires, goals and day count between visits in the new survival mode. | [Part S](PLAYABLE_SURVIVAL_PLAN.md#part-s-save-the-visit-approved-by-aaron-d-35). New separate `camp-v2.sqlite` per pin. Existing camp saves are never written to. The same history also holds meters, picked places, worked logs and frames, because items and wood must balance. Extends D-32. Other worlds, stores and formats are unchanged. |
 
 ## Technical architecture (approved by the owner as A-10, 2026-12-11)
 
