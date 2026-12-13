@@ -18,7 +18,7 @@ std::string listed(const std::vector<Stack>& v) {
     return t;
 }
 bool heavy(Do d) {
-    return d == Do::Limb || d == Do::Saw || d == Do::Split || d == Do::Mill || d == Do::Pull || d == Do::Place || d == Do::Remove ||
+    return d == Do::Halve || d == Do::Limb || d == Do::Saw || d == Do::Split || d == Do::Mill || d == Do::Pull || d == Do::Place || d == Do::Remove ||
            d == Do::BuildFire || d == Do::Shoulder;
 }
 ItemId first_owned(const Stock& s, std::initializer_list<ItemId> any) {
@@ -31,7 +31,7 @@ double section_cm2(const Timber& t) {
 }
 // A loose piece lying on the terrain, its near end at `at`.
 void lay(const FieldWorld& w, Log& l, const DVec3& at, const DVec3& dir) {
-    const double half = l.timber.shape == Shape::Round ? l.timber.a_mm * .0005 : l.timber.b_mm * .0005, len = l.timber.length_mm * .001;
+    const double half = l.timber.shape==Shape::HalfRound ? l.timber.a_mm*.00025 : l.timber.shape == Shape::Round ? l.timber.a_mm * .0005 : l.timber.b_mm * .0005, len = l.timber.length_mm * .001;
     const FallPose p = lay_down(w, {len, half, 0, 0, 0}, on_ground(w, at.x, at.z), flat_length(dir) > 1e-6 ? dir : DVec3{1, 0, 0});
     l.where = Where::Ground, l.holder = 0, l.held_mm = 0;
     l.a = spot(p.butt), l.b = spot(p.butt + p.axis * len);
@@ -154,6 +154,7 @@ int32_t Field::felt() const {
 
 Exertion Field::effort() const {
     if (job_) return job_->order.what == Do::Rest ? Exertion::Rest : heavy(job_->order.what) ? Exertion::Work : job_->meal ? who_.exertion : Exertion::Still;
+    if (tied_ && who_.brace && pace_<.95) return Exertion::Work;
     const bool walking = who_.exertion >= Exertion::Walk;
     if (walking && (shouldered() || pace_ < .95)) return std::max(Exertion::Work, who_.exertion);
     return who_.exertion;
@@ -177,12 +178,15 @@ LogBody Field::body_of(const Log& l) const {
     const bool round = l.timber.shape == Shape::Round;
     b.ra = round ? l.timber.a_mm * .0005 : l.timber.b_mm * .0005;
     b.rb = round ? l.timber.b_mm * .0005 : b.ra;
+    if (l.timber.shape==Shape::HalfRound) b.ra=l.timber.a_mm*.00025,b.rb=l.timber.b_mm*.00025;
     b.mass_kg = log_g(l, cfg_.rules) * .001;
     b.limbed = l.branches_cm3 == 0;
     return b;
 }
 
 bool Field::still(uint32_t id) const {
+    for (auto& [lead,l]:loose_) if ((lead==id && (l.rope.tied || !l.boards.empty())) ||
+        std::find(l.boards.begin(),l.boards.end(),id)!=l.boards.end()) return false;
     auto it = loose_.find(id);
     return it == loose_.end() || it->second.body.still_s >= cfg_.rules.haul.rest_s;
 }
@@ -246,6 +250,8 @@ Field::Plan Field::plan(const Order& o) const {
     if (down) return no(Deny::Collapsed, "You have collapsed");
     if (shouldered() && o.what != Do::PutDown && o.what != Do::Place && o.what != Do::Untie) return no(Deny::HandsFull, "Put the log down first");
     if (o.count < 0 || o.count > 1000 || !std::isfinite(length(o.at) + length(o.dir))) return no(Deny::BadOrder, "That is not possible");
+    if (tied_ && ((o.what==Do::Drop || o.what==Do::ReturnTool) && o.item==item::Rope))
+        return no(Deny::HandsFull,"Untie the rope first");
     const int32_t want = std::max(1, o.count);
 
     switch (o.what) {
@@ -345,8 +351,13 @@ Field::Plan Field::plan(const Order& o) const {
             p.ticks = 20;
             return p;
         }
+        case Do::ReturnTool:
+            if (!s_.issued.count(o.item) || !count_of(s_.pack,o.item)) return no(Deny::NothingThere,"That tool is not in your pack");
+            c.item=o.item;
+            c.pack={{o.item,-1}};
+            return p;
         case Do::Collect:
-            if (o.item < item::Axe || o.item > item::Chisel) return no(Deny::BadOrder, "That is not on the rack");
+            if ((o.item < item::Axe || o.item > item::Chisel) && !(r.loan_rope && o.item==item::Rope)) return no(Deny::BadOrder, "That is not on the rack");
             if (s_.issued.count(o.item)) return no(Deny::NothingThere, "You already took that");
             c.item = o.item;
             c.pack = {{o.item, 1}};
@@ -361,6 +372,8 @@ Field::Plan Field::plan(const Order& o) const {
             if (it == s_.logs.end() || it->second.where != Where::Ground) return no(Deny::NothingThere, "There is no log to tie it to");
             if (!afford({{item::Rope, 1}}, p)) return p;
             if (tied_) return no(Deny::NotNeeded, "Your rope is already tied");
+            if (!still(it->first)) return no(Deny::Blocked,"Wait for the timber to stop moving");
+            if (o.count>1 && boards_for(o).empty()) return no(Deny::NothingThere,"Lay matching planks side by side first");
             in_reach(metres(o.tip ? it->second.b : it->second.a), r.reach_m + .3, p);
             return p;
         }
@@ -374,6 +387,7 @@ Field::Plan Field::plan(const Order& o) const {
         case Do::TakeFood:
         case Do::Dismantle: plan_fire(o, p); return p;
         case Do::Limb:
+        case Do::Halve:
         case Do::Saw:
         case Do::Split:
         case Do::Mill:
@@ -525,6 +539,27 @@ void Field::plan_wood(const Order& o, Plan& p) const {
             p.wake = {l.id};
             return;
         }
+        case Do::Halve: {
+            if (!axe) return no(Deny::NeedsTool,"Needs an axe");
+            if (l.timber.shape!=Shape::Round) return no(Deny::BadOrder,"Choose a round log");
+            if ((int)s_.logs.size()>=r.max_logs) return no(Deny::BadSite,"Clear some loose timber first");
+            const auto dir=normalize(flattened(b-a));
+            DVec3 side{-dir.z,0,dir.x};
+            for (double sign:{-1.,1.}) {
+                Log half=l;
+                half.id=id++;
+                half.timber.id=new_id(o.request,half.id);
+                half.timber.shape=Shape::HalfRound;
+                half.timber.volume_cm3/=2;
+                lay(world_,half,a+side*(sign*(l.timber.a_mm*.0005+.045)),dir);
+                c.logs.push_back(half);
+            }
+            c.logs_gone={l.id};
+            c.wood_waste=l.timber.volume_cm3%2;
+            p.made=c.logs[0].id;
+            p.ticks=(axe==item::StoneAxe?2:1)*(120+l.timber.length_mm/10);
+            return;
+        }
         case Do::Split: {
             if (l.timber.length_mm > r.pack.max_length_mm) return no(Deny::TooLong, "Cut it into shorter lengths first");
             if (!axe) return no(Deny::NeedsTool, "Needs an axe");
@@ -613,13 +648,14 @@ void Field::plan_cut(const Order& o, const Log& l, Plan& p) const {
     const FieldRules& r = cfg_.rules;
     Change& c = p.change;
     auto no = [&](Deny d, const char* t) { p.deny = d, p.text = t; };
-    const ItemId tool = first_owned(s_.pack, {item::Saw, item::Axe, item::StoneAxe});
+    const ItemId tool = o.item==item::Axe || o.item==item::Saw || o.item==item::StoneAxe ?
+        (count_of(s_.pack,o.item)?o.item:kEmptyHands) : first_owned(s_.pack, {item::Saw, item::Axe, item::StoneAxe});
     if (!tool) return no(Deny::NeedsTool, "Needs a saw or an axe");
     const int32_t kerf = tool == item::Saw ? r.saw_kerf_mm : r.axe_kerf_mm, x = o.mm[0], len = l.timber.length_mm;
     if (x < r.min_cut_mm || len - x - kerf < r.min_cut_mm) return no(Deny::TooSmall, "Cut further from the end");
     if ((int)s_.logs.size() >= r.max_logs) return no(Deny::BadSite, "There is too much loose wood about");
     const Timber& t = l.timber;
-    const bool round = t.shape == Shape::Round;
+    const bool round = t.shape != Shape::Sawn;
     // The diameter at a cut, rounded down so that the pieces never hold more wood than the log did.
     auto wide = [&](int32_t at) { return round ? t.a_mm - (int32_t)(((int64_t)(t.a_mm - t.b_mm) * at + len - 1) / len) : t.a_mm; };
     Log low = l, high = l;
@@ -629,9 +665,9 @@ void Field::plan_cut(const Order& o, const Log& l, Plan& p) const {
         n.id = new_id(o.request, q.id);
         n.length_mm = to - from;
         if (round) {
-            n.log = n.id;
+            if (t.shape==Shape::Round) n.log = n.id;
             n.a_mm = wide(from), n.b_mm = wide(to);
-            n.volume_cm3 = frustum_cm3(n.length_mm, n.a_mm, n.b_mm);
+            n.volume_cm3 = frustum_cm3(n.length_mm, n.a_mm, n.b_mm)/(t.shape==Shape::HalfRound?2:1);
         } else {
             n.volume_cm3 = (int64_t)n.length_mm * n.a_mm * n.b_mm / 1000;
         }
@@ -818,6 +854,16 @@ void Field::begin(const Order& o, std::vector<UseCommand>& meals, std::vector<Re
     if (o.what == Do::Tie) {
         Loose& l = loose_[(uint32_t)o.target];
         l.body = body_of(s_.logs.at((uint32_t)o.target));
+        l.boards=boards_for(o);
+        for (auto id:l.boards) {
+            loose_.erase(id);
+            auto q=body_of(s_.logs.at(id));
+            l.body.mass_kg+=q.mass_kg;
+            l.body.ra+=q.ra;
+            l.body.rb+=q.rb;
+            l.body.a.y+=q.ra;
+            l.body.b.y+=q.rb;
+        }
         l.body.still_s = cfg_.rules.haul.rest_s;
         l.rope = {};
         l.rope.tied = true, l.rope.at = o.tip ? 1 : 0;
@@ -904,14 +950,57 @@ void Field::feel_cold() {
     if (!warmth_ && tick() % 60 == 0) body_.harm((int32_t)(c.harm_per_hour * 60LL / kGameHour));
 }
 
+// Lash only matching lengths within reach of the lead plank. One rigid
+// body carries their combined mass. Each plank keeps its own identity.
+std::vector<uint32_t> Field::boards_for(const Order& o) const {
+    std::vector<uint32_t> v;
+    const auto& lead=s_.logs.at((uint32_t)o.target);
+    const auto& r=cfg_.rules;
+    if (o.count<2 || lead.timber.shape!=Shape::Sawn) return v;
+    auto a=metres(lead.a),b=metres(lead.b);
+    for (auto& [id,l]:s_.logs) {
+        if (int(v.size())+1>=std::min(o.count,r.bundle_limit)) break;
+        if (id==lead.id || l.where!=Where::Ground || l.timber.shape!=Shape::Sawn ||
+            l.timber.length_mm!=lead.timber.length_mm || !still(id)) continue;
+        auto p=metres(l.a),q=metres(l.b);
+        if (dot(b-a,q-p)<0) std::swap(p,q);
+        if (std::max(length(a-p),length(b-q))<=r.bundle_radius_m &&
+            !world_.blocked(a+DVec3{0,.2,0},p+DVec3{0,.2,0}) &&
+            !world_.blocked(b+DVec3{0,.2,0},q+DVec3{0,.2,0})) v.push_back(id);
+    }
+    return v;
+}
+
+std::vector<std::pair<uint32_t,LogBody>> Field::unpack(uint32_t lead,const LogBody& b) const {
+    auto& boards=loose_.at(lead).boards;
+    if (boards.empty()) return {{lead,b}};
+    std::vector<std::pair<uint32_t,LogBody>> result;
+    double y=-b.ra;
+    auto append=[&](uint32_t id) {
+        auto q=body_of(s_.logs.at(id));
+        DVec3 delta{0,y+q.ra,0};
+        q.a=b.a+delta;
+        q.b=b.b+delta;
+        q.va=b.va;
+        q.vb=b.vb;
+        y+=2*q.ra;
+        result.emplace_back(id,q);
+    };
+    append(lead);
+    for (auto id:boards) append(id);
+    return result;
+}
+
 bool Field::settle(uint32_t id, const LogBody& b) {
     Change c;
-    c.what = Do::Moved;
-    Log l = s_.logs.at(id);
-    l.a = spot(b.a), l.b = spot(b.b);
-    if (l == s_.logs.at(id)) return true;
-    c.logs = {l};
-    return commit(c) == Deny::None;
+    c.what=Do::Moved;
+    for (auto& [piece,pose]:unpack(id,b)) {
+        Log l=s_.logs.at(piece);
+        l.a=spot(pose.a);
+        l.b=spot(pose.b);
+        if (!(l==s_.logs.at(piece))) c.logs.push_back(l);
+    }
+    return c.logs.empty() || commit(c)==Deny::None;
 }
 
 void Field::move_logs(std::vector<Report>& out) {
@@ -919,11 +1008,16 @@ void Field::move_logs(std::vector<Report>& out) {
     std::vector<std::pair<uint32_t, LogBody>> rested;
     for (auto& [id, l] : loose_) {
         HaulRules r = cfg_.rules.haul;
-        if (s_.logs.at(id).timber.shape == Shape::Sawn) r.roll = r.slide;  // a beam does not roll
+        if (who_.brace && l.rope.tied) r.strength_n*=cfg_.rules.haul_brace;
+        if (s_.logs.at(id).timber.shape != Shape::Round) r.roll = r.slide;  // a beam does not roll
         const bool was_still = l.body.still_s >= r.rest_s;
         const HaulTick t = haul(world_, r, l.body, l.rope, who_.hand, energy(), weather_.rain_pct > 20);
         ++l.ticks;
-        if (l.rope.tied) pace_ = t.pace, caught_ = t.caught;
+        if (l.rope.tied) {
+            pace_ = t.pace;
+            if (l.rope.tension_n>1) pace_*=std::min(1.,90./std::max(1.,l.body.mass_kg))*(who_.brace?.38:1.);
+            caught_ = t.caught;
+        }
         const bool rest = t.at_rest || (!l.rope.tied && l.ticks > 60 * 30);
         if (rest && (!was_still || !l.rope.tied)) rested.push_back({id, l.body});
     }
@@ -1171,7 +1265,7 @@ std::vector<Target> Field::nearby(double radius, size_t most) const {
         const DVec3 at = lerp3(metres(l.a), metres(l.b), hung ? 0 : u);
         auto moving = loose_.find(id);
         add(TargetKind::Log, id, moving == loose_.end() ? at : lerp3(moving->second.body.a, moving->second.body.b, u),
-            hung ? "Hanging tree" : l.branches_cm3 ? "Felled tree" : l.timber.shape == Shape::Round ? "Log" : "Sawn timber", (int32_t)(log_g(l, cfg_.rules) / 1000), o);
+            hung ? "Hanging tree" : l.branches_cm3 ? "Felled tree" : l.timber.shape == Shape::Round ? "Log" : l.timber.shape==Shape::HalfRound ? "Half log" : "Sawn timber", (int32_t)(log_g(l, cfg_.rules) / 1000), o);
     }
     for (const auto& [id, p] : s_.piles) {
         int64_t n = 0;
@@ -1206,14 +1300,15 @@ FieldView Field::view() const {
     if (const Log* l = shouldered()) v.shoulder = l->id, v.pace *= .75;
     if (tied_) {
         const Loose& l = loose_.at(tied_);
-        v.rope = {true, tied_, rope_path(l.rope, who_.hand, l.body), l.rope.slack_m, l.rope.tension_n, caught_};
+        v.rope = {true, tied_, rope_path(l.rope, who_.hand, l.body), l.rope.slack_m, l.rope.tension_n, {tied_}, l.body.mass_kg, caught_};
+        v.rope.load.insert(v.rope.load.end(),l.boards.begin(),l.boards.end());
     }
     return v;
 }
 
 std::vector<std::pair<uint32_t, LogBody>> Field::moving() const {
     std::vector<std::pair<uint32_t, LogBody>> v;
-    for (const auto& [id, l] : loose_) v.push_back({id, l.body});
+    for (const auto& [id, l] : loose_) for (auto q:unpack(id,l.body)) v.push_back(q);
     return v;
 }
 

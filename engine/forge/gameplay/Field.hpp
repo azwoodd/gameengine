@@ -31,6 +31,7 @@ struct Walker {  // the person, once per tick
     DVec3 feet;
     DVec3 hand;                     // where a rope is held
     Exertion exertion = Exertion::Still;
+    bool brace = false;
 };
 
 struct Order {
@@ -97,6 +98,8 @@ struct RopeView {
     uint32_t log = 0;
     std::vector<DVec3> path;        // hand to knot, bent around trunks
     double slack_m = 0, tension_n = 0;
+    std::vector<uint32_t> load; // lead piece followed by the lashed boards
+    double mass_kg = 0;
     bool caught = false;            // the log hangs on a tree or rock
 };
 struct FieldView {
@@ -186,6 +189,7 @@ private:
     struct Loose {
         LogBody body;
         Rope rope;
+        std::vector<uint32_t> boards;
         bool caught = false;
         int32_t ticks = 0;
     };
@@ -216,6 +220,8 @@ private:
     void feel_cold();
     void move_logs(std::vector<Report>& out);
     void wake(uint32_t id);
+    std::vector<uint32_t> boards_for(const Order& o) const;
+    std::vector<std::pair<uint32_t,LogBody>> unpack(uint32_t lead,const LogBody& b) const;
     bool settle(uint32_t id, const LogBody& b);
     void check_supports(std::vector<Report>& out);
     void look_up_weather();

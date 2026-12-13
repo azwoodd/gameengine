@@ -19,6 +19,8 @@ const char* do_name(Do d) {
         case Do::Drop: return "Put down";
         case Do::Take: return "Take";
         case Do::Collect: return "Take the tool";
+        case Do::ReturnTool: return "Return to rack";
+        case Do::Halve: return "Split lengthwise";
         case Do::BuildFire: return "Build a fire ring";
         case Do::FeedFire: return "Add fuel";
         case Do::Light: return "Light the fire";
@@ -85,6 +87,7 @@ int allowed(Do d) {
         case Do::Use:
         case Do::Craft:
         case Do::Collect:
+        case Do::ReturnTool:
         case Do::BuildFire:
         case Do::FeedFire:
         case Do::Light:
@@ -102,6 +105,7 @@ int allowed(Do d) {
         case Do::Freed: return kLogs;
         case Do::Limb: return kLogs | kPiles;
         case Do::Saw:
+        case Do::Halve:
         case Do::Mill: return kLogs | kLogsGone;
         case Do::Split: return kLogsGone | kPiles;
         case Do::Place: return kPack | kLogsGone | kMembers;
@@ -260,7 +264,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             if (!moves) return bad("a piece of wood cannot go there");
         } else if (std::find(c.members_gone.begin(), c.members_gone.end(), l.id) == c.members_gone.end()) {
             ++created;
-            if (!fresh(l.id) || !(c.what == Do::Adopt || c.what == Do::Saw || c.what == Do::Mill)) return bad("a piece of wood appears from nowhere");
+            if (!fresh(l.id) || !(c.what == Do::Adopt || c.what == Do::Saw || c.what == Do::Halve || c.what == Do::Mill)) return bad("a piece of wood appears from nowhere");
             if (!check_timber(l.timber, err)) return bad(err.c_str());
             if (source && (l.timber.tree != source->timber.tree || l.timber.species != source->timber.species || l.timber.length_mm > source->timber.length_mm))
                 return bad("a piece does not come from that log");
@@ -328,8 +332,12 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             for (const Stack& d : recipe_delta(*recipe, c.count)) expect[d.item] += d.count;
             break;
         case Do::Collect:
-            if (c.item < item::Axe || c.item > item::Chisel || s.issued.count(c.item)) return bad("that tool was already taken");
+            if (((c.item < item::Axe || c.item > item::Chisel) && !(r.loan_rope && c.item == item::Rope)) || s.issued.count(c.item)) return bad("that tool was already taken");
             expect[c.item] = 1;
+            break;
+        case Do::ReturnTool:
+            if (!s.issued.count(c.item)) return bad("that rack slot was not issued");
+            expect[c.item] = -1;
             break;
         case Do::BuildFire:
             if (built != 1) return bad("one ring at a time");
@@ -365,6 +373,13 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             split = n * r.stick_cm3;
             break;
         }
+        case Do::Halve:
+            if (c.logs_gone.size()!=1 || created!=2 || altered || source->branches_cm3 ||
+                source->timber.shape!=Shape::Round || source->where!=Where::Ground) return bad("only a clear round log splits");
+            for (const auto& l:c.logs) if (l.timber.shape!=Shape::HalfRound || l.timber.length_mm!=source->timber.length_mm ||
+                l.timber.a_mm!=source->timber.a_mm || l.timber.b_mm!=source->timber.b_mm || l.timber.log!=source->timber.log ||
+                l.where!=Where::Ground || l.branches_cm3) return bad("invalid half log");
+            break;
         case Do::Saw:
             if (c.logs_gone.size() != 1 || created != 2 || altered) return bad("a cut makes two pieces of one");
             break;
@@ -426,6 +441,7 @@ void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
     }
     if (c.what == Do::Adopt) s.trees.insert(c.logs[0].timber.tree);
     if (c.what == Do::Collect) s.issued.insert(c.item);
+    if (c.what == Do::ReturnTool) s.issued.erase(c.item);
     s.wood_in += c.wood_in;
     s.wood_waste += c.wood_waste;
     s.wood_split += wood + c.wood_in - c.wood_waste - standing_wood(s);

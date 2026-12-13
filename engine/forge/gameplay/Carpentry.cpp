@@ -308,6 +308,7 @@ bool check_timber(const Timber& t, std::string& err) {
     if (t.species < eco::Species::Oak || t.species > eco::Species::Hazel) return bad("unknown species");
     if (t.length_mm < 1 || t.length_mm > kLongest || t.b_mm < 1 || t.b_mm > t.a_mm || t.a_mm > kWidest) return bad("piece size outside its limits");
     if (t.shape == Shape::Round ? t.log != t.id || t.volume_cm3 != frustum_cm3(t.length_mm, t.a_mm, t.b_mm)
+                                : t.shape == Shape::HalfRound ? t.volume_cm3 != frustum_cm3(t.length_mm,t.a_mm,t.b_mm)/2
                                 : t.shape != Shape::Sawn || t.volume_cm3 != box_cm3(t.length_mm, t.a_mm, t.b_mm))
         return bad("piece volume does not follow from its size");
     return true;
@@ -327,7 +328,7 @@ CutPlan plan_cuts(const Bill& bill, const SawRules& rules, std::vector<Timber> s
     std::vector<int32_t> lengths;
     for (size_t i = 0; i < stock.size(); ++i) {
         const Timber& t = stock[i];
-        if (t.shape == Shape::Round && (t.length_mm < rules.min_log_mm || t.b_mm - 2 * rules.bark_mm < rules.min_small_mm)) {
+        if (t.shape == Shape::HalfRound || (t.shape == Shape::Round && (t.length_mm < rules.min_log_mm || t.b_mm - 2 * rules.bark_mm < rules.min_small_mm))) {
             plan.refused.push_back({t.id, t.length_mm < rules.min_log_mm ? LogFault::TooShort : LogFault::TooNarrow});
             usable[i] = 0;
         } else {

@@ -27,9 +27,9 @@ namespace forge::play {
 
 enum class Do : uint8_t {  // what a player can order. The numbers are saved: never reuse one.
     None = 0,
-    Pick = 1, Drink = 2, Fill = 3, Use = 4, Craft = 5, Drop = 6, Take = 7, Collect = 8,
+    Pick = 1, Drink = 2, Fill = 3, Use = 4, Craft = 5, Drop = 6, Take = 7, Collect = 8, ReturnTool = 9,
     BuildFire = 10, FeedFire = 11, Light = 12, Cook = 13, TakeFood = 14, Dismantle = 15,
-    Adopt = 20, Limb = 21, Saw = 22, Split = 23, Mill = 24, PackLog = 25, Shoulder = 26, PutDown = 27, Pull = 28,
+    Adopt = 20, Limb = 21, Saw = 22, Split = 23, Mill = 24, PackLog = 25, Shoulder = 26, PutDown = 27, Pull = 28, Halve = 29,
     Place = 30, Remove = 31,
     Rest = 40, ComeRound = 41,
     Tie = 50, Untie = 51, Cancel = 52,  // never saved
@@ -78,6 +78,10 @@ struct FieldRules {
     HaulRules haul;
     FallRules fall;
     ColdRules cold;
+    bool loan_rope = false;
+    int32_t bundle_limit = 8;
+    double bundle_radius_m = 1.6;
+    double haul_brace = 3.8;  // short, slow heaves while braced
     double reach_m = 2.4;             // from the chest
     double pile_m = 1.2;              // dropped things join a pile this close
     int32_t wood_g_per_l = 800;       // all loose timber

@@ -9,7 +9,7 @@ namespace {
 
 double section_modulus(const Timber& t) {  // the weaker way round, so turning a beam is never needed to be safe
     const double a = t.a_mm * .001, b = t.b_mm * .001;
-    return t.shape == Shape::Round ? kPi / 32 * b * b * b : a * b * b / 6;
+    return t.shape == Shape::HalfRound ? .0238*b*b*b : t.shape == Shape::Round ? kPi / 32 * b * b * b : a * b * b / 6;
 }
 double mass_of(const Timber& t, const FrameRules& r) { return (double)t.volume_cm3 * 1e-6 * r.density; }
 
@@ -79,7 +79,7 @@ double bending(const Member& m, const FrameRules& r, double own, const std::vect
 }  // namespace
 
 double half_thickness(const Timber& t) {
-    return t.shape == Shape::Round ? (t.a_mm + t.b_mm) * .00025 : t.b_mm * .0005;
+    return t.shape == Shape::HalfRound ? (t.a_mm + t.b_mm) * .000125 : t.shape == Shape::Round ? (t.a_mm + t.b_mm) * .00025 : t.b_mm * .0005;
 }
 
 std::vector<Standing> analyse(const FieldWorld& w, const FrameRules& r, const std::vector<Member>& m) {
