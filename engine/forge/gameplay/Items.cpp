@@ -81,13 +81,14 @@ bool add_to(Stock& s, const std::vector<Stack>& delta) {
     return true;
 }
 
-Load load_of(const Stock& s, const PackRules& r) {
+Load load_of(const Stock& s, const PackRules& r, const Stock* granted) {
     Load l;
     for (const auto& [id, n] : s) {
         const ItemDef* d = find_item(id);
         if (!d) continue;
         const bool belt=r.external_tools && ((id>=item::Axe && id<=item::Chisel) || id==item::Rope || id==item::Bow);
-        const auto packed=n-(belt && n>0?1:0);
+        const auto ordinary=granted ? std::max<int64_t>(0,n-count_of(*granted,id)) : n;
+        const auto packed=ordinary-(belt && ordinary>0?1:0);
         l.mass_g += packed*d->mass_g;
         l.bulk_cm3 += packed*d->bulk_cm3;
         if (d->liquid) l.water += n;
@@ -96,8 +97,8 @@ Load load_of(const Stock& s, const PackRules& r) {
     return l;
 }
 
-Fit fits(const Stock& s, const PackRules& r, const Load& extra) {
-    const Load l = load_of(s, r);
+Fit fits(const Stock& s, const PackRules& r, const Load& extra, const Stock* granted) {
+    const Load l = load_of(s, r, granted);
     if (l.water > l.water_room) return Fit::NoVessel;
     if (l.mass_g + extra.mass_g > r.max_mass_g) return Fit::TooHeavy;
     return l.bulk_cm3 + extra.bulk_cm3 > r.max_bulk_cm3 ? Fit::NoRoom : Fit::Yes;

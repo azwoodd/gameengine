@@ -110,6 +110,31 @@ void Field::look_up_weather() {
     weather_.rain_pct = std::clamp(weather_.rain_pct, 0, 100);
 }
 
+bool Field::refill() {
+    if (cfg_.rules.pack.vessel_units < 1) return false;
+    Change c;
+    c.what = Do::Refill;
+    c.pack = refill_delta(s_.pack, cfg_.rules.pack);
+    return c.pack.empty() || commit(c) == Deny::None;
+}
+
+bool Field::supply_timber(const DVec3& feet, const DVec3& forward) {
+    const auto& batch = testing_timber();
+    if (s_.logs.size()+batch.size()>size_t(cfg_.rules.max_logs) || flat_length(forward)<.01) return false;
+    const auto dir = normalize(flattened(forward));
+    Log source;
+    source.a = spot(feet+dir*1.8);
+    source.b = spot(feet+dir*4.8);
+    source.timber.tree = 0xAD4D000000000000ULL | s_.next_id;
+    source.timber.log = new_id(source.timber.tree,s_.next_id);
+    source.timber.species = eco::Species::Oak;
+    Plan p;
+    p.change.what = Do::SupplyTimber;
+    if (!lay_boards(source,batch,p)) return false;
+    for (const Cut& q : batch) p.change.wood_in += q.volume_cm3;
+    return commit(p.change)==Deny::None;
+}
+
 bool Field::heal() {
     auto s=body_.state();
     s.level[kHealth]=cfg_.survival.max_points*kPoint;
@@ -281,7 +306,7 @@ bool Field::carry(Plan& p, const Load& timber) const {  // would the pack hold t
     if (!add_to(after, p.change.pack)) return p.deny = Deny::Missing, p.text = "You do not have that", false;
     Load extra = timber_load(s_, cfg_.rules);
     extra.mass_g += timber.mass_g, extra.bulk_cm3 += timber.bulk_cm3;
-    switch (fits(after, cfg_.rules.pack, extra)) {
+    switch (fits(after, cfg_.rules.pack, extra, &s_.granted)) {
         case Fit::Yes: return true;
         case Fit::NoVessel: p.deny = Deny::NoVessel, p.text = "You need something to hold the water"; break;
         case Fit::TooHeavy: p.deny = Deny::PackFull, p.text = "Your pack would be too heavy"; break;
@@ -1090,9 +1115,9 @@ bool Field::clear_strip(const DVec3& a, const DVec3& b, double half, uint32_t bu
     for (const auto& [id, p] : s_.piles) if (near(metres(p.at), .25)) return false;
     for (const Sapling& t : s_.planted) if (near(metres(t.at), .4)) return false;
     if (near(who_.feet, .25)) return false;
-    const Log& strip_source = s_.logs.at(but);
-    LogBody strip = body_of(strip_source);
-    if (strip_source.where == Where::Ground) {
+    // A delivery has no source log to remove. Every existing piece blocks its footprint.
+    LogBody strip = but ? body_of(s_.logs.at(but)) : LogBody{};
+    if (!but || s_.logs.at(but).where == Where::Ground) {
         strip.ra = strip.rb = .1;
         strip.half_width = half + .02;
     }
@@ -1708,7 +1733,7 @@ Uuid Field::new_id(uint64_t request, uint32_t entity) const { return ids_.make(h
 // Lower newly laid pieces onto any timber under them before the first
 // physics step. A full penetration on spawn would act like an impulse.
 void Field::bed(Change& c) const {
-    if (c.what==Do::PutDown || c.what==Do::Remove || c.what==Do::Collapse ||
+    if (c.what==Do::SupplyTimber || c.what==Do::PutDown || c.what==Do::Remove || c.what==Do::Collapse ||
         c.what==Do::Mill || c.what==Do::Halve) {
         // From the ground up, whatever order they are listed in: a new stack is already in place.
         std::vector<Log*> laid;
@@ -2550,7 +2575,7 @@ FieldView Field::view() const {
     if (job_) {
         v.job = {job_->order.what, job_->order.request, std::min(1.0, (double)job_->done / job_->ticks), std::max(0, job_->ticks - job_->done), job_->strokes, job_->left, job_->tool};
     }
-    v.pack = load_of(s_.pack, cfg_.rules.pack);
+    v.pack = load_of(s_.pack, cfg_.rules.pack, &s_.granted);
     const Load extra = timber_load(s_, cfg_.rules);
     v.pack.mass_g += extra.mass_g, v.pack.bulk_cm3 += extra.bulk_cm3;
     v.pace = pace_;

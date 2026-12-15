@@ -194,6 +194,8 @@ void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
     session->set_commit([this](const play::Change& change) {
         if (!store.enqueue({{"field",TripJson::binary(play::encode_change(change,frame))}})) return false;
         traceTimber(change);
+        if (autoRefill && change.what!=play::Do::Drop && change.what!=play::Do::Store && change.what!=play::Do::ReturnTool)
+            for (const auto& d:change.pack) if (d.count<0) refillDue=true;
         return true;
     });
     visitOpen=true;
@@ -679,6 +681,7 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         }
         if (key==SDL_SCANCODE_P || (back && (pauseOpen || (!book && !mapOpen && !build && !campMode && !selection.open)))) {
             pauseOpen=!pauseOpen;
+            if (pauseOpen) adminMessage.clear();
             progressOpen=false;
             resume=!pauseOpen;
             leave.stay();
@@ -694,6 +697,25 @@ void Expedition::event(const SDL_Event& e, bool captured) {
                 wardrobe.open=true;
                 wardrobe.error=false;
                 return;
+            }
+            if (key==SDL_SCANCODE_F || key==SDL_SCANCODE_U) {
+                if (key==SDL_SCANCODE_U && autoRefill) {
+                    autoRefill=refillDue=false;
+                    adminMessage="Auto-refill off";
+                } else if (!store.failed && session->refill()) {
+                    if (key==SDL_SCANCODE_U) autoRefill=true;
+                    refreshPack();
+                    view=session->view();
+                    adminMessage=key==SDL_SCANCODE_U?"Auto-refill on for this session":"Pack stocked";
+                } else adminMessage="Refill failed";
+            }
+            if (key==SDL_SCANCODE_T) {
+                const auto dir=Quat::yaw(facing).rotate({0,0,-1});
+                if (!store.failed && session->supply_timber({feet.x,feet.y,feet.z},{dir.x,0,dir.z})) {
+                    syncWood();
+                    view=session->view();
+                    adminMessage="20 pieces of timber stacked nearby";
+                } else adminMessage="No delivery. Check space and save status.";
             }
             if (key==SDL_SCANCODE_H && session->heal()) { view=session->view(); status=view.body; }
             if (key==SDL_SCANCODE_N && !fauna.mounted && !view.job.request && !view.shoulder && !view.rope.tied) {
@@ -940,6 +962,12 @@ void Expedition::needs(Game& game) {
     auto request=session->next_request();
     for (auto& o:orders) o.request=request++;
     session->step(who,orders,reports);
+    // After the ordinary action has paid its full cost, append a separate grant.
+    if (refillDue) {
+        refillDue=false;
+        if (!store.failed && session->refill()) refreshPack();
+        else { autoRefill=false; notify("Auto-refill stopped. Check camp save."); }
+    }
     growTrees();
     orders.clear();
     if (fade>0) --fade;
@@ -1629,7 +1657,7 @@ TripJson Expedition::report() const {
     };
     return {{"places",{{"pack",cells(bag)},{"chest",cells(slotsOf(1))},{"belt",inventory.slots()}}},{"camps",camps},{"camp_mode",campMode},{"camp_help",campHelp},{"camp_hint",campHint},{"camp_block",campBlock},{"chest_id",chestId},{"book_open",book},{"stock_row",row},{"chest_side",chestSide},
             {"quarried",session->state().quarried.size()},{"audio",bool(sound)},{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},{"climate_height_m",sessionClimate.elevation_m},{"latitude",latitude},
-            {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
+            {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"auto_refill",autoRefill},{"admin_message",adminMessage},{"day",status.clock.day},{"fires",session->state().fires.size()},
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
             {"warmth",view.warmth},{"posture",posture},{"swimming",swimming},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
             {"wood",pieces},{"poses_mm",poses},{"bindings",bindings},{"joint_target",{jointRail,jointPost}},{"nail_work",[&]{
@@ -1695,14 +1723,21 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
             if(op=="wardrobe portrait") press(SDL_SCANCODE_Z);
             pauseOpen=false; // Let the scripted clock reach the capture frame.
         }
-    } else if (op=="flight on" || op=="flight off" || op=="admin heal") {
+    } else if (op=="flight on" || op=="flight off" || op=="admin heal" ||
+               op=="admin refill" || op=="admin auto" || op=="admin timber") {
         SDL_Event e{};
         e.type=SDL_EVENT_KEY_DOWN;
-        for (auto key:{SDL_SCANCODE_P,op=="admin heal"?SDL_SCANCODE_H:SDL_SCANCODE_N,SDL_SCANCODE_P}) {
+        const auto action=op=="admin heal"?SDL_SCANCODE_H:op=="admin refill"?SDL_SCANCODE_F:
+                          op=="admin auto"?SDL_SCANCODE_U:op=="admin timber"?SDL_SCANCODE_T:SDL_SCANCODE_N;
+        const auto before=session->state().logs.size();
+        const bool wasAuto=autoRefill;
+        for (auto key:{SDL_SCANCODE_P,action,SDL_SCANCODE_P}) {
             e.key.scancode=key;
             event(e,true);
         }
-        ok=!pauseOpen && (op=="admin heal"?status.health.value==100000:noclip==(op=="flight on"));
+        ok=!pauseOpen && (op=="admin heal"?status.health.value==100000:
+            op=="admin refill"?adminMessage=="Pack stocked":op=="admin auto"?autoRefill!=wasAuto:
+            op=="admin timber"?session->state().logs.size()>before:noclip==(op=="flight on"));
     } else if (op.starts_with("pointer ")) {
         std::istringstream args(op.substr(8));
         // Press and let go there. With another place and a number of wheel clicks, carry it over first.

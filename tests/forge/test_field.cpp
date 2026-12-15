@@ -218,6 +218,56 @@ FT_TEST(field_crafting_needs_its_parts_and_a_refused_save_changes_nothing) {
     CHECK(c.field->fault().empty());
 }
 
+FT_TEST(field_admin_supply_is_bounded_transactional_and_replayable) {
+    Camp c;
+    std::string err;
+    c.store_works = false;
+    CHECK(!c.field->refill() && c.field->state().pack.empty() && c.saved.empty());
+    c.store_works = true;
+    DONE(c.act(Do::Collect, 0, item::Hammer));
+    const auto before = c.field->view().pack.mass_g;
+    CHECK(c.field->refill() && c.saved.size()==2);
+    for (const auto& d : items()) CHECK(c.have(d.id)>0);
+    CHECK(c.have(item::Hammer)==1 && c.field->view().pack.mass_g==before);
+    CHECK(c.field->refill() && c.saved.size()==2);
+    DONE(c.craft(1));
+    CHECK(c.have(item::Fibre)==298 && c.have(item::Cord)==504);
+    CHECK(c.field->refill() && c.have(item::Fibre)==300 && c.have(item::Cord)==504);
+    CHECK(c.field->view().pack.mass_g==before+4*find_item(item::Cord)->mass_g);
+    DONE(c.act(Do::Drop, 0, item::Stone, 80));
+    const auto pile = c.field->state().piles.begin()->first;
+    DONE(c.act(Do::Take, pile));
+    CHECK(c.field->state().piles.contains(pile)); // the non-granted units have normal limits
+    CHECK(c.field->refill() && c.have(item::Stone)==200);
+    const auto hash=c.field->hash();
+    CHECK_MSG(c.reload(err) && c.field->hash()==hash,err);
+    ++c.saved[1].pack.front().count;
+    CHECK(!c.reload(err));
+}
+
+FT_TEST(field_admin_timber_can_be_lifted_built_and_replayed) {
+    Camp c;
+    std::string err;
+    CHECK(c.field->refill());
+    CHECK(!c.field->supply_timber({40,0,0},{1,0,0})); // water
+    CHECK(c.field->state().logs.empty());
+    CHECK(c.field->supply_timber({0,0,0},{0,0,-1}));
+    CHECK(c.field->state().logs.size()==20 && c.wood_balances());
+    const auto id=c.field->state().logs.begin()->first;
+    c.walk_to(c.middle(id)+DVec3{.8,0,0},.2);
+    DONE(c.act(Do::Shoulder,id));
+    c.walk_to({7,0,6},.2);
+    Order post{Do::Place};
+    post.target=id;
+    post.at={6,0,6};
+    post.dir={0,1,0};
+    post.force=true;
+    DONE(c.act(post));
+    CHECK(c.wood_balances() && c.field->state().members.contains(id));
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(c.field->state().members.contains(id) && c.field->state().logs.size()==19 && c.wood_balances());
+}
+
 FT_TEST(field_tools_are_issued_once_and_all_reach_the_belt) {
     Camp c;
     for (ItemId t = item::Axe; t <= item::Chisel; ++t) DONE(c.act(Do::Collect, 0, t));

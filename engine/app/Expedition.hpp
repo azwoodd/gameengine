@@ -341,6 +341,8 @@ private:
     bool firstPerson=false, mapOpen=false, temperate=false, toolsPage=false, toolKey=false;
     bool mapKeyHeld=false, hasGear=false, nearKit=false;
     forge::play::LeaveGate leave;
+    bool autoRefill=false, refillDue=false;
+    std::string adminMessage;
     bool pauseOpen=false, resume=false, coldLanding=false;
     enum Forecast { Auto, Sunny, Overcast, Wet, Mist, Flurries, ForecastCount };
     int forecast=Auto;

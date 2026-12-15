@@ -51,7 +51,7 @@ enum class Do : uint8_t {  // what a player can order. The numbers are saved: ne
     Sever = 82,                // a built piece cut or broken across. The halves stay up if they can.
     Hew = 83,                  // only in a Mark: an axe's notch in built timber
     // Saved without an order, as the wildlife is: an arrow leaves the string, comes to rest, and is picked up.
-    Loose = 84, Lodge = 85, Gather = 86
+    Loose = 84, Lodge = 85, Gather = 86, Refill = 87, SupplyTimber = 88
 };
 const char* do_name(Do d);
 
@@ -291,6 +291,7 @@ struct FieldState {
     std::map<uint32_t, CampStructure> camps;
     std::map<uint64_t, Spot> quarried;
     Stock pack;
+    Stock granted;  // unspent testing supplies, derived only from journal entries
     std::vector<Sapling> planted;   // append-only, index is part of the tree identity
     std::map<uint64_t, Picked> picked;  // by node key
     std::map<uint32_t, Fire> fires;
@@ -319,6 +320,8 @@ const Mark* mark_on(const FieldState& s, uint32_t log, Do cut, int32_t at, int32
 std::vector<uint32_t> lashed_load(const FieldState& s, uint32_t id);
 int64_t standing_wood(const FieldState& s);  // timber and branches in logs and members
 Load timber_load(const FieldState& s, const FieldRules& r);  // timber in the pack
+const std::vector<Cut>& testing_timber();
+std::vector<Stack> refill_delta(const Stock& pack, const PackRules& rules);
 uint64_t state_hash(const FieldState& s);
 
 // The generator's answer for one place, from its record alone.

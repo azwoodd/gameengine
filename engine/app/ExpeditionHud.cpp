@@ -316,9 +316,9 @@ void Expedition::hud() const {
             return;
         }
         constexpr const char* modes[]={"Local simulation","Clear","Overcast","Rain","Fog","Snow"};
-        const float top=H*.5f-228;
+        const float top=H*.5f-258;
         fill(0,0,W,H,IM_COL32(5,9,13,131));
-        panel(X-318,top,636,456);
+        panel(X-318,top,636,516);
         icon(8,X-250,top+63,75);
         if (progressOpen) {
             label(X-188,top+46,"Milestones",34,paper,0,true);
@@ -344,7 +344,9 @@ void Expedition::hud() const {
         const auto gate=departure();
         label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):noclip?"N   Land     Space / Ctrl   Fly up / down":"N   Noclip      H   Heal      J   Milestones",19,gold);
         label(X,top+369,std::abs(latitude)>=60?(winterLight?"K    Winter light preview on":"K    Preview winter light"):"Timber and frames are saved. Unfinished hauls are set down.",18,muted);
-        label(X,top+415,wardrobe.available && !status.collapsed?"W   Wardrobe       Esc / P   Resume":"Esc   /   Tab   /   P    Resume",23,paper,.5f,true);
+        label(X,top+402,autoRefill?"F   Refill pack      U   Auto-refill ON      T   Timber":"F   Refill pack      U   Auto-refill OFF      T   Timber",20,gold);
+        label(X,top+432,adminMessage.empty()?"Timber needs clear ground ahead. Auto-refill lasts this visit.":adminMessage,17,muted);
+        label(X,top+475,wardrobe.available && !status.collapsed?"W   Wardrobe       Esc / P   Resume":"Esc   /   Tab   /   P    Resume",23,paper,.5f,true);
         return;
     }
     const bool night=clock.hour<6 || clock.hour>=19;

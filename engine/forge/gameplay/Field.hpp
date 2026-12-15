@@ -220,6 +220,8 @@ public:
     bool drop_shaft(uint32_t id,DVec3 point,DVec3 way);   // what it was in is gone
     bool gather(uint32_t id);                             // back into the pack, from within reach
     bool heal();
+    bool refill();
+    bool supply_timber(const DVec3& feet, const DVec3& forward);
     void injure(int32_t amount) { if (body_.harm(amount)) dirty_=true; }
     void nudge_frame(DVec3 p,double radius);
     void support_changed() { supports_changed_ = true; }

@@ -63,10 +63,11 @@ struct PackRules {
 struct Load {
     int64_t mass_g = 0, bulk_cm3 = 0, water = 0, water_room = 0;
 };
-Load load_of(const Stock& s, const PackRules& r);
+// Granted units occupy no mass or volume until spent. Water still needs real vessels.
+Load load_of(const Stock& s, const PackRules& r, const Stock* granted = nullptr);
 enum class Fit : uint8_t { Yes = 0, TooHeavy, NoRoom, NoVessel };
 // `extra` is timber already in the pack: only its mass and bulk are used.
-Fit fits(const Stock& s, const PackRules& r, const Load& extra = {});
+Fit fits(const Stock& s, const PackRules& r, const Load& extra = {}, const Stock* granted = nullptr);
 
 enum class Station : uint8_t { Hands = 0, Fire = 1 };
 enum class Craft : uint8_t { Materials = 0, Tools, Fire, Food, Care };  // categories for the crafting wheel

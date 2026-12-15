@@ -33,6 +33,8 @@ const char* do_name(Do d) {
         case Do::Loose: return "Shoot";
         case Do::Lodge: return "Arrow at rest";
         case Do::Gather: return "Take arrow";
+        case Do::Refill: return "Refill pack";
+        case Do::SupplyTimber: return "Supply timber";
         case Do::Stay: return "Stay";
         case Do::Follow: return "Follow";
         case Do::Hitch: return "Hitch";
@@ -161,6 +163,7 @@ int allowed(Do d) {
         case Do::Tame:
         case Do::Harvest: return kPack;
         case Do::Loose:
+        case Do::Refill:
         case Do::Gather: return kPack;
         case Do::Lodge:
         case Do::Discover:
@@ -191,6 +194,7 @@ int allowed(Do d) {
         case Do::Drop:
         case Do::Take: return kPack | kPiles;
         case Do::Dismantle: return kPack | kPiles | kFiresGone;
+        case Do::SupplyTimber:
         case Do::Adopt:
         case Do::PackLog:
         case Do::Shoulder:
@@ -237,7 +241,7 @@ bool on_ground_kind(Do d, Ground& kind) {
 bool unordered(Do d) {
     return d == Do::Adopt || d == Do::Moved || d == Do::Collapse || d == Do::Freed || d == Do::Save ||
            d == Do::Kill || d == Do::Scavenge || d == Do::Graze || d == Do::Browse || d == Do::Discover || d == Do::Befriend || (d>=Do::TameHorse && d<=Do::Hitch) ||
-           d == Do::Swing || d == Do::Torn || d == Do::Tame || (d >= Do::Loose && d <= Do::Gather);
+           d == Do::Swing || d == Do::Torn || d == Do::Tame || (d >= Do::Loose && d <= Do::SupplyTimber);
 }
 
 template <class T>
@@ -253,6 +257,48 @@ bool same_place(const Log& a, const Log& b) {
 }
 
 }  // namespace
+
+// Journal tag 88 is a delivery of finished stock, independent of standing trees.
+const std::vector<Cut>& testing_timber() {
+    static const auto batch = [] {
+        std::vector<Cut> cuts;
+        auto size = [&](int n, int length, int width, int thickness) {
+            Cut q;
+            q.length_mm=length; q.width_mm=width; q.thickness_mm=thickness;
+            q.volume_cm3=int64_t(length)*width*thickness/1000;
+            cuts.insert(cuts.end(),n,q);
+        };
+        size(4,2400,100,100);  // posts
+        size(4,3000,100,50);   // rails
+        size(8,2400,140,22);   // planks
+        size(4,1200,140,22);   // short boards
+        return cuts;
+    }();
+    return batch;
+}
+
+// This list and its order are part of journal tag 87. Version future presets separately.
+std::vector<Stack> refill_delta(const Stock& pack, const PackRules& rules) {
+    if (rules.vessel_units < 1) return {};
+    const int64_t water = std::max<int64_t>(16,count_of(pack,item::RawWater)) +
+                          std::max<int64_t>(32,count_of(pack,item::CleanWater));
+    const int64_t vessels = (water + rules.vessel_units - 1) / rules.vessel_units + 2;
+    const Stack targets[] = {
+        {item::Nail,1000},{item::Peg,200},{item::Cord,500},{item::Rope,40},{item::Cloth,100},
+        {item::Stone,200},{item::Stick,200},{item::Fibre,300},{item::Bark,100},{item::Flake,100},{item::Firewood,80},{item::Tinder,80},
+        {item::Iron,80},{item::Copper,80},{item::Coal,80},{item::Clay,80},{item::Lead,80},{item::Limestone,80},
+        {item::Quartz,80},{item::Salt,80},{item::Sulphur,80},{item::Tin,80},{item::Zinc,80},
+        {item::Vessel,vessels},{item::RawWater,16},{item::CleanWater,32},{item::Bandage,40},
+        {item::Berries,40},{item::Root,40},{item::RoastRoot,40},{item::Meat,40},{item::RoastMeat,40},
+        {item::FireDrill,1},{item::StoneKnife,1},{item::StoneAxe,1},{item::Axe,1},{item::Saw,1},{item::Hammer,1},
+        {item::Pick,1},{item::Knife,1},{item::Hoe,1},{item::Rake,1},{item::Chisel,1},{item::Bow,1},{item::Arrow,80}
+    };
+    std::vector<Stack> delta;
+    for (const Stack& target : targets)
+        if (auto need = target.count - count_of(pack,target.item); need > 0)
+            delta.push_back({target.item,need});
+    return delta;
+}
 
 int FieldState::released_nails(const std::vector<uint32_t>& gone) const {
     int count=0;
@@ -292,7 +338,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     if (c.what == Do::Sever ? c.request && c.request <= s.last_request : unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
     if (c.tick < s.tick || c.body.tick != c.tick || c.body.elapsed < s.body.elapsed) return bad("time runs backwards");
     if (c.warmth < 0 || c.warmth > kFullWarmth || c.wood_waste < 0 || c.wood_in < 0) return bad("an amount is outside its bounds");
-    if (c.wood_in && c.what != Do::Adopt) return bad("wood appears from nowhere");
+    if (c.wood_in && c.what != Do::Adopt && c.what != Do::SupplyTimber) return bad("wood appears from nowhere");
     const int64_t elapsed = c.tick - s.tick;
 
     uint32_t next_id = s.next_id;
@@ -418,7 +464,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             if (!moves) return bad("a piece of wood cannot go there");
         } else if (std::find(c.members_gone.begin(), c.members_gone.end(), l.id) == c.members_gone.end()) {
             ++created;
-            if (!fresh(l.id) || !(c.what == Do::Adopt || c.what == Do::Saw || c.what == Do::Halve || c.what == Do::Mill)) return bad("a piece of wood appears from nowhere");
+            if (!fresh(l.id) || !(c.what == Do::Adopt || c.what == Do::SupplyTimber || c.what == Do::Saw || c.what == Do::Halve || c.what == Do::Mill)) return bad("a piece of wood appears from nowhere");
             if (!check_timber(l.timber, err)) return bad(err.c_str());
             if (source && (l.timber.tree != source->timber.tree || l.timber.species != source->timber.species || l.timber.length_mm > source->timber.length_mm))
                 return bad("a piece does not come from that log");
@@ -538,6 +584,11 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             if ((known_one==s.shafts.end() && !fresh(k.id)) || norm<980000 || norm>1020000 || flat_length(metres(k.at))>kTravel) return bad("an arrow out of place");
             break;
         }
+        case Do::Refill:
+            if (c.pack.empty() || c.pack != refill_delta(s.pack,r.pack) || c.item || c.recipe || c.count || c.resource || c.wood_waste)
+                return bad("invalid pack refill");
+            for (const Stack& d : c.pack) expect[d.item] = d.count;
+            break;
         case Do::Gather: {
             const auto it=s.shafts.find(uint32_t(c.resource));
             if (c.resource>>32 || it==s.shafts.end()) return bad("no such arrow");
@@ -718,6 +769,24 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             expect[got(done) == 1 ? done : raw] = 1;
             break;
         }
+        case Do::SupplyTimber: {
+            const auto& cuts = testing_timber();
+            if (c.logs.size()!=cuts.size() || altered || s.logs.size()+cuts.size()>size_t(r.max_logs) ||
+                c.wood_in!=after || c.wood_waste || c.item || c.count || c.recipe || c.resource)
+                return bad("invalid timber delivery");
+            for (size_t i=0; i<cuts.size(); ++i) {
+                const auto& l=c.logs[i];
+                const auto& t=l.timber;
+                const auto& q=cuts[i];
+                if (l.where!=Where::Ground || l.branches_cm3 || l.crown_mm || t.shape!=Shape::Sawn ||
+                    t.tree!=(0xAD4D000000000000ULL | s.next_id) || t.log!=c.logs.front().timber.log ||
+                    t.species!=eco::Species::Oak || t.length_mm!=q.length_mm || t.a_mm!=q.width_mm ||
+                    t.b_mm!=q.thickness_mm || t.volume_cm3!=q.volume_cm3 ||
+                    flat_length(metres(l.a))>kTravel || flat_length(metres(l.b))>kTravel)
+                    return bad("invalid delivered board");
+            }
+            break;
+        }
         case Do::Adopt:
             if (created != 1 || altered || c.wood_in != after || !c.logs[0].timber.tree || c.logs[0].timber.shape != Shape::Round || s.trees.count(c.logs[0].timber.tree))
                 return bad("that tree was already taken over");
@@ -864,7 +933,10 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         if (n != got(i)) return bad("items do not balance");
     if (before + c.wood_in != after + split + c.wood_waste) return bad("wood does not balance");
     if (on_shoulder > 1) return bad("only one log fits on the shoulder");
-    if (gained && fits(pack, r.pack, timber) != Fit::Yes) return bad("the pack cannot hold that");
+    // A refill adds only exempt stock. The actual liquid total must still fit.
+    if (c.what == Do::Refill) {
+        if (fits(pack,r.pack,timber) == Fit::NoVessel) return bad("missing water vessels");
+    } else if (gained && fits(pack, r.pack, timber, &s.granted) != Fit::Yes) return bad("the pack cannot hold that");
     return true;
 }
 
@@ -955,6 +1027,16 @@ static void sever(FieldState& s, const Change& c) {
 void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
     const int64_t wood = standing_wood(s);
     add_to(s.pack, c.pack);
+    if (c.what == Do::Refill) {
+        add_to(s.granted, c.pack);
+    } else if (!s.granted.empty()) {
+        // Spend the exempt units first. Picking items back up never restores an exemption.
+        for (const Stack& d : c.pack) {
+            auto it = s.granted.find(d.item);
+            if (it == s.granted.end()) continue;
+            if (d.count < 0 && (it->second += d.count) <= 0) s.granted.erase(it);
+        }
+    }
     if (c.what==Do::Befriend || c.what==Do::TameHorse || c.what==Do::Tame) s.companions.insert(c.resource);
     if (c.what==Do::Tame && c.species!=AnimalKind::Wolf) s.breeds[c.resource]=c.species;
     if (c.what==Do::TameHorse) s.horses.insert(c.resource);
@@ -1328,6 +1410,10 @@ uint64_t state_hash(const FieldState& s) {
     for (uint64_t t : s.flushed) add(t);
     for (uint64_t t : s.trees) add(t);
     for (ItemId i : s.issued) add(i);
+    if (!s.granted.empty()) {
+        add(Do::Refill);
+        for (const auto& [i,n] : s.granted) add(Stack{i,n});
+    }
     for (int64_t v : {s.wood_in, s.wood_waste, s.wood_split, s.tick, s.changes, (int64_t)s.warmth, (int64_t)s.next_id, (int64_t)s.last_request}) add(v);
     add(s.body);
     uint64_t h = hash_bytes(o.b.data(), o.b.size(), 0x4649'454C'4453'3031ull);  // "FIELDS01"
