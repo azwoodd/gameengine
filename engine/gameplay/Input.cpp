@@ -86,6 +86,7 @@ InputState InputSystem::sample(float dt) {
     s.move_x = float(key(SDL_SCANCODE_D) || key(SDL_SCANCODE_RIGHT)) - float(key(SDL_SCANCODE_A) || key(SDL_SCANCODE_LEFT));
     s.sprint = key(SDL_SCANCODE_LSHIFT);
     s.crouch = key(SDL_SCANCODE_LCTRL);
+    s.prone = key(SDL_SCANCODE_LALT);
     s.jump = edge_jump_;
     s.throttle = float(key(SDL_SCANCODE_W) || key(SDL_SCANCODE_UP));
     s.brake = float(key(SDL_SCANCODE_S) || key(SDL_SCANCODE_DOWN));
@@ -153,6 +154,8 @@ std::vector<ScriptStep> load_script(const std::string& path) {
         in.look_x = s.value("look_x", 0.f);
         in.look_y = s.value("look_y", 0.f);
         in.sprint = s.value("sprint", false);
+        in.crouch = s.value("crouch", false);
+        in.prone = s.value("prone", false);
         in.jump = s.value("jump", false);
         in.interact_pressed = s.value("interact", false);
         in.throttle = s.value("throttle", 0.f);

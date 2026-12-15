@@ -3,6 +3,7 @@
 #include "gameplay/Game.hpp"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <fstream>
 
 namespace bm {
 namespace play=forge::play;
@@ -15,8 +16,15 @@ int Expedition::artFor(play::ItemId id) const {
     if (id>=Axe && id<=Chisel) return int(id-Axe)+16;
     switch (id) {
     case item::StoneAxe: return 16;
+    case item::Bow: return 29;
+    case item::Arrow: return 30;
     case item::StoneKnife: case item::Flake: return 20;
-    case item::Berries: case item::Root: case item::RoastRoot: return 3;
+    case item::Berries: return 3;
+    case item::Root: return 24;
+    case item::RoastRoot: return 25;
+    case item::Meat: return 26;
+    case item::RoastMeat: return 27;
+    case item::Nail: return 28;
     case item::RawWater: case item::CleanWater: case item::Vessel: return 6;
     case item::Bandage: return 4;
     case item::Stick: case item::Bark: case item::Firewood: return 2;
@@ -29,8 +37,21 @@ void Expedition::refreshPack() {
     const auto& state=session->state();
     inventory.refresh(state.pack);
     hasGear=!state.issued.empty() || count(item::Rope) || count(Pick);
-    if (count(item::Rope)) inventory.put(8,item::Rope);
-    for (int i=0;i<8;++i) if (count(Axe+i)) inventory.put(i,Axe+i);
+    // A tool goes to its own quick slot when it first comes to hand. After that it stays where the player puts it.
+    for (int i=0;i<9;++i) {
+        const auto id=i<8?play::ItemId(Axe+i):item::Rope;
+        if (!count(id)) racked.erase(id);
+        else if (racked.insert(id).second) inventory.put(i,id);
+    }
+    // The bow has no place of its own among them. With none free it takes the rake's, which stays on the tool wheel.
+    if (!count(item::Bow)) racked.erase(item::Bow);
+    else if (racked.insert(item::Bow).second &&
+             std::none_of(inventory.slots().begin(),inventory.slots().end(),[](auto id){return id==item::Bow;})) inventory.put(6,item::Bow);
+    auto has=state.pack;
+    for (auto& [id,l]:state.logs) if (l.where==play::Where::Pack) has[PackedLog|id]=1;
+    bag.sync(has);
+    std::erase_if(chests,[&](auto& c){return !state.camps.contains(c.first);});
+    for (auto& [id,slots]:chests) slots.sync(state.camps.at(id).stock);
     for (int i=0;i<10;++i) {
         const auto id=inventory.at(i);
         const auto* def=play::find_item(id);
@@ -150,8 +171,248 @@ void Expedition::openMat() {
         if (objective.find(list[i].recipe->name)!=std::string::npos) page=i;
 }
 
+const play::Slots& Expedition::slotsOf(int side) const {
+    static const play::Slots none;
+    if (!side) return bag;
+    const auto it=chests.find(chestId);
+    return it==chests.end()?none:it->second;
+}
+
+void Expedition::openStock() {
+    chestSide=false;
+    lifted={};
+    clickedCell=-1;
+    stockTop[0]=stockTop[1]=row=0;
+    packX=chestId?-260.f:0.f;
+    packY=195;
+    if (chestId) chests[chestId].sync(session->state().camps.at(chestId).stock);
+}
+
+int Expedition::stockFirst(int side) const {
+    const int wide=int(play::Slots::columns),lines=int(slotsOf(side).size())/wide;
+    const int top=std::min(stockTop[side],std::max(0,lines-5));
+    if (side!=int(chestSide)) return top*wide;
+    const int line=std::clamp(row/wide,0,lines-1);
+    return std::clamp(top,std::max(0,line-4),line)*wide;
+}
+
+std::optional<std::pair<int,int>> Expedition::stockCell() const {
+    const int side=chestId && packX>0;
+    const float x=packX-(chestId?(side?10.f:-530.f):-260.f)-22,y=packY-145-84;
+    if (x<0 || y<0 || x>=480 || y>=400 || std::fmod(x,80.f)>=76 || std::fmod(y,80.f)>=76) return {};
+    return std::pair{side,stockFirst(side)+int(x/80)+6*int(y/80)};
+}
+
+int Expedition::beltCell() const {
+    const float x=packX+4.5f*83+39,y=packY-(hudTall-111);
+    if (x<0 || y<0 || y>84 || x>=9*83 || std::fmod(x,83.f)>=78) return -1;
+    return int(x/83);
+}
+
+void Expedition::transfer(int side,size_t from,int64_t count,int to) {
+    const auto s=slotsOf(side).at(from);
+    if (!chestId || !s.count || count<=0) return;
+    if (s.item>=PackedLog) {notify("Timber is laid down, not stored in a chest"); return;}
+    Order o{side?Do::Retrieve:Do::Store};
+    o.site.id=chestId;
+    o.item=s.item;
+    o.count=int(std::min<int64_t>({count,s.count,1000}));
+    auto& chest=chests[chestId];
+    (side?chest:bag).next_from(from);
+    if (to>=0) (side?bag:chest).next_to(size_t(to));
+    orders.push_back(o);
+}
+
+void Expedition::useStack(size_t cell,bool drop) {
+    const auto s=bag.at(cell);
+    if (!s.count) return;
+    if (s.item>=PackedLog) orders.push_back(putDown(uint32_t(s.item-PackedLog)));
+    else {
+        Order o{drop?Do::Drop:Do::Use};
+        o.item=s.item;
+        bag.next_from(cell);
+        orders.push_back(o);
+    }
+    book=false;
+}
+
+// Which thing lies where, and what is on the quick bar. Losing this file costs nothing but the tidying.
+void Expedition::keepPlaces() {
+    if (placesFile.empty()) return;
+    auto cells=[](const play::Slots& s) {
+        auto out=TripJson::array();
+        for (auto& c:s.cells()) out.push_back({c.item,c.count});
+        return out;
+    };
+    TripJson all{{"version",1},{"belt",inventory.slots()},{"pack",cells(bag)},{"chests",TripJson::object()}};
+    for (auto& [id,s]:chests) all["chests"][std::to_string(id)]=cells(s);
+    auto text=all.dump();
+    if (text==placesKept) return;
+    std::error_code err;
+    const auto temp=fs::path(placesFile).replace_extension(".tmp");
+    {
+        std::ofstream f(temp,std::ios::binary|std::ios::trunc);
+        f<<text;
+        if (!f.good()) return;
+    }
+    fs::rename(temp,placesFile,err);
+    if (!err) placesKept=std::move(text);
+}
+
+void Expedition::recallPlaces() {
+    std::error_code err;
+    if (placesFile.empty() || !fs::exists(placesFile,err)) return;
+    try {
+        const auto data=read_file(placesFile,2000000);
+        const auto all=TripJson::parse(data.begin(),data.end());
+        require(all.at("version")==1,"arrangement version");
+        auto cells=[](const TripJson& v) {
+            std::vector<play::Stack> out;
+            for (auto& c:v) out.push_back({c.at(0).get<play::ItemId>(),c.at(1).get<int64_t>()});
+            return out;
+        };
+        bag.restore(cells(all.at("pack")));
+        for (auto& [id,v]:all.at("chests").items()) chests[uint32_t(std::stoul(id))].restore(cells(v));
+        const auto& quick=all.at("belt");
+        for (int i=0;i<9;++i) inventory.put(i,play::kEmptyHands);
+        for (int i=0;i<9;++i) if (const auto id=quick.at(i).get<play::ItemId>();id!=play::kEmptyHands) inventory.put(i,id);
+        refreshPack();
+    } catch (const std::exception& e) {
+        BM_WARN("the arrangement of the pack could not be read: %s",e.what());
+    }
+}
+
+void Expedition::stockPointer(float dx,float dy,int button,bool whole) {
+    packX=std::clamp(packX+dx,-720.f,720.f);
+    packY=std::clamp(packY+dy,126.f,hudTall-18);
+    if (lifted.side>=0) {
+        lifted.moved|=std::hypot(packX-lifted.x,packY-lifted.y)>9;
+        return;
+    }
+    if (!button) return;
+    if (const int slot=beltCell();slot>=0) {
+        const auto id=inventory.at(slot);
+        if (id==play::kEmptyHands) return;
+        if (button==SDL_BUTTON_LEFT) lifted={2,size_t(slot),1,false,false,packX,packY};
+        else inventory.put(slot,play::kEmptyHands),refreshPack();
+        return;
+    }
+    const int side=chestId && packX>0;
+    const float x=packX-(chestId?(side?10.f:-530.f):-260.f);
+    const float y=packY-145;
+    if (button==SDL_BUTTON_LEFT && x>=465 && x<=513 && y<36) {
+        menuKey(SDL_SCANCODE_ESCAPE);
+        return;
+    }
+    if (button==SDL_BUTTON_LEFT && y>=546 && y<=589 && x>=24 && x<496) {
+        if (chestId) chestSide=bool(side);
+        constexpr int keys[]={SDL_SCANCODE_E,SDL_SCANCODE_R,SDL_SCANCODE_T};
+        if (const int i=int((x-24)/160);x-24-160*i<152) menuKey(keys[i]);
+        return;
+    }
+    const auto at=stockCell();
+    if (!at) return;
+    const int first=stockFirst(side);
+    stockTop[int(chestSide)]=stockFirst(int(chestSide))/6;
+    stockTop[side]=first/6;
+    chestSide=bool(side);
+    row=at->second;
+    const auto n=slotsOf(side).at(size_t(row)).count;
+    if (!n) return;
+    if (button==SDL_BUTTON_LEFT && whole) {
+        if (chestId) transfer(side,size_t(row),n);
+        else useStack(size_t(row),false);
+    } else if (button==SDL_BUTTON_MIDDLE) transfer(side,size_t(row),(n+1)/2);
+    else lifted={side,size_t(row),button==SDL_BUTTON_RIGHT?(n+1)/2:n,button==SDL_BUTTON_RIGHT,false,packX,packY};
+}
+
+void Expedition::stockWheel(int way) {
+    if (lifted.side>=0 && lifted.side<2) {
+        lifted.count=std::clamp<int64_t>(lifted.count+way,1,slotsOf(lifted.side).at(lifted.from).count);
+        lifted.moved=true;
+        return;
+    }
+    const int side=chestId && packX>0,lines=int(slotsOf(side).size())/6;
+    if (lines>5) {
+        stockTop[side]=std::clamp(stockFirst(side)/6-way,0,lines-5);
+        if (side==int(chestSide)) row=std::clamp(row,stockTop[side]*6,stockTop[side]*6+29);
+    } else menuKey(way>0?SDL_SCANCODE_LEFT:SDL_SCANCODE_RIGHT);
+}
+
+void Expedition::stockRelease() {
+    const auto h=lifted;
+    lifted={};
+    if (h.side<0) return;
+    const auto what=h.side==2?inventory.at(int(h.from)):slotsOf(h.side).at(h.from).item;
+    if (!h.moved) {
+        if (h.side==2) return;
+        const int cell=h.side*1000+int(h.from);
+        const bool twice=clickedCell==cell && now-clickedAt<22;
+        clickedCell=twice?-1:cell;
+        clickedAt=now;
+        if (h.half) chestId?transfer(h.side,h.from,1):useStack(h.from,false);
+        else if (twice) chestId?transfer(h.side,h.from,h.count):useStack(h.from,false);
+        return;
+    }
+    if (const int slot=beltCell();slot>=0) {
+        if (h.side!=1 && what<PackedLog && inventory.put(slot,what)) refreshPack();
+        return;
+    }
+    if (h.side==2) {   // pulled off the bar
+        inventory.put(int(h.from),play::kEmptyHands);
+            refreshPack();
+        return;
+    }
+    if (const auto to=stockCell()) {
+        if (to->first!=h.side) transfer(h.side,h.from,h.count,to->second);
+        else if ((h.side?chests[chestId]:bag).move(h.from,size_t(to->second),h.count)) row=to->second;
+        return;
+    }
+    const float reach=chestId?530.f:260.f;
+    if (h.side==0 && (std::abs(packX)>reach || packY>750)) {
+        if (what>=PackedLog) { orders.push_back(putDown(uint32_t(what-PackedLog))); book=false; return; }
+        Order o{Do::Drop};
+        o.item=what;
+        o.count=int(std::min<int64_t>(h.count,1000));
+        bag.next_from(h.from);
+        orders.push_back(o);
+    }
+}
+
 void Expedition::menuKey(int key) {
-    const auto& pack=session->state().pack;
+    if (rackPage && nearKit && key==SDL_SCANCODE_R) {
+        for (auto t:tools) if (t.id && session->state().issued.contains(t.id) && count(t.id)) {
+            Order o{Do::ReturnTool};
+            o.item=t.id;
+            if (session->preview(o).ok()) orders.push_back(o);
+        }
+        return;
+    }
+    if (chestId) {
+        if (key==SDL_SCANCODE_ESCAPE || key==SDL_SCANCODE_F || key==SDL_SCANCODE_I) {
+            chestId=0; book=false; return;
+        }
+        if (key==SDL_SCANCODE_A || key==SDL_SCANCODE_D) {
+            chestSide=key==SDL_SCANCODE_D;
+            row=0;
+        }
+    }
+    if (chestId || (!cookbook && !rackPage)) {
+        const int n=int(slotsOf(chestSide).size());
+        row=std::clamp(row,0,n-1);
+        if (key==SDL_SCANCODE_DOWN || key==SDL_SCANCODE_S) row=std::min(n-1,row+6);
+        if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_W) row=std::max(0,row-6);
+        if (key==SDL_SCANCODE_RIGHT || (key==SDL_SCANCODE_D && !chestId)) row=(row+1)%n;
+        if (key==SDL_SCANCODE_LEFT || (key==SDL_SCANCODE_A && !chestId)) row=(row+n-1)%n;
+        if (key==SDL_SCANCODE_T) (chestSide?chests[chestId]:bag).tidy();
+        const bool one=key==SDL_SCANCODE_E || key==SDL_SCANCODE_RETURN;
+        if (chestId) {
+            const auto has=slotsOf(chestSide).at(size_t(row)).count;
+            if (one || key==SDL_SCANCODE_R || key==SDL_SCANCODE_H) transfer(chestSide,size_t(row),one?1:key==SDL_SCANCODE_R?has:(has+1)/2);
+            return;
+        }
+        if (one || key==SDL_SCANCODE_R) { useStack(size_t(row),!one); return; }
+    }
     if ((rackPage && key==SDL_SCANCODE_G) || key==SDL_SCANCODE_ESCAPE || (key==SDL_SCANCODE_Q && cookbook) || (key==SDL_SCANCODE_I && !cookbook)) {
         book=false;
         return;
@@ -159,31 +420,17 @@ void Expedition::menuKey(int key) {
     if (key==SDL_SCANCODE_I || key==SDL_SCANCODE_Q) {
         rackPage=false;
         cookbook=key==SDL_SCANCODE_Q;
-        openMat();
+        if (cookbook) openMat();
+        else openStock();
         return;
     }
     auto tray=ingredients();
     auto context=contextActions();
-    std::vector<uint32_t> packed;
-    if (!cookbook) for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Pack) packed.push_back(id);
-    int size=cookbook?int(tray.size()+context.size()):int(pack.size()+packed.size());
+    int size=cookbook?int(tray.size()+context.size()):0;
     const bool next=key==SDL_SCANCODE_DOWN || key==SDL_SCANCODE_S;
     const bool prev=key==SDL_SCANCODE_UP || key==SDL_SCANCODE_W;
     if (size) row=(std::clamp(row,0,size-1)+size+int(next)-int(prev))%size;
-    if (!cookbook) {
-        if (size && (key==SDL_SCANCODE_E || key==SDL_SCANCODE_RETURN || key==SDL_SCANCODE_R)) {
-            if (row>=int(pack.size())) {
-                orders.push_back(putDown(packed[row-pack.size()]));
-                book=false;
-                return;
-            }
-            Order o{key==SDL_SCANCODE_R?Do::Drop:Do::Use};
-            o.item=std::next(pack.begin(),row)->first;
-            orders.push_back(o);
-            book=false;
-        }
-        return;
-    }
+    if (!cookbook) return;
     craftNote.clear();
     if (rackPage && key!=SDL_SCANCODE_E && key!=SDL_SCANCODE_F) return;
     if (key==SDL_SCANCODE_B) recipeBook=!recipeBook;
@@ -246,7 +493,17 @@ void Expedition::markGoals(Do what,const std::vector<play::Stack>& delta,int64_t
         if (what==Do::TakeFood && s.item==item::RoastRoot) goals|=16;
     }
     if (what==Do::Light) goals|=4;
+    if (what==Do::Position) badges|=1u<<4;
+    constexpr Do deeds[]={Do::Limb,Do::Saw,Do::Mill,Do::Lash,Do::Place,Do::Secure,Do::Raise,Do::Harvest,Do::Dress,Do::Befriend,Do::TameHorse};
+    for (unsigned i=0;i<std::size(deeds);++i) if (what==deeds[i]) badges|=1u<<i;
     if (what==Do::Rest && day>=2) goals|=32;
+}
+
+bool Expedition::wolfNearby() const {
+    for (const auto& a:fauna.animals())
+        if (const auto n=play::species(a.kind).nature;a.health && (n==play::Nature::Hunter || n==play::Nature::Bear) && !session->state().companions.contains(a.key) &&
+            length(a.p-forge::DVec3{feet.x,feet.y,feet.z})<14.) return true;
+    return false;
 }
 
 int Expedition::sleepHours() const {
@@ -260,6 +517,12 @@ forge::DVec3 Expedition::fireSite() const {
 
 void Expedition::scan(bool cycle) {
     using K=TargetKind;
+    rockHint.clear();
+    if (auto* rock=facingRock()) {
+        auto name=play::find_item(play::mineral(rock->centre()))->name;
+        rockHint=selection.held==Pick?format("Hold LMB   Mine %s     %d / 4",name,rock->strikes):
+            format("%s    /    %s",name,count(Pick)?"4   Equip pickaxe":"F   Take a pickaxe at the rack");
+    }
     places=session->nearby(30,256);
     auto near=session->nearby(session->rules().reach_m,96);
     // A mill or X selection can become the bottom of a newly released stack.
@@ -320,6 +583,13 @@ void Expedition::scan(bool cycle) {
         if (d<score) best=it,score=d;
         if (targetId ? it->id==targetId : looked && it->id==looked) {best=it; break;}
     }
+    // A tracked resource within reach takes priority over a tree or tool prompt.
+    if (track && !targetId && !view.shoulder && !view.rope.tied) {
+        auto match=std::find_if(near.begin(),near.end(),[&](const auto& t){
+            return t.kind==K::Place && t.item==trails[track].item && t.preview.ok();
+        });
+        if (match!=near.end()) best=match;
+    }
     if (targetId && (best==near.end() || best->id!=targetId)) targetId=0;
     if (cycle && best!=near.end()) {
         if (++best==near.end()) best=near.begin();
@@ -335,7 +605,7 @@ void Expedition::scan(bool cycle) {
     }
     if (t.kind==K::Place) {
         t.order.count=t.count;
-        if (session->preview(t.order).deny==play::Deny::PackFull) t.order.count=1;
+        while (t.order.count>1 && session->preview(t.order).deny==play::Deny::PackFull) --t.order.count;
         hint=format("E   Gather %s   x%d",t.name.c_str(),t.order.count);
     } else if (t.kind==K::Water) {
         t.order.what=Do::Fill;
@@ -370,6 +640,7 @@ void Expedition::survivalKeys(unsigned press,bool use,Game& game) {
         orders.push_back(o);
     }
     else if (press&Rest) {
+        if (wolfNearby()) return notify("Wolf nearby   /   Move to safety before resting");
         Order o{Do::Rest};
         o.count=sleepHours();
         orders.push_back(o);
@@ -379,7 +650,7 @@ void Expedition::survivalKeys(unsigned press,bool use,Game& game) {
         orders.push_back(o);
     } else if (press&(Eat|Quench) || (use && selection.held>=100 && selection.held<Axe)) {
         Order o{Do::Use};
-        o.item=press&Eat?(count(item::RoastRoot)?item::RoastRoot:item::Berries):
+        o.item=press&Eat?(count(item::RoastMeat)?item::RoastMeat:count(item::RoastRoot)?item::RoastRoot:item::Berries):
                press&Quench?play::ItemId(item::CleanWater):selection.held;
         if (o.item==item::RawWater) notify("I   Use untreated water in pack  /  Costs 1.5 health");
         else orders.push_back(o);
@@ -407,10 +678,29 @@ std::optional<forge::DVec3> Expedition::findSource(play::ItemId want,forge::DVec
     double best=1e9;
     auto offer=[&](forge::DVec3 p) {
         double d=play::flat_length(p-from);
-        if (d<best && play::flat_length(p)<boundary-1) best=d,found=p;
+        if (d<best) best=d,found=p;
     };
-    if (want==item::RawWater) {
+    if (want==4) {
+        for (const auto& a:fauna.animals()) if (play::species(a.kind).nature==play::Nature::Grazer && a.health) offer(a.p);
+    } else if (want==5) {
+        for (const auto& [id,c]:session->state().camps)
+            if (play::generated_site(id) && c.plan.kind==play::CampKind::Chest) offer(metres(c.plan.at));
+    } else if (want==6) {
+        for (const auto& [key,c]:session->state().dead) if (!c.taken) offer(metres(c.at));
+    } else if (want==item::RawWater) {
         for (auto p:waterSources) offer(p);
+        if (biome!="Ice" && std::max(std::abs(from.x),std::abs(from.z))>boundary-200)
+            for(int i=-32;i<=32;++i) for(int j=-32;j<=32;++j) {
+                forge::DVec3 p{from.x+8*i,0,from.z+8*j};
+                if (nature.field(p.x,p.z)[3]>=91) offer(p);
+            }
+    } else if (want==item::Iron || want==2) {
+        for (const auto& [_,cl]:clusters) for (const auto& b:cl.rocks) {
+            auto ore=play::mineral(b.centre());
+            if (ore==want || (want==2 && ore!=item::Stone)) offer(metres(b.centre()));
+        }
+    } else if (want==3) {
+        for (const auto& [_,c]:session->state().camps) offer(metres(c.plan.at));
     } else if (want==1) {
         for (const auto& [_,fire]:session->state().fires) offer(metres(fire.at));
     } else for (const auto& [_,nodes]:forage) for (const auto& n:nodes) {
@@ -427,17 +717,17 @@ void Expedition::guide() {
     const auto here=forge::DVec3{feet.x,feet.y,feet.z};
     play::ForageConfig config{cfg.world_seed,1,[&](auto p){
         auto a=local(p);
-        return terrain.habitat(a.x,a.z);
+        return forageHabitat(a.x,a.z);
     },session->rules().forage};
     for (const auto& [key,c]:clusters) if (!forage.contains(key) && std::hypot(c.center.x-feet.x,c.center.z-feet.z)<260) {
         forge::Tile t;
         if (forge::tile_from_key(key,t)) forage.emplace(key,play::tile_nodes(t,config,ground));
     }
 
-    if (difficulty=="Surveying" && terrain.ready(0,0,100)) {
-        auto available=[&](auto what) {return bool(findSource(what,{}));};
+    if (difficulty=="Surveying" && terrain.ready(feet.x,feet.z,100)) {
+        auto available=[&](auto what) {return bool(findSource(what,here));};
         suppliesFound=int(nearestWater<boundary)+int(available(item::Berries)||available(item::Root))+
-            int(available(item::Stick))+int(available(item::Stone))+int(!terrain.trunks(0,0,100).empty());
+            int(available(item::Stick))+int(available(item::Stone))+int(!terrain.trunks(feet.x,feet.z,100).empty());
         difficulty=suppliesFound<5 || biome=="Ice" || biome=="Desert"?"Extreme":
                    nearestWater>250 || sessionClimate.elevation_m>1400 || std::abs(latitude)>60?"Hard":"Gentle";
         if (biome=="Ice" || biome=="Desert") difficulty+="   /   Emergency kit";

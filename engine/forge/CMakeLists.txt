@@ -52,8 +52,8 @@ endif()
 # Headless systems for Codex to integrate (item wheel and later checkpoints). Linked only by forge_tests.
 add_library(forge_systems STATIC
   gameplay/ItemWheel.cpp gameplay/Survival.cpp gameplay/MapView.cpp gameplay/Carpentry.cpp
-  gameplay/Items.cpp gameplay/Forage.cpp gameplay/Campfire.cpp gameplay/TreeFall.cpp gameplay/Haul.cpp
-  gameplay/Handwork.cpp gameplay/Groundwork.cpp gameplay/Framing.cpp gameplay/Wildlife.cpp gameplay/FieldState.cpp gameplay/Field.cpp
+  gameplay/Items.cpp gameplay/Forage.cpp gameplay/Campfire.cpp gameplay/TreeFall.cpp gameplay/Haul.cpp gameplay/RopeLine.cpp gameplay/Archery.cpp
+  gameplay/Handwork.cpp gameplay/Groundwork.cpp gameplay/Framing.cpp gameplay/Joints.cpp gameplay/Species.cpp gameplay/Wildlife.cpp gameplay/FieldState.cpp gameplay/Camp.cpp gameplay/Field.cpp gameplay/FieldLife.cpp
 )
 target_link_libraries(forge_systems PUBLIC forge_trees)
 
@@ -85,15 +85,19 @@ add_executable(forge_tests
   "${WF_REPO}/tests/forge/test_map_view.cpp"
   "${WF_REPO}/tests/forge/test_carpentry.cpp"
   "${WF_REPO}/tests/forge/test_field_resources.cpp"
+  "${WF_REPO}/tests/forge/test_archery.cpp"
   "${WF_REPO}/tests/forge/test_field_timber.cpp"
   "${WF_REPO}/tests/forge/test_field_wildlife.cpp"
   "${WF_REPO}/tests/forge/test_field.cpp"
   "${WF_REPO}/tests/forge/test_field_wood.cpp"
   "${WF_REPO}/tests/forge/test_field_handling.cpp"
   "${WF_REPO}/tests/forge/test_field_lashing.cpp"
+  "${WF_REPO}/tests/forge/test_field_joints.cpp"
   "${WF_REPO}/tests/forge/test_field_stump.cpp"
   "${WF_REPO}/tests/forge/test_field_ground.cpp"
   "${WF_REPO}/tests/forge/test_field_stack.cpp"
+  "${WF_REPO}/tests/forge/test_field_camps.cpp"
+  "${WF_REPO}/tests/forge/test_inland_reach.cpp"
   "${WF_REPO}/tests/forge/test_field_example.cpp"
   "${WF_REPO}/tests/forge/test_field_store.cpp"
 )

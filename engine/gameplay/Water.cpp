@@ -77,6 +77,7 @@ void WaterSystem::set_revision(const Revision* rev, Renderer* renderer) {
 }
 
 WaterSample WaterSystem::query(double x, double z) const {
+    if (landscape) return landscape(x,z);
     WaterSample s;
     if (!rev_) return s;
     for (const auto& w : rev_->water) {

@@ -2,6 +2,7 @@
 // +Z runs out through the heel of the hand. Profile samples are millimetres.
 #pragma once
 #include "render/Renderer.hpp"
+#include "app/PalmRig.hpp"
 #include "world/Revision.hpp"
 #include <vector>
 #include <algorithm>
@@ -17,8 +18,9 @@ struct FieldGlove {
     struct Skin {
         std::shared_ptr<GpuMesh> mesh;
         std::vector<MeshVertex> bind, posed;
-    } hand, view;
-    static constexpr Vec3 wrist{.036f,-.021f,.071f};
+    } hand, leftHand, view, other;  // `other` is the left hand, as seen from inside the head
+    Vec3 wrist{.036f,-.021f,.071f};
+    const SkinnedMesh* fitted=nullptr;
 
     struct Pattern {
         MeshData m;
@@ -78,7 +80,47 @@ struct FieldGlove {
         }
     };
 
+    // For the near camera, reuse the selected body's exact hand triangles
+    // and UVs. Only a short fabric sleeve is extended behind the wrist.
+    void bare(Renderer& r,const SkinnedMesh& mesh,const PalmRig& rig) {
+        fitted=&mesh;
+        wrist=rig.hands[1].heel();
+        for(int j:{7,10}) {
+            Pattern g;
+            const auto& h=rig.hands[j==10];
+            const auto toGrip=inverse(h.local);
+            std::vector<int> remap(mesh.base.vertices.size(),-1);
+            auto add=[&](size_t i,MeshVertex v) {
+                remap[i]=int(g.m.vertices.size());
+                g.m.vertices.push_back(v);
+                g.m.bounds.add({v.px,v.py,v.pz});
+            };
+            for(const auto& d:rig.digits[j==10]) add(d.index,PalmRig::curled(d.open,toGrip,j==10?1.f:-1.f));
+            for(size_t i=0;i<mesh.base.vertices.size();++i) {
+                const auto& v=mesh.base.vertices[i];
+                if(mesh.joints[i][0]==j-1 && v.py<h.cuff.y+.022f)
+                    add(i,PalmRig::curled(v,toGrip,j==10?1.f:-1.f));
+            }
+            const auto& src=mesh.base.indices;
+            for(size_t i=0;i<src.size();i+=3) {
+                int a=remap[src[i]],b=remap[src[i+1]],c=remap[src[i+2]];
+                if(a>=0 && b>=0 && c>=0) g.groups[Hide].insert(g.groups[Hide].end(),{unsigned(a),unsigned(b),unsigned(c)});
+            }
+            const auto heel=h.heel()*1000;
+            std::vector<Section> sleeve;
+            for(int i=0;i<=52;++i) {
+                float t=i/52.f;
+                float size=36+35*std::sqrt(t)+std::sin(44*t+std::sin(t*17))*3;
+                if(i<5) size=i==0?35.f:41.f;
+                sleeve.push_back({heel+Vec3{0,0,4+438*t},size*.91f,size});
+            }
+            g.sew(Knuckle,{1,0,0},sleeve,32);
+            g.finish(r,j==7?other:view);
+        }
+    }
+
     void make(Renderer& r) {
+        slots.clear();
         const Vec3 colours[]={{.115f,.047f,.021f},{.167f,.076f,.035f},{.039f,.016f,.008f},
             {.055f,.036f,.024f},{.073f,.026f,.011f},{.39f,.216f,.091f},{.49f,.25f,.064f}};
         for (int i=0;i<Count;++i) {
@@ -135,6 +177,16 @@ struct FieldGlove {
         // Both versions have exactly the same palm and cuff. In the chase view
         // the coat continues into the survivor's skinned forearm.
         g.finish(r,hand);
+        auto mirror=[&](Skin& dest) {
+            MeshData m=g.m;
+            for(auto& v:m.vertices) v.px=-v.px,v.nx=-v.nx,v.tx=-v.tx,v.tw=-v.tw;
+            for(size_t i=0;i+2<m.indices.size();i+=3) std::swap(m.indices[i+1],m.indices[i+2]);
+            std::swap(m.bounds.min.x,m.bounds.max.x);
+            m.bounds.min.x=-m.bounds.min.x; m.bounds.max.x=-m.bounds.max.x;
+            dest.mesh=r.create_mesh(m,"Left glove",true);
+            dest.bind=dest.posed=m.vertices;
+        };
+        mirror(leftHand);
         std::vector<Section> fabric;
         for (int i=0;i<=54;++i) {
             const float t=i/54.f;
@@ -146,23 +198,30 @@ struct FieldGlove {
         g.sew(Welt,x,{{{36,-21,118},42,42},{{36,-21,125},48,48},
                       {{36,-21,131},49,49},{{36,-21,140},46,46}},28);
         g.finish(r,view);
+        mirror(other);
     }
 
     // elbow is expressed in the same space as the grip. Skin the continuous
     // palm-to-sleeve rings about a single wrist. Only fingers stay shaft-fixed.
-    void draw(Renderer& r,const Mat4& grip,bool eyes,Vec3 elbow) {
-        auto& skin=eyes?view:hand;
-        const auto toward=elbow-grip.transform_point(wrist);
+    void draw(Renderer& r,const Mat4& grip,bool eyes,Vec3 elbow,bool left=false) {
+        auto& skin=left?(eyes?other:leftHand):(eyes?view:hand);
+        const Vec3 pivot{left?-wrist.x:wrist.x,wrist.y,wrist.z};
+        const auto toward=elbow-grip.transform_point(pivot);
+        // In first person the far end of the sleeve must reach past the
+        // edge of the view, even at full extension on a forward stroke.
+        // Keep the cuff and stitching fixed in the local frame of the hand.
+        const float extension=eyes?std::max(0.f,length(toward)/length(grip.transform_dir({0,0,1}))+.10f-.446f):0.f;
         auto axis=normalize(Vec3{dot(toward,grip.transform_dir({1,0,0})),
                                  dot(toward,grip.transform_dir({0,1,0})),
                                  dot(toward,grip.transform_dir({0,0,1}))});
         auto turn=Quat{-axis.y,axis.x,0,1+axis.z}.normalized();
         for (size_t i=0;i<skin.bind.size();++i) {
             auto& v=skin.bind[i];
-            if (v.pz<=.046f) continue;
-            const float t=std::min(1.f,(v.pz-.046f)/.041f);
+            if (v.pz<=pivot.z-.025f) continue;
+            const float t=std::min(1.f,(v.pz-pivot.z+.025f)/.041f);
             Quat q=t<1 ? slerp({},turn,t*t*(3-2*t)) : turn;
-            auto pos=wrist+q.rotate(Vec3{v.px,v.py,v.pz}-wrist);
+            float z=v.pz+extension*std::clamp((v.pz-.175f)/.342f,0.f,1.f);
+            auto pos=pivot+q.rotate(Vec3{v.px,v.py,z}-pivot);
             auto n=q.rotate({v.nx,v.ny,v.nz}), b=q.rotate({v.tx,v.ty,v.tz});
             auto& o=skin.posed[i];
             o.px=pos.x; o.py=pos.y; o.pz=pos.z;
@@ -176,7 +235,7 @@ struct FieldGlove {
         di.center=grip.transform_point({});
         di.radius=.55f;
         di.cast_shadow=!eyes;
-        di.extra[3]=3.f;
+        di.extra[3]=fitted?11.f:3.f;
         for (int i=0;i<3;++i) for (int j=0;j<4;++j) di.rows[4*i+j]=grip.m[j][i];
         r.submit(di);
     }

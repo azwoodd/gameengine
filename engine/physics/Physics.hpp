@@ -73,6 +73,10 @@ public:
     float sphere_cast(const DVec3& from, const Vec3& delta, float radius, std::uint32_t ignore_body = 0xffffffff) const;
     bool overlaps_capsule(const DVec3& center, float half_height, float radius, std::uint32_t ignore_body = 0xffffffff) const;
 
+    // The way out for a short thick line from a to b that runs into any solid body: the deepest one first.
+    // Bodies whose user data starts with `skip` (the top 16 bits) are left out.
+    bool push_out(const DVec3& a, const DVec3& b, float radius, Vec3& out, std::uint64_t skip = 0) const;
+
     std::uint32_t body_count() const;
     std::uint32_t static_body_count() const { return static_bodies_; }
     JPH::PhysicsSystem& system();

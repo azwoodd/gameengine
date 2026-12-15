@@ -1,4 +1,6 @@
 #include "app/Expedition.hpp"
+#include <sstream>
+#include "app/FieldAudio.hpp"
 #include "gameplay/Game.hpp"
 #include "forge/gameplay/MapView.hpp"
 #include "forge/gameplay/Snowpack.hpp"
@@ -37,15 +39,22 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
     : physics(pw), nature(n), ground(g), frame(f), sim(rules(),{},ids) {
     const bool home = doc.at("terrain").at("generator")=="terrain.baked";
     boundary=home?800:1050;
+    fauna=play::Wildlife(1e6);
+    fauna.range_pack=fs::exists("D:/WorldForge/assets/range-v1/index.json");
     const double lat=doc.at("pin")[0], lon=doc.at("pin")[1];
     latitude=lat;
+    fauna.natives=play::natives_of(lat,lon);
+    northAmerica=lon>=-168 && lon<=-52 && lat>=25 && lat<=64;
     region=home?"HOLME WOOD":format("%.4f   %.4f",lat,lon);
     biome=climateZone(lat,lon,int(groundY(0,0)));
+    nature.polar=biome=="Ice";
+    nature.subarctic=biome=="Tundra" || std::abs(lat)>62;
     if (!home) drainage(dir,r);
     play::FieldConfig config;
     config.world_seed=seed;
     weatherSeed=config.weather_seed=forge::mix64(seed ^ forge::mix64(uint64_t(std::llround((lat+90)*1e7))) ^
                                                    uint64_t(std::llround((lon+180)*1e7)));
+    config.rules.forage.plenty=1.85; // Adds sites without changing any existing key or its yield.
     auto& nodes=config.rules.forage.kind;
     for (auto& rule:nodes) {
         if (rule.item==play::item::Berries) rule.least=1,rule.most=2,rule.regrow_ticks=120*play::kGameHour;
@@ -61,9 +70,12 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
             {item::Fibre,8},{item::Stick,18},{item::Firewood,3},{item::RawWater,2}};
 
     }
+    config.rules.pack.external_tools=true;
     config.rules.loan_rope=true;
     config.rules.loan_cord=20;
     config.rules.freight=true;
+    config.rules.hand.carry_kg=155;
+    config.rules.hand.lift_kg=105;
     config.landing=frame;
     config.survival.start_hour=0;
     config.climate.elevation_m=std::clamp(int(groundY(0,0)),-500,9000);
@@ -71,7 +83,7 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
     sessionClimate=config.climate;
     config.habitat=[this](auto p) {
         auto q=local(p);
-        return terrain.habitat(q.x,q.z);
+        return forageHabitat(q.x,q.z);
     };
     session=std::make_unique<play::Field>(config,terrain,ground,ids);
     refreshPack();
@@ -101,11 +113,15 @@ Expedition::Expedition(PhysicsWorld& pw, Renderer* r, WorldForgeNature& n, const
         walls.push_back({{s*1.5f,1.1f,0},{.075f,1.1f,1.5f}});
         walls.push_back({{s*1.06f,1.1f,1.5f},{.48f,1.1f,.075f}});
     }
+    wardrobe.load(dir/"saves");
     openVisit(dir/"saves",doc.dump());
+    placesFile=dir/"saves"/"arrangement.json";
+    recallPlaces();
     if (r) { art(*r,dir); prepareHud(*r); soundscape(true); }
     std::vector<Hut> loaded;
     loaded.swap(huts);
     for (auto hut : loaded) construct(hut);
+    syncCamp();
     serial = std::max(sim.actor(1).last_request,sim.actor(1).last_swing);
     for (const auto& [_,rec] : sim.records()) body(rec);
     sim.set_commit([this](const play::TreeOp& op){
@@ -184,6 +200,7 @@ void Expedition::openVisit(const fs::path& saves,const std::string& identity) {
 }
 
 bool Expedition::finishVisit() {
+    keepPlaces();
     if (!visitOpen) return true;
     if (store.failed || (session->unsaved() && !session->save() && (!store.flush() || !session->save()))) return false;
     return store.flush();
@@ -202,6 +219,9 @@ Expedition::~Expedition() {
     if (snowBody!=~0u) physics.remove(snowBody);
     for (auto [_,bodyId] : trunks) physics.remove(bodyId);
     for (auto b : hutBodies) physics.remove(b);
+    for (auto b : campBodies) physics.remove(b);
+    nature.campRocks=false;
+    nature.quarried.clear();
     for (auto& [_,cl]:clusters) for (auto& rock:cl.rocks) if (rock.body!=~0u) physics.remove(rock.body);
     for (auto& [_,piece]:woodBodies) physics.remove(piece.body);
     nature.sim = nullptr;
@@ -217,7 +237,7 @@ void Expedition::replay(const TripJson& op) {
                 forge::tile_from_key(op.at("tile"),tile) && tile.level==forge::kChunkLevel,"camp tree op");
         if (!sim.site(tree.site)) {
             auto site = eco::make_site(eco::make_candidate(tile,index,cfg),ground);
-            require(site.key()==tree.site && flat(local(site.anchor.ecef))<boundary+10,"invalid camp tree address");
+            require(site.key()==tree.site && flat(local(site.anchor.ecef))<1e6 && nature.surveys->ready(local(site.anchor.ecef).x,local(site.anchor.ecef).z,0),"invalid camp tree address");
             sim.include_site(site);
         }
         if (tree.kind==play::OpKind::Fell) {
@@ -246,7 +266,7 @@ void Expedition::replay(const TripJson& op) {
     } else {
         const auto& pos = op.at("shelter");
         Hut h{local({pos.at(0),pos.at(1),pos.at(2)}),op.at("turn")};
-        require(kits()>=cost && flat(h.p)<boundary && std::abs(h.p.y-groundY(h.p.x,h.p.z))<2 &&
+        require(kits()>=cost && nature.surveys->ready(h.p.x,h.p.z,0) && std::abs(h.p.y-groundY(h.p.x,h.p.z))<2 &&
                 h.turn>=0 && h.turn<8,"invalid shelter");
         huts.push_back(h); // Spawn collision only after the complete save has validated.
     }
@@ -262,8 +282,13 @@ double Expedition::groundY(double x, double z) const {
 
 void Expedition::scatter(NatureTile& tile, DVec3 offset, const forge::Tile& owner) const {
     // Worker thread. This reads only the immutable base and habitat, never the live sim.
+    if (!streamDistance.empty()) std::erase_if(tile.understory,[&](const auto& plant) {
+        return streamBank(offset.x+plant.local.x,offset.z+plant.local.z)<.32;
+    });
     for (const auto& c : eco::accept_owned({owner},cfg)) {
         const auto tree = eco::make_site(c,ground);
+        const auto trunk=local(tree.anchor.ecef);
+        if (!streamDistance.empty() && streamBank(trunk.x,trunk.z)<.35) continue;
         const unsigned model = unsigned(tree.species)-1;
         const float scale = tree.dims.height_mm*.001f/(model==1 ? 14.f : 11.f);
         const float girth = tree.dims.base_diameter_mm*.0005f/(scale*(model==1 ? .17f : .32f));
@@ -281,8 +306,8 @@ void Expedition::attach(std::uint64_t key, NatureTile& tile, DVec3 offset) {
     for (const auto& p : tile.plants)
         if (p.species==4 && p.scale>.52f) {
             auto at=offset+DVec3(p.local);
-            if (std::none_of(nature.quarried.begin(),nature.quarried.end(),[&](auto b){return length(at-b)<.02;}))
-                cl.rocks.push_back({at,p.up,p.scale,p.yaw});
+            Rock rock{at,p.up,p.scale,p.yaw};
+            if (!session->state().quarried.contains(play::rock_key(rock.centre()))) cl.rocks.push_back(rock);
         }
     if (flat(feet-offset)<180) nearOrigin.x = 1e8;
 }
@@ -299,7 +324,7 @@ void Expedition::growTrees() {
     while (plantings.size()<state.planted.size()) {
         const auto index=uint32_t(plantings.size());
         const auto pos=metres(state.planted[index].at);
-        require(play::flat_length(pos)<boundary+3 && std::abs(pos.y-groundY(pos.x,pos.z))<3,"Invalid planted tree root");
+        require(nature.surveys->ready(pos.x,pos.z,0) && std::abs(pos.y-groundY(pos.x,pos.z))<3,"Invalid planted tree root");
         Site s;
         s.anchor.ecef=s.cand.foot=frame.to_ecef(pos);
         s.cand.tile=forge::tile_at(s.anchor.ecef,forge::kChunkLevel);
@@ -348,8 +373,12 @@ void Expedition::nearby() {
         auto p = local(tree.anchor.ecef);
         if (flat(p-feet)>18 || trunks.contains(tree.key()) || sim.state_of(tree.key())!=play::TreeState::Standing) return;
         sim.include_site(tree);
-        const float h = tree.dims.bole_mm*.0005f, r = tree.dims.base_diameter_mm*.00045f;
-        trunks[tree.key()] = physics.add_static(PhysicsWorld::box_shape({r,h,r}),p+DVec3{0,h,0},{},.7f,treeTag);
+        // Solid exactly where the bark is drawn, with its lean and taper.
+        CollisionData bark;
+        bark.kind=CollisionKind::Convex;
+        for (float h:{-.2f,tree.dims.bole_mm*.001f}) for (int i=0;i<10;++i)
+            bark.vertices.push_back(trunkFace(tree,h,i*kPi/5-float(tree.key()%6283)*.001f));
+        trunks[tree.key()] = physics.add_static(PhysicsWorld::build_shape(bark),p,{},.7f,treeTag);
     };
     for (const auto& [_,cl] : clusters)
         if (flat(feet-cl.center)<=180) for (const auto& tree:cl.sites) attachTrunk(tree);
@@ -447,6 +476,30 @@ play::RestPose Expedition::rest(const Tree& tree,DVec3 dir) const {
     return {now,frame.to_ecef(pose.butt),frame.dir_to_ecef(pose.axis)};
 }
 
+std::pair<DVec3,DVec3> Expedition::flightPose(const Tree& tree,const Flight& path,float alpha) const {
+    const auto& fall=path.fall;
+    const double t=std::clamp((now-path.start+double(alpha))/duration,0.,1.);
+    const double u=std::min(t/.88,1.),sample=u*fall.rest.seconds;
+    auto hi=std::lower_bound(fall.track.begin(),fall.track.end(),sample,
+        [](const auto& pose,double time){return pose.seconds<time;});
+    auto axis=hi==fall.track.end()?fall.rest.axis:hi->axis;
+    if (hi!=fall.track.end() && hi!=fall.track.begin()) {
+        auto lo=std::prev(hi);
+        axis=play::lerp3(lo->axis,axis,(sample-lo->seconds)/std::max(.000001,hi->seconds-lo->seconds));
+    }
+    auto base=local(tree.fall.pivot);
+    if (fall.end!=play::FallEnd::Lodged) {
+        const double blend=std::clamp((u-.56)/.44,0.,1.);
+        axis=play::lerp3(axis,frame.dir_to_local(path.finalPose.axis),blend*blend*(3-2*blend));
+        const auto off=local(path.finalPose.base)-base;
+        const double ahead=blend*(2-blend);
+        base=base+DVec3{off.x*ahead,off.y*blend*blend*blend,off.z*ahead};
+    }
+    const double bounce=std::max(0.,(t-.88)/.12);
+    axis.y+=.043*std::abs(std::sin(bounce*2*kPi))*(1-bounce);
+    return {base,asLocal(forge::normalize(axis))};
+}
+
 void Expedition::body(const Tree& tree) {
     if (tree.state==play::TreeState::Standing) return;
     if (auto it=trunks.find(tree.site);it!=trunks.end()) {
@@ -484,6 +537,15 @@ void Expedition::adoptDown(const Tree& t) {
     if (!play::whole_stem(t.dims,sim.rules().timber,t.site,t.species,t.stem,f.timber)) return;
     f.butt=frame.to_local(t.rest.base);
     f.tip=f.butt+frame.dir_to_local(t.rest.axis)*(f.timber.length_mm*.001);
+    // An explicit handover retains the holder, even on a retry after a failed write.
+    if (auto it=landing.find(t.site);it!=landing.end() && it->second.fall.end==play::FallEnd::Lodged) {
+        f.holder=it->second.fall.holder;
+        f.held_at=it->second.fall.held_at;
+    } else if (frame.dir_to_local(t.rest.axis).y>.15) {
+        auto predicted=predictFall(t);
+        if (predicted.fall.end==play::FallEnd::Lodged && length(predicted.fall.rest.axis-frame.dir_to_local(t.rest.axis))<.001)
+            f.holder=predicted.fall.holder,f.held_at=predicted.fall.held_at;
+    }
     f.branches_cm3=f.timber.volume_cm3/4;
     f.crown_mm=t.dims.crown_radius_mm;
     auto report=session->adopt(f);
@@ -492,9 +554,26 @@ void Expedition::adoptDown(const Tree& t) {
 }
 
 void Expedition::traceTimber(const play::Change& c) {
+    nature.tracks.update(c);
+    if (c.what==play::Do::Secure && (c.resource>>32)) jointMaterials[c.resource]=c.item==play::item::Nail;
+    if (c.what==play::Do::Moved) groundStale=true;
     // A member retains its loose log id when built in or taken down.
-    if (c.what==play::Do::Place) return;
+    if (c.what==play::Do::Place || c.what==play::Do::Position) return;
     GrainOrigin source;
+    if (c.what==play::Do::Sever) {   // both halves keep the grain they had
+        const auto it=grainOrigins.find(c.members_gone.front());
+        if (it==grainOrigins.end()) return;
+        source=it->second;
+        grainOrigins.erase(it);
+        const int whole=c.members.front().timber.length_mm+c.count+c.members.back().timber.length_mm;
+        for (const auto& half:c.members) {
+            auto origin=source;
+            origin.lengthMM=half.timber.length_mm;
+            if (half.id!=c.members.front().id) origin.fromMM+=whole-origin.lengthMM;
+            grainOrigins.try_emplace(half.id,origin);
+        }
+        return;
+    }
     for (auto id:c.logs_gone) {
         auto it=grainOrigins.find(id);
         if (it==grainOrigins.end()) continue;
@@ -533,6 +612,10 @@ void Expedition::syncWood() {
         if (l.timber.shape==play::Shape::QuarterRound) x*=.5f;
         auto axis=Vec3(normalize(b-a));
         auto rot=std::abs(axis.y)>.99999f?Quat{}:alignUp(axis);
+        if (l.timber.shape==play::Shape::Sawn && state.members.contains(l.id)) {
+            rot=Quat::yaw(std::atan2(axis.x,axis.z))*Quat::axis_angle({1,0,0},std::acos(std::clamp(axis.y,-1.f,1.f)));
+            if (auto it=state.twists.find(l.id);it!=state.twists.end()) rot=rot*Quat::yaw(it->second*kPi/180);
+        }
         auto id=physics.add_static(PhysicsWorld::box_shape({x,float(length(b-a)*.5),z}),(a+b)*.5,rot,.7f,woodTag);
         woodBodies[l.id]={l.a,l.b,id};
         groundStale=true;
@@ -553,6 +636,9 @@ namespace {
 constexpr SDL_Scancode digits[] = { SDL_SCANCODE_1,SDL_SCANCODE_2,SDL_SCANCODE_3,SDL_SCANCODE_4,SDL_SCANCODE_5,
                                    SDL_SCANCODE_6,SDL_SCANCODE_7,SDL_SCANCODE_8,SDL_SCANCODE_9,SDL_SCANCODE_0 };
 constexpr std::pair<SDL_Scancode,unsigned> actions[] = {
+    {SDL_SCANCODE_PAGEUP,1u<<25},{SDL_SCANCODE_PAGEDOWN,1u<<26},
+    {SDL_SCANCODE_K,1u<<20},{SDL_SCANCODE_LEFT,1u<<21},{SDL_SCANCODE_RIGHT,1u<<22},
+    {SDL_SCANCODE_UP,1u<<23},{SDL_SCANCODE_DOWN,1u<<24},
     {SDL_SCANCODE_B,play::kBuild},{SDL_SCANCODE_E,play::kInteract},{SDL_SCANCODE_R,play::kRotate},
     {SDL_SCANCODE_C,play::kCraft},{SDL_SCANCODE_I,play::kBag},
     {SDL_SCANCODE_Q,512},{SDL_SCANCODE_H,1024},{SDL_SCANCODE_Z,2048},{SDL_SCANCODE_J,4096},
@@ -580,8 +666,20 @@ void Expedition::event(const SDL_Event& e, bool captured) {
     if (e.type==SDL_EVENT_KEY_DOWN && !e.key.repeat) {
         const auto key=e.key.scancode;
         bool back=key==SDL_SCANCODE_ESCAPE || key==SDL_SCANCODE_TAB;
-        if (key==SDL_SCANCODE_P || (back && (pauseOpen || (!book && !mapOpen && !build && !selection.open)))) {
+        if (pauseOpen && wardrobe.open) {
+            auto& w=wardrobe;
+            if (back || key==SDL_SCANCODE_P || key==SDL_SCANCODE_W) { w.value=w.prior; w.open=false; }
+            else if(key==SDL_SCANCODE_RETURN) w.apply();
+            else if(key==SDL_SCANCODE_UP) w.row=(w.row+Wardrobe::Count-1)%Wardrobe::Count;
+            else if(key==SDL_SCANCODE_DOWN) w.row=(w.row+1)%Wardrobe::Count;
+            else if(key==SDL_SCANCODE_LEFT || key==SDL_SCANCODE_RIGHT) w.edit(key==SDL_SCANCODE_LEFT?-1:1);
+            else if(key==SDL_SCANCODE_A || key==SDL_SCANCODE_D) w.turn+=key==SDL_SCANCODE_A?-.45f:.45f;
+            else if(key==SDL_SCANCODE_Z) w.closeup=!w.closeup;
+            return;
+        }
+        if (key==SDL_SCANCODE_P || (back && (pauseOpen || (!book && !mapOpen && !build && !campMode && !selection.open)))) {
             pauseOpen=!pauseOpen;
+            progressOpen=false;
             resume=!pauseOpen;
             leave.stay();
             taps={};
@@ -589,6 +687,19 @@ void Expedition::event(const SDL_Event& e, bool captured) {
             return;
         }
         if (pauseOpen) {
+            if (key==SDL_SCANCODE_J) progressOpen=!progressOpen;
+            if (progressOpen) return;
+            if(key==SDL_SCANCODE_W && wardrobe.available && !status.collapsed) {
+                wardrobe.prior=wardrobe.value;
+                wardrobe.open=true;
+                wardrobe.error=false;
+                return;
+            }
+            if (key==SDL_SCANCODE_H && session->heal()) { view=session->view(); status=view.body; }
+            if (key==SDL_SCANCODE_N && !fauna.mounted && !view.job.request && !view.shoulder && !view.rope.tied) {
+                noclip=!noclip;
+                landAdmin=!noclip;
+            }
             if (key==SDL_SCANCODE_RIGHT || key==SDL_SCANCODE_LEFT)
                 setHour(status.clock.hours()+(key==SDL_SCANCODE_RIGHT ? 1 : -1));
             if (key==SDL_SCANCODE_UP || key==SDL_SCANCODE_DOWN)
@@ -599,6 +710,20 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         }
     }
     if (pauseOpen) return;
+    if (book && !cookbook && captured && e.type==SDL_EVENT_MOUSE_MOTION) {
+        stockPointer(e.motion.xrel,e.motion.yrel,0);
+        return;
+    }
+    if (book && !cookbook && captured && e.type==SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        stockPointer(0,0,e.button.button,(SDL_GetModState()&SDL_KMOD_SHIFT)!=0);
+        resume=!book;
+        return;
+    }
+    if (book && !cookbook && captured && e.type==SDL_EVENT_MOUSE_BUTTON_UP) {
+        stockRelease();
+        resume=!book;
+        return;
+    }
     if (book && cookbook && captured && e.type==SDL_EVENT_MOUSE_MOTION) {
         aimMat(e.motion.xrel,e.motion.yrel);
         return;
@@ -614,7 +739,8 @@ void Expedition::event(const SDL_Event& e, bool captured) {
         return;
     }
     if (book && captured && e.type==SDL_EVENT_MOUSE_WHEEL) {
-        menuKey(e.wheel.y>0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN);
+        if (!cookbook) stockWheel(e.wheel.y>0?1:-1);
+        else menuKey(e.wheel.y>0 ? SDL_SCANCODE_UP : SDL_SCANCODE_DOWN);
         return;
     }
     if (e.type==SDL_EVENT_MOUSE_WHEEL && captured && mapOpen)
@@ -649,12 +775,15 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         else {
             const auto* physical=SDL_GetKeyboardState(nullptr);
             readKeys(idle,[&](auto k){return physical[k];});
-            if (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK) idle.actions|=play::kUse;
+            const auto mouse=SDL_GetMouseState(nullptr,nullptr);
+            if (mouse&SDL_BUTTON_LMASK) idle.actions|=play::kUse;
+            if (mouse&SDL_BUTTON_RMASK) idle.actions|=easeKey;
         }
         idle.menu=true;
         selection=wheel.update(idle,[this](auto item){return count(item);});
         wheel.take();
         controlsActive=false;
+        approach={};
         held=false;
         taps={};
         resume=false;
@@ -665,7 +794,9 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         auto physical=SDL_GetKeyboardState(nullptr);
         toolKey |= physical[SDL_SCANCODE_T];
         readKeys(keys,[&](auto k){return physical[k];});
-        if (SDL_GetMouseState(nullptr,nullptr)&SDL_BUTTON_LMASK) keys.actions |= play::kUse;
+        const auto mouse=SDL_GetMouseState(nullptr,nullptr);
+        if (mouse&SDL_BUTTON_LMASK) keys.actions|=play::kUse;
+        if (mouse&SDL_BUTTON_RMASK) keys.actions|=easeKey;
         keys.active=captured && !newCapture && !(in.toggle_cursor && !keys.escape);
     }
     if (!selection.open) toolsPage=toolKey && hasGear && !keys.wheel;
@@ -676,7 +807,7 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
     newCapture=false;
     route.dx=route.dy=0;
     route.numbers=0;
-    route.actions&=play::kUse;
+    route.actions&=play::kUse|easeKey;
     route.active=true; // capture transitions withhold the click for one frame
     controlsActive=keys.active;
     bool bag=bool(keys.actions&play::kBag);
@@ -685,8 +816,8 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
     bool closing=book && keys.active && keys.escape;
     bagDown=bag;
     keys.menu=book || mapOpen;
-    if (keys.escape && (mapOpen || book || build || selection.open)) {
-        if (!mapOpen && !selection.open && !book && build) build=false;
+    if (keys.escape && (mapOpen || book || build || campMode || selection.open)) {
+        if (!mapOpen && !selection.open && !book) build=campMode=false;
         in.toggle_cursor=in.escape=false;
     } else if (keys.escape) keys.active=false;
     // Blank number keys cannot silently equip a command. 0 always frees the hands.
@@ -698,12 +829,45 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
     selection=wheel.update(keys,[this](auto item){return count(item);});
     if (selection.held) for (int i=0;i<9;++i)
         if (inventory.at(i)==selection.held) selection.held_slot=i;
-    if (closing) book=false;
+    if (closing) book=false,chestId=0;
     if (closeMap) mapOpen=false;
     if (!selection.look || selection.open || keys.menu || !keys.active) in.look_x=in.look_y=0;
     if (keys.menu || selection.open || !keys.active || status.collapsed || view.job.what==play::Do::Rest) {
         in.move_x=in.move_y=0;
-        in.jump=false;
+        in.jump=in.crouch=in.prone=false;
+    }
+    if (archer.now.phase==play::BowPhase::Draw || archer.now.phase==play::BowPhase::Hold) {
+        const float pace=float(play::find_bow(archer.now.bow)->pace);  // nobody runs with the string drawn
+        in.move_x*=pace;
+        in.move_y*=pace;
+        in.sprint=false;
+    }
+    approach.manual=std::hypot(in.move_x,in.move_y)>.04f || in.jump || in.prone || in.crouch ||
+        std::abs(in.look_x)+std::abs(in.look_y)>.035f;
+    if (approach.until) {
+        if (approach.manual || !keys.active || keys.menu || keys.escape || selection.open ||
+            !(keys.actions&play::kUse) || selection.held!=strokeTool || status.collapsed ||
+            view.job.request || view.shoulder || view.rope.tied || build || campMode || swimming) {
+            approach.until=0;
+        } else if (now<approach.until) {
+            // Feed the normal controller so Jolt resolves trees, logs and steps.
+            auto delta=approach.goal-feet;
+            delta.y=0;
+            double distance=length(delta);
+            if (distance>.048) {
+                auto toward=delta*(1./distance);
+                auto probe=feet+toward*std::min(.42,distance);
+                if (std::abs(groundY(probe.x,probe.z)-feet.y)>.44 || basin(probe.x,probe.z).depth>.55) {
+                    approach.until=now;
+                } else {
+                    const auto localMove=Quat::yaw(float(bearing*forge::kPi/180)).rotate(Vec3(toward));
+                    const float amount=std::min(.91f,float(distance)*4.f);
+                    in.move_x=localMove.x*amount;
+                    in.move_y=-localMove.z*amount;
+                    in.sprint=false;
+                }
+            }
+        }
     }
     if (view.rope.path.size()>1) {
         auto lead=asLocal(view.rope.path[1]-view.rope.path[0]);
@@ -715,12 +879,33 @@ void Expedition::input(InputState& in, bool captured, bool scripted) {
         float resist=std::min(0.f,in.move_x*x+in.move_y*y)*float(1-view.pace);
         in.move_x-=resist*x;
         in.move_y-=resist*y;
+        // It gives back what was drawn out too far. A little over is left alone: whoever leans into a rope at its
+        // end stands still there, and does not step to and fro.
+        const float back=std::clamp(float(view.rope.over_m-.12)*4,0.f,.6f);
+        in.move_x+=back*x;
+        in.move_y+=back*y;
         in.sprint=false;
+    } else if (fauna.led && !fauna.mounted && leadLine.length()>0) {  // the lead is as long as it is
+        const auto path=leadLine.path();
+        const auto line=asLocal(path[path.size()-2]-path.back());
+        const auto turned=Quat::yaw(float(bearing*forge::kPi/180)).rotate(Vec3(line));
+        const float len=std::max(.001f,std::hypot(turned.x,turned.z)),x=turned.x/len,y=-turned.z/len;
+        const float taut=std::clamp(float((leadOver+.15)/.25),0.f,1.f);
+        const float away=std::min(0.f,in.move_x*x+in.move_y*y)*taut,back=std::clamp(float(leadOver-.4)*3,0.f,.6f);
+        in.move_x+=(back-away)*x;
+        in.move_y+=(back-away)*y;
+        if (taut>0) in.sprint=false;
     } else {
         in.move_x*=float(view.pace*view.footing);
         in.move_y*=float(view.pace*view.footing);
     }
+    in.noclip=noclip;
+    if (noclip && !scripted && keys.active && !keys.menu) in.jump=SDL_GetKeyboardState(nullptr)[SDL_SCANCODE_SPACE];
+    in.mounted=fauna.mounted!=0;
+    if (in.mounted) in.jump=in.crouch=in.prone=false;
+    tiltWheel=in.sprint;
     if (!view.run) in.sprint=false;
+    if (view.shoulder || view.job.request || build || campMode) in.crouch=in.prone=false;
     if (snowBody!=~0u) {
         float pace=float(play::Snowpack(snowDepth(feet.x,feet.z)/play::Snowpack::full).pace());
         in.move_x*=pace;
@@ -745,11 +930,13 @@ void Expedition::setHour(double hour) {
 void Expedition::needs(Game& game) {
     using E=play::Exertion;
     auto& ch=game.character();
-    auto effort=held || haulBrace ? E::Work : ch.state()==MoveState::Run ? E::Run :
+    auto effort=held || haulBrace || ch.state()==MoveState::Swim || ch.state()==MoveState::ClimbOut ? E::Work : ch.state()==MoveState::Run ? E::Run :
                 ch.horizontal_speed()>.12f ? E::Walk : E::Still;
     auto hand=feet+DVec3(Quat::yaw(facing).rotate({.28f,1.08f,-.42f}));
     play::Walker who{{feet.x,feet.y,feet.z},{hand.x,hand.y,hand.z},effort,haulBrace};
     std::vector<play::Report> reports;
+    const bool danger=view.job.what==play::Do::Rest && wolfNearby();
+    if (danger) orders.push_back({play::Do::Cancel});
     auto request=session->next_request();
     for (auto& o:orders) o.request=request++;
     session->step(who,orders,reports);
@@ -757,6 +944,7 @@ void Expedition::needs(Game& game) {
     orders.clear();
     if (fade>0) --fade;
     view=session->view();
+    if (now%600==0) keepPlaces();
     if (view.job.what==play::Do::Rest) {
         fade=std::min(40,fade+3);
         if (fade==40) session->fast_forward(who,3600,reports);
@@ -766,15 +954,48 @@ void Expedition::needs(Game& game) {
     downTicks=status.collapsed ? downTicks+1 : 0;
     for (const auto& r:reports) {
         using play::Do;
-        if (r.what==Do::Saw || r.what==Do::Limb || r.what==Do::Halve || r.what==Do::Mill || r.what==Do::Split) {
+        if (r.what==Do::Sever && r.phase==play::Phase::Note) {   // it broke by itself
+            jointTick=now, jointNailed=false;
+            chipTick=now, sawdust=false, bareImpact=false;
+            chipPoint=asLocal(r.at), chipOut={0,.6f,0};
+            cutId=0;
+        } else if (r.what==Do::Saw || r.what==Do::Limb || r.what==Do::Halve || r.what==Do::Mill || r.what==Do::Split || r.what==Do::Sever) {
+            const auto id=uint32_t(stroke.target);
+            const auto& state=session->state();
+            const bool built=state.members.contains(id);
+            if (r.phase==play::Phase::Started && (built || state.logs.contains(id))) {
+                const auto& t=built?state.members.at(id).timber:state.logs.at(id).timber;
+                const auto a=metres(built?state.members.at(id).a:state.logs.at(id).a),b=metres(built?state.members.at(id).b:state.logs.at(id).b);
+                double u;
+                play::point_gap({feet.x,feet.y+1,feet.z},a,b,u);
+                if (r.what==Do::Saw || r.what==Do::Sever) u=double(stroke.mm[0])/t.length_mm;
+                else u=std::clamp(u,.009,.991);
+                workAxis=normalize(Vec3(asLocal(b-a)));
+                const float rad=float(t.a_mm+(t.b_mm-t.a_mm)*u)*.0005f;
+                const float h=t.shape==play::Shape::Sawn?t.b_mm*.0005f:t.shape==play::Shape::Round?rad:rad*.5f;
+                auto normal=normalize(Vec3{0,1,0}-workAxis*workAxis.y);
+                if (std::abs(workAxis.y)>.8f) {   // a post is struck from where one stands
+                    const auto mid=asLocal(a+(b-a)*u);
+                    Vec3 to(feet-mid);
+                    to.y=0;
+                    to=to-workAxis*dot(to,workAxis);
+                    normal=length(to)>.01f?normalize(to):Vec3{0,0,1};
+                }
+                if (r.what==Do::Halve) normal=Quat::axis_angle(workAxis,-stroke.mm[1]*kPi/180).rotate(normal);
+                workAt=asLocal(a+(b-a)*u)+DVec3(normal*h);
+                if (now-landedTick>2) strokeStart=now;
+            }
             if (r.phase==play::Phase::Struck || r.phase==play::Phase::Done) {  // steel meets wood on this tick
                 landedTick=chipTick=now;
-                chipPoint=asLocal(r.at);
+                sawdust=r.what==Do::Saw || r.what==Do::Mill || (r.what==Do::Sever && strokeTool==Saw);
+                bareImpact=false;
+                chipPoint=length(workAxis)>.5f?workAt:asLocal(r.at);
                 auto out=feet-chipPoint;
                 out.y=.4;
                 chipOut=normalize(out);
                 cutChecked=-60;
             }
+            if (r.what==Do::Sever && r.phase==play::Phase::Done) notify("Cut through"),cutId=0;
             if (r.phase==play::Phase::Struck) cutting=true;
             else if (r.phase!=play::Phase::Started) cutting=strikeNext=false;
         }
@@ -794,7 +1015,20 @@ void Expedition::needs(Game& game) {
             }
         }
         if (r.phase==play::Phase::Done) {
-            if (r.what==play::Do::Place || r.what==play::Do::Remove) targetId=r.made;
+            if (r.what>=Do::Found && r.what<=Do::PackCamp) {
+                if (r.what!=Do::Store && r.what!=Do::Retrieve && r.what!=Do::Supply) syncCamp();
+                if (r.what==Do::Quarry) session->support_changed();
+                if (r.what==Do::Found) campMode=false;
+                if (r.what==Do::Supply) lastWork=now;
+            }
+            if (r.what==Do::Position || r.what==Do::Place || r.what==Do::Remove) targetId=r.made;
+            if (r.what==Do::Position) notify(session->state().unsecured.contains(r.made)?
+                "60 s brace    /    F with hammer or rope at a joint":"Timber secured");
+            if (r.what==Do::PullNail) notify("Nail recovered");
+            if (r.what==Do::Secure || ((r.what==Do::Drive || r.what==Do::Nail) && r.made)) notify("Timber secured");
+            if (r.what==Do::DrawNail) notify("Nail recovered");
+            if (r.what==Do::Nail) jointNailed=true,jointTick=now;
+            if (r.what==Do::Unlash) notify("Lashing undone    /    Cord recovered");
             if (r.what==play::Do::Place) notify("Timber set    /    Axe or chisel to recover");
             if (r.what==play::Do::Remove) notify("Timber released    /    E   Carry");
             if (r.what==play::Do::Mill && session->state().logs.contains(r.made)) {
@@ -804,7 +1038,12 @@ void Expedition::needs(Game& game) {
             }
             if (r.what==play::Do::Drag) notify("Walk to drag it    /    E   Let go");
             if (r.what==play::Do::Halve || r.what==play::Do::Saw) targetId=r.made;
-            markGoals(r.what,r.items,status.clock.day);
+            if (r.what==Do::Door) doorTick=now;
+            if (r.what==Do::Lash || r.what==Do::Drive || r.what==Do::Secure || r.what==Do::Place || r.what==Do::Position) {
+                jointNailed=selection.held==Hammer;
+                if (!session->state().unsecured.contains(r.made)) jointTick=now;
+            }
+            markGoals((r.what==Do::Drive || r.what==Do::Nail) && r.made?Do::Secure:r.what,r.items,status.clock.day);
             refreshPack();
             if (r.what==play::Do::BuildFire || r.what==play::Do::Dismantle) groundStale=true;
             if (r.what==play::Do::ComeRound) {
@@ -828,6 +1067,7 @@ void Expedition::needs(Game& game) {
         }
         if (r.phase!=play::Phase::Started && !r.text.empty()) notify(r.text);
     }
+    if (danger) notify("Wolf nearby   /   Rest interrupted");
     if (now%8==0 || !reports.empty()) scan(false);
     if (now%20==0 || !reports.empty() || objective.empty()) guide();
     if (snowing()) snow.cover=std::min(1.f,snow.cover+.00072f*sky().rain_pct/100.f);
@@ -882,14 +1122,16 @@ void Expedition::atmosphere(Lighting& l) const {
              std::sin(lat)*k-std::cos(lat)*std::sin(dec)};
     const float light=std::clamp((sun.y+.08f)/.25f,0.f,1.f);
     l.sun_dir=sun.y>.02f?normalize(sun):normalize(Vec3{-sun.x,std::max(.35f,-sun.y),-sun.z});
-    l.sun_intensity=sun.y>.02f?2.5f*std::clamp(sun.y/.3f,.25f,1.f):.12f;
+    l.sun_intensity=sun.y>.02f?3.16f*std::clamp(sun.y/.3f,.25f,1.f):.12f;
     l.sun_color=sun.y>.02f?lerp(Vec3{1,.62f,.35f},Vec3{1,.95f,.88f},std::clamp(sun.y/.35f,0.f,1.f)):Vec3{.6f,.7f,1.f};
     const bool humid=biome=="Tropical forest",dry=biome=="Desert" || biome=="Savanna" || biome=="Grassland";
-    l.sky_zenith=lerp(Vec3{.01f,.015f,.04f},Vec3{.22f,.42f,.78f},light);
-    l.sky_horizon=lerp(Vec3{.03f,.04f,.08f},humid?Vec3{.58f,.8f,.76f}:dry?Vec3{.91f,.73f,.5f}:Vec3{.66f,.74f,.86f},light);
+    l.sky_zenith=lerp(Vec3{.01f,.015f,.04f},Vec3{.125f,.335f,.79f},light);
+    l.sky_horizon=lerp(Vec3{.03f,.04f,.08f},humid?Vec3{.58f,.8f,.76f}:dry?Vec3{.91f,.73f,.5f}:Vec3{.52f,.67f,.84f},light);
     l.ground=lerp(Vec3{.02f,.02f,.025f},dry?Vec3{.42f,.24f,.12f}:Vec3{.28f,.26f,.23f},light);
-    l.ambient=.3f+.5f*light;
-    l.exposure=.85f+(1-light)*1.5f;
+    // Daylight scattering lifts overcast shade without bleaching sunlit openings.
+    l.ambient=.30f+light*(.44f+.12f*weather.cloud_pct*.01f);
+    l.ground=lerp(l.ground,Vec3{.18f,.24f,.17f},light*(humid?.54f:dry?0.f:.23f));
+    l.exposure=.93f+(1-light)*1.5f;
     l.lights_on=1-light;
     l.snow=snow;
     l.snow.aurora=std::abs(latitude)>=60 && weather.cloud_pct<31 && light<.1f ? 1.f : 0.f;
@@ -906,10 +1148,10 @@ void Expedition::atmosphere(Lighting& l) const {
     nature.windStrength=.5f+.6f*cloud+.8f*rain;
     l.wetness=snowing()?0.f:std::max(l.wetness,rain);
     l.sun_intensity*=1-.48f*cloud-.23f*rain;
-    l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.55f*cloud);
-    l.fog_density=.00112f+.00089f*cloud+.0025f*rain+(weather.sky==play::Sky::Fog ? .013f : snowing() ? .004f : 0.f);
+    l.sky_zenith=lerp(l.sky_zenith,l.sky_horizon,.37f*cloud);
+    l.fog_density=.00092f+.00077f*cloud+.0025f*rain+(weather.sky==play::Sky::Fog ? .0035f : snowing() ? .004f : 0.f);
     if (humid) l.fog_density+=.0019f;
-    if (status.clock.hour>=5 && status.clock.hour<8 && feet.y<sessionClimate.elevation_m+12) l.fog_density+=.0016f;
+    if (status.clock.hour>=5 && status.clock.hour<8 && feet.y<sessionClimate.elevation_m+12) l.fog_density+=.0006f;
     l.volumetric_clouds = weather.cloud_pct>12;
     if (cloud>.75f) {
         l.sky_horizon=lerp(l.sky_horizon,Vec3{.39f,.44f,.49f},(1-l.lights_on)*.59f);
@@ -921,64 +1163,113 @@ void Expedition::tick(Game& game) {
     auto [down,press]=wheel.take();
     if (!game.spawned() || game.travelling() || game.possession()!=Possession::OnFoot) return;
     auto& ch = game.character();
+    if (pendingGround && nature.surveys->ready(pendingGround->x,pendingGround->z,8)) {
+        auto p=*pendingGround;
+        pendingGround.reset();
+        p.y=groundY(p.x,p.z)+.18;
+        ch.place(p,0);
+    }
     ++now;
-    if (press&viewKey) firstPerson=!firstPerson;
+    if (now%180==0 && field) {
+        const auto memory=query_process_memory();
+        // Only when the machine itself is nearly full: over 89% of its memory in use. A fixed size would warn all
+        // the time on a small machine that is doing well. Said once, and again only after it has recovered.
+        const double left=memory.system_total?double(memory.system_available)/double(memory.system_total):1.;
+        if (left>.15) memoryTold=false;
+        if (memory.system_available && left<.11) {
+            if (!memoryTold) notify("Low system memory    /    Pause and close unused apps");
+            memoryTold=true;
+            if (now%900==0) BM_INFO("Expedition memory pressure: available %llu MiB, private %llu MiB",
+                (unsigned long long)(memory.system_available>>20),(unsigned long long)(memory.private_bytes>>20));
+        }
+    }
+    posture=ch.posture();
+    swimming=ch.state()==MoveState::Swim;
+    if ((press&viewKey) && !fauna.mounted) firstPerson=!firstPerson;
     if (press&mapKey) {
         mapOpen=true;
         press=down=0;
     }
     if (status.collapsed) {
-        book=mapOpen=build=false;
+        book=mapOpen=build=campMode=false;
+        chestId=0;
         if ((press&play::kInteract) && downTicks>90 && !view.job.request) orders.push_back({play::Do::ComeRound});
         press=down=0;
     }
     if ((press&Rack) && !nearKit) notify("G   Use the tool rack at the landing");
     if (press&(play::kBag|Recipes) || ((press&Rack) && nearKit)) {
+        chestId=0;
         rackPage=bool(press&Rack);
         book=true;
         cookbook=rackPage || bool(press&Recipes);
         if (cookbook) openMat();
+        else openStock();
         row=0;
         press=down=0;
     }
     feet = ch.position();
-    if (ch.grounded() && flat(feet-lastStep)>.59) {
+    if ((now==1 || now%30==0) && nature.surveys->ready(feet.x,feet.z,8)) {
+        // Use surveyed ground, never flight altitude. Correct for curvature away from the pin.
+        const auto groundPos=forge::ecef_to_geodetic(global({feet.x,groundY(feet.x,feet.z),feet.z}));
+        latitude=groundPos.lat*180/forge::kPi;
+        sessionClimate.elevation_m=std::clamp(int(std::lround(groundPos.h)),-500,9000);
+        if (region!="HOLME WOOD") {
+            const double a=std::abs(latitude),mean=28-.0085*std::pow(a,1.95),swing=.17*a;
+            sessionClimate.southern=latitude<0;
+            for(int m=0;m<12;++m) sessionClimate.month_mean[m]=int(std::lround(10*(mean+swing*std::cos((m-6.5)*forge::kPi/6))));
+        }
+        session->set_local_climate(sessionClimate);
+        if (forecast!=Auto) session->set_sky(sky());
+    }
+    if (!ch.grounded() || flat(feet-lastStep)>3) lastStep=feet;
+    if (ch.grounded() && flat(feet-lastStep)>(ch.horizontal_speed()>4?1.63:.83)) {
         auto side=DVec3(Quat::yaw(ch.yaw()).rotate({leftStep?-.096f:.096f,0,0}));
         lastStep=feet;
         leftStep=!leftStep;
         stepTick=now;
         if (snow.cover>0) markSnow(feet+side,ch.yaw(),false);
     }
-    facing = firstPerson || selection.held==Hammer ? game.camera_rig().yaw() : ch.yaw();
+    facing = firstPerson || selection.held==Hammer || selection.held==Pick || archer.raised>0 ? game.camera_rig().yaw() : ch.yaw();
     if (flat(feet-bench)<15) bench.y=floorAt(bench,bench.y);
     nearKit=length(feet-bench)<2.6;
-    if (nearKit && (press&takeKit)) {
+    if (nearKit && !fauna.mounted && !noclip && !build && !campMode && (press&takeKit)) {
         for (auto& tool:tools) if (tool.id && !session->state().issued.contains(tool.id)) {
             play::Order o{play::Do::Collect};
             o.item=tool.id;
             orders.push_back(o);
         }
-        if (!session->state().issued.contains(play::item::Cord)) {
-            play::Order o{play::Do::Collect};
-            o.item=play::item::Cord;
-            orders.push_back(o);
-        }
-        notify("1  Axe     2  Saw     3  Hammer     9  Rope     G  Return tools");
+        for (auto supply:{play::item::Cord,play::item::Nail,play::item::Bow,play::item::Arrow})
+            if (lent(session->rules(),supply) && !session->state().issued.contains(supply)) {
+                play::Order o{play::Do::Collect};
+                o.item=supply;
+                orders.push_back(o);
+            }
+        notify("1  Axe    2  Saw    3  Hammer    7  Bow    9  Rope    K  Camp    G  Return tools");
     }
     wildlife(game);
-    if (flat(feet)>boundary) {
-        const double f = (boundary-2)/flat(feet);
-        feet = {feet.x*f,feet.y+.3,feet.z*f};
+    if (!nature.surveys->ready(feet.x,feet.z,240) && now%120==0)
+        notify("Surveying ahead  /  Waiting for terrain data");
+    if (landAdmin && nature.surveys->ready(feet.x,feet.z,8) && terrain.ready(feet.x,feet.z,3)) {
+        feet.y=groundY(feet.x,feet.z)+.12;
         ch.teleport(feet);
-        notify("Edge of landing  /  Choose another pin to travel");
+        landAdmin=false;
     }
     nearby();
-    if (press&Cycle) scan(true);
+    const bool workHung=hungNear && (press&takeKit) && !book && !build && !campMode &&
+        !view.job.request && !view.shoulder && !view.rope.tied && !status.collapsed &&
+        (selection.held==play::item::Rope || selection.held==Axe || selection.held==Saw);
+    if (workHung) press&=~takeKit;
+    if ((press&Cycle) && !build) scan(true);
     else if (press || now%8==0) scan(false);
-    bool timber=timberKeys(press,down,game);
+    wildHint.clear();
+    jointRail=jointPost=nailOn=0;
+    bool timber=noclip || landAdmin || (fauna.mounted && wildKeys(press,down,game)) ||
+        campKeys(press,game) || wildKeys(press,down,game) || timberKeys(press,down,game);
+    if (archery(press,down,game)) timber=true;
+    if (noclip || fauna.mounted || landAdmin) press=0;
     scroll=0;
     bool use=!timber && !book && !build && (press&play::kUse);
-    if (use && usingTool()) lastWork=now;
+    if (use && selection.held!=Pick && usingTool()) lastWork=now;
     bool striking=!timber && !view.job.request && !status.collapsed &&
         (selection.held==Hands || selection.held==Axe || selection.held==play::item::StoneAxe);
     held=!book && !build && striking && (down&play::kUse);
@@ -994,6 +1285,7 @@ void Expedition::tick(Game& game) {
         return physics.raycast(start,Vec3(ray),hit,false) && hit.user!=treeTag && hit.user!=stumpTag ? hit.distance : 1e6;
     };
     aim = hungNear = 0;
+    DVec3 target{};
     double closest=1e6;
     for (auto [id,_] : trunks) {
         if (sim.state_of(id)!=play::TreeState::Standing) continue;
@@ -1002,6 +1294,10 @@ void Expedition::tick(Game& game) {
             strike.distance<closest) {
             closest = strike.distance;
             aim = id;
+            const auto& site=*sim.site(id);
+            const auto root=local(site.anchor.ecef);
+            const auto out=feet-root;
+            target=root+DVec3(trunkFace(site,float(local(strike.contact).y-root.y),float(std::atan2(out.z,out.x))));
         }
     }
     std::vector<play::Command> cmds;
@@ -1018,11 +1314,36 @@ void Expedition::tick(Game& game) {
                     int(it->second.fall.brushed.size()),(unsigned long long)it->second.fall.holder);
             }
             auto& path=it->second;
+            if (!path.struck && !status.collapsed && now>path.start && now-path.start<=duration && flat(feet-a)<range) {
+                const auto [base,axis]=flightPose(tree,path,0);
+                const auto [oldBase,oldAxis]=flightPose(tree,path,-1);
+                double u,v;
+                const auto point=[](DVec3 p){return forge::DVec3{p.x,p.y,p.z};};
+                const double len=range-2.30;
+                const auto gap=play::segment_gap(point(base),point(base+axis*len),point(feet),
+                    point(feet+DVec3{0,ch.eye_height(),0}),u,v);
+                const double speed=length((base-oldBase)+(axis-oldAxis)*(u*len))*60;
+                if (speed>1.0 && gap<.33+tree.dims.base_diameter_mm*.0005*(1-u*.85)) {
+                    path.struck=true;
+                    session->injure(int(std::clamp(speed*5500.,12000.,85000.)));
+                    injury="Falling tree";
+                    hurtTick=now;
+                    hurtFrom={a.x,a.y,a.z};
+                    notify("Hit by a falling tree");
+                }
+            }
             if (path.fall.end==play::FallEnd::Lodged) {
                 if (sim.state_of(path.fall.holder)!=play::TreeState::Standing) {
                     if (terrain.ready(a.x,a.z,range)) path=predictFall(tree,&path.fall);
                 } else if (now-path.start>=duration && flat(feet-a)<6) {
                     hungNear=path.fall.holder;
+                    if (workHung && !settling && flat(feet-a)<2.6 && terrain.ready(a.x,a.z,range)) {
+                        const auto& heldPose=path.fall.rest;
+                        play::RestPose poseAtRest{now,frame.to_ecef(heldPose.butt),frame.dir_to_ecef(heldPose.axis)};
+                        cmds.push_back({play::CmdKind::Settle,now,0,0,id,poseAtRest});
+                        settling=true;
+                    } else if (workHung && flat(feet-a)>=2.6) notify("Move closer to the lodged butt");
+
                 }
                 continue; // No settle, stock, or gathering while the holder bears weight.
             }
@@ -1039,9 +1360,30 @@ void Expedition::tick(Game& game) {
             && flat(local(tree.rest.base)-feet)<40) adoptDown(tree);
     }
     if (ch.grounded()) workGround(press,use,!timber && !book && !build && !selection.open && (down&play::kUse));
-    if (use && !view.job.request && selection.held==Pick && ch.grounded()) fieldWork();
+    if (selection.held==Pick && !view.job.request && ch.grounded() && !status.collapsed &&
+        !timber && !book && !build && !mapOpen && !selection.open && controlsActive &&
+        (use || (down&play::kUse)) && now-lastPick>=39) fieldWork();
+    if (approach.until && approach.tree && (!held || aim!=approach.tree || now>=approach.until)) {
+        if (held) notify("Step closer to the trunk");
+        approach.until=0;
+    }
+    if (!build && held && ch.grounded() && now-lastSwing>=30 && aim && closest>.72 &&
+        (selection.held==Axe || selection.held==play::item::StoneAxe)) {
+        if (!approach.manual && !approach.until && (press&play::kUse)) {
+            auto toward=target-feet;
+            toward.y=0;
+            approach.goal=feet+normalize(toward)*(closest-.60);
+            approach.tree=aim;
+            approach.until=now+48;
+            strokeTool=selection.held;
+        }
+        held=false;
+    }
     if (!build && held && ch.grounded() && now-lastSwing>=30) {
+        if (approach.tree) approach.until=0;
         lastSwing = now;
+        atTree=aim!=0;
+        swingAt=target;
         ++swings;
         cmds.push_back({play::CmdKind::Swing,now,1,++serial});
         cmds.back().bare_hands=selection.held==Hands;
@@ -1055,9 +1397,11 @@ void Expedition::tick(Game& game) {
         if (e.kind==play::EvKind::FallStarted || e.kind==play::EvKind::Settled || e.kind==play::EvKind::Gathered)
             body(*sim.record(e.site));
         if (e.kind==play::EvKind::Settled) {
-            landing.erase(e.site);
             const auto& t=*sim.record(e.site);
+            const bool lodged=landing.contains(e.site) && landing.at(e.site).fall.end==play::FallEnd::Lodged;
             adoptDown(t);
+            landing.erase(e.site);
+            if (lodged) { notify("Lodged   /   Rope to pull or saw the butt"); continue; }
             impactAt=local(t.rest.base+t.rest.axis*(t.dims.height_mm*.00067));
             impactTick=now;
             impactType=Axe;
@@ -1066,18 +1410,28 @@ void Expedition::tick(Game& game) {
             play::Strike strike;
             auto& site=*sim.site(e.site);
             if (play::check_strike(sim.rules(),site,pose,blocker,strike)==play::Reject::None) {
-                chipTick=now;
-                chipPoint=local(strike.contact);
-                auto out=feet-local(site.anchor.ecef);
+                const auto root=local(site.anchor.ecef);
+                auto out=feet-root;
                 out.y=0;
                 chipOut=normalize(out);
+                const float angle=float(std::atan2(out.z,out.x)),h=float(local(strike.contact).y-root.y);
+                chipPoint=swingAt=root+DVec3(trunkFace(site,h,angle));
+                chipTick=now;
+                sawdust=false;
+                bareImpact=selection.held==Hands;
+                if (!bareImpact) notches[e.site]={h,angle};
             }
         }
         if (e.kind==play::EvKind::FallStarted) {
+            notches.erase(e.site);
             session->support_changed();
             notify("Timber!   Stand clear");
         }
         if (e.kind==play::EvKind::CommitFailed) notify("Save busy  /  Try again");
+    }
+    if (selection.held==Hammer && view.job.what==play::Do::Raise && view.job.ticks_left%30==12) {
+        jointTick=now;
+        jointNailed=true;
     }
     if (sound) soundscape(false,game.settings?game.settings->volume:.8f);
 }
@@ -1085,6 +1439,9 @@ void Expedition::tick(Game& game) {
 // The main thread queues a short mono stream. No callback holds references
 // to a visiting player, and a paused expedition drains to silence.
 struct Expedition::Ambience {
+    FieldAudio clips;
+    float rasp=0,swash=0,twang=0,tone=0;
+    unsigned footIndex=0,strokeIndex=0;
     SDL_AudioStream* output=nullptr;
     uint32_t seed=60427;
     float gust=0,rustle=0,foot=0,knock=0,pop=0,phase=0,water=0,wind=0;
@@ -1105,6 +1462,8 @@ void Expedition::soundscape(bool start,float volume) {
             return;
         }
         sound=std::make_shared<Ambience>();
+        const auto count=sound->clips.load("D:/WorldForge/assets/sfx-v1");
+        BM_INFO("Expedition loaded %d Ogg effects",int(count));
         SDL_AudioSpec spec{};
         spec.format=SDL_AUDIO_F32;
         spec.channels=1;
@@ -1117,12 +1476,45 @@ void Expedition::soundscape(bool start,float volume) {
         return;
     }
     auto& a=*sound;
-    if (stepTick==now) a.foot=1;
-    if (chipTick==now || impactTick==now) a.knock=1,a.phase=0;
-    int queued=SDL_GetAudioStreamQueued(a.output);
+    if (stepTick==now) {
+        auto h=terrain.habitat(feet.x,feet.z);
+        const auto suffix=(leftStep?"-L":"-R")+std::to_string(1+(a.footIndex++/2)%3);
+        const bool wet=h.water>=forge::play::kWaterEdge;
+        const float gain=posture>.5f?.026f:.072f;
+        if (wet && !a.clips.play("wade"+suffix,gain)) a.swash=1;
+        if (!wet && !(snow.cover>.3f && a.clips.play("snow"+suffix,gain)) &&
+            !a.clips.play((h.rock>.52?"stone":"grass")+suffix,gain)) a.foot=1;
+    }
+    auto effect=[&](std::string name) {
+        return a.clips.play(name+"-"+std::to_string(1+a.strokeIndex++%3),.17f);
+    };
+    if (chipTick==now && !bareImpact) {
+        a.phase=0;
+        if (sawdust) { if (!effect("saw")) a.rasp=1; }
+        else if (!effect("chop")) a.knock=1;
+    } else if (impactTick==now && !effect(impactType==Pick?"rock":"fell")) a.knock=1;
+    if (swimming && now%52==0 && !effect("swim")) a.swash=1;
+    if (hurtTick==now && (injury=="Predator bite" || injury.ends_with("attack")) && !effect("bite")) a.knock=.85f;
+    if (hitTick==now && !effect("chop")) a.knock=.7f;
+    if (archer.loosed==now) a.twang=float(.35+.65*archer.looseDraw);
+    if (archer.struckTick==now) {
+        const float near=1/(1+.055f*float(length(asLocal(archer.struckAt)-feet)));
+        const auto hit=[&](const char* name,float gain) { return a.clips.play(std::string(name)+"-"+std::to_string(1+a.strokeIndex++%3),gain*near); };
+        using play::Struck;
+        switch (archer.struck) {
+            case Struck::Wood: if (!hit("chop",.13f)) a.knock=.7f*near; break;
+            case Struck::Stone: case Struck::Metal: if (!hit("rock",.12f)) a.knock=.8f*near; break;
+            case Struck::Water: a.swash=.7f*near; break;
+            case Struck::Flesh: a.foot=near; a.knock=.5f*near; break;
+            default: a.foot=.9f*near; a.knock=.22f*near; break;
+        }
+    }
+    if (doorTick==now && !effect("door")) a.knock=.72f;
+    if (jointTick==now && !effect(jointNailed?"hammer":"lash")) a.knock=.57f;
+    int queued=filmAudio?0:SDL_GetAudioStreamQueued(a.output);
     if (queued<0) { sound.reset(); return; }
     float block[1440];
-    const int count=1440-queued/4;
+    const int count=filmAudio?400:1440-queued/4;
     if (count<240) return;
     auto weather=sky();
     float fire=0;
@@ -1146,15 +1538,27 @@ void Expedition::soundscape(bool start,float volume) {
         if (a.noise()>.9991f) a.pop=1;
         float mix=a.gust*a.wind+.041f*rain*n+.075f*a.water*a.rustle;
         mix+=fire*(.046f*a.rustle+.145f*n*a.pop);
-        mix+=a.foot*(.32f*a.gust+(.035f+.046f*snow.cover)*a.rustle);
-        mix+=a.knock*(.15f*std::sin(a.phase)+.15f*a.rustle+.068f*a.knock*n);
+        mix*=1.24f;
+        mix+=a.clips.sample()+a.foot*(.052f*a.gust+.039f*a.rustle);
+        const float grain=n-a.rustle;
+        mix+=a.knock*(.12f*a.rustle+.11f*a.knock*grain+.06f*a.gust);
+        mix+=a.rasp*(1.f-a.rasp)*(.24f*grain+.09f*a.rustle)*(.76f+.24f*std::sin(a.phase));
+        mix+=a.swash*(1.f-a.swash)*(.42f*a.rustle+.25f*a.gust);
+        // A string let go: the note falls a little as it dies, with the limbs' thud under it.
+        mix+=a.twang*a.twang*(.16f*std::sin(a.tone)+.07f*std::sin(a.tone*2.01f)+.12f*a.gust+.05f*grain);
+        a.tone+=.021f+.011f*a.twang;
+        if (a.tone>6283.1853f) a.tone-=6283.1853f;
+        a.twang*=.99957f;
+        a.rasp*=.99962f;
+        a.swash*=.99964f;
         block[i]=std::clamp(mix*volume,-.95f,.95f);
         a.foot*=.99915f;
-        a.knock*=.99865f;
+        a.knock*=.99934f;
         a.pop*=.991f;
         a.phase+=.037f+.029f*a.knock;
     }
-    if (!SDL_PutAudioStreamData(a.output,block,count*sizeof(float))) sound.reset();
+    if (filmAudio) filmAudio->write(reinterpret_cast<const char*>(block),count*sizeof(float));
+    else if (!SDL_PutAudioStreamData(a.output,block,count*sizeof(float))) sound.reset();
 }
 
 TripJson Expedition::report() const {
@@ -1207,22 +1611,53 @@ TripJson Expedition::report() const {
     TripJson roots=TripJson::array();
     for (auto& s:plantings) roots.push_back({std::to_string(s.key()),s.anchor.ecef.x,s.anchor.ecef.y,s.anchor.ecef.z});
     for (auto [id,n]:session->state().pack) pack[play::find_item(id)->name]=n;
-    return {{"audio",bool(sound)},{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},
+    TripJson camps=TripJson::array();
+    TripJson animals=TripJson::array(), fallen=TripJson::array(), natives=TripJson::array();
+    for (auto k:fauna.natives) natives.push_back(play::species(k).id);
+    int alarm=0;
+    for (const auto& a:fauna.animals()) if (a.health) {
+        animals.push_back({a.key,int(a.kind),a.group,a.p.x,a.p.z,play::mood_name(a.mood),a.health,a.hunger,play::species(a.kind).id});
+        alarm+=a.mood==play::Mood::Flee || a.mood==play::Mood::Pursue;
+    }
+    for (const auto& [k,c]:session->state().dead) fallen.push_back({k,int(c.kind),c.at.x,c.at.z,c.taken});
+    for (auto& [id,c]:session->state().camps)
+        camps.push_back({id,int(c.plan.kind),c.plan.at.x,c.plan.at.y,c.plan.at.z,c.plan.turn,c.stage,c.wood_cm3,c.open,c.stock});
+    auto cells=[](const play::Slots& s) {
+        auto out=TripJson::array();
+        for (auto& c:s.cells()) out.push_back({c.item>=PackedLog?0:c.item,c.count});
+        return out;
+    };
+    return {{"places",{{"pack",cells(bag)},{"chest",cells(slotsOf(1))},{"belt",inventory.slots()}}},{"camps",camps},{"camp_mode",campMode},{"camp_help",campHelp},{"camp_hint",campHint},{"camp_block",campBlock},{"chest_id",chestId},{"book_open",book},{"stock_row",row},{"chest_side",chestSide},
+            {"quarried",session->state().quarried.size()},{"audio",bool(sound)},{"restored",restoredField},{"field_hash",std::to_string(session->hash())},{"biome",biome},{"difficulty",difficulty},{"supplies",suppliesFound},{"temperature",sky().temperature},{"climate_height_m",sessionClimate.elevation_m},{"latitude",latitude},
             {"nearest_water_m",nearestWater},{"streams",streamBeds.size()},{"goals",goals},{"pack",pack},{"day",status.clock.day},{"fires",session->state().fires.size()},
             {"job",play::do_name(view.job.what)},{"hint",hint},{"objective",objective},{"message",message},
-            {"warmth",view.warmth},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
-            {"wood",pieces},{"poses_mm",poses},{"bindings",bindings},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
-            {"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"hand",view.rope.hand},{"pace",view.pace},{"strain",view.strain},{"energy",status.energy.value},
-            {"strikes",view.strikes},{"lashings",ties},{"effort",view.rope.effort},{"rope_at",view.rope.at},{"knot",{knotId,knotMm,joinId,joinMm}},{"marks",session->state().marks.size()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",session->state().flushed.size()},{"in_stump_m",inStump},
-            {"ground",worked},{"footing",view.footing},{"ground_hint",groundHint},{"rake_path",rakePath},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
+            {"warmth",view.warmth},{"posture",posture},{"swimming",swimming},{"fault",session->fault()},{"health",status.health.value},{"forecast",forecast},{"snow",snow.cover},{"tracks",snow.count},{"field",bool(field)},{"first_person",firstPerson},{"kit",hasGear},{"map",mapOpen},
+            {"wood",pieces},{"poses_mm",poses},{"bindings",bindings},{"joint_target",{jointRail,jointPost}},{"nail_work",[&]{
+                auto result=TripJson::array();
+                for (auto& [k,n]:session->state().nails) result.push_back({uint32_t(k),uint32_t(k>>32),n.hits,n.at[0],n.at[1]});
+                return result;
+            }()},{"spikes",[&]{
+                auto result=TripJson::array();
+                for (auto& [k,driven]:session->state().spikes) for (auto& n:driven)
+                    result.push_back({uint32_t(k),uint32_t(k>>32),n.x,n.y,n.z,n.depth,n.length,n.through,n.back});
+                return result;
+            }()},{"face",{{"from",faceFrom.id},{"lay",bool(faceLay)},{"pinned",facePinned},{"turn",faceTurn},{"slide",faceSlide},{"twist",faceTwist},{"nail",nailOn},{"ready",nailReady}}},
+            {"swung",session->swings().size()},{"secured",session->state().fastened},{"members",session->state().members.size()},{"pieces",session->state().logs.size()},{"timber",timberHint},
+            {"outfit_count",wardrobe.limit(Wardrobe::Outfit)},{"outfit_slot",int(wardrobe.value[Wardrobe::Outfit])},
+            {"archer",archerReport()},{"ropes",ropeReport()},{"rope",view.rope.load},{"load_kg",view.rope.mass_kg},{"hand",view.rope.hand},{"pace",view.pace},{"strain",view.strain},{"energy",status.energy.value},
+            {"strikes",view.strikes},{"lashings",ties},{"effort",view.rope.effort},{"rope_at",view.rope.at},{"knot",{knotId,knotMm,joinId,joinMm}},{"marks",session->state().marks.size()},
+            {"cuts",[&]{auto v=TripJson::array();for (auto& m:session->state().marks) v.push_back({m.log,int(m.cut),m.at,m.done});return v;}()},{"cut_mm",cutMm},{"tension",view.rope.tension_n},{"shoulder",view.shoulder},{"stones",stones},{"stumps_removed",session->state().flushed.size()},{"in_stump_m",inStump},
+            {"crushed_cells",nature.tracks.size()},{"ground",worked},{"footing",view.footing},{"ground_hint",groundHint},{"rake_path",rakePath},{"blocked",blocked},{"planted",roots},{"mature",matureTrees},
             {"snow_depth_m",snowDepth(feet.x,feet.z)},{"snow_surface",snowBody!=~0u},
             {"snow_at_tool_m",snowDepth(impactAt.x,impactAt.z)},{"feet_m",feet.y},
-            {"animals",int(fauna[0].spawned)+int(fauna[1].spawned)},{"alarm",fauna[0].alarm+fauna[1].alarm},
-            {"tool",usingTool()?tools[selection.held-Axe].name:""},{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"swings",swings},
+            {"noclip",noclip},{"natives",natives},{"mounted",fauna.mounted},{"led",fauna.led},{"lead",{fauna.led?leadLine.length():0.,leadLine.turned()}},{"companions",session->state().companions.size()},{"waiting",session->state().waiting.size()},{"badges",badges},{"animals",animals.size()},{"wildlife",animals},{"fallen",fallen},{"wild_hint",wildHint},{"crops",session->state().crops.size()},{"alarm",alarm},
+            {"tool",usingTool()?tools[selection.held-Axe].name:""},{"selection_count",selections},{"slot",selection.held_slot},{"wheel",selection.open},{"stepping",bool(approach.until)},{"swings",swings},
             {"clock_s",status.clock.second_of_day},{"hunger",status.hunger.value},{"hotbar",hotbar()},
             {"down",down},{"falling",falling},{"near_holder",hungNear},{"cleared",cleared},{"stock_cm3",stock()},{"milled_cm3",milled},
             {"bundles",kits()},{"huts",huts.size()},{"aim",aim},{"live_bodies",trunks.size()},
-            {"preview",build},{"stack_preview",stackGhost.id},{"horizontal",horizontal},{"turn",turn},{"placement",blocked},{"save_failed",store.failed.load()},{"pending",store.pending()},
+            {"free_lay",freeLay},{"lay_blocked",layBlocked},{"lay_mm",{layGhost.id,layGhost.a.x,layGhost.a.y,layGhost.a.z,layGhost.b.x,layGhost.b.y,layGhost.b.z}},
+            {"frame_mm",{ghostWood.a.x,ghostWood.a.y,ghostWood.a.z,ghostWood.b.x,ghostWood.b.y,ghostWood.b.z}},
+            {"rail",{railStart,railEnd,railSlide}},{"pinned",fixedFrame},{"snap",frameSnap},{"builder_xz",{feet.x,feet.z}},{"preview",build},{"stack_preview",stackGhost.id},{"horizontal",horizontal},{"turn",turn},{"placement",blocked},{"save_failed",store.failed.load()},{"pending",store.pending()},
             {"tree_hash",format("%016llx",(unsigned long long)sim.state_hash())}};
 }
 
@@ -1236,7 +1671,71 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
     if (!cmd.starts_with("camp ")) return false;
     auto op = cmd.substr(5);
     bool ok = true;
-    if (op.starts_with("ingredient ")) {
+    if (op=="wardrobe test" || op=="wardrobe preview" || op=="wardrobe portrait") {
+        SDL_Event e{};
+        e.type=SDL_EVENT_KEY_DOWN;
+        auto press=[&](SDL_Scancode key) { e.key.scancode=key; event(e,true); };
+        press(SDL_SCANCODE_P);
+        press(SDL_SCANCODE_W);
+        ok=wardrobe.open;
+        if(ok && op=="wardrobe test") {
+            auto before=wardrobe.value;
+            wardrobe.row=Wardrobe::Body;
+            press(SDL_SCANCODE_RIGHT);
+            press(SDL_SCANCODE_ESCAPE);
+            ok=wardrobe.value==before;
+            press(SDL_SCANCODE_W);
+            if(!wardrobe.value[Wardrobe::Body]) press(SDL_SCANCODE_RIGHT);
+            wardrobe.row=Wardrobe::Outfit;
+            press(SDL_SCANCODE_RIGHT);
+            press(SDL_SCANCODE_RETURN);
+            ok=ok && !wardrobe.open && !wardrobe.error;
+            press(SDL_SCANCODE_P);
+        } else if(ok) {
+            if(op=="wardrobe portrait") press(SDL_SCANCODE_Z);
+            pauseOpen=false; // Let the scripted clock reach the capture frame.
+        }
+    } else if (op=="flight on" || op=="flight off" || op=="admin heal") {
+        SDL_Event e{};
+        e.type=SDL_EVENT_KEY_DOWN;
+        for (auto key:{SDL_SCANCODE_P,op=="admin heal"?SDL_SCANCODE_H:SDL_SCANCODE_N,SDL_SCANCODE_P}) {
+            e.key.scancode=key;
+            event(e,true);
+        }
+        ok=!pauseOpen && (op=="admin heal"?status.health.value==100000:noclip==(op=="flight on"));
+    } else if (op.starts_with("pointer ")) {
+        std::istringstream args(op.substr(8));
+        // Press and let go there. With another place and a number of wheel clicks, carry it over first.
+        float x,y,u,v;
+        int button,clicks=0;
+        ok=book && !cookbook && bool(args>>x>>y>>button);
+        const bool carry=ok && bool(args>>u>>v);
+        if (carry) args>>clicks;
+        if (ok) {
+            SDL_Event e{};
+            e.type=SDL_EVENT_MOUSE_MOTION;
+            e.motion.xrel=x-packX;
+            e.motion.yrel=y-packY;
+            event(e,true);
+            if (button) {
+                e.type=SDL_EVENT_MOUSE_BUTTON_DOWN;
+                e.button.button=uint8_t(button);
+                event(e,true);
+                if (carry) {
+                    SDL_Event m{};
+                    m.type=SDL_EVENT_MOUSE_MOTION;
+                    m.motion.xrel=u-packX;
+                    m.motion.yrel=v-packY;
+                    event(m,true);
+                    m={};
+                    m.type=SDL_EVENT_MOUSE_WHEEL;
+                    m.wheel.y=clicks<0?-1.f:1.f;
+                    for (int i=std::abs(clicks);i--;) event(m,true);
+                }
+                if (book) e.type=SDL_EVENT_MOUSE_BUTTON_UP,event(e,true);
+            }
+        }
+    } else if (op.starts_with("ingredient ")) {
         const auto id=std::stoull(op.substr(11));
         auto tray=ingredients();
         ok=book && cookbook && std::find(tray.begin(),tray.end(),id)!=tray.end();
@@ -1246,7 +1745,9 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         }
     } else if (op.starts_with("key ")) {
         auto name=op.substr(4);
-        const auto key=name=="enter"?SDL_SCANCODE_RETURN:name=="down"?SDL_SCANCODE_DOWN:name=="up"?SDL_SCANCODE_UP:
+        const auto key=name=="pgup"?SDL_SCANCODE_PAGEUP:name=="pgdn"?SDL_SCANCODE_PAGEDOWN:
+                       name=="backspace"?SDL_SCANCODE_BACKSPACE:name=="enter"?SDL_SCANCODE_RETURN:name=="down"?SDL_SCANCODE_DOWN:name=="up"?SDL_SCANCODE_UP:
+                       name=="right"?SDL_SCANCODE_RIGHT:name=="left"?SDL_SCANCODE_LEFT:
                        name.size()==1 && name[0]>='a' && name[0]<='z'?SDL_Scancode(SDL_SCANCODE_A+name[0]-'a'):SDL_SCANCODE_UNKNOWN;
         ok=key!=SDL_SCANCODE_UNKNOWN;
         if (book) menuKey(key);
@@ -1256,7 +1757,15 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         auto item=std::stoull(op.substr(5));
         auto at=item?findSource(item,{feet.x,feet.y,feet.z}):std::optional<forge::DVec3>({0,0,0});
         ok=at.has_value();
-        if (at) {
+        if (item==play::item::Iron && at) {
+            const auto a=asLocal(*at);
+            float radius=.65f;
+            for (auto& [_,cl]:clusters) for (auto& b:cl.rocks) if (b.centre()==play::spot(*at)) radius=b.scale;
+            game.character().place({a.x,groundY(a.x,a.z+radius+.68)+.16,a.z+radius+.68},0);
+            game.camera_rig().set_yaw(0);
+            game.camera_rig().set_pitch(-.58f);
+            targetId=0;
+        } else if (at) {
             at->y=terrain.ground(at->x,at->z);
             for (int k=0;k<16;++k) {
                 const double a=k*forge::kPi/8;
@@ -1270,12 +1779,45 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
                 break;
             }
         }
+    } else if (op=="horse" || op=="bear" || op=="petwolf") {
+        const auto look=Quat::yaw(game.camera_rig().yaw()).rotate({0,0,-1});
+        const auto kind=op=="horse"?play::AnimalKind::Horse:op=="bear"?play::AnimalKind::Bear:play::AnimalKind::Wolf;
+        ok=fauna.add(terrain,99000+int(kind),kind,{feet.x+look.x*1.92,feet.y,feet.z+look.z*1.92});
+    } else if (op.starts_with("animal ")) {
+        // Any species by name, so many metres ahead and to the right.
+        std::istringstream args(op.substr(7));
+        std::string id;
+        double ahead=4,right=0;
+        args>>id>>ahead>>right;
+        const auto look=Quat::yaw(game.camera_rig().yaw()).rotate({0,0,-1});
+        ok=false;
+        for (const auto& s:play::all_species()) if (id==s.id)
+            ok=fauna.add(terrain,98000+int(s.kind),s.kind,{feet.x+look.x*ahead-look.z*right,feet.y,feet.z+look.z*ahead+look.x*right});
+    } else if (op=="stream") {
+        double best=boundary-30;
+        ok=false;
+        for (auto [i,j]:streamBeds) {
+            const auto x=(i%513-256)*8.,z=(i/513-256)*8.;
+            if (!streamBeds.contains(j) || std::hypot(x,z)>=best || nature.field(x,z)[3]>25) continue;
+            best=std::hypot(x,z);
+            const auto yaw=float(std::atan2(i%513-j%513,i/513-j/513));
+            const auto eye=DVec3{x,0,z}+DVec3(Quat::yaw(yaw).rotate({2,0,3}));
+            game.character().place({eye.x,groundY(eye.x,eye.z)+.25,eye.z},yaw);
+            game.camera_rig().set_yaw(yaw+.32f);
+            game.camera_rig().set_pitch(-.46f);
+            ok=true;
+        }
     } else if (op.starts_with("ground ")) {
         // Stand 1.3 m south of a place and look at it: "ground 6.5 -4".
         size_t used=0;
         const auto rest=op.substr(7);
         const double x=std::stod(rest,&used),z=std::stod(rest.substr(used));
-        game.character().place({x,groundY(x,z+1.3)+.18,z+1.3},0);
+        // Direct only the survey worker to a cold destination. Keep the current
+        // collision surface under the actor until the measured height is available.
+        pendingGround.reset();
+        if (nature.surveys->ready(x,z+1.3,8))
+            game.character().place({x,groundY(x,z+1.3)+.18,z+1.3},0);
+        else pendingGround=DVec3{x,0,z+1.3};
         game.camera_rig().set_yaw(0);
         game.camera_rig().set_pitch(-.88f);
         targetId=0;
@@ -1324,7 +1866,54 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
                 ok=true;
             }
         }
-    } else if (op.starts_with("aim ")) {
+    } else if (op.starts_with("sight ")) {
+        // Test input only. Turn the camera at a world point without changing the target.
+        std::istringstream input(op.substr(6));
+        double x,y,z;
+        ok=bool(input>>x>>y>>z);
+        if (ok) {
+            x-=feet.x; z-=feet.z;
+            game.camera_rig().set_yaw(float(std::atan2(-x,-z)));
+            game.camera_rig().set_pitch(float(std::atan2(y-feet.y-game.character().eye_height(),std::hypot(x,z))));
+        }
+    } else if (op.starts_with("archer aside ")) {
+        archer.aside=std::stof(op.substr(13));  // test pictures only: the figure seen from outside while drawn
+        archer.keepView=true;
+    } else if (op.starts_with("bow ")) {
+        // Test input only: turn the view to where an arrow would go at a tree, a point or an animal.
+        const auto what=op.substr(4);
+        const forge::DVec3 at{feet.x,feet.y,feet.z};
+        std::optional<forge::DVec3> mark;
+        if (what.starts_with("tree")) {
+            double best=1e9;
+            for (const auto& t:terrain.trunks(feet.x,feet.z,45)) {
+                const double d=play::flat_length(t.foot-at);
+                const auto chest=t.foot+forge::DVec3{0,1.4,0};
+                if (d<(what=="tree far"?24:7) || d>best || terrain.blocked(at+forge::DVec3{0,1.5,0},chest)) continue;
+                best=d; mark=chest;
+            }
+        } else if (what=="animal") {
+            // Leading it as an archer does: where it will be when the arrow gets there.
+            double best=1e9;
+            for (const auto& a:fauna.animals()) if (a.health && !session->state().companions.contains(a.key))
+                if (const double d=length(a.p-at);d<best) {
+                    const auto body=living.find(a.key);
+                    best=d;
+                    const auto& kin=play::species(a.kind);
+                    const double high=std::max(.1,kin.leg_m>0?kin.leg_m*1.15:kin.rules.radius*1.6);  // as arrowMeets has it unposed
+                    mark=body==living.end()?a.p+forge::DVec3{0,high,0}:forge::DVec3{body->second.centre.x,body->second.centre.y,body->second.centre.z};
+                    const auto pace=(a.p-a.previous)*10.;  // the animals move every sixth tick
+                    *mark=*mark+forge::DVec3{pace.x,0,pace.z}*(d/40+.12);
+                }
+        } else {
+            std::istringstream input(what);
+            forge::DVec3 p;
+            if (input>>p.x>>p.y>>p.z) mark=p;
+        }
+        ok=mark && sightBow(game,*mark);
+    } else if (op=="ease") route.actions|=easeKey;
+    else if (op=="ease off") route.actions&=~easeKey;
+    else if (op.starts_with("aim ")) {
         // Turn to the loose piece nearest this length that is not on the rope, where it comes closest.
         size_t used=0;
         const int want=std::stoi(op.substr(4),&used);
@@ -1408,7 +1997,7 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
             }
             if (ok) break;
         }
-    } else if (op=="approach") {
+    } else if (op=="approach" || op=="approach far") {
         const Site* pick = nullptr;
         double best=1e6;
         for (auto [id,_] : trunks) {
@@ -1421,14 +2010,16 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
         if ((ok=pick!=nullptr)) {
             auto p = local(pick->anchor.ecef);
             float yaw = std::atan2(float(-p.x),float(-p.z));
-            p -= DVec3(Quat::yaw(yaw).rotate({0,0,-(.55f+pick->dims.base_diameter_mm*.0005f)}));
+            p -= DVec3(Quat::yaw(yaw).rotate({0,0,-((op=="approach far"?.87f:.55f)+pick->dims.base_diameter_mm*.0005f)}));
             p.y = groundY(p.x,p.z)+.45;
             game.character().place(p,yaw);
             game.camera_rig().set_yaw(yaw);
         }
-    } else if (op=="hold") route.actions|=play::kUse;
+    } else if (op=="strike view") game.camera_rig().set_pitch(-.52f);
+    else if (op=="hold") route.actions|=play::kUse;
     else if (op.starts_with("cut ")) cutRoute=std::stoi(op.substr(4));
     else if (op.starts_with("scroll ")) scroll+=std::stoi(op.substr(7));
+    else if (op=="fog") selectForecast(Mist);
     else if (op=="snow") selectForecast(Flurries);
     else if (op=="rain") selectForecast(Wet);
     else if (op=="auto") selectForecast(Auto);
@@ -1444,6 +2035,11 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
     else if (op=="wheel close") route.wheel=false;
     else if (op.size()==6 && op.starts_with("slot ") && op[5]>='0' && op[5]<='9')
         route.numbers=1u<<play::slot_for_digit(op[5]-'0');
+    else if (op=="slot rake") {  // the bow has its place on the belt
+        inventory.put(6,play::item::Rake);
+        refreshPack();
+        route.numbers=1u<<6;
+    }
     else if (op=="gather") route.actions|=play::kInteract;
     else if (op=="craft") route.actions|=play::kCraft;
     else if (op=="build") route.actions|=play::kBuild;
@@ -1454,7 +2050,7 @@ bool Expedition::action(Game& game, const std::string& cmd, double t, TripJson& 
     else if (op=="down") ok=report()["down"]==1;
     else if (op=="built") ok=!session->state().members.empty();
     else if (op=="empty") ok=stock()==0 && huts.empty() && kits()==0;
-    else if (op=="ready") ok=game.spawned() && game.character().grounded();
+    else if (op=="ready") ok=game.spawned() && !pendingGround && !landAdmin && game.character().grounded();
     else ok=false;
     results.push_back({{"check",cmd},{"t",t},{"pass",ok},{"detail",report()}});
     failed |= !ok;

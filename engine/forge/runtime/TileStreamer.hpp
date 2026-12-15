@@ -32,6 +32,7 @@ struct StreamConfig {
     int workers = 2;
     size_t max_queued = 12;
     size_t max_results = 12;
+    std::function<bool(const Tile&)> source_ready;
 };
 
 struct TileResult {
@@ -63,7 +64,7 @@ public:
 
     // Frame thread. focus is in the anchor's local frame (metres, engine axes). `edits` is the frame
     // thread's live edit set; jobs copy the rasters they need when they are queued.
-    void update(const DVec3& focus_local, const EditSet& edits);
+    void update(const DVec3& focus_local, const EditSet& edits, DVec3 lead = {});
     // Frame thread: these tiles' rasters changed. The tiles and their 8 neighbours (normals read one sample
     // across tile edges) get new versions and are rebuilt first. With with_neighbours = false only the
     // given tiles are rebuilt: the caller has already chosen every tile the edit reaches (halo included).

@@ -16,7 +16,7 @@ TESTS = earth.ROOT/"tests"
 ROUTES = {
     "landing": (5, 8, []),
     "snow": (10, 8, [(3.3,"camp kit"), (3.6,"camp snow"), (3.8,"camp tools"),
-                      (4.2,"camp slot 7"), (4.4,"camp stow"), (4.8,"camp hold"),
+                      (4.2,"camp slot rake"), (4.4,"camp stow"), (4.8,"camp hold"),
                       (5.1,"camp release"), (5.4,"camp slot 0")]),
     "rain": (6, 16, [(3.3,"camp rain")]),
     "crown": (12, 8, [(2.6,"camp kit"), (3,"camp slot 1"), (3.3,"camp approach"), (4,"camp hold"), (7.8,"camp release"), (10,"camp down")]),
@@ -73,7 +73,7 @@ def capture(out, mode, backend):
     assert (out/(name+".png")).stat().st_size > 0
     assert hour*3600 < trip["clock_s"] <= hour*3600+duration*30+2
     if mode in ("face","eyes","tools","woodcut","frame"):
-        assert trip["field"] and trip["kit"] and trip["animals"]==2
+        assert trip["field"] and trip["kit"] and 0<trip["animals"]<=18
         assert trip["first_person"]==(mode in ("eyes","woodcut"))
         if mode=="frame":
             assert trip["hotbar"]==[1]*9+[0] and trip["pieces"]==1 and not trip["members"] and not trip["huts"] and "branches" in trip["message"],trip

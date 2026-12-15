@@ -48,7 +48,7 @@ const JointSpec kRightFoot = {"r_foot", 15, {0, -0.42f, 0}};
 
 enum Clip { Idle, Walk, Run, Jump, Fall, Land, Swim, Seated, ClipCount };
 const char* kClipNames[] = {"idle", "walk", "run", "jump", "fall", "land", "swim", "seated"};
-const float kDurations[] = {2.4f, 1.0f, 0.68f, 0.6f, 0.8f, 0.35f, 1.6f, 1.0f};
+const float kDurations[] = {2.4f, .94f, .62f, .6f, .8f, .35f, 1.36f, 1.0f};
 
 struct Pose {
     // Euler angles (radians) per joint, applied as Z * Y * X, plus a pelvis offset.
@@ -77,21 +77,22 @@ Pose gait(float t, float hip, float knee, float arm, float lean, float bob) {
     float s = std::sin(t * 2 * kPi), c = std::cos(t * 2 * kPi);
     p.rot[LHip].x = hip * D * s;
     p.rot[RHip].x = -hip * D * s;
-    // Knee bends while the leg swings forward (positive X bends the shin backwards = negative here).
-    p.rot[LKnee].x = -knee * D * std::max(0.f, -c * 0.6f + s * 0.8f);
-    p.rot[RKnee].x = -knee * D * std::max(0.f, c * 0.6f - s * 0.8f);
-    p.rot[LFoot].x = -0.3f * hip * D * s;
-    p.rot[RFoot].x = 0.3f * hip * D * s;
-    p.rot[LSh].x = -arm * D * s;
-    p.rot[RSh].x = arm * D * s;
-    p.rot[LSh].z = -5 * D;
-    p.rot[RSh].z = 5 * D;
-    p.rot[LEl].x = (15 + 0.6f * arm) * D;
-    p.rot[REl].x = (15 + 0.6f * arm) * D;
-    p.rot[Spine].x = lean * D;
-    p.rot[Pelvis].y = 4 * D * s;
-    p.rot[Chest].y = -6 * D * s;
-    p.pelvis_offset.y = bob * std::fabs(std::cos(t * 2 * kPi)) - bob;
+    // Fold the trailing leg on recovery, extend before touchdown.
+    const float run = clampf((hip-24)/18,0,1);
+    for (int side : {-1,1}) {
+        float lift = std::max(0.f, -side*(.94f*c-.34f*s));
+        float drive = side*s;
+        p.rot[side<0?LKnee:RKnee].x = -(5 + knee*lift*lift)*D;
+        p.rot[side<0?LFoot:RFoot].x = (.32f*hip*drive + 12*lift)*D;
+        p.rot[side<0?LSh:RSh] = {(arm*drive - 22*run)*D,0,side*(6+3*run)*D};
+        p.rot[side<0?LEl:REl].x = (20+run*53+(6+run*9)*drive)*D;
+    }
+    p.rot[Spine].x = -lean*D;
+    p.rot[Pelvis].y = 5*D*s;
+    p.rot[Chest].y = -(11+5*run)*D*s;
+    p.rot[Chest].z = (2+run)*D*c;
+    p.rot[Neck] = {.7f*lean*D, (5+4*run)*D*s, -2*D*c};
+    p.pelvis_offset = {.022f*s, bob*(s*s-1),0};
     return p;
 }
 Pose jump(float) {
@@ -124,27 +125,24 @@ Pose land(float t) {
     return p;
 }
 Pose swim(float t) {
-    // V1.2 defect C01 ("swimming appears backwards"). Character space faces -Z; positive X rotation tilts
-    // the torso toward +Z (backwards) and swings a hanging limb toward -Z (forwards). V1.1 used
-    // pelvis +70 deg, so the swimmer lay on its back and travelled feet-first. Now: pelvis -70 deg (prone,
-    // head leading), neck/head extended to look ahead, shoulders in flexion (arms reach forward past the
-    // head and pull down under the chest), elbows and knees flexing in their anatomical directions.
     Pose p;
-    float a = t * 2 * kPi;
-    p.rot[Pelvis].x = -70 * D;
-    p.rot[Neck].x = 40 * D;
-    p.rot[Head].x = 15 * D;
-    p.rot[LSh].x = (120 - 60 * std::sin(a)) * D;   // 60 (pulled under the chest) .. 180 (reaching ahead)
-    p.rot[RSh].x = (120 - 60 * std::sin(a)) * D;
-    p.rot[LSh].z = (-30 - 40 * std::cos(a)) * D;
-    p.rot[RSh].z = (30 + 40 * std::cos(a)) * D;
-    p.rot[LEl].x = (20 + 30 * std::max(0.f, std::cos(a))) * D;
-    p.rot[REl].x = (20 + 30 * std::max(0.f, std::cos(a))) * D;
-    p.rot[LHip].x = 12 * D * std::sin(a * 2);
-    p.rot[RHip].x = -12 * D * std::sin(a * 2);
-    p.rot[LKnee].x = -15 * D;
-    p.rot[RKnee].x = -15 * D;
-    p.pelvis_offset = {0, -0.35f, 0.f};
+    const float a=t*2*kPi;
+    p.rot[Pelvis].x=-76*D;
+    p.rot[Chest].y=17*D*std::sin(a);
+    p.rot[Neck]={44*D,-12*D*std::sin(a),0};
+    p.rot[Head].x=18*D;
+    // Alternate reach and pull with a six-beat flutter kick.
+    for (int side : {-1,1}) {
+        const float reach=side*std::cos(a), pull=side*std::sin(a);
+        const float recover=std::max(0.f,-pull);
+        p.rot[side<0?LSh:RSh]={(95+76*reach+44*recover)*D,
+            side*(10+35*recover)*D,-side*(10+54*recover)*D};
+        p.rot[side<0?LEl:REl].x=(7+34*std::max(0.f,pull)+47*recover)*D;
+        p.rot[side<0?LHip:RHip].x=side*12*D*std::sin(3*a);
+        p.rot[side<0?LKnee:RKnee].x=-(13+11*side*std::cos(3*a))*D;
+        p.rot[side<0?LFoot:RFoot].x=-28*D;
+    }
+    p.pelvis_offset = {0,-.35f+.019f*std::cos(2*a),0};
     return p;
 }
 Pose seated(float) {
@@ -183,7 +181,7 @@ struct CharacterAnimator::Impl {
     float targets[ClipCount] = {1, 0, 0, 0, 0, 0, 0, 0};
     float clip_time[ClipCount] = {};
     float land_time = 0, jump_time = 0;
-    float duration[ClipCount] = {2.4f, 1.0f, 0.68f, 0.6f, 0.8f, 0.35f, 1.6f, 1.0f};
+    float duration[ClipCount] = {};
     float clip_speed[ClipCount] = {};   // authored walk/run: root speed of the clip (gait sync)
     bool present[ClipCount] = {true, true, true, true, true, true, true, true};
     std::vector<std::string> joint_names;
@@ -222,9 +220,10 @@ CharacterAnimator::CharacterAnimator() : d_(std::make_unique<Impl>()) {
         for (int k = 0; k < nj; ++k)
             if (std::string(names[size_t(k)]) == joints[i].name) d_->remap[size_t(i)] = k;
 
+    std::copy_n(kDurations,ClipCount,d_->duration);
     PoseFn fns[ClipCount] = {idle,
                              [](float t) { return gait(t, 24, 35, 18, 2, 0.03f); },
-                             [](float t) { return gait(t, 42, 85, 38, 9, 0.07f); },
+                             [](float t) { return gait(t, 44, 89, 43, 15, .066f); },
                              jump, fall, land, swim, seated};
     for (int c = 0; c < ClipCount; ++c) {
         oa::offline::RawAnimation anim;

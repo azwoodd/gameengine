@@ -3,6 +3,8 @@
 // save recovery (AC-12/13), water triangulation and animation sanity.
 #include "anim/CharacterAnim.hpp"
 #include "anim/SkinnedMesh.hpp"
+#include "app/RopeBody.hpp"
+#include "forge/gameplay/RopeLine.hpp"
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
@@ -94,6 +96,209 @@ static void test_golden(const fs::path& root) {
     JPH::AABox hb = convex.get()->GetLocalBounds();
     hb.Translate(convex.get()->GetCenterOfMass());
     CHECK(std::fabs(hb.mMax.GetX() - c.bounds.max.x) < 0.03f && std::fabs(hb.mMin.GetZ() - c.bounds.min.z) < 0.03f);
+}
+
+// Wound round something by walking about it, the rope stays wound and outside of it, whatever that is.
+static void test_rope_wound() {
+    PhysicsWorld phys;
+    phys.init(64, 1);
+    struct Solid final : forge::play::FieldWorld {
+        const PhysicsWorld& physics;
+        explicit Solid(const PhysicsWorld& p) : physics(p) {}
+        double ground(double, double) const override { return 0; }
+        forge::play::Habitat habitat(double, double) const override { return {}; }
+        bool push_out(const forge::DVec3& a, const forge::DVec3& b, double r, forge::DVec3& out) const override {
+            Vec3 way;
+            if (!physics.push_out({a.x, a.y, a.z}, {b.x, b.y, b.z}, float(r), way)) return false;
+            out = {way.x, way.y, way.z};
+            return true;
+        }
+    } world(phys);
+    const ShapeRef shapes[] = {[] {
+        CollisionData trunk;  // leaning and tapered
+        trunk.kind = CollisionKind::Convex;
+        for (int i = 0; i < 20; ++i) {
+            const float r = i < 10 ? .24f : .18f, a = i * kPi / 5;
+            trunk.vertices.push_back({r * std::cos(a) + (i < 10 ? -.04f : .04f), i < 10 ? -1.5f : 1.5f, r * std::sin(a)});
+        }
+        return PhysicsWorld::build_shape(trunk);
+    }(), PhysicsWorld::box_shape({.06f, 1.5f, .05f}), PhysicsWorld::box_shape({.9f, 1.5f, .1f})};
+    const double around[] = {1.35, .38, 3.9};
+    for (int k = 0; k < 3; ++k) {
+        const auto body = phys.add_static(shapes[k], {0, 1.5, 0}, {}, .7f, 0);
+        forge::play::RopeLine line;
+        RopeBody rope;
+        const DVec3 chin{1.9, 1.2, .1};
+        double deepest = 0, jump = 0, longest = 0, lost = 0;
+        std::vector<DVec3> before;
+        const int ticks = 60 * 14;
+        for (int i = 0; i <= ticks; ++i) {
+            const double a = .05 - i * (2.6 * 2 * kPi) / ticks;  // two and a half times about it
+            const DVec3 hand{1.5 * std::cos(a), 1.05, 1.5 * std::sin(a)};
+            line.follow(world, {chin.x, chin.y, chin.z}, {hand.x, hand.y, hand.z});
+            std::vector<DVec3> way;
+            for (const auto& p : line.path()) way.push_back({p.x, p.y, p.z});
+            longest = std::max(longest, line.length());
+            lost = std::max(lost, longest - line.length());
+            rope.step(i / 60., chin, hand, line.length() + .15, 99, .0125, [](double, double) { return 0.; },
+                      [&](const DVec3& p, const DVec3& q, double r, DVec3& out) {
+                          Vec3 w;
+                          if (!phys.push_out(p, q, float(r), w)) return false;
+                          out = DVec3(w);
+                          return true;
+                      }, way);
+            if (i < 30) continue;
+            for (size_t j = 1; j < rope.drawn.size(); ++j) {
+                Vec3 w;
+                if (phys.push_out(rope.drawn[j - 1], rope.drawn[j], .0125f, w)) deepest = std::max(deepest, double(length(w)));
+                jump = std::max(jump, length(rope.drawn[j] - rope.drawn[j - 1]));
+            }
+        }
+        std::printf("    wound %d: %.2f m, %.0f degrees, deepest %.1f mm, lost %.2f m, longest piece %.2f m, pins %zu\n", k, line.length(),
+                    line.turned() * 57.2958, deepest * 1000, lost, jump, line.pins.size());
+        CHECK(line.turned() > 4 * kPi);
+        CHECK(line.length() > 2 * around[k]);
+        CHECK(deepest < .03);
+        CHECK(jump < .5);
+        phys.remove(body);
+    }
+}
+
+// With nothing in the way the rope is as long as it is told to be, however quickly its end is carried off, and no
+// part of it leaps.
+static void test_rope_follows_the_hand() {
+    RopeBody rope;
+    const DVec3 chin{0, 1.35, 0};
+    double longest = 0, fastest = 0, over = 0;
+    std::vector<DVec3> before;
+    DVec3 hand{.9, 1.0, .8};
+    for (int i = 0; i < 60 * 9; ++i) {
+        const double t = i / 60., pace = t < 1 ? 0 : t < 5 ? 1.8 : 3.4, turn = t * 1.15;  // round about, then away and back
+        hand = hand + DVec3{-std::sin(turn), 0, std::cos(turn)} * (pace / 60);
+        const double span = length(hand - chin), want = span + std::max(0., 3.6 - span) * .26 + .03;
+        rope.step(t, chin, hand, want, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; },
+                  {chin, hand});
+        double size = 0;
+        for (size_t j = 1; j < rope.drawn.size(); ++j) size += length(rope.drawn[j] - rope.drawn[j - 1]);
+        if (i > 30 && span < 3.9) {
+            over = std::max(over, size - want), longest = std::max(longest, size);
+            for (size_t j = 0; j < before.size() && j < rope.drawn.size(); ++j) fastest = std::max(fastest, length(rope.drawn[j] - before[j]) * 60);
+        }
+        before = rope.drawn;
+    }
+    // The horse trots up to the hand: there is suddenly a lot to spare, but it is caught on nothing.
+    bool slipped = false;
+    RopeBody near;
+    before.clear();
+    for (int i = 0; i < 60 * 4; ++i) {
+        const double t = i / 60., gap = std::max(1.1, 3.4 - std::max(0., t - 1.2) * 5);
+        const DVec3 to{gap * std::cos(.2), 1.0, gap * std::sin(.2)};
+        const double span = length(to - chin), want = span + std::max(0., 3.6 - span) * .26 + .03;
+        near.step(t, chin, to, want, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; }, {chin, to});
+        slipped |= near.slips;
+        if (i > 30) for (size_t j = 0; j < before.size() && j < near.drawn.size(); ++j) fastest = std::max(fastest, length(near.drawn[j] - before[j]) * 60);
+        before = near.drawn;
+    }
+    CHECK(!slipped);
+    // Put somewhere else in one step, as a test or a respawn does: laid afresh there, not swept across.
+    const DVec3 there{-1.4, 1.0, .9};
+    near.step(4.0 + 1 / 60., chin, there, 2.2, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; }, {chin, there});
+    CHECK(near.laid);
+    double after = 0;
+    before = near.drawn;
+    for (int i = 2; i < 40; ++i) {
+        near.step(4.0 + i / 60., chin, there, 2.2, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; }, {chin, there});
+        CHECK(!near.laid);
+        for (size_t j = 0; j < before.size() && j < near.drawn.size(); ++j) after = std::max(after, length(near.drawn[j] - before[j]) * 60);
+        before = near.drawn;
+    }
+    std::printf("    put somewhere else: fastest afterwards %.1f m/s\n", after);
+    CHECK(after < 9);
+    std::printf("    in the open: longest %.2f m, at most %.2f m over, fastest %.1f m/s\n", longest, over, fastest);
+    CHECK(over < .25);
+    CHECK(fastest < 9);
+}
+
+// A rope asks the physics world what is solid, so it needs to know nothing about what it meets.
+static void test_rope_body() {
+    PhysicsWorld phys;
+    phys.init(64, 1);
+    const ShapeRef shapes[] = {[] {
+        CollisionData trunk;  // leaning and tapered
+        trunk.kind = CollisionKind::Convex;
+        for (int i = 0; i < 20; ++i) {
+            const float r = i < 10 ? .24f : .18f, a = i * kPi / 5;
+            trunk.vertices.push_back({r * std::cos(a) + (i < 10 ? -.04f : .04f), i < 10 ? -1.5f : 1.5f, r * std::sin(a)});
+        }
+        return PhysicsWorld::build_shape(trunk);
+    }(), PhysicsWorld::box_shape({.2f, 1.5f, .2f}), [] {
+        CollisionData hull;  // a lump of nothing in particular
+        hull.kind = CollisionKind::Convex;
+        for (int i = 0; i < 24; ++i) hull.vertices.push_back({.24f * std::cos(i * 2.4f), i / 12.f - 1, .2f * std::sin(i * 2.4f)});
+        return PhysicsWorld::build_shape(hull);
+    }()};
+    auto flat = [](double, double) { return 0.; };
+    auto solid = [&](const DVec3& a, const DVec3& b, double r, DVec3& out) {
+        Vec3 way;
+        if (!phys.push_out(a, b, float(r), way)) return false;
+        out = DVec3(way);
+        return true;
+    };
+    auto longest = [](const RopeBody& rope) {
+        double size = 0;
+        for (size_t i = 1; i < rope.p.size(); ++i) size += length(rope.p[i] - rope.p[i - 1]);
+        return size;
+    };
+    for (const auto& shape : shapes) for (double turn : {0., .4, 1.1}) {
+        const auto body = phys.add_static(shape, {0, 1.5, 0}, Quat::yaw(float(turn)), .7f, 0);
+        RopeBody rope;
+        // Carried past a post from one side to the other: it catches on the post and stays outside of it.
+        for (int i = 0; i <= 240; ++i)
+            rope.step(i / 60., {-1.2, 1.2, .5}, {1.2, 1.1, .9 - i * .006}, 2.9, 3.8, .0125, flat, solid);
+        double deepest = 0, low = 9;
+        for (size_t i = 1; i < rope.p.size(); ++i) {
+            Vec3 way;
+            if (phys.push_out(rope.p[i - 1], rope.p[i], .0125f, way)) deepest = std::max(deepest, double(length(way)));
+            low = std::min(low, rope.p[i].y);
+        }
+        CHECK(deepest < .02);
+        CHECK(low > 0);
+        CHECK(longest(rope) < 3.9);
+        phys.remove(body);
+    }
+    // With nothing there it hangs as one curve, still and no longer than it is.
+    RopeBody rope;
+    for (int i = 0; i <= 300; ++i) rope.step(i / 60., {-1, 1.6, 0}, {1, 1.6, 0}, 2.5, 3, .0125, flat, solid);
+    const auto before = rope.p;
+    for (int i = 301; i <= 330; ++i) rope.step(i / 60., {-1, 1.6, 0}, {1, 1.6, 0}, 2.5, 3, .0125, flat, solid);
+    double moved = 0, low = 9;
+    for (size_t i = 0; i < rope.p.size(); ++i) moved = std::max(moved, length(rope.p[i] - before[i])), low = std::min(low, rope.p[i].y);
+    CHECK(moved < .01);
+    CHECK(low > .75 && low < 1.1);
+    CHECK(std::fabs(longest(rope) - 2.5) < .08);
+    // Spare rope lies on the ground instead of under it.
+    RopeBody slack;
+    for (int i = 0; i <= 200; ++i) slack.step(i / 60., {-.6, .9, 0}, {.6, .9, 0}, 3.4, 3.4, .0125, flat, solid);
+    low = 9;
+    for (const auto& p : slack.p) low = std::min(low, p.y);
+    CHECK(low >= .012 && low < .03);
+    // Two segments that cross at a known distance.
+    double s, t;
+    CHECK(std::fabs(length(segment_gap({-1, 0, 0}, {1, 0, 0}, {0, 1, -1}, {0, 1, 3}, s, t)) - 1) < 1e-9 && std::fabs(s - .5) < 1e-9 && std::fabs(t - .25) < 1e-9);
+    CHECK(std::fabs(length(segment_gap({0, 0, 0}, {1, 0, 0}, {3, 0, 0}, {4, 0, 0}, s, t)) - 2) < 1e-9);
+    // Limbs come from the skin alone: an upright leg 80 cm long and 10 cm thick.
+    SkinnedMesh leg;
+    for (int i = 0; i < 17; ++i) for (int k = 0; k < 8; ++k) {
+        MeshVertex v{};
+        v.px = 1 + .1f * std::cos(k * kPi / 4), v.py = i * .05f, v.pz = .1f * std::sin(k * kPi / 4);
+        leg.base.vertices.push_back(v);
+        leg.joints.push_back({3, 0, 0, 0});
+        leg.weights.push_back({1, 0, 0, 0});
+    }
+    const auto limbs = fit_limbs(leg);
+    CHECK(limbs.size() == 1 && limbs[0].joint == 3);
+    CHECK(std::fabs(limbs[0].ra - .1f) < .01f && std::fabs(limbs[0].rb - .1f) < .01f);
+    CHECK(std::fabs(std::fabs(limbs[0].a.y - limbs[0].b.y) - .6f) < .12f && std::fabs(limbs[0].a.x - 1) < .01f);
 }
 
 static void test_triangulation() {
@@ -758,6 +963,18 @@ static void test_swim_orientation() {
     CHECK(lfoot.z > pelvis.z + 0.4f && rfoot.z > pelvis.z + 0.4f);  // legs trailing
     CHECK(chest_front.y < -0.5f);                            // face down
     CHECK(head.y > pelvis.y);                                // head up out of the water line
+    float minLead=1, maxLead=-1;
+    for (int i=0;i<90;++i) {
+        a.update(1.f/60,MoveState::Swim,1.f,0,1.8f,5.4f);
+        const float lead=pos(7).z-pos(10).z;
+        minLead=std::min(minLead,lead);
+        maxLead=std::max(maxLead,lead);
+    }
+    CHECK(minLead<-.5f && maxLead>.5f);
+    CharacterAnimator runner;
+    for (int i=0;i<90;++i) runner.update(1.f/60,MoveState::Run,5.4f,0,1.8f,5.4f);
+    const auto& gait=runner.model_matrices();
+    CHECK(gait[2].transform_point({}).z<gait[0].transform_point({}).z-.025f);
     // Movement: swimming forward (W, camera north) moves north (-Z) and faces the direction of travel.
     PhysicsWorld phys;
     phys.init(1024, 1);
@@ -1220,6 +1437,9 @@ int main(int argc, char** argv) {
     struct T { const char* name; std::function<void()> fn; };
     T tests[] = {{"sha256", test_sha256},
                  {"golden fixture + Jolt shape", [&] { test_golden(root); }},
+                 {"rope against anything solid", test_rope_body},
+                 {"rope wound round anything solid", test_rope_wound},
+                 {"rope follows the hand", test_rope_follows_the_hand},
                  {"triangulation", test_triangulation},
                  {"vehicle definitions", [&] { test_vehicle_defs(root); }},
                  {"character", test_character},

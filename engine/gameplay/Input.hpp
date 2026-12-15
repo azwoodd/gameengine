@@ -12,7 +12,8 @@ namespace bm {
 struct InputState {
     float move_x = 0, move_y = 0;  // strafe right, forward (-1..1)
     float look_x = 0, look_y = 0;  // radians this frame (mouse) or rate * dt (stick)
-    bool sprint = false, jump = false, crouch = false;
+    bool mounted = false, noclip = false;
+    bool sprint = false, jump = false, crouch = false, prone = false;
     bool interact_pressed = false;  // enter/exit vehicle, open door (edge)
     float throttle = 0, brake = 0, steer = 0;
     bool handbrake = false;

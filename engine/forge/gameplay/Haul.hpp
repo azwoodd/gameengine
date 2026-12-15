@@ -9,11 +9,12 @@
 // Pieces lashed to each other are solved together, each with its own mass, contacts and friction. A lashing
 // holds one point of each within its length and never pushes.
 //
-// The rope has a fixed length and bends around tree trunks. It pulls with no more than the hauler's
+// The rope has a fixed length and bends around whatever is solid (RopeLine.hpp). It pulls with no more than the hauler's
 // strength. `pace` tells the caller how much of the walking speed is left under that load.
 #include <vector>
 
 #include "forge/gameplay/FieldWorld.hpp"
+#include "forge/gameplay/RopeLine.hpp"
 
 namespace forge::play {
 
@@ -48,13 +49,9 @@ struct Rope {
     double at = 0;            // where on the log, 0 butt to 1 tip
     bool hand = false;        // no rope: this point is held up in the hands, at `hand` itself
     double lift_n = 0;        // and the weight they can take
-    struct Bend {
-        uint64_t trunk = 0;
-        double side = 0;      // +1 or -1: which way round
-        DVec3 p;
-    };
-    std::vector<Bend> bends;  // from the hand to the log
+    RopeLine line;            // from the hand to the log
     double tension_n = 0, slack_m = 0;
+    double over_m = 0;        // drawn out past all its stretch: the hauler has to give this much back
 };
 // Points to draw, from the hand to the log. Hang `slack_m` between them.
 std::vector<DVec3> rope_path(const Rope& r, const DVec3& hand, const LogBody& log);

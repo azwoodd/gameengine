@@ -20,9 +20,13 @@ namespace item {
 enum : ItemId {
     Stone = 100, Stick, Fibre, Berries, Root, Bark,                // gathered
     Tinder = 110, Cord, Rope, Flake, Firewood, Bandage, RoastRoot,  // made
+    Meat = 117, RoastMeat,
     RawWater = 120, CleanWater,
     Vessel = 130, FireDrill, StoneKnife, StoneAxe,  // made tools
-    Axe = 140, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel  // the rack, one identity per tool
+    Cloth = 134, Peg, Nail,
+    Iron = 160, Copper, Coal, Clay, Lead, Limestone, Quartz, Salt, Sulphur, Tin, Zinc,
+    Axe = 140, Saw, Hammer, Pick, Knife, Hoe, Rake, Chisel,  // the rack, one identity per tool
+    Bow = 150, Arrow                                         // see Archery.hpp
 };
 }
 
@@ -54,6 +58,7 @@ struct PackRules {
     int32_t max_bulk_cm3 = 70'000;
     int32_t max_length_mm = 650;        // longer timber does not go in the pack
     int32_t vessel_units = 4;           // water portions one vessel holds
+    bool external_tools = false;         // one of each rack tool rides on the belt
 };
 struct Load {
     int64_t mass_g = 0, bulk_cm3 = 0, water = 0, water_room = 0;
@@ -96,5 +101,29 @@ private:
     Stock owned_;
     std::array<ItemId, kWheelSlots> slots_{};
 };
+
+// Where each stack lies in a bag or a chest. How much there is belongs to the stock: this only keeps the places,
+// so it can be lost or wrong without anything being lost from the world.
+class Slots {
+public:
+    static constexpr size_t columns = 6, rows = 5;
+    Slots() : cells_(columns * rows) {}
+    // Makes the cells add up to the stock. What was there stays, what is new goes onto its own kind or the first free cell.
+    void sync(const Stock& has);
+    size_t size() const { return cells_.size(); }
+    const Stack& at(size_t i) const;
+    // Into a free cell or onto the same item. A whole stack put on another kind changes places with it.
+    bool move(size_t from, size_t to, int64_t count);
+    void tidy();                           // one stack of each, tools first, then by weight
+    void next_from(size_t i) { from_ = i; }  // the cell the next thing to leave will leave from
+    void next_to(size_t i) { to_ = i; }      // and the next to arrive will arrive in
+    const std::vector<Stack>& cells() const { return cells_; }
+    void restore(std::vector<Stack> cells);
+
+private:
+    std::vector<Stack> cells_;
+    size_t from_ = SIZE_MAX, to_ = SIZE_MAX;
+};
+const char* about(ItemId id);              // what it is good for, in a line
 
 }  // namespace forge::play

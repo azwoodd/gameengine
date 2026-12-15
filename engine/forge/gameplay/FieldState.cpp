@@ -6,11 +6,50 @@
 #include <type_traits>
 
 #include "forge/geo/Hash.hpp"
+#include "forge/gameplay/Archery.hpp"
+#include "forge/gameplay/Species.hpp"
 
 namespace forge::play {
 
+int lent(const FieldRules& r, ItemId item) {
+    if (item >= item::Axe && item <= item::Chisel) return 1;
+    if (item == item::Rope) return r.loan_rope;
+    if (item == item::Cord) return r.loan_cord;
+    if (!r.freight) return 0;
+    return item == item::Nail ? kNailBox : item == item::Bow ? 1 : item == item::Arrow ? kSheaf : 0;
+}
+
 const char* do_name(Do d) {
     switch (d) {
+        case Do::Kill: return "Fallen animal";
+        case Do::Dress: return "Gather meat";
+        case Do::Scavenge: return "Scavenge";
+        case Do::Graze: return "Graze";
+        case Do::Discover: return "Discover farm";
+        case Do::Harvest: return "Harvest root";
+        case Do::Browse: return "Browse crop";
+        case Do::TameHorse: return "Tame horse";
+        case Do::Tame: return "Tame";
+        case Do::Loose: return "Shoot";
+        case Do::Lodge: return "Arrow at rest";
+        case Do::Gather: return "Take arrow";
+        case Do::Stay: return "Stay";
+        case Do::Follow: return "Follow";
+        case Do::Hitch: return "Hitch";
+        case Do::Nail: return "Drive nail";
+        case Do::DrawNail: return "Pull nail";
+        case Do::Swing: return "Timber turned";
+        case Do::Torn: return "Joint pulled apart";
+        case Do::LostWolf: return "Companion lost";
+        case Do::Befriend: return "Befriend wolf";
+        case Do::Found: return "Set out camp";
+        case Do::Supply: return "Fit timber";
+        case Do::Raise: return "Fasten structure";
+        case Do::Store: return "Store";
+        case Do::Retrieve: return "Retrieve";
+        case Do::Door: return "Move door";
+        case Do::Quarry: return "Mine";
+        case Do::PackCamp: return "Pack up";
         case Do::Pick: return "Pick up";
         case Do::Drink: return "Drink";
         case Do::Fill: return "Fill the vessel";
@@ -36,10 +75,15 @@ const char* do_name(Do d) {
         case Do::Shoulder: return "Lift";
         case Do::PutDown: return "Put the wood down";
         case Do::Pull: return "Pull the butt back";
+        case Do::Position: return "Position timber";
+        case Do::Drive: return "Drive nail";
+        case Do::PullNail: return "Pull nail";
+        case Do::Secure: return "Secure timber";
         case Do::Place: return "Build in";
         case Do::Remove: return "Take down";
         case Do::Plant: return "Plant a birch cutting";
         case Do::Strike: return "Cut";
+        case Do::Sever: case Do::Hew: return "Cut through";
         case Do::Lash: return "Lash together";
         case Do::Unlash: return "Undo the lashing";
         case Do::Till: return "Turn the soil";
@@ -60,6 +104,7 @@ std::vector<Consumable> FieldRules::default_food() {
     // Milli-points of health, hunger, thirst, energy. Untreated water quenches and costs a little health.
     return {{item::Berries, {0, 6'000, 3'000, 0}, 60},
             {item::RoastRoot, {1'000, 16'000, 0, 4'000}, 150},
+            {item::RoastMeat, {1'500, 26'000, 0, 6'000}, 160},
             {item::RawWater, {-1'500, 0, 14'000, 0}, 90},
             {item::CleanWater, {0, 0, 14'000, 0}, 90},
             {item::Bandage, {20'000, 0, 0, 0}, 240}};
@@ -78,6 +123,7 @@ const Mark* mark_on(const FieldState& s, uint32_t log, Do cut, int32_t at, int32
 int64_t standing_wood(const FieldState& s) {
     int64_t v = 0;
     for (const auto& [id, l] : s.logs) v += l.timber.volume_cm3 + l.branches_cm3;
+    for (const auto& [id, camp] : s.camps) v += camp.wood_cm3;
     for (const auto& [id, m] : s.members) v += m.timber.volume_cm3;
     return v;
 }
@@ -108,6 +154,28 @@ enum Part : unsigned { kPack = 1, kPicked = 2, kPiles = 4, kLogs = 8, kLogsGone 
 // Which lists a kind of change may use. -1 for kinds that are never saved.
 int allowed(Do d) {
     switch (d) {
+        case Do::Graze: return kPicked;
+        case Do::Dress:
+        case Do::TameHorse:
+        case Do::Befriend:
+        case Do::Tame:
+        case Do::Harvest: return kPack;
+        case Do::Loose:
+        case Do::Gather: return kPack;
+        case Do::Lodge:
+        case Do::Discover:
+        case Do::Kill:
+        case Do::Scavenge:
+        case Do::Stay: case Do::Follow: case Do::LostWolf: case Do::Hitch:
+        case Do::Browse: return 0;
+        case Do::Supply: return kLogsGone;
+        case Do::Found:
+        case Do::Raise:
+        case Do::Door:
+        case Do::Store:
+        case Do::Retrieve:
+        case Do::Quarry:
+        case Do::PackCamp: return kPack;
         case Do::Pick: return kPack | kPicked;
         case Do::Plant:
         case Do::Fill:
@@ -135,7 +203,16 @@ int allowed(Do d) {
         case Do::Halve:
         case Do::Mill: return kLogs | kLogsGone;
         case Do::Split: return kLogsGone | kPiles;
+        case Do::Swing: return 0;
+        case Do::Torn: return kPiles;
+        case Do::Nail:
+        case Do::DrawNail:
+        case Do::Drive:
+        case Do::PullNail:
+        case Do::Secure: return kPack;
+        case Do::Position:
         case Do::Place: return kPack | kLogsGone | kMembers;
+        case Do::Sever: return kMembers | kMembersGone;
         case Do::Remove:
         case Do::Collapse: return kPack | kPiles | kLogs | kMembersGone;
         case Do::Lash: return kPack;
@@ -157,7 +234,11 @@ bool on_ground_kind(Do d, Ground& kind) {
     return d == Do::Till || d == Do::Tread || d == Do::Weed;
 }
 // Changes with no request number. A tree is taken over once by its key, and may land while a job is running.
-bool unordered(Do d) { return d == Do::Adopt || d == Do::Moved || d == Do::Collapse || d == Do::Freed || d == Do::Save; }
+bool unordered(Do d) {
+    return d == Do::Adopt || d == Do::Moved || d == Do::Collapse || d == Do::Freed || d == Do::Save ||
+           d == Do::Kill || d == Do::Scavenge || d == Do::Graze || d == Do::Browse || d == Do::Discover || d == Do::Befriend || (d>=Do::TameHorse && d<=Do::Hitch) ||
+           d == Do::Swing || d == Do::Torn || d == Do::Tame || (d >= Do::Loose && d <= Do::Gather);
+}
 
 template <class T>
 bool unique_ids(std::vector<T> v) {
@@ -173,6 +254,17 @@ bool same_place(const Log& a, const Log& b) {
 
 }  // namespace
 
+int FieldState::released_nails(const std::vector<uint32_t>& gone) const {
+    int count=0;
+    for (const auto& [key,pair]:nails)
+        if (std::find(gone.begin(),gone.end(),uint32_t(key))!=gone.end() ||
+            std::find(gone.begin(),gone.end(),uint32_t(key>>32))!=gone.end()) count+=pair.used();
+    for (const auto& [key,driven]:spikes)
+        if (std::find(gone.begin(),gone.end(),uint32_t(key))!=gone.end() ||
+            std::find(gone.begin(),gone.end(),uint32_t(key>>32))!=gone.end()) count+=int(driven.size());
+    return count;
+}
+
 bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState& s, const Change& c, std::string& err) {
     auto bad = [&](const char* why) { err = std::string(do_name(c.what)) + (*do_name(c.what) ? ": " : "") + why; return false; };
     const int may = allowed(c.what);
@@ -181,13 +273,23 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
                           (c.logs.empty() ? 0u : kLogs) | (c.logs_gone.empty() ? 0u : kLogsGone) | (c.members.empty() ? 0u : kMembers) |
                           (c.members_gone.empty() ? 0u : kMembersGone) | (c.fires_gone.empty() ? 0u : kFiresGone);
     if (used & ~(unsigned)may) return bad("it changes something it has no business with");
+    if ((c.what<Do::Found || c.what>Do::PackCamp) && c.site!=SitePlan{}) return bad("unexpected camp");
     if (c.what!=Do::Plant && c.plant_at!=Spot{}) return bad("unexpected planting");
     if (c.what != Do::Strike && c.mark != Mark{}) return bad("unexpected stroke");
     if (c.what != Do::Lash && c.what != Do::Unlash && c.lashing != Lashing{}) return bad("unexpected lashing");
     Ground kind;
     if (!on_ground_kind(c.what, kind) && (c.ground_at != Spot{} || !c.ground.empty())) return bad("unexpected groundwork");
     if (c.what != Do::Flush && c.stump) return bad("unexpected stump");
-    if (unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
+    if (c.what != Do::Kill && c.what != Do::Tame && (c.species != AnimalKind::Deer || (c.what!=Do::Stay && c.what!=Do::LostWolf && c.what!=Do::Hitch && c.fallen != Spot{}))) return bad("unexpected carcass");
+    if (c.what != Do::Hitch && c.knot != HitchKnot{}) return bad("unexpected knot");
+    if (c.what != Do::Nail && c.spike != Spike{}) return bad("unexpected nail");
+    if (c.what != Do::Swing && (c.swung[0] != Spot{} || c.swung[1] != Spot{})) return bad("unexpected turn");
+    if (c.what != Do::Discover && !c.settlement.empty()) return bad("unexpected settlement");
+    if (c.what != Do::Loose && c.what != Do::Lodge && c.shaft != Shaft{}) return bad("unexpected arrow");
+    if (c.what != Do::Kill && c.what != Do::Dress && c.what != Do::Scavenge &&
+        c.what != Do::Harvest && c.what != Do::Browse && c.what != Do::Befriend && c.what!=Do::Secure && c.what!=Do::Drive && c.what!=Do::PullNail && c.what<Do::TameHorse && c.resource) return bad("unexpected resource");
+    // Timber is cut through by order, or breaks at a begun cut by itself.
+    if (c.what == Do::Sever ? c.request && c.request <= s.last_request : unordered(c.what) ? c.request != 0 : c.request <= s.last_request) return bad("the request number was used before");
     if (c.tick < s.tick || c.body.tick != c.tick || c.body.elapsed < s.body.elapsed) return bad("time runs backwards");
     if (c.warmth < 0 || c.warmth > kFullWarmth || c.wood_waste < 0 || c.wood_in < 0) return bad("an amount is outside its bounds");
     if (c.wood_in && c.what != Do::Adopt) return bad("wood appears from nowhere");
@@ -204,6 +306,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     // Fires burn between changes, so each one carries them all. Fuel may only fall, unless it was fed.
     int built = 0, fed = 0, lit = 0, put_on = 0, taken = 0;
     bool from_embers = false, could_be_done = false, could_be_raw = false;
+    bool feed_after_burn = false;
     size_t known = 0;
     std::vector<uint32_t> fire_ids = c.fires_gone;
     for (const Fire& f : c.fires) {
@@ -223,9 +326,16 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         ++known;
         const Fire& o = it->second;
         if (!(f.at == o.at) || f.stones != o.stones) return bad("a fire ring was moved");
+        const int64_t added = c.what == Do::FeedFire ? (int64_t)c.count * fuel_g(c.item) * 1000 : 0;
         if (f.fuel_mg > o.fuel_mg) {
-            if (c.what != Do::FeedFire || f.fuel_mg > o.fuel_mg + (int64_t)c.count * fuel_g(c.item) * 1000) return bad("fuel appears from nowhere");
+            if (f.fuel_mg > o.fuel_mg + added) return bad("fuel appears from nowhere");
             ++fed;
+        } else if (o.lit && added > 0 && f.fuel_mg >= added) {
+            // Replay sees the last journalled fire. It may have burnt more than
+            // the player just added. Consumption slows as the fuel runs down.
+            const auto burnt = o.fuel_mg - (f.fuel_mg - added);
+            const auto rate = burn_mg_per_tick(o, r.fire);
+            if ((burnt + rate - 1) / rate <= elapsed) feed_after_burn = true;
         }
         if (f.lit && !o.lit) {
             if (c.what != Do::Light && !(c.what == Do::FeedFire && o.embers > 0)) return bad("a fire lit itself");
@@ -273,7 +383,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         before += it->second.timber.volume_cm3;
         expect[item::Cord] += it->second.cord;
         auto loose = std::find_if(c.logs.begin(), c.logs.end(), [&](const Log& l) { return l.id == id; });
-        if (loose == c.logs.end() || !(loose->timber == it->second.timber) || loose->branches_cm3 || loose->where != Where::Ground)
+        if (c.what != Do::Sever) if (loose == c.logs.end() || !(loose->timber == it->second.timber) || loose->branches_cm3 || loose->where != Where::Ground)
             return bad("a member did not come down whole");
     }
     int altered = 0, created = 0, on_shoulder = 0;
@@ -323,7 +433,26 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         for (const auto& [id, m] : s.members)
             if (minted.count(m.timber.id)) return bad("that identity is in use");
     }
-    for (const Member& m : c.members) {
+    if (c.what == Do::Sever) {
+        if (c.members_gone.size() != 1 || c.members.size() != 2 || !s.members.contains(c.members_gone[0])) return bad("one piece becomes two");
+        const Member &was = s.members.at(c.members_gone[0]), &low = c.members[0], &high = c.members[1];
+        const Timber &t = was.timber, &x = low.timber, &y = high.timber;
+        for (const Member* m : {&low, &high}) {
+            if (!fresh(m->id) || m->cord < 0 || !m->cuts.empty() || !check_timber(m->timber, err)) return bad("a half is not a usable piece");
+            if (m->timber.tree != t.tree || m->timber.species != t.species || m->timber.shape != t.shape || m->timber.length_mm < r.min_cut_mm) return bad("a half does not come from that piece");
+            for (const auto& [id, l] : s.logs) if (l.timber.id == m->timber.id) return bad("that identity is in use");
+            for (const auto& [id, o] : s.members) if (o.timber.id == m->timber.id) return bad("that identity is in use");
+            after += m->timber.volume_cm3;
+            expect[item::Cord] -= m->cord;
+        }
+        const DVec3 a = metres(was.a), b = metres(was.b);
+        const double len = std::max(1, t.length_mm);
+        if (x.id == y.id || c.count < 1 || c.count > 100 || x.length_mm + c.count + y.length_mm != t.length_mm || low.cord + high.cord != was.cord ||
+            low.a != was.a || high.b != was.b || length(metres(low.b) - lerp3(a, b, x.length_mm / len)) > .004 ||
+            length(metres(high.a) - lerp3(a, b, (x.length_mm + c.count) / len)) > .004)
+            return bad("the halves do not lie where the piece was");
+    }
+    if (c.what != Do::Sever) for (const Member& m : c.members) {
         auto it = s.logs.find(m.id);
         if (it == s.logs.end() || std::find(c.logs_gone.begin(), c.logs_gone.end(), m.id) == c.logs_gone.end() || !(it->second.timber == m.timber) ||
             it->second.branches_cm3 || it->second.where == Where::Hung || m.cord < 0)
@@ -334,6 +463,15 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     if (!unique_ids(ids) || !unique_ids(c.members_gone)) return bad("a piece is listed twice");
     for (const auto& [id, l] : s.lashings)
         for (uint32_t piece : {l.a, l.b}) {
+            if (c.what==Do::Saw && c.logs_gone.size()==1 && piece==c.logs_gone.front() && c.logs.size()==2) {
+                const auto& low=c.logs.front();
+                const auto& high=c.logs.back();
+                const int64_t cut=low.timber.length_mm, at=l.a==piece?l.at_a:l.at_b;
+                if (low.where!=Where::Ground || high.where!=Where::Ground ||
+                    cut+r.saw_kerf_mm+high.timber.length_mm!=s.logs.at(piece).timber.length_mm ||
+                    (at>=cut-100 && at<=cut+r.saw_kerf_mm+100)) return bad("cut crosses a lashing");
+                continue;
+            }
             auto moved = std::find_if(c.logs.begin(), c.logs.end(), [&](const Log& x) { return x.id == piece; });
             if (std::find(c.logs_gone.begin(), c.logs_gone.end(), piece) != c.logs_gone.end() || (moved != c.logs.end() && moved->where != Where::Ground))
                 return bad("it is still lashed to another piece");
@@ -356,6 +494,105 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     auto got = [&](ItemId i) { auto it = net.find(i); return it == net.end() ? 0 : it->second; };
     const Recipe* recipe = c.recipe ? find_recipe(c.recipe) : nullptr;
     switch (c.what) {
+        case Do::Discover:
+            if (!valid_settlement(s,c.settlement)) return bad("invalid settlement");
+            break;
+        case Do::Stay: case Do::Follow: case Do::LostWolf:
+            if (!s.companions.contains(c.resource) || flat_length(metres(c.fallen))>kTravel ||
+                (c.what==Do::LostWolf ? s.horses.contains(c.resource) || s.dead.size()>=8192 :
+                 s.waiting.contains(c.resource)!=(c.what==Do::Follow))) return bad("invalid companion order");
+            break;
+        case Do::Hitch: {
+            const auto& k=c.knot;
+            const auto piece=[&](const Timber& t) { return k.along_mm>=0 && k.along_mm<=t.length_mm; };
+            const bool held=k.on==HitchOn::Tree?k.id && k.along_mm>=0 && k.along_mm<=4000:
+                k.on==HitchOn::Member?s.members.contains(uint32_t(k.id)) && piece(s.members.at(uint32_t(k.id)).timber):
+                k.on==HitchOn::Log && s.logs.contains(uint32_t(k.id)) && s.logs.at(uint32_t(k.id)).where==Where::Ground &&
+                    piece(s.logs.at(uint32_t(k.id)).timber);
+            if (!s.horses.contains(c.resource) || s.waiting.contains(c.resource) || !held || k.id>>32&&k.on!=HitchOn::Tree ||
+                length(metres(k.at)-metres(c.fallen))>kLeadLength) return bad("invalid hitch");
+            break;
+        }
+        case Do::Loose: {
+            const BowDef* bow=find_bow(c.item);
+            if (!bow || !count_of(s.pack,c.item) || c.count<1 || c.count>1000 || c.shaft.id || c.shaft.lost ||
+                std::find(bow->arrows.begin(),bow->arrows.end(),c.shaft.item)==bow->arrows.end()) return bad("no such shot");
+            expect[c.shaft.item]=-1;
+            const auto worn=s.wear.find(c.item);
+            if ((worn==s.wear.end()?0:worn->second)+c.count>=bow->life*1000LL) expect[c.item]-=1;  // that was its last
+            break;
+        }
+        case Do::Lodge: {
+            const Shaft& k=c.shaft;
+            const auto known_one=s.shafts.find(k.id);
+            const auto up=s.aloft.find(k.item);
+            const int64_t norm=int64_t(k.dx)*k.dx+int64_t(k.dy)*k.dy+int64_t(k.dz)*k.dz;
+            if (!find_arrow(k.item)) return bad("not an arrow");
+            if (k.id && known_one!=s.shafts.end()) {  // what held it is gone, so it fell
+                if (known_one->second.item!=k.item) return bad("another arrow");
+            } else if (up==s.aloft.end() || up->second<1 || s.shafts.size()>=2048) return bad("nothing was shot");
+            if (k.lost) {
+                if (k.lost!=1 || k.at!=Spot{} || k.dx || k.dy || k.dz || (k.id && known_one==s.shafts.end())) return bad("invalid loss");
+                break;
+            }
+            if ((known_one==s.shafts.end() && !fresh(k.id)) || norm<980000 || norm>1020000 || flat_length(metres(k.at))>kTravel) return bad("an arrow out of place");
+            break;
+        }
+        case Do::Gather: {
+            const auto it=s.shafts.find(uint32_t(c.resource));
+            if (c.resource>>32 || it==s.shafts.end()) return bad("no such arrow");
+            expect[it->second.item]=1;
+            break;
+        }
+        case Do::TameHorse:
+        case Do::Befriend:
+            if (!c.resource || s.dead.contains(c.resource) || s.companions.contains(c.resource) ||
+                s.companions.size()>=2) return bad("invalid companion");
+            expect[c.what==Do::TameHorse?item::Root:item::Meat]=-1;
+            break;
+        case Do::Tame:
+            if (!play::known(c.species) || !tameable(species(c.species)) || c.species==AnimalKind::Horse || c.fallen!=Spot{} ||
+                !c.resource || s.dead.contains(c.resource) || s.companions.contains(c.resource) || s.companions.size()>=2)
+                return bad("invalid companion");
+            expect[item::Meat]=-1;
+            break;
+        case Do::Kill:
+            if (s.companions.contains(c.resource)) return bad("companion");
+            if (!c.resource || !play::known(c.species) || species(c.species).nature==Nature::Horse || s.dead.contains(c.resource) ||
+                s.dead.size() >= 8192 || flat_length(metres(c.fallen)) > kTravel) return bad("invalid or duplicate kill");
+            break;
+        case Do::Scavenge:
+        case Do::Dress: {
+            auto it=s.dead.find(c.resource);
+            if (it==s.dead.end() || it->second.taken) return bad("no meat remains");
+            if (c.what==Do::Dress) {
+                if (!count_of(s.pack,item::Knife) && !count_of(s.pack,item::StoneKnife)) return bad("missing knife");
+                expect[item::Meat]=std::clamp<int64_t>(got(item::Meat),1,species(it->second.kind).meat);  // once it was always one
+            }
+            break;
+        }
+        case Do::Browse:
+        case Do::Harvest:
+            if (!s.crops.contains(c.resource)) return bad("empty plot");
+            if (c.what==Do::Harvest) expect[item::Root]=1;
+            break;
+        case Do::Found:
+        case Do::Supply:
+        case Do::Raise:
+        case Do::Door:
+        case Do::Store:
+        case Do::Retrieve:
+        case Do::Quarry:
+        case Do::PackCamp: {
+            std::vector<Stack> delta;
+            if (auto why=camp_delta(s,c,delta); !why.empty()) return bad(why.c_str());
+            if (delta!=c.pack || c.wood_waste) return bad("incorrect camp transfer");
+            for (auto d:delta) expect[d.item]+=d.count;
+            if (c.what==Do::Supply) after+=source->timber.volume_cm3;
+            if (c.what==Do::Store && c.item==item::Vessel && fits(pack,r.pack,timber)==Fit::NoVessel)
+                return bad("empty the vessel first");
+            break;
+        }
         case Do::Plant:
             if (!count_of(s.pack,item::Hoe) || s.planted.size()>=kMaxSaplings) return bad("cannot plant here");
             for (const auto& sapling:s.planted)
@@ -388,9 +625,13 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         case Do::Strike: {
             const Mark& m = c.mark;
             auto it = s.logs.find(m.log);
-            if (it == s.logs.end() || (it->second.where != Where::Ground && it->second.where != Where::Hung)) return bad("there is no such piece of wood");
-            if (m.cut != Do::Limb && m.cut != Do::Saw && m.cut != Do::Halve && m.cut != Do::Split && m.cut != Do::Mill) return bad("that is not a cut");
-            if (m.cut == Do::Saw ? m.at <= 0 || m.at >= it->second.timber.length_mm : std::abs((int64_t)m.at) > 100'000) return bad("the cut is not on that piece");
+            if (auto built = s.members.find(m.log); built != s.members.end()) {
+                if ((m.cut != Do::Sever && m.cut != Do::Hew) || m.at <= 0 || m.at >= built->second.timber.length_mm) return bad("that is not a cut across built timber");
+            } else {
+                if (it == s.logs.end() || (it->second.where != Where::Ground && it->second.where != Where::Hung)) return bad("there is no such piece of wood");
+                if (m.cut != Do::Limb && m.cut != Do::Saw && m.cut != Do::Halve && m.cut != Do::Split && m.cut != Do::Mill) return bad("that is not a cut");
+                if (m.cut == Do::Saw ? m.at <= 0 || m.at >= it->second.timber.length_mm : std::abs((int64_t)m.at) > 100'000) return bad("the cut is not on that piece");
+            }
             const Mark* was = mark_on(s, m.log, m.cut, m.at);
             if (m.done <= (was ? was->done : 0) || m.done >= 1000) return bad("a stroke must get further");
             if (!was && std::count_if(s.marks.begin(), s.marks.end(), [&](const Mark& x) { return x.log == m.log; }) >= (std::ptrdiff_t)kMaxMarks)
@@ -418,6 +659,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             expect[item::Cord] += c.lashing.cord;
             break;
         }
+        case Do::Graze:
         case Do::Pick: {
             Node n;
             const Picked& p = c.picked.empty() ? Picked{} : c.picked[0];
@@ -425,10 +667,12 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             const NodeRule& rule = r.forage.of(n.kind);
             auto old = s.picked.find(n.key);
             const Picked* was = old == s.picked.end() ? nullptr : &old->second;
-            const int64_t units = got(rule.item);
+            const bool wild=c.what==Do::Graze;
+            if (wild && rule.item!=item::Root && rule.item!=item::Berries) return bad("inedible forage");
+            const int64_t units = wild ? 1 : got(rule.item);
             if (units < 1 || units > available(n, rule, was, c.tick) || !(after_pick(n, rule, was, c.tick, (int32_t)units) == p))
                 return bad("that place does not hold so much");
-            expect[rule.item] = units;
+            if (!wild) expect[rule.item] = units;
             break;
         }
         case Do::Fill:
@@ -444,15 +688,11 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             for (const Stack& d : recipe_delta(*recipe, c.count)) expect[d.item] += d.count;
             break;
         case Do::Collect:
-            if (c.item == item::Cord && r.loan_cord > 0 && !s.issued.count(c.item)) {
-                expect[c.item] = r.loan_cord;
-                break;
-            }
-            if (((c.item < item::Axe || c.item > item::Chisel) && !(r.loan_rope && c.item == item::Rope)) || s.issued.count(c.item)) return bad("that tool was already taken");
-            expect[c.item] = 1;
+            if (lent(r, c.item) < 1 || s.issued.count(c.item)) return bad("that tool was already taken");
+            expect[c.item] = lent(r, c.item);
             break;
         case Do::ReturnTool:
-            if (!s.issued.count(c.item) || c.item == item::Cord) return bad("that rack slot was not issued");
+            if (!s.issued.count(c.item) || lent(r, c.item) != 1) return bad("that rack slot was not issued");
             expect[c.item] = -1;
             break;
         case Do::BuildFire:
@@ -460,7 +700,7 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
             expect[item::Stone] = -r.fire.ring_stones, expect[item::Stick] = -r.fire.kindling;
             break;
         case Do::FeedFire:
-            if (fed != 1 || c.count < 1 || fuel_g(c.item) < 1) return bad("no fuel was added");
+            if ((fed != 1 && !(fed == 0 && feed_after_burn)) || c.count < 1 || fuel_g(c.item) < 1) return bad("no fuel was added");
             expect[c.item] = -c.count;
             break;
         case Do::Light:
@@ -517,11 +757,100 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
         case Do::Pull:
             if (altered != 1) return bad("one piece at a time");
             break;
+        case Do::Nail:
+        case Do::DrawNail:
+        case Do::Torn: {
+            const auto id=uint32_t(c.resource), support=uint32_t(c.resource>>32);
+            if (!support || support==id || !s.members.contains(id) || !s.members.contains(support)) return bad("no such joint");
+            const auto found=s.spikes.find(c.resource);
+            const int driven=found==s.spikes.end()?0:int(found->second.size());
+            const auto links=s.fastened.find(id);
+            // Cord, a quick fix or an assisted joint already holds here. It is not counted nail by nail.
+            if (!driven && links!=s.fastened.end() && (links->second.empty() || links->second.contains(support))) return bad("already fixed");
+            if (c.temporary<0 || c.temporary>1) return bad("invalid brace");
+            if (c.what==Do::Torn) {
+                if (!driven) return bad("nothing to tear");
+                expect[item::Nail]=driven;
+                break;
+            }
+            if (c.item!=item::Nail || !count_of(s.pack,item::Hammer)) return bad("invalid fastening");
+            if (c.what==Do::DrawNail) {
+                if (c.count<0 || c.count>=driven) return bad("no nail to pull");
+                expect[item::Nail]=1;
+                break;
+            }
+            const Spike& k=c.spike;
+            if (k.back<0 || k.back>1) return bad("invalid nail");
+            const auto& t=s.members.at(head_piece(c.resource,k)).timber;
+            const int64_t norm=int64_t(k.dx)*k.dx+int64_t(k.dy)*k.dy+int64_t(k.dz)*k.dz;
+            if (c.count<0 || c.count>driven || c.count>=kNailsPerJoint || std::abs(k.x)>t.a_mm || std::abs(k.z)>t.a_mm ||
+                k.y<0 || k.y>t.length_mm || norm<990000 || norm>1010000 || k.length<30 || k.length>kNailMost ||
+                k.through<0 || k.through+kNailBite>kNailMost || k.thick<kNailBite || k.thick>2000 || k.depth<1 || k.depth>k.length)
+                return bad("invalid nail");
+            if (c.count==driven) {
+                if (k.depth>kNailBlow) return bad("invalid nail stroke");
+                expect[item::Nail]=-1;
+            } else {
+                Spike before=found->second[size_t(c.count)];
+                if (k.depth<=before.depth || k.depth>before.depth+kNailBlow) return bad("invalid nail stroke");
+                before.depth=k.depth;
+                if (before!=k) return bad("that nail is somewhere else");
+            }
+            break;
+        }
+        case Do::Swing: {
+            const auto id=uint32_t(c.resource);
+            if (c.resource>UINT32_MAX || !s.members.contains(id) || c.twist<0 || c.twist>=360) return bad("no such piece");
+            const double size=length(metres(c.swung[1])-metres(c.swung[0]));
+            if (std::abs(size-s.members.at(id).timber.length_mm*.001)>.004) return bad("a piece changed its length");
+            break;
+        }
+        case Do::Drive:
+        case Do::PullNail:
+        case Do::Secure: {
+            if (s.spikes.contains(c.resource)) return bad("joint already started");
+            // Legacy records have a zero upper word. A staged joint names the support there.
+            const auto id=uint32_t(c.resource), support=uint32_t(c.resource>>32);
+            const auto old=s.fastened.find(id);
+            const bool additional=support && old!=s.fastened.end() && !old->second.empty() && !old->second.contains(support);
+            const bool unseat=c.what==Do::PullNail && old!=s.fastened.end() && old->second.contains(support);
+            if ((!additional && !unseat && !s.unsecured.contains(id)) || (support && (support==id || !s.members.contains(support))) ||
+                !s.members.contains(id) || (c.item!=item::Nail && c.item!=item::Cord) ||
+                (c.item==item::Nail && !count_of(s.pack,item::Hammer))) return bad("invalid fastening");
+            const auto it=s.nails.find(c.resource);
+            const NailPair pair=it==s.nails.end()?NailPair{}:it->second;
+            if (c.what==Do::Secure) {
+                if (pair.hits || c.count!=2) return bad("joint already started");
+                expect[c.item]=-2;
+            } else {
+                if (!support || c.item!=item::Nail || (pair.hits==6)!=unseat) return bad("invalid nail target");
+                if (c.what==Do::PullNail) {
+                    if (!pair.hits || c.count!=(pair.used()-1)*3) return bad("no nail to pull");
+                    expect[c.item]=1;
+                } else {
+                    if (c.count!=pair.hits+1 || c.nail_mm<0 || c.nail_mm>s.members.at(id).timber.length_mm ||
+                        (pair.hits%3 && pair.at[pair.hits/3]!=c.nail_mm) ||
+                        (pair.hits==3 && std::abs(pair.at[0]-c.nail_mm)<15)) return bad("invalid nail stroke");
+                    if (!(pair.hits%3)) expect[c.item]=-1;
+                }
+            }
+            break;
+        }
+        case Do::Position:
+            if (c.twist<0 || c.twist>=360 || c.temporary<0 || c.temporary>1 ||
+                (c.temporary && (!c.pack.empty() || c.item || c.count))) return bad("invalid timber position");
+            [[fallthrough]];
         case Do::Place:
             if (c.members.size() != 1 || c.logs_gone.size() != 1) return bad("one piece at a time");
+            if (c.item==item::Nail) {
+                if (c.count<=0 || c.count%2 || c.members.front().cord || !count_of(s.pack,item::Hammer))
+                    return bad("invalid nailed joint");
+                expect[item::Nail]=-c.count;
+            }
             break;
         case Do::Remove:
         case Do::Collapse:
+            expect[item::Nail]+=s.released_nails(c.members_gone);
             if (c.members_gone.empty() || c.logs.size() != c.members_gone.size()) return bad("nothing came down");
             break;
         case Do::Dismantle:
@@ -539,20 +868,164 @@ bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState
     return true;
 }
 
+// A built piece becomes two where it stood. Every joint, mark and knot stays at the spot where it was, on
+// whichever half that now is. What no longer holds is found by the analysis afterwards, like anywhere else.
+static void sever(FieldState& s, const Change& c) {
+    const uint32_t id = c.members_gone[0];
+    const Member was = s.members.at(id);
+    const uint32_t low = c.members[0].id, high = c.members[1].id;
+    const int32_t cut = c.members[0].timber.length_mm, from = cut + c.count, middle = cut + c.count / 2;
+    const DVec3 a = metres(was.a), b = metres(was.b), axis = normalize(b - a);
+    auto half = [&](int32_t mm) { return mm < middle ? low : high; };
+    auto slide = [&](int32_t mm) { return mm < middle ? std::min(mm, cut) : std::max(0, mm - from); };
+    auto crossing = [&](uint32_t other) {
+        double u = 0, v = 0;
+        if (auto it = s.members.find(other); it != s.members.end()) segment_gap(a, b, metres(it->second.a), metres(it->second.b), u, v);
+        return int32_t(std::lround(u * was.timber.length_mm));
+    };
+    auto other_of = [&](uint64_t key) { return uint32_t(key) == id ? uint32_t(key >> 32) : uint32_t(key); };
+    auto renamed = [&](uint64_t key, uint32_t h) { return uint32_t(key) == id ? (key >> 32 << 32) | h : uint64_t(h) << 32 | uint32_t(key); };
+    auto mine = [&](uint64_t key) { return uint32_t(key) == id || uint32_t(key >> 32) == id; };
+    std::map<uint64_t, std::set<uint32_t>> holds;  // by the old joint, the halves that its nails hold
+
+    Spikes spikes;
+    for (auto& [key, driven] : s.spikes) {
+        if (!mine(key)) continue;
+        auto& held = holds[key];
+        for (Spike k : driven) {
+            int32_t mm = k.y;
+            if (head_piece(key, k) != id) {
+                const uint32_t o = other_of(key);
+                mm = crossing(o);
+                if (auto it = s.members.find(o); it != s.members.end()) {
+                    const auto turn = s.twists.find(o);
+                    const Solid solid = solid_of(it->second.timber, metres(it->second.a), metres(it->second.b), turn == s.twists.end() ? 0 : turn->second);
+                    mm = int32_t(std::lround(dot(solid.world({k.x * .001, k.y * .001, k.z * .001}) - a, axis) * 1000));
+                }
+            } else k.y = slide(mm);
+            spikes[renamed(key, half(mm))].push_back(k);
+            if (nail_hold_kg(k) > 0) held.insert(half(mm));
+        }
+    }
+    std::erase_if(s.spikes, [&](const auto& e) { return mine(e.first); });
+    s.spikes.merge(spikes);
+
+    std::map<uint64_t, NailPair> pairs;
+    for (const auto& [key, n] : s.nails) {
+        if (!mine(key)) continue;
+        NailPair q = n;
+        const bool own = uint32_t(key) == id;
+        const uint32_t h = half(own ? q.at[0] : crossing(other_of(key)));
+        if (own) for (int i = 0; i < q.used(); ++i) q.at[i] = h == low ? std::min(q.at[i], cut) : std::max(0, q.at[i] - from);
+        holds[key].insert(h);
+        pairs[renamed(key, h)] = q;
+    }
+    std::erase_if(s.nails, [&](const auto& e) { return mine(e.first); });
+    s.nails.merge(pairs);
+
+    auto where = [&](uint64_t key) {
+        auto it = holds.find(key);
+        return it != holds.end() ? it->second : std::set<uint32_t>{half(crossing(other_of(key)))};
+    };
+    Fastenings fixed;
+    if (auto it = s.fastened.find(id); it != s.fastened.end()) {
+        if (it->second.empty()) fixed[low], fixed[high];  // held by whatever it touches
+        for (uint32_t support : it->second) for (uint32_t h : where(uint64_t(support) << 32 | id)) fixed[h].insert(support);
+    }
+    for (auto it = s.fastened.begin(); it != s.fastened.end();) {
+        if (it->first != id && it->second.contains(id)) {
+            const auto halves = where(uint64_t(id) << 32 | it->first);
+            it->second.erase(id);
+            it->second.insert(halves.begin(), halves.end());
+            if (it->second.empty()) { it = s.fastened.erase(it); continue; }
+        }
+        ++it;
+    }
+    s.fastened.merge(fixed);
+    for (uint32_t h : {low, high}) {
+        if (auto it = s.twists.find(id); it != s.twists.end()) s.twists[h] = it->second;
+        if (auto it = s.unsecured.find(id); it != s.unsecured.end()) s.unsecured[h] = it->second;
+    }
+    std::erase_if(s.marks, [&](const Mark& m) { return m.log == id && m.at >= cut - 1 && m.at <= from; });
+    for (Mark& m : s.marks) if (m.log == id) m.log = half(m.at), m.at = slide(m.at);
+    for (auto& [horse, knot] : s.hitched)
+        if (knot.on == HitchOn::Member && knot.id == id) knot.id = half(knot.along_mm), knot.along_mm = slide(knot.along_mm);
+}
+
 void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
     const int64_t wood = standing_wood(s);
     add_to(s.pack, c.pack);
+    if (c.what==Do::Befriend || c.what==Do::TameHorse || c.what==Do::Tame) s.companions.insert(c.resource);
+    if (c.what==Do::Tame && c.species!=AnimalKind::Wolf) s.breeds[c.resource]=c.species;
+    if (c.what==Do::TameHorse) s.horses.insert(c.resource);
+    if (c.what==Do::Stay) s.waiting[c.resource]=c.fallen;
+    if (c.what==Do::Follow || c.what==Do::LostWolf) s.waiting.erase(c.resource),s.hitched.erase(c.resource);
+    if (c.what==Do::Hitch) s.waiting[c.resource]=c.fallen,s.hitched[c.resource]=c.knot;
+    if (c.what==Do::LostWolf) {
+        s.dead.emplace(c.resource,Carcass{s.companion(c.resource),c.fallen,c.tick,true});
+        s.companions.erase(c.resource);
+        s.breeds.erase(c.resource);
+    }
+    if (c.what==Do::Discover) settle(s,c.settlement);
+    if (c.what==Do::Loose) {
+        ++s.aloft[c.shaft.item];
+        int64_t& worn=s.wear[c.item];
+        worn+=c.count;
+        if (const BowDef* bow=find_bow(c.item);bow && worn>=bow->life*1000LL) s.wear.erase(c.item);  // the next one is new
+    }
+    if (c.what==Do::Lodge) {
+        if (c.shaft.id && s.shafts.contains(c.shaft.id)) s.shafts.erase(c.shaft.id);
+        else if (auto up=s.aloft.find(c.shaft.item);--up->second<=0) s.aloft.erase(up);
+        if (!c.shaft.lost) s.shafts[c.shaft.id]=c.shaft,s.next_id=std::max(s.next_id,c.shaft.id+1);
+    }
+    if (c.what==Do::Gather) s.shafts.erase(uint32_t(c.resource));
+    if (c.what==Do::Kill) s.dead.emplace(c.resource,Carcass{c.species,c.fallen,c.tick});
+    if (c.what==Do::Dress || c.what==Do::Scavenge) s.dead.at(c.resource).taken=true;
+    if (c.what==Do::Harvest || c.what==Do::Browse) s.crops.erase(c.resource);
+    if (c.what==Do::Quarry) s.quarried[rock_key(c.site.at)]=c.site.at;
+    if (c.what==Do::Found) {
+        CampStructure& camp=s.camps[c.site.id];
+        camp.plan=c.site;
+        camp.stage=c.site.kind==CampKind::Tent ? 1 : 0;
+        ++s.next_id;
+    }
+    if (c.what==Do::PackCamp) s.camps.erase(c.site.id);
+    if (c.what==Do::Supply) s.camps.at(c.site.id).wood_cm3+=s.logs.at(c.logs_gone.front()).timber.volume_cm3;
+    if (c.what==Do::Raise) ++s.camps.at(c.site.id).stage;
+    if (c.what==Do::Door) {
+        auto& door=s.camps.at(c.site.id).open;
+        door=!door;
+    }
+    if (c.what==Do::Store || c.what==Do::Retrieve) add_to(s.camps.at(c.site.id).stock,{{c.item,-c.pack.front().count}});
     if (c.what==Do::Plant) s.planted.push_back({c.plant_at,c.tick});
     for (const Picked& p : c.picked)
         if (Node n; nodes(p.tile, p.kind, p.index, n)) s.picked[n.key] = p;
     for (uint32_t id : c.fires_gone) s.fires.erase(id);
     for (const Fire& f : c.fires) s.fires[f.id] = f, s.next_id = std::max(s.next_id, f.id + 1);
+    const int cutFrom=c.what==Do::Saw?s.logs.at(c.logs_gone.front()).timber.length_mm-c.logs.back().timber.length_mm:0;
     for (uint32_t id : c.logs_gone) s.logs.erase(id);
+    if (c.what == Do::Sever) sever(s, c);
+    const bool builds = c.what == Do::Place || c.what == Do::Position;
     std::erase_if(s.marks, [&](const Mark& m) {  // the piece is gone, or that cut is finished
+        if (builds && (m.cut == Do::Sever || m.cut == Do::Hew)) return false;  // damage goes back up with the timber
         return std::find(c.logs_gone.begin(), c.logs_gone.end(), m.log) != c.logs_gone.end() || (c.what == Do::Limb && m.cut == Do::Limb && c.logs[0].id == m.log) ||
                (c.what == Do::Strike && m.log == c.mark.log && m.cut == c.mark.cut && m.at == c.mark.at);
     });
     if (c.what == Do::Strike) s.marks.push_back(c.mark);
+    if (c.what==Do::Saw) {
+        // The two children are encoded butt first. Carry each knot to the child under it.
+        const auto source=c.logs_gone.front();
+        const int cut=c.logs.front().timber.length_mm;
+        for (auto& [_,k]:s.lashings) {
+            auto rebind=[&](uint32_t& id,int32_t& at) {
+                if (id!=source) return;
+                if (at<cut) id=c.logs.front().id;
+                else id=c.logs.back().id,at-=cutFrom;
+            };
+            rebind(k.a,k.at_a);
+            rebind(k.b,k.at_b);
+        }
+    }
     if (c.what == Do::Lash) s.lashings[c.lashing.id] = c.lashing, s.next_id = std::max(s.next_id, c.lashing.id + 1);
     if (c.what == Do::Unlash) s.lashings.erase(c.lashing.id);
     if (!c.ground.empty()) {
@@ -560,9 +1033,86 @@ void enact(const NodeLookup& nodes, FieldState& s, const Change& c) {
         for (const GroundMark& g : c.ground) s.ground[{mid.x + g.dx, mid.z + g.dz}] = g.now;
     }
     if (c.stump) s.flushed.insert(c.stump);
-    for (uint32_t id : c.members_gone) s.members.erase(id);
+    for (uint32_t id : c.members_gone) {
+        std::erase_if(s.nails,[id](const auto& entry){
+            return uint32_t(entry.first)==id || uint32_t(entry.first>>32)==id;
+        });
+        std::erase_if(s.spikes,[&s,id](const auto& entry){
+            const auto piece=uint32_t(entry.first),support=uint32_t(entry.first>>32);
+            if (support==id) if (auto it=s.fastened.find(piece);it!=s.fastened.end()) {
+                // The same timber may be built in here again, without its nails.
+                it->second.erase(support);
+                if (it->second.empty()) s.fastened.erase(it);
+            }
+            return piece==id || support==id;
+        });
+        s.members.erase(id);
+        s.twists.erase(id);
+        s.fastened.erase(id);
+        s.unsecured.erase(id);
+    }
+    if (c.what==Do::Position) {
+        const auto id=c.members.front().id;
+        if (c.twist) s.twists[id]=c.twist;
+        if (c.temporary) s.unsecured[id]=c.tick+3600;
+        else s.fastened.try_emplace(id);
+    }
+    if (c.what==Do::Nail || c.what==Do::DrawNail || c.what==Do::Torn) {
+        const auto id=uint32_t(c.resource), support=uint32_t(c.resource>>32);
+        auto& driven=s.spikes[c.resource];
+        if (c.what==Do::Torn) driven.clear();
+        else if (c.what==Do::DrawNail) driven.erase(driven.begin()+c.count);
+        else if (size_t(c.count)==driven.size()) driven.push_back(c.spike);
+        else driven[size_t(c.count)]=c.spike;
+        const bool holds=std::any_of(driven.begin(),driven.end(),[](const Spike& k){return nail_hold_kg(k)>0;});
+        if (driven.empty()) s.spikes.erase(c.resource);
+        if (holds) s.fastened[id].insert(support);
+        else if (auto it=s.fastened.find(id);it!=s.fastened.end() && it->second.erase(support) && it->second.empty()) {
+            // An empty set would mean that every contact is fixed.
+            s.fastened.erase(it);
+            if (c.what==Do::DrawNail) s.unsecured[id]=c.tick+3600;
+        }
+        if (c.what==Do::Nail && holds && !c.temporary) s.unsecured.erase(id);
+    }
+    if (c.what==Do::Swing) {
+        const auto id=uint32_t(c.resource);
+        auto& m=s.members.at(id);
+        m.a=c.swung[0], m.b=c.swung[1];
+        if (c.twist) s.twists[id]=c.twist;
+        else s.twists.erase(id);
+        s.unsecured.erase(id);
+    }
+    if (c.what==Do::Drive) {
+        auto& pair=s.nails[c.resource];
+        pair.at[pair.hits/3]=c.nail_mm;
+        pair.hits=c.count;
+    } else if (c.what==Do::PullNail) {
+        if (s.nails.at(c.resource).hits==6) {
+            const auto id=uint32_t(c.resource);
+            auto& joints=s.fastened.at(id);
+            joints.erase(uint32_t(c.resource>>32));
+            // Empty fastenings mean aggregate support, so remove the entry entirely.
+            if (joints.empty()) {
+                s.fastened.erase(id);
+                s.unsecured[id]=c.tick+3600;
+            }
+        }
+        if (!c.count) s.nails.erase(c.resource);
+        else {
+            auto& pair=s.nails.at(c.resource);
+            pair.hits=c.count;
+            pair.at[1]=0;
+        }
+    }
+    if (c.what==Do::Secure || (c.what==Do::Drive && c.count==6)) {
+        const auto id=uint32_t(c.resource);
+        s.unsecured.erase(id);
+        auto& joints=s.fastened[id];
+        if (c.resource>>32) joints.insert(uint32_t(c.resource>>32));
+        if (c.item==item::Cord) s.members.at(id).cord+=c.count;
+    }
     for (const Log& l : c.logs) s.logs[l.id] = l, s.next_id = std::max(s.next_id, l.id + 1);
-    for (const Member& m : c.members) s.members[m.id] = m;
+    for (const Member& m : c.members) s.members[m.id] = m, s.next_id = std::max(s.next_id, m.id + 1);
     for (const Pile& p : c.piles) {
         s.next_id = std::max(s.next_id, p.id + 1);
         if (p.stock.empty()) s.piles.erase(p.id);
@@ -677,6 +1227,7 @@ template <class A> void put(A& a, Pile& v) {
 template <class A> void put(A& a, Survival::State& v) {
     all(a, v.tick, v.elapsed, v.level[0], v.level[1], v.level[2], v.level[3], v.last_request, v.active_request, v.active_item, v.active_since);
 }
+template <class A> void put(A& a, SitePlan& s) { all(a,s.id,s.kind,s.at,s.turn); }
 template <class A, class T> void put(A& a, std::vector<T>& v) {
     v.resize(a.count(v.size(), 4096));
     for (T& x : v) put(a, x);
@@ -687,14 +1238,37 @@ template <class A> void put(A& a, Change& c) {
     all(a, c.what, c.request, c.tick, c.item, c.recipe, c.count, c.pack, c.picked, c.fires, c.fires_gone, c.logs, c.logs_gone, c.piles, c.members,
         c.members_gone, c.wood_in, c.wood_waste, c.body, c.warmth);
     // Preserve the byte layout of all existing v2 actions.
+    if (c.what==Do::Position) all(a,c.twist,c.temporary);
+    if (c.what==Do::Secure || c.what==Do::PullNail) put(a,c.resource);
+    if (c.what==Do::Drive) all(a,c.resource,c.nail_mm);
+    if (c.what==Do::Nail) all(a,c.resource,c.temporary,c.spike.x,c.spike.y,c.spike.z,c.spike.dx,c.spike.dy,c.spike.dz,
+        c.spike.length,c.spike.through,c.spike.thick,c.spike.depth,c.spike.back);
+    if (c.what==Do::DrawNail || c.what==Do::Torn) put(a,c.resource);
+    if (c.what==Do::Swing) all(a,c.resource,c.twist,c.swung[0],c.swung[1]);
     if (c.what==Do::Plant) put(a,c.plant_at);
     if (c.what==Do::Strike) put(a,c.mark);
     if (c.what==Do::Lash || c.what==Do::Unlash) put(a,c.lashing);
     if (c.what==Do::Till || c.what==Do::Weed || c.what==Do::Tread) all(a,c.ground_at,c.ground);
     if (c.what==Do::Flush) put(a,c.stump);
+    if (c.what>=Do::Found && c.what<=Do::PackCamp) put(a,c.site);
+    if (c.what==Do::Kill) all(a,c.resource,c.species,c.fallen);
+    if (c.what==Do::Tame) all(a,c.resource,c.species);
+    if (c.what==Do::Stay || c.what==Do::LostWolf) all(a,c.resource,c.fallen);
+    if (c.what==Do::TameHorse || c.what==Do::Follow) put(a,c.resource);
+    if (c.what==Do::Hitch) all(a,c.resource,c.fallen,c.knot.on,c.knot.id,c.knot.along_mm,c.knot.at);
+    if (c.what==Do::Dress || c.what==Do::Scavenge || c.what==Do::Harvest || c.what==Do::Browse || c.what==Do::Befriend) put(a,c.resource);
+    if (c.what==Do::Discover) put(a,c.settlement);
+    if (c.what==Do::Loose) put(a,c.shaft.item);
+    if (c.what==Do::Lodge) all(a,c.shaft.id,c.shaft.item,c.shaft.at,c.shaft.dx,c.shaft.dy,c.shaft.dz,c.shaft.lost);
+    if (c.what==Do::Gather) put(a,c.resource);
 }
 
 }  // namespace
+
+AnimalKind FieldState::companion(uint64_t key) const {
+    const auto it=breeds.find(key);
+    return horses.contains(key)?AnimalKind::Horse:it==breeds.end()?AnimalKind::Wolf:it->second;
+}
 
 std::vector<uint8_t> encode_change(const Change& c, const LocalFrame& landing) {
     Out o;
@@ -720,6 +1294,29 @@ uint64_t state_hash(const FieldState& s) {
     auto add = [&](auto value) { put(o, value); };
     for (const auto& [i, n] : s.pack) add(Stack{i, n});
     for (const auto& [k, p] : s.picked) add(k), add(p);
+    for (const auto& [id, camp] : s.camps) {
+        add(camp.plan); add(camp.stage); add(camp.wood_cm3); add(camp.open);
+        add(Pile{id,camp.plan.at,camp.stock});
+    }
+    for (const auto& [k,p]:s.quarried) add(p);
+    for (auto& [id,joints]:s.fastened) { add(id); for (auto other:joints) add(other); }
+    for (auto& [key,pair]:s.nails) { add(key); add(pair.hits); add(pair.at[0]); add(pair.at[1]); }
+    for (auto& [key,driven]:s.spikes) {
+        add(key);
+        for (const auto& k:driven) for (int v:{k.x,k.y,k.z,k.dx,k.dy,k.dz,k.length,k.through,k.thick,k.depth,k.back}) add(v);
+    }
+    for (auto [id,twist]:s.twists) add(id),add(twist);
+    for (auto [id,until]:s.unsecured) add(id),add(until);
+    for (auto key:s.companions) add(key);
+    for (auto key:s.horses) add(key);
+    for (auto [key,kind]:s.breeds) { add(key); add(kind); }
+    for (auto [key,p]:s.waiting) { add(key); add(p.x); add(p.y); add(p.z); }
+    for (auto& [key,k]:s.hitched) { add(key); add(k.on); add(k.id); add(k.along_mm); add(k.at); }
+    for (const auto& [k,v]:s.dead) { add(k); add(v.kind); add(v.at); add(v.tick); add(v.taken); }
+    for (const auto& [k,p]:s.crops) { add(k); add(p); }
+    for (const auto& [k,v]:s.shafts) { add(k); add(v.item); add(v.at); add(v.dx); add(v.dy); add(v.dz); }
+    for (auto [i,n]:s.aloft) add(i),add(n);
+    for (auto [i,n]:s.wear) add(i),add(n);
     for (const auto& [k, f] : s.fires) add(f);
     for (const auto& [k, l] : s.logs) add(l);
     for (const auto& [k, p] : s.piles) add(p);

@@ -51,7 +51,9 @@ struct Order {
     bool tip = false;               // Tie, Drag: at the thin end
     uint32_t other = 0;             // Lash: the second piece. PutDown: the piece to put it with, `at` says on which side or on top
     int32_t along[2] = {-1, -1};    // Tie: mm from the butt, or below 0 for the end `tip` names. Lash: on both pieces.
+    SitePlan site;
     bool force = false;             // Remove: even if other pieces come down too
+    uint32_t posts[2] = {};         // Place: optional support IDs rechecked when the work finishes
 };
 
 enum class Deny : uint8_t {
@@ -78,7 +80,20 @@ struct Preview {
     std::vector<Stack> items;
     std::vector<Stack> missing;
     int32_t strokes = 0, left = 0;  // a cut: in all, and still to go
+    uint32_t support = 0;          // Secure preview, lock this contact through completion
+    std::optional<Spike> nail;     // Nail and DrawNail preview: that nail as it would be
+    double hold_kg = 0, turn = 0;  // what the joint then holds, and the worst share its joints are asked for
     bool ok() const { return deny == Deny::None; }
+};
+
+// A piece that has just turned about its one nail, for showing it on the way. The record holds only the end.
+struct Swinging {
+    uint32_t id = 0;
+    Member from;
+    int32_t twist = 0;
+    DVec3 pivot, axis;
+    double turn = 0;
+    int64_t tick = 0;
 };
 
 enum class TargetKind : uint8_t { Place, Water, Fire, Log, Pile, Member };
@@ -113,6 +128,7 @@ struct RopeView {
     double at = 0;                  // the knot or the hands, 0 butt to 1 tip
     double lift_kg = 0;             // weight in the hands
     double slack_m = 0, tension_n = 0;
+    double over_m = 0;              // drawn out past its stretch
     DVec3 pull;                     // which way the rope leaves the hand. Zero without one.
     double effort = 0;              // 0..1 of what the person can pull unbraced, smoothed
     bool braced = false;
@@ -170,6 +186,8 @@ public:
     // The weather on screen, when it is not the simulated one: fires, warmth and wet ground must follow what
     // the player sees. Nothing: use the simulated weather.
     void set_sky(std::optional<Weather> w) { sky_ = w; }
+    // Changes the environment for subsequent ticks, including fast-forward and warmth.
+    void set_local_climate(const Climate& c) { cfg_.climate=c; look_up_weather(); }
     // Moves the clock forward to the next time it is this hour, 0 to 24. Only the time of day moves: nothing
     // burns, cooks, grows back or gets hungry. False for a time that is not a number.
     bool set_hour(double hour);
@@ -179,6 +197,31 @@ public:
     // a standing tree or a rock has left the FieldWorld: what hung in it or leaned on it comes down on the
     // next step. A loaded game checks this once by itself.
     Report adopt(const StemFact& stem);
+    bool record_kill(uint64_t key, AnimalKind kind, DVec3 at);
+    bool scavenge(uint64_t key, DVec3 at);
+    bool graze(DVec3 at);
+    bool discover(DVec3 centre, uint32_t id, bool pair);
+    bool befriend(uint64_t key,DVec3 at,AnimalKind kind=AnimalKind::Wolf);
+    bool command_pet(uint64_t key,DVec3 at);
+    // Ties a led horse to one tree, member or log within reach of both.
+    bool hitch(uint64_t key,DVec3 horse,const HitchKnot& knot);
+    // Where a knot sits now, with the axis and girth of what it goes round. None once that is gone. A tree
+    // that is still streaming in keeps its recorded place.
+    struct Tether { DVec3 p,axis; double radius=0; };
+    std::optional<Tether> tether(const HitchKnot& knot) const;
+    bool lose_wolf(uint64_t key,DVec3 at);
+    // One shot. The arrow is gone from the pack and the bow a little older; `cost` is energy in milli-points.
+    // `broke` tells whether the bow came apart with it.
+    bool loose(ItemId bow,ItemId arrow,double draw,int32_t cost,bool* broke=nullptr);
+    bool exert(int32_t cost) { return body_.tire(cost); }
+    double worn(ItemId bow) const;                        // 0 new, 1 spent
+    uint32_t lodge(ItemId arrow,DVec3 point,DVec3 way);   // its number, 0 when that could not be saved
+    bool lose_arrow(ItemId arrow);
+    bool drop_shaft(uint32_t id,DVec3 point,DVec3 way);   // what it was in is gone
+    bool gather(uint32_t id);                             // back into the pack, from within reach
+    bool heal();
+    void injure(int32_t amount) { if (body_.harm(amount)) dirty_=true; }
+    void nudge_frame(DVec3 p,double radius);
     void support_changed() { supports_changed_ = true; }
     // Writes the running state: before a pause, a departure or closing. Loose logs are laid to rest first.
     bool save();
@@ -186,12 +229,13 @@ public:
     Preview preview(const Order& o) const;             // from where the person stood last
     uint32_t top_board(const Log& l) const;           // same id unless another board lies on it
     Handling handle(const Log& l, int end = -1) const;  // how the person could move it now
-    Placement preview_place(uint32_t log, const DVec3& at, const DVec3& dir) const;  // for a ghost
+    Placement preview_place(uint32_t log, const DVec3& at, const DVec3& dir, bool manual=false, bool snap=true) const;  // for a ghost
     bool preview_down(const Order& o, Log& lies) const;                              // PutDown: how it would lie
     std::vector<Target> nearby(double radius, size_t most = 16) const;               // nearest first
     std::vector<RecipeView> crafting() const;          // every recipe, makeable or not
     FieldView view() const;
     const FieldState& state() const { return s_; }
+    const std::vector<Swinging>& swings() const { return swings_; }  // of this visit, oldest first
     const FieldRules& rules() const { return cfg_.rules; }
     int64_t tick() const { return body_.state().tick; }
     uint64_t next_request() const { return std::max({seen_, s_.last_request, body_.state().last_request}) + 1; }
@@ -212,6 +256,7 @@ private:
         std::vector<Stack> missing;
         std::optional<Fall> fall;
         std::vector<uint32_t> wake;  // logs that may roll afterwards
+        double hold_kg = 0, turn = 0;  // Nail
         int32_t strokes = 0;         // a cut: in all
         Mark mark;                   // and how far it was before this stroke
         ItemId tool = kEmptyHands;
@@ -242,6 +287,7 @@ private:
     };
 
     Plan plan(const Order& o) const;
+    void plan_camp(const Order& o, Plan& p) const;
     void plan_fire(const Order& o, Plan& p) const;
     void plan_wood(const Order& o, Plan& p) const;
     void plan_cut(const Order& o, const Log& l, Plan& p) const;
@@ -249,6 +295,9 @@ private:
     bool lay_boards(const Log& from, const std::vector<Cut>& cuts, Plan& p) const;
     bool clear_strip(const DVec3& a, const DVec3& b, double half_width, uint32_t but, const std::vector<Log>& also) const;
     void plan_frame(const Order& o, Plan& p) const;
+    void plan_sever(const Order& o, Plan& p) const;
+    void halves(const Member& m, int32_t x, int32_t gone, uint64_t seed, Change& c) const;
+    void plan_nail(const Order& o, Plan& p) const;
     bool in_reach(const DVec3& at, double reach, Plan& p) const;
     bool afford(const std::vector<Stack>& need, Plan& p) const;
     bool carry(Plan& p, const Load& timber = {}) const;
@@ -269,7 +318,7 @@ private:
     void tie(const Order& o);
     void let_go();
     bool covered(const Log& l) const { return top_board(l) != l.id; }
-    bool stack_on(const Log& base, const DVec3& at, Log& l) const;
+    bool stack_on(const Log& base, const DVec3& at, Log& l, bool& supported) const;
     void bed(Change& c) const;
     bool supports_timber(const Log& l, const std::vector<uint32_t>& load = {}) const;
     std::vector<uint32_t> boards_for(const Order& o) const;
@@ -280,6 +329,8 @@ private:
     LogBody body_now(uint32_t id) const;  // where it is while it moves
     bool lashed(uint32_t id) const { return lashed_load(s_, id).size() > 1; }
     void check_supports(std::vector<Report>& out);
+    bool check_joints(const std::vector<Standing>& all, const std::set<uint32_t>& waiting, std::vector<Report>& out);
+    void check_hitches(std::vector<Report>& out);
     void look_up_weather();
 
     bool lookup(uint64_t tile, NodeKind kind, uint32_t index, Node& out) const;
@@ -288,6 +339,7 @@ private:
     const Node* find_place(uint64_t key, DVec3& at) const;
     const Log* shouldered() const;
     std::vector<Member> frame() const;
+    std::vector<Swinging> swings_;
     bool still(uint32_t id) const;
     double energy() const;
     Exertion effort() const;
@@ -319,6 +371,7 @@ private:
     bool caught_ = false;
     std::optional<Fall> fall_;
     std::string fault_;
+    std::set<uint32_t> knocked_;
     bool dirty_ = false, save_failed_ = false, supports_changed_ = true, supports_waiting_ = false;
     mutable std::map<uint64_t, TilePlaces> tiles_;
 };

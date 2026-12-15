@@ -53,6 +53,9 @@ struct FieldWorld {
     virtual std::vector<Stump> stumps(double, double, double) const { return {}; }
     // Something solid between two points: terrain, a rock, a wall.
     virtual bool blocked(const DVec3&, const DVec3&) const { return false; }
+    // How far a short thick line has to move to leave whatever is solid there, the ground apart. False when it is
+    // clear. This one knows the trees, stumps and rocks above; a caller with real physics answers for everything.
+    virtual bool push_out(const DVec3& a, const DVec3& b, double radius, DVec3& out) const;
     // A roof overhead keeps rain off.
     virtual bool sheltered(const DVec3&) const { return false; }
 };

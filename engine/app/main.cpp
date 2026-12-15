@@ -1,5 +1,5 @@
-// Bobbin Mill runtime entry point.
-//   BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W --height H] [--no-vsync]
+// Asye runtime entry point.
+//   FreeWorld [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W --height H] [--no-vsync]
 //              [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]
 //              [--screenshot OUT.png --screenshot-at S] [--report STEM] [--log FILE] [--validation]
 #include "app/Benchmark.hpp"
@@ -48,6 +48,7 @@ struct Options {
 #endif
     int width = 1600, height = 900;
     bool headless = false, vsync = true, validation = false, fullscreen = false;
+    bool atlas_loading = false;
     float terrain_radius = StreamingConfig{}.terrain_radius;  // how far base terrain is drawn
     bool vsync_from_cli = false;
     bool studio = false; // opt-in: normal runtime path remains unchanged
@@ -70,7 +71,8 @@ struct Options {
     std::uint64_t traffic_seed = 1;
     int debug_view = 0;
     float time_of_day = -1;
-    fs::path camera_route;
+    fs::path camera_route, film;
+    float film_fov = 60;
     double warmup = -1;
     fs::path studio_script, studio_results;  // V1.5: repeatable Studio command steps (requires --studio)
     bool studio_inbox = false;               // V1.5: accept MCP bridge requests (store/studio_inbox, whitelisted steps)
@@ -138,6 +140,7 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--geo-preview") o.geo_preview = next();
         else if (a == "--world") o.world_dir = next();
         else if (a == "--worldforge") o.worldforge_dir = next();
+        else if (a == "--atlas-loading") o.atlas_loading = true;
         else if (a == "--data") o.data_dir = next();
         else if (a == "--settings") o.settings_path = next();
         else if (a == "--reset-settings") o.reset_settings = true;
@@ -178,6 +181,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         else if (a == "--save") o.save_path = next();
         else if (a == "--lod-error") o.lod_pixel_error = std::stof(next());
         else if (a == "--debug-view") o.debug_view = std::stoi(next());
+        else if (a == "--film") o.film = next();
+        else if (a == "--film-fov") o.film_fov = std::clamp(std::stof(next()), 10.f, 100.f);
         else if (a == "--camera-route") o.camera_route = next();
         else if (a == "--warmup") o.warmup = std::stod(next());
         else if (a == "--time") o.time_of_day = std::stof(next());
@@ -187,7 +192,7 @@ bool parse_args(int argc, char** argv, Options& o) {
             o.cam_yaw = std::stod(next()); o.cam_pitch = std::stod(next());
         }
         else if (a == "--help" || a == "-h") {
-            std::printf("BobbinMill [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
+            std::printf("FreeWorld [--world DIR] [--backend d3d11|d3d12|vulkan] [--width W] [--height H] [--fullscreen] [--no-vsync]\n"
                         "           [--studio] (native development workspace) [--studio-script STEPS.json --studio-results OUT.json]\n"
                         "           [--headless] [--script ROUTE.json] [--virtual-fps N] [--duration S]\n"
                         "           [--screenshot OUT.png] [--screenshot-at S] [--report STEM] [--benchmark NAME] [--log FILE] [--msaa 1|2|4|8]\n"
@@ -206,6 +211,8 @@ bool parse_args(int argc, char** argv, Options& o) {
         throw std::runtime_error("--studio-script requires --studio and --studio-results");
     if (!o.geo_preview.empty() && !o.studio) throw std::runtime_error("--geo-preview requires --studio");
     if ((o.studio_inbox || o.studio_inbox_allow_quit) && !o.studio) throw std::runtime_error("--studio-inbox requires --studio");
+    if (o.atlas_loading && (o.worldforge_dir.empty() || o.headless))
+        throw std::runtime_error("--atlas-loading requires a graphical --worldforge visit");
     if (!o.worldforge_dir.empty() && (!o.world_dir.empty() || o.studio))
         throw std::runtime_error("--worldforge cannot be combined with --world or --studio");
     return true;
@@ -240,6 +247,8 @@ struct ScriptRunner {
             in.look_x += si.look_x;
             in.look_y += si.look_y;
             in.sprint |= si.sprint;
+            in.crouch |= si.crouch;
+            in.prone |= si.prone;
             in.throttle += si.throttle;
             in.brake += si.brake;
             in.steer += si.steer;
@@ -575,7 +584,7 @@ int main(int argc, char** argv) {
         return 3;
     }
     if (opt.save_path.empty()) opt.save_path = opt.world_dir / "saves" / "slot1.json";
-    BM_INFO("Bobbin Mill 1.0 | world %s | data %s", opt.world_dir.string().c_str(), opt.data_dir.string().c_str());
+    BM_INFO("Asye | Free World | world %s | data %s", opt.world_dir.string().c_str(), opt.data_dir.string().c_str());
 
     if (!SDL_Init(opt.headless ? SDL_INIT_EVENTS : (SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_EVENTS))) {
         BM_ERROR("SDL_Init failed: %s", SDL_GetError());
@@ -585,8 +594,9 @@ int main(int argc, char** argv) {
     std::unique_ptr<Renderer> renderer;
     if (!opt.headless) {
         SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        if (opt.atlas_loading) flags |= SDL_WINDOW_HIDDEN;
         if (opt.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
-        window = SDL_CreateWindow(opt.studio ? "BobbinMill Studio (development preview)" : "Bobbin Mill", opt.width, opt.height, flags);
+        window = SDL_CreateWindow(opt.studio ? "Asye Studio (development preview)" : opt.worldforge_dir.empty() ? "Asye" : "Free World", opt.width, opt.height, flags);
         if (!window) {
             BM_ERROR("window creation failed: %s", SDL_GetError());
             return 4;
@@ -617,11 +627,12 @@ int main(int argc, char** argv) {
             g_settings.backend.clear();
             if (!renderer->init(window, rs)) return 5;
         }
+        if (opt.atlas_loading) BM_INFO("atlas: renderer ready");
         IMGUI_CHECKVERSION();
         ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
-        io.BackendRendererName = "bobbin_diligent";
+        io.BackendRendererName = "asye_diligent";
         io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
         ImGui::StyleColorsDark();
         ImGui_ImplSDL3_InitForOther(window);
@@ -738,7 +749,7 @@ int main(int argc, char** argv) {
     }
     std::shared_ptr<const Revision> active_rev, previous_rev;
     if (wf) {
-        auto rev = wf->make_revision();
+        auto rev = wf->make_revision(opt.atlas_loading);
         world.external_collision_ready = [w = wf.get()](const DVec3& p, float r) { return w->collision_ready(p, r); };
         game.set_traffic(0, opt.traffic_seed);
         game.set_pedestrians(0, opt.traffic_seed);
@@ -779,6 +790,10 @@ int main(int argc, char** argv) {
 
     ScriptRunner script;
     Expedition* trip = wf ? wf->expedition() : nullptr;
+    if (trip) game.water().landscape=[trip](double x,double z) {
+        const auto w=trip->basin(x,z);
+        return WaterSample{nullptr,w.surface,w.surface-w.depth};
+    };
     if (wf) script.extra = [w = wf.get(),trip,&game](const std::string& a, double t, json& results, bool& failed) {
         if (trip && trip->action(game,a,t,results,failed)) return true;
         return w->script_action(a, t, results, failed);
@@ -801,6 +816,17 @@ int main(int argc, char** argv) {
     };
     BenchmarkRecorder bench;
     bench.start(opt.warmup >= 0 ? opt.warmup : (opt.duration > 20 ? 5.0 : 0.0));
+    std::ofstream frames, track;
+    const bool filming = !opt.film.empty();
+    if (filming) {
+        require(trip && renderer && opt.virtual_fps >= 15 && opt.duration > 0 && opt.screenshot.empty(),
+                "--film needs a rendered expedition with virtual fps, duration and no screenshot");
+        require(fs::create_directory(opt.film), "film directory must be new");
+        frames.open(opt.film / "frames.rgba", std::ios::binary);
+        track.open(opt.film / "sound.f32", std::ios::binary);
+        require(frames && track, "cannot open film output");
+        trip->filmAudio = &track;
+    }
     CameraRoute route;
     if (!opt.camera_route.empty()) {
         try {
@@ -832,6 +858,10 @@ int main(int argc, char** argv) {
     double acc = 0, wall = 0, sim_t = 0;
     std::uint64_t frame = 0;
     bool running = true, screenshot_done = opt.screenshot.empty();
+    bool waiting_for_landing = opt.atlas_loading;
+    double nextWalkMark=30.;
+    std::optional<DVec3> lastWalkMark;
+    if (waiting_for_landing) BM_INFO("atlas: waiting for landing");
     InputState pending_edges;
     std::uint64_t state_hash = 1469598103934665603ull, sim_hash = 1469598103934665603ull;
     Stopwatch clock;
@@ -840,6 +870,14 @@ int main(int argc, char** argv) {
     while (running) {
         Stopwatch cpu;
         double now = clock.seconds();
+        // Interactive expedition pacing. Keep benchmarks and scripted virtual time independent.
+        if (trip && window && opt.virtual_fps<=0 && !opt.vsync_from_cli && !waiting_for_landing) {
+            const auto flags=SDL_GetWindowFlags(window);
+            const double hz=(flags&SDL_WINDOW_MINIMIZED)?5.:!(flags&SDL_WINDOW_INPUT_FOCUS)?15.:trip->paused()?24.:60.;
+            const double wait=1./hz-(now-last);
+            if (wait>0) SDL_DelayNS(Uint64(wait*1e9));
+            now=clock.seconds();
+        }
         double frame_dt = opt.virtual_fps > 0 ? 1.0 / opt.virtual_fps : std::min(0.25, now - last);
         last = now;
         wall += frame_dt;
@@ -924,7 +962,7 @@ int main(int argc, char** argv) {
         int steps = 0;
         while (acc >= tick && steps < 5) {
             InputState tick_in = inspecting ? InputState{} : in;
-            tick_in.jump = pending_edges.jump;
+            tick_in.jump = in.noclip ? in.jump : pending_edges.jump;
             tick_in.interact_pressed = pending_edges.interact_pressed;
             tick_in.reset_vehicle = pending_edges.reset_vehicle;
             pending_edges.jump = pending_edges.interact_pressed = pending_edges.reset_vehicle = false;
@@ -1111,6 +1149,8 @@ int main(int argc, char** argv) {
         }
         game.frame(float(frame_dt), alpha, in, cam);
         if (trip) trip->camera(cam,game,alpha);
+        if (wf && wf->far_view()>0) cam.far_m=std::max(cam.far_m,wf->far_view()*1.5f);  // to the corners of the last page
+        if (filming) cam.fov_y = opt.film_fov * kPi / 180.f;
         if (camera_trace) {
             const auto& rig = game.camera_rig();
             const auto& ch = game.character();
@@ -1130,6 +1170,19 @@ int main(int argc, char** argv) {
             if (game.spawned() && !game.travelling() && game.possession() == Possession::OnFoot) feet = game.character().position();
             wf->update(stream_focus, cam, frame_dt, input.mouse_captured() || !script.steps.empty(),
                        ImGui::GetCurrentContext() && ImGui::GetIO().WantCaptureMouse, feet);
+            // Preserve travel progress separately from the field journal. Calling
+            // Field::save during movement would release carried and hauled timber.
+            if (opt.atlas_loading && feet && trip && game.character().grounded() && trip->canMarkWalk()) {
+                if (!lastWalkMark) lastWalkMark=*feet;
+                if (sim_t>=nextWalkMark && std::hypot(feet->x-lastWalkMark->x,feet->z-lastWalkMark->z)>=25.) {
+                    nextWalkMark=sim_t+5.;
+                    if (wf->remember(*feet,game.character().yaw())) {
+                        lastWalkMark=*feet;
+                        nextWalkMark=sim_t+30.;
+                        BM_INFO("survey: marked walk at %.2f %.2f",feet->x,feet->z);
+                    }
+                }
+            }
             if (const auto y = wf->take_player_lift()) {  // an edit raised the ground under the player
                 const DVec3 p = game.character().position();
                 game.character().teleport({p.x, *y, p.z});
@@ -1178,6 +1231,7 @@ int main(int argc, char** argv) {
                 }
             }
             if (trip) trip->atmosphere(L);
+            if (trip) L.far_terrain=wf->far_view()>0;  // the haze opens once there is land behind it
             renderer->begin_frame(cam, L, sim_t);
             if (inspecting && world.revision())
                 studio_panel.geography.render(*renderer,cam,*world.revision(),store.root().parent_path());
@@ -1198,16 +1252,40 @@ int main(int argc, char** argv) {
             const bool landscape = wf && wf->nature_active();
             if ((!opt.studio && !landscape) || ui.visible)
                 draw_diagnostics(ui, game, world, assets, physics, *renderer, ui_light, times, info, cam);
-            if (trip && !ui.visible) trip->hud();
+            if (trip && !ui.visible && !filming) trip->hud();
             if (wf && !trip && (!landscape || ui.visible || wf->brush_active())) wf->draw_ui();
             studio_panel.gpu_ms = renderer->stats().gpu_frame_ms;
             if (opt.studio) studio_panel.draw(world, game, ui, ui_light, cam, times, input.mouse_captured(), store.root());
             ImGui::Render();
-            if (!screenshot_done && sim_t >= opt.screenshot_at) renderer->request_capture();
+            const bool record = filming && wall + 1e-6 >= opt.screenshot_at;
+            if (record || (!screenshot_done && sim_t >= opt.screenshot_at)) renderer->request_capture();
             const bool studio_shot = !automation.pending_shot.empty();
             if (studio_shot) renderer->request_capture();
             renderer->end_frame();
-            if (!screenshot_done || studio_shot) {
+            // Leave the atlas visible through device creation, asset upload,
+            // collision streaming, spawn and the first playable frame.
+            if (waiting_for_landing) {
+                if (game.spawned() && world.collision_ready(game.focus(), 6.f)) {
+                    if (SDL_ShowWindow(window)) {
+                        SDL_RaiseWindow(window);
+                        BM_INFO("atlas: landing ready");
+                        waiting_for_landing = false;
+                    } else {
+                        BM_ERROR("Cannot show the landing: %s", SDL_GetError());
+                        running = false;
+                    }
+                } else if (now > 90.) {
+                    BM_ERROR("Timed out waiting for the landing collision");
+                    running = false;
+                }
+            }
+            if (record) {
+                std::vector<std::uint8_t> px;
+                int w = 0, h = 0;
+                require(renderer->take_capture(px, w, h) && w == opt.width && h == opt.height, "lost film frame");
+                frames.write(reinterpret_cast<const char*>(px.data()), px.size());
+                require(frames.good() && track.good(), "film write failed");
+            } else if (!screenshot_done || studio_shot) {
                 std::vector<std::uint8_t> px;
                 int w = 0, h = 0;
                 if (renderer->take_capture(px, w, h)) {
@@ -1259,11 +1337,13 @@ int main(int argc, char** argv) {
     }
 
     const bool visitSaved=!trip || trip->finishVisit();
+    if (visitSaved && opt.atlas_loading && trip && game.spawned() && game.character().grounded() && trip->onLand())
+        wf->remember(game.character().position(),game.character().yaw());
     if (!visitSaved) BM_ERROR("Camp writer failed to finish this visit");
     if (camera_trace) std::fclose(camera_trace);
     if (!opt.report.empty()) {
         const auto* r = world.revision();
-        json meta = {{"engine", "Bobbin Mill 1.0"},
+        json meta = {{"engine", "Asye 1.0"},
                      {"benchmark", opt.benchmark},
                      {"backend", opt.headless ? "headless" : backend_name(opt.backend)},
                      {"adapter", renderer ? renderer->stats().adapter : "none"},
@@ -1365,7 +1445,7 @@ int main(int argc, char** argv) {
     int code = script.failed || (automation.failed && !automation.inbox) ||
                (!opt.studio_script.empty() && !automation.inbox && !automation.finished) ? 10 : 0;
     // Only the expedition launcher consumes this status, after normal teardown.
-    if (!visitSaved) code=6;
+    if (!visitSaved || waiting_for_landing) code=6;
     if (!code && trip && trip->returnToAtlas()) code=42;
     // Teardown order: gameplay bodies, streamed bodies and GPU objects, then the device.
     if (wf) {  // flush terrain edits to disk, then release tile bodies and GPU meshes

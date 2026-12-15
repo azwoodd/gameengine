@@ -47,6 +47,8 @@ public:
     float previous_yaw() const { return prev_yaw_; }
     MoveState state() const { return state_; }
     float state_time() const { return state_time_; }
+    float posture() const { return posture_; } // 0 standing, 1 crouched, 2 prone
+    float eye_height() const { return (mounted_?2.36f:1.634f)-.49f*posture_-.25f*std::max(0.f,posture_-1.f); }
     bool grounded() const { return grounded_; }
     float horizontal_speed() const { return std::sqrt(vel_.x * vel_.x + vel_.z * vel_.z); }
     const CharacterConfig& config() const { return cfg_; }
@@ -67,11 +69,13 @@ private:
     float yaw_ = 0, prev_yaw_ = 0;
     MoveState state_ = MoveState::Idle;
     float state_time_ = 0;
+    bool mounted_=false;
     bool grounded_ = false, enabled_ = true;
     std::uint64_t ground_user_ = 0;
     std::uint32_t landings_ = 0, frozen_ticks_ = 0;
     DVec3 climb_from_, climb_to_;
-    float air_time_ = 0;
+    float air_time_ = 0, posture_=0, breach_=0;
+    int stance_=0;
 };
 
 }  // namespace bm

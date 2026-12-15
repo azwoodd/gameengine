@@ -31,7 +31,7 @@ cbuffer cbFrame
 
 static const float PI = 3.14159265;
 
-float3 SkyColor(float3 dir)
+float3 SkyRadiance(float3 dir, bool celestial)
 {
     float h = dir.y;
     float3 sky = lerp(g_SkyHorizon.rgb, g_SkyZenith.rgb, pow(saturate(h), 0.45));
@@ -41,7 +41,7 @@ float3 SkyColor(float3 dir)
     c += g_SunColor.rgb * (pow(sun, 900.0) * 30.0 + pow(sun, 8.0) * 0.25) * g_SunDir.w * 0.25;
     // Only opt-in expedition sky pixels. Project stars into a stable polar
     // chart. The actual moonlight direction is shared with the scene shadows.
-    if (g_CameraPos.w<.5 && g_SunColor.w>.24 && dir.y>0) {
+    if (celestial && g_CameraPos.w<.5 && g_SunColor.w>.24 && dir.y>0) {
         float t=g_Params.x;
         float night=smoothstep(.24,.96,g_SunColor.w)*smoothstep(.01,.24,dir.y);
         float2 p=dir.xz/(1+dir.y);
@@ -74,6 +74,8 @@ float3 SkyColor(float3 dir)
     }
     return c;
 }
+// Object fog and diffuse lighting cannot draw the lunar disk through occluders.
+float3 SkyColor(float3 dir) { return SkyRadiance(dir,false); }
 
 float3 Tonemap(float3 x)
 {
@@ -101,17 +103,25 @@ float3 LandscapeFog(float3 color, float3 wpos)
 {
     float distanceM = length(wpos);
     float3 dir = wpos / max(distanceM, 1e-3);
+    bool horizon = g_Weather.z > 0.5;  // real land stands behind the loaded ground
     float f = 1.0 - exp(-distanceM * 0.00165);
     f = lerp(f, 1.0, smoothstep(320.0, 565.0, distanceM));
     float3 result = lerp(color, SkyColor(dir), f);
     if (g_CameraPos.w < 0.5) {
         // Relative height keeps haze in the valley even at a high Alpine landing.
         float thickness = exp(clamp(-wpos.y * 0.009, -0.9, 0.48));
-        float mist = 1.0 - exp(-distanceM * g_Params.w * thickness);
+        // Near the camera nothing changes. Past the loaded ground clear air thins out, so hills kilometres away
+        // are pale but there. Rain, snow and fog keep their whole depth and hide them.
+        float clearAir = 1.0 - smoothstep(0.0018, 0.0046, g_Params.w);
+        float through = horizon ? min(distanceM,600.0) + max(distanceM-600.0,0.0)*lerp(1.0,0.06,clearAir) : distanceM;
+        if (horizon) thickness = lerp(thickness, 1.0, smoothstep(500.0,2500.0,distanceM));
+        float mist = 1.0 - exp(-max(0.0,through-8.0) * g_Params.w * thickness);
         float3 air = lerp(g_SkyHorizon.rgb, SkyColor(dir), 0.32);
         float light = pow(saturate(dot(dir, g_SunDir.xyz)), 7.0) * saturate(g_SunDir.w);
         air += light * float3(0.29,0.17,0.055);
-        float fade = smoothstep(306.0,565.0,distanceM);
+        // Without it the last loaded tiles melt into the sky. With it only the very edge does, and never quite:
+        // a range against the stars is dark, not a hole in them.
+        float fade = horizon ? .55*smoothstep(11500.0,15800.0,distanceM) : smoothstep(306.0,565.0,distanceM);
         result = lerp(lerp(color,air,mist),SkyColor(dir),fade);
     }
     return result;
@@ -171,6 +181,9 @@ void main(in VSIn i, out PSIn o)
     float4 p = float4(i.Pos, 1.0);
     float3 w = float3(dot(i.R0, p), dot(i.R1, p), dot(i.R2, p)) + WindOffset(i.Pos, i.Extra);
     w = Rooted(w, i.Tan, i.R0, i.R1, i.R2, i.Extra, g_CameraPos.xyz);
+    // Far land sinks away under the finer ground inside its ring. A wall of it closes the step between the two.
+    if (i.Extra.w > -1.5 && i.Extra.w < -.5 && i.Extra.z > 7.5)
+        w.y -= i.Extra.x*.14*(1.0 - smoothstep(i.Extra.x, i.Extra.x*1.09+20.0, length(w.xz)));
     float3 n = float3(dot(i.R0.xyz, i.Nrm), dot(i.R1.xyz, i.Nrm), dot(i.R2.xyz, i.Nrm));
     float3 t = float3(dot(i.R0.xyz, i.Tan.xyz), dot(i.R1.xyz, i.Tan.xyz), dot(i.R2.xyz, i.Tan.xyz));
     o.Pos = mul(float4(w, 1.0), g_ViewProj);
@@ -328,13 +341,15 @@ float VarFbm(float2 p, uint seed)
 // glossier; upward-facing surfaces collect puddles in low patches of world-space noise (flat, mirror-like water
 // that hides the material's normal detail). Walls only darken a little (water runs off). Deterministic in world
 // space, so puddles stay put across chunk seams and frames.
-void WetSurface(float3 wposRel, float3 Ngeo, float metal, inout float3 albedo, inout float rough, inout float3 N)
+// `leaf`: foliage sheds the rain. It darkens and shines a little, but no pool lies on it.
+void WetSurface(float3 wposRel, float3 Ngeo, float metal, bool leaf, inout float3 albedo, inout float rough, inout float3 N)
 {
     float wet = g_Weather.x;
     float up = saturate(Ngeo.y * 2.0 - 0.6);
     float soak = wet * lerp(0.35, 1.0, up) * (1.0 - metal);
     albedo = lerp(albedo, albedo * albedo, soak * 0.55);
-    rough = lerp(rough, rough * 0.55 + 0.06, wet * lerp(0.4, 1.0, up));     // a sheen, not a mirror
+    rough = lerp(rough, rough * 0.55 + 0.06, wet * lerp(0.4, 1.0, up) * (leaf ? 0.3 : 1.0));     // a sheen, not a mirror
+    if (leaf) return;
     float3 w = wposRel + g_CameraPos.xyz;
     float puddle = smoothstep(0.68, 0.74, VarFbm(w.xz * 0.21 + 33.0, 977u)) * up * saturate(wet * 1.6 - 0.4);
     albedo *= 1.0 - 0.25 * puddle;
@@ -392,12 +407,27 @@ float4 Shade(PSIn i, bool frontFace)
     g_Base.GetDimensions(sw_w, sw_h);
     float2 suv = (saturate(i.UV) * (float2(sw_w, sw_h) - 1.0) + 0.5) / float2(sw_w, sw_h);
     float3 sw = g_Base.SampleLevel(g_Base_sampler, suv, 0).rgb;
+    if (i.Extra.w < -.5) {
+        // Instance data is perspective interpolated. Quantize the flags before testing.
+        int mode=(int)round(i.Extra.z);
+        if ((mode & 1)!=0) sw=float3(i.UV,saturate(i.Tan.w-1));
+        if (mode>=8) clip(i.Extra.y+60.0-length(i.WPos.xz));  // the next ring goes on from here
+        else if (mode>=2) {
+            float2 patchDelta=abs((i.WPos+g_CameraPos.xyz).xz-i.Extra.xy);
+            clip((max(patchDelta.x,patchDelta.y)-3.5)*(mode>=4?-1.:1.));
+        }
+    }
     int layers = (int)g_LayerInfo.x;
     float4 w = float4(saturate(1.0 - sw.r - sw.g - sw.b), sw.r, sw.g, sw.b);
     if (g_CameraPos.w < 0.5 && i.Extra.w < -0.5) {
         float2 groundXZ = (i.WPos + g_CameraPos.xyz).xz;
         float gravel = VarNoise(groundXZ*.47,846u)-.5;
         float margin = smoothstep(.025,.78,sw.b + gravel*.35*saturate(sw.b*5.0));
+        // The fourth layer is the landing's photographed river stones. Blend it
+        // over the excavated bed independently of the original wetland mask.
+        float channel = g_GroundMap.SampleLevel(g_GroundMap_sampler,groundXZ/128.,0).a;
+        if (channel<.98) margin=max(margin,smoothstep(.08,.63,channel+gravel*.14)
+                                      *saturate((56.-length(i.WPos.xz))/12.));
         w.xyz *= 1.0 - margin*.85;
         w.w = margin;
     }
@@ -428,6 +458,15 @@ float4 Shade(PSIn i, bool frontFace)
         float dapple = VarNoise(wuv * 0.49, 319u);
         base.rgb *= lerp(float3(0.52,0.70,0.64), float3(1.34,1.12,0.76), patch)
                   * (0.82 + 0.36 * dapple);
+        // Trees are drawn some four hundred metres out. Further away a wood is the colour of its crowns, and
+        // open water the colour of the sky it carries.
+        if (g_CameraPos.w < 0.5 && g_Weather.z > 0.5) {
+            float away = length(i.WPos.xz);
+            float crowns = VarNoise(wuv*.071,733u)*.6 + VarNoise(wuv*.019,734u)*.4;
+            float wood = smoothstep(.22,.62,sw.r + .3*(crowns-.5)) * smoothstep(330.0,470.0,away);
+            base.rgb = lerp(base.rgb, float3(.034,.056,.022)*(.55+crowns), wood*.92);
+            base.rgb = lerp(base.rgb, float3(.02,.035,.045), smoothstep(.75,.95,sw.b)*smoothstep(470.0,620.0,away));
+        }
     }
     float ao = ormSum.r;
     float rough = clamp(ormSum.g, 0.045, 1.0);
@@ -510,7 +549,7 @@ float4 Shade(PSIn i, bool frontFace)
                         outline+=.08*sin(91*p.y);
                     }
                     float margin = outline + .19*(dust-.5);
-                    cover *= smoothstep(.87,1.05,margin);
+                    cover *= lerp(rake?0.:.64,1.,smoothstep(.87,1.05,margin));
                     rim = max(rim,saturate(1.0-abs(margin-1.13)*5.));
                 }
             }
@@ -554,8 +593,62 @@ float4 Shade(PSIn i, bool frontFace)
     float3 B = cross(N, T) * i.Tan.w;
     float3 Ngeo = N;
     N = normalize(T * nt.x + B * nt.y + N * nt.z);
+    // Character materials use tags 11-15. Add ten for the fitting-room preview.
+    float surfaceID = i.Extra.w - (i.Extra.w > 20.5 ? 20.0 : 10.0);
+    if (surfaceID > 3.15 && surfaceID < 3.45) {
+        // Break the continuous highlight across the cap. Broad lobes follow
+        // the fibre tangent while the irregular tips catch the back light.
+        float split = VarNoise(i.UV*float2(215,93),71u)-.5;
+        N = normalize(N + T * (.26*split));
+        rough = .86;
+        base.rgb *= 1.0+.18*split;
+    } else if (surfaceID > 2.95 && surfaceID < 3.05) {
+        // Keep brows from reading as solid black paint in the fitting room.
+        base.rgb += float3(.024,.014,.009);
+    }
+    if (surfaceID > 1.05 && surfaceID < 1.15) {
+        // MakeHuman specular intensity, on the same UV as the portrait.
+        rough = lerp(.69,.36,orm.r);
+        ao = 1;
+        metal = 0;
+    }
+    if (surfaceID > 4.45 && surfaceID < 5.15) {
+        // The optional CC0 fabric pack uses the ORM slot for a linear tile.
+        // The base texture retains the large-scale folds, seams and trim.
+        float kind = round((surfaceID-4.5)*10);
+        bool leather = kind >= 5;
+        float scale = kind==6 ? 8.0 : leather ? 2.7 : kind==4 ? 3.0 : kind==2 ? 4.6 : 5.8;
+        float4 detail = g_ORM.Sample(g_ORM_sampler,i.UV*scale);
+        float2 fibre = (detail.rg*2-1)*(leather?.50:.39);
+        float tint = clamp(detail.b*1.992,.53,1.45);
+        base.rgb *= lerp(1,tint,kind==4?.76:.60);
+        N = normalize(N+T*fibre.x+B*fibre.y);
+        rough = leather ? .38+.40*detail.a : .67+.30*detail.a;
+        ao = 1;
+        metal = 0;
+    } else if (surfaceID >= 3.95 && surfaceID < 4.45) {
+        float weave = round(frac(surfaceID+.01)*10.0);
+        float2 threads = i.UV * 420;
+        float grain = VarNoise(threads, 87u)-.5;
+        float fade = VarFbm(i.UV*29, 197u)-.5;
+        float2 cut = i.UV*22;
+        float course = weave==2 ? abs(frac(cut.x)*2-1)*4 : cut.x*7;
+        float pattern = weave==4 ? .5*(cos(cut.x*6.283)+cos(cut.y*6.283)) :
+            sin(course + cut.y*(weave==0?42:32)) * saturate(1-length(fwidth(threads))*.12);
+        base.rgb *= max(.42,1.0 + .27*fade + .28*grain + pattern*(weave==4?.24:.09));
+        N = normalize(N + T * (.15*grain) + B * (.09*pattern));
+        rough = .91;
+    }
+    // Rain darkens absorbent fibres first. Character skin and hair get
+    // a restrained sheen, without the puddle part of the terrain shader.
+    if (g_Weather.x > 0 && i.Extra.w > 10.5 && i.Extra.w < 15.5) {
+        float wet = saturate(g_Weather.x) * (.38+.62*saturate(Ngeo.y+.24));
+        float soak = surfaceID > 3.9 ? .34 : surfaceID > 3.1 ? .25 : .055;
+        base.rgb *= 1-soak*wet;
+        rough = max(.18,rough*(1-.21*wet));
+    }
     // The traveller's UVs follow the cloth through the gait and strike poses.
-    if (g_CameraPos.w < 0.5 && i.Extra.w > 1.5) {
+    if (g_CameraPos.w < 0.5 && i.Extra.w > 1.5 && i.Extra.w < 9.5) {
         float2 cloth = i.UV * float2(33.0, 56.0);
         float fibre = VarNoise(cloth * 3.5, 87u) - .5;
         float wear = VarFbm(cloth * .42, 113u);
@@ -577,8 +670,14 @@ float4 Shade(PSIn i, bool frontFace)
     if (dot(g_Var[0], 1.0.xxxx) > 0.0)
         SurfaceVariation(i.WPos, Ngeo, base.rgb, rough, N);
 #endif
-    if (g_Weather.x > 0.0)
-        WetSurface(i.WPos, normalize(i.Nrm), metal, base.rgb, rough, N);
+    if (g_Weather.x > 0.0 && i.Extra.w < 10.5)
+#if TERRAIN
+        WetSurface(i.WPos, normalize(i.Nrm), metal, false, base.rgb, rough, N);
+#elif ALPHA_MASK
+        WetSurface(i.WPos, normalize(i.Nrm), metal, true, base.rgb, rough, N);
+#else
+        WetSurface(i.WPos, normalize(i.Nrm), metal, foliage, base.rgb, rough, N);
+#endif
 
     float3 V = normalize(-i.WPos);
     float3 L = g_SunDir.xyz;
@@ -624,6 +723,44 @@ float4 Shade(PSIn i, bool frontFace)
     float3 Fa = f0 + (max((1.0 - rough).xxx, f0) - f0) * pow(1.0 - NoV, 5.0);
     float3 ambient = ((1.0 - Fa) * (1.0 - metal) * albedo * irradiance + Fa * envSpec * (1.0 - rough * 0.7)) * ao * g_Params2.x;
     color += ambient;
+#if !TERRAIN
+    if (surfaceID > .5 && surfaceID < 5.5) {
+        bool studio = i.Extra.w > 20.5;
+        float3 vertical = float3(0,1,0);
+        float3 side = normalize(cross(g_ViewForward.xyz,vertical)+float3(.00001,0,0));
+        float3 key = normalize(-g_ViewForward.xyz + .67*vertical - .78*side);
+        float3 kick = normalize(g_ViewForward.xyz + .58*vertical + .92*side);
+        float nl = dot(N,key);
+        float rim = saturate(dot(N,kick));
+        float3 lit = albedo*(float3(.30,.35,.42) + float3(1.16,1.05,.91)*saturate(nl)
+            + float3(.68,.75,.92)*rim);
+        if (surfaceID < 1.5) {
+            // Warm wrap on the terminator and a broad specular lobe for skin.
+            float wrap = saturate((nl+.32)/1.32)-saturate(nl);
+            lit += albedo*float3(.83,.34,.22)*wrap;
+            lit += .026*pow(saturate(dot(N,normalize(key+V))),28);
+            lit = lit*.80+color*.20;
+            color += albedo*float3(.24,.08,.035)*saturate(.25-NoL)*shadow;
+        } else if (surfaceID < 2.5) {
+            float glint=pow(saturate(dot(N,normalize(key+V))),160);
+            // Top lid occlusion on both islands of the MakeHuman eye atlas.
+            float lid = smoothstep(-.115,.055,i.UV.y-(i.UV.x<.5?.701:.297));
+            float shade = lerp(.42,.94,lid);
+            lit = albedo * (.42+.57*saturate(nl))*shade;
+            color *= shade;
+            lit += .85*glint;
+            color += .34*glint;
+        } else if (surfaceID > 3.15 && surfaceID < 3.45) {
+            float sheen = pow(saturate(1-abs(dot(T,H))),6);
+            float3 fibreLight = albedo * (.18*sheen+.26*rim);
+            lit = lit*.70 + color*.22 + fibreLight;
+            color = color*.88 + fibreLight*.45;
+        } else if (surfaceID < 3.5) {
+            lit += .035*pow(saturate(dot(N,normalize(key+V))),16);
+        }
+        if (studio) color = lit;
+    }
+#endif
 #if ALPHA_MASK
     if (foliage) {
         float sunThrough = saturate(dot(-V,L));
@@ -637,12 +774,16 @@ float4 Shade(PSIn i, bool frontFace)
         float moss = dot(color,float3(.27,.62,.11));
         color = lerp(color,moss.xxx,.17) * float3(1.02,.89,.84);
     }
-    if (g_CameraPos.w < 0.5 && i.Extra.w > 1.5) {
+    if (g_CameraPos.w < 0.5 && i.Extra.w > 1.5 && i.Extra.w < 9.5) {
         float rim = pow(1.0 - saturate(dot(N,V)), 3.0);
         color += (.09*albedo + .055*rim*g_SkyHorizon.rgb) * (1.0 - g_SunColor.w);
     }
     color += albedo * g_Material.w * g_SunColor.w;  // emissive (street lamps, lit windows): on at night
+#if TERRAIN
+    if (i.Extra.w > -.5) color += i.Extra.rgb; // landscape carries snow origin and survey flags
+#else
     color += i.Extra.rgb;  // editor/debug highlight
+#endif
     color = i.Extra.w < -0.5 ? LandscapeFog(color, i.WPos) : ApplyFog(color, i.WPos);
     if (g_Params2.y == 1.0)
         return float4(N * 0.5 + 0.5, 1.0);
@@ -1016,18 +1157,22 @@ float CloudDensity(float3 p)
 }
 float3 CloudSky(float3 dir)
 {
-    float3 background = SkyColor(dir);
+    float3 background = SkyRadiance(dir,true);
     // County-world opt-in: legacy Castlefield and V1.4 lighting are unchanged.
     if (g_Weather.w < 0.5 || dir.y <= 0.025) return background;
     float start = max(0.0, (1100.0 - g_CameraPos.y) / dir.y);
     float finish = min(25000.0, (1750.0 - g_CameraPos.y) / dir.y);
     if (finish <= start) return background;
-    float stepM = (finish - start) / 24.0;
+    // Low over the horizon the way through the layer is many kilometres long. With a fixed 24 steps each one is
+    // longer than the smaller cloud shapes, and the samples fall in bands of equal distance: the striped ring round
+    // the horizon. Steps of at most 110 m there, up to 64 of them.
+    int steps = clamp(int(ceil((finish - start) / 110.0)), 24, 64);
+    float stepM = (finish - start) / float(steps);
     float transmission = 1.0;
     float3 scattered = 0.0;
     float day = 1.0 - g_SunColor.w;
     // Bounded, deterministic volume integration; no temporal accumulation or screen noise.
-    [loop] for (int k = 0; k < 24; ++k)
+    [loop] for (int k = 0; k < steps; ++k)
     {
         float3 p = g_CameraPos.xyz + dir * (start + (float(k) + 0.5) * stepM);
         float density = CloudDensity(p);
@@ -1190,22 +1335,48 @@ float4 main(in PSIn i) : SV_TARGET
     if (expedition) {
         float wave = sin(dot(p,float2(1.8,.72)) - t*1.2 + g.x*1.5);
         float ripple = Noise(p*float2(1.3,5.0) + float2(t*.4,-t*.52));
-        g = (g*.63 + float2(.13*wave,.29*ripple)) * (1.0+.55*g_Weather.x) * (1.0-.5*shallow);
+        // Short wavelets ride longer wind bands. Filter high frequencies at distance.
+        float detail=1.0-smoothstep(12.0,76.0,length(i.WPos));
+        float swell=sin(dot(p,float2(.39,-.52))+t*.86+g.y);
+        g = (g*.76 + float2(.24*wave+.21*swell,.23*wave-.16*swell)
+            + detail*float2(.32*ripple,.54*ripple)) * (1.0+.55*g_Weather.x) * (1.0-.42*shallow);
+    }
+    bool stream = expedition && i.Extra.z > .5;
+    if (stream) {
+        // Follow drainage, blending offset phases so gradients never stretch indefinitely.
+        float phase = frac(t*.31);
+        float other = frac(phase+.5);
+        float2 flow = i.Tan.xz;
+        float drift = lerp(Noise((p-flow*phase*1.5)*5.0), Noise((p-flow*other*1.5)*5.0), abs(2*phase-1));
+        float2 crossFlow=float2(-flow.y,flow.x);
+        // Do not multiply a varying tangent by absolute world position at bends.
+        float ridges=Noise(p*2.7-flow*tanh(sin(t*.9))*.32+drift*.48)*.43;
+        g = .57*g + (drift+ridges)*flow*(1.1-.75*shallow)+crossFlow*drift*.28;
     }
     float3 N = normalize(float3(g.x * 0.12, 1.0, g.y * 0.12));
     float3 V = normalize(-i.WPos);
     float fres = 0.02 + 0.98 * pow(1.0 - saturate(dot(N, V)), 5.0);
-    float3 refl = SkyColor(reflect(-V, N));
+    float3 refl = SkyRadiance(reflect(-V, N),true);
     float3 H = normalize(V + g_SunDir.xyz);
     float spec = pow(saturate(dot(N, H)), 400.0) * 6.0 * g_SunDir.w;
     float3 deep = lerp(g_BaseColor.rgb,float3(.091,.157,.111),shallow);
     if (expedition) {
-        fres = .095 + .84*pow(1.0-saturate(dot(N,V)),3.5);
-        spec *= .55;
+        float grazing=pow(1.0-saturate(dot(N,V)),4.2);
+        fres=.035+.82*grazing;
+        // Keep some body colour under grazing reflections and break up the sun path.
+        deep=lerp(float3(.009,.086,.128),float3(.075,.235,.182),shallow);
+        refl*=float3(.70,.85,.98);
+        spec*=.39;
     }
-    float3 color = lerp(deep * (0.3 + 0.7 * saturate(g_SunDir.y)), refl, fres) + g_SunColor.rgb * spec;
+    float illumination = stream ? .003 + .997*saturate(g_SunDir.w*.45) : .3 + .7*saturate(g_SunDir.y);
+    float3 color = lerp(deep * illumination, refl, fres) + g_SunColor.rgb * spec;
     color = i.Extra.w < -0.5 ? LandscapeFog(color, i.WPos) : ApplyFog(color, i.WPos);
-    return float4(Tonemap(color), lerp(g_BaseColor.a - shallow*.54, 1.0, fres));
+    float opacity = lerp(g_BaseColor.a - shallow*.54, 1.0, fres);
+    if (expedition && !stream)
+        opacity=lerp(.095,.89,smoothstep(.04,.96,i.UV.x))+fres*.19;
+    opacity=saturate(opacity);
+    if (stream) opacity *= smoothstep(.16,.42,i.UV.x)*lerp(.63,.96,fres);
+    return float4(Tonemap(color), opacity);
 }
 )";
 

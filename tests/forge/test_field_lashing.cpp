@@ -75,6 +75,276 @@ FieldRules camp_rules() {
 
 }  // namespace
 
+FT_TEST(field_crosscut_between_two_lashings_keeps_the_knots_on_their_ends) {
+    Pair p(camp_rules());
+    auto& c=p.c;
+    c.tools();
+    auto first=p.join(400),second=p.join(p.len-400);
+    DONE(first);
+    DONE(second);
+    c.walk_to(on(now(c,p.a),.5)+DVec3{0,0,-.7},.1);
+    const auto cut=c.cut(p.a,p.len/2);
+    DONE(cut);
+    if (cut.phase!=Phase::Done) return;
+    c.wait(200);
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    const auto& links=c.field->state().lashings;
+    CHECK(links.size()==2 && c.wood_balances());
+    CHECK(links.at(first.made).a==cut.made && links.at(first.made).at_a==400);
+    CHECK(links.at(second.made).a==cut.made+1 && links.at(second.made).at_a==p.len-400-p.len/2-4);
+}
+
+FT_TEST(field_collapse_drops_shoulder_before_recovery_and_replay) {
+    Camp c;
+    c.stand({0,0,-1});
+    auto id=stem(c,2031,{}, {1,0,0},100,2000);
+    c.wait(120);
+    DONE(c.act(Do::Shoulder,id));
+    c.stand({8,0,9});
+    c.store_works=false;
+    c.field->injure(100000);
+    c.tick();
+    CHECK(c.field->view().shoulder==id);
+    c.store_works=true;
+    c.tick();
+    CHECK(!c.field->view().shoulder && c.wood(id).where==Where::Ground);
+    CHECK(flat_length(c.middle(id)-c.who.feet)<1);
+    DONE(c.act(Do::ComeRound));
+    c.stand({});
+    c.wait(60);
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(!c.field->view().shoulder && c.wood(id).where==Where::Ground && c.wood_balances());
+    CHECK(flat_length(c.middle(id)-DVec3{8,0,9})<1.5);
+}
+
+FT_TEST(field_fastening_one_post_holds_an_overhang_across_reload) {
+    Camp c;
+    c.goods={{item::Hammer,1},{item::Nail,2}};
+    c.start();
+    c.stand({0,0,-1});
+    auto post=stem(c,2032,{});
+    c.wait(120);
+    Order place{Do::Place};
+    place.target=post; place.dir={0,1,0}; place.force=true;
+    DONE(c.act(place));
+    auto rail=stem(c,2033,{0,0,-2});
+    c.wait(120);
+    place.target=rail; place.dir={1,0,0}; place.at={-.25,1,.15};
+    place.mm[1]=place.mm[2]=1;
+    DONE(c.act(place));
+    DONE(c.act(Do::Secure,rail,item::Nail));
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    c.wait(3800);
+    CHECK(c.field->state().members.contains(rail) && !c.have(item::Nail));
+    DENIED(c.act(Do::Remove,post),Deny::HoldsOthers);
+}
+
+FT_TEST(field_drive_pause_pull_and_recover) {
+    Camp c;
+    c.goods={{item::Hammer,1},{item::Nail,4}};
+    c.start();
+    c.stand({0,0,-1});
+    Order place{Do::Place};
+    place.force=true; place.dir={0,1,0};
+    for (int x:{0,3}) {
+        place.at={double(x),0,0};
+        place.target=stem(c,2040+x,place.at);
+        c.wait(120);
+        DONE(c.act(place));
+    }
+    const auto rail=stem(c,2045,{0,0,-2});
+    c.wait(120);
+    place.target=rail; place.dir={1,0,0}; place.at={-.25,1,.15};
+    place.mm[1]=place.mm[2]=1;
+    DONE(c.act(place));
+    Order tap{Do::Drive};
+    tap.target=rail; tap.item=item::Nail; tap.along[0]=250;
+    const auto support=c.field->preview(tap).support;
+    CHECK(support!=0);
+    tap.other=support;
+    const auto key=(uint64_t(support)<<32)|rail;
+    Order pull=tap;
+    pull.what=Do::PullNail;
+    std::string err;
+    c.store_works=false;
+    DENIED(c.act(tap),Deny::NotSaved);
+    CHECK(c.have(item::Nail)==4 && c.field->state().nails.empty());
+    c.store_works=true;
+    tap.request=c.request=c.field->next_request()+5;
+    c.tick({tap});
+    c.wait(10);
+    c.tick({Order{Do::Cancel}});
+    c.wait(30);
+    CHECK(c.have(item::Nail)==4 && c.field->state().nails.empty());
+    for (int i=1;i<=6;++i) {
+        DONE(c.act(tap));
+        CHECK_MSG(c.field->save() && c.reload(err),err);
+        CHECK(c.have(item::Nail)==(i<=3?3:2));
+        CHECK(c.field->state().nails.at(key).hits==i);
+        CHECK(c.field->state().unsecured.contains(rail)==(i<6));
+        if (i==1 || i==4) {
+            DENIED(c.act(Do::Secure,rail,item::Nail),Deny::NotNeeded);
+            DENIED(c.act(Do::Secure,rail,item::Cord),Deny::NotNeeded);
+            DONE(c.act(pull));
+            CHECK(c.have(item::Nail)==(i==1?4:3));
+            DONE(c.act(tap));
+        }
+    }
+    const auto pair=c.field->state().nails.at(key);
+    CHECK(std::abs(pair.at[0]-pair.at[1])>=15);
+    CHECK(c.field->state().fastened.at(rail).contains(support));
+    DENIED(c.act(tap),Deny::NotNeeded);
+    DONE(c.act(pull));
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(c.have(item::Nail)==3 && c.field->state().nails.at(key).hits==3);
+    CHECK(!c.field->state().fastened.contains(rail) && c.field->state().unsecured.contains(rail));
+    for (int i=0;i<3;++i) DONE(c.act(tap));
+    c.stand({2.8,0,-1});
+    auto other=tap;
+    other.other=0;
+    other.along[0]=3250;
+    for (int i=0;i<6;++i) DONE(c.act(other));
+    c.stand({0,0,-1});
+    DONE(c.act(pull));
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(c.have(item::Nail)==1 && !c.field->state().unsecured.contains(rail));
+    CHECK(c.field->state().fastened.at(rail).size()==1 && !c.field->state().fastened.at(rail).contains(support));
+    DONE(c.act(pull));
+    DENIED(c.act(pull),Deny::NotNeeded);
+    CHECK(c.have(item::Nail)==2 && c.field->state().nails.size()==1);
+    DONE(c.act(Do::Remove,rail));
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(c.have(item::Nail)==4 && c.field->state().nails.empty());
+}
+
+FT_TEST(field_one_post_at_a_time) {
+    Camp c;
+    c.goods={{item::Hammer,1},{item::Nail,4}};
+    c.start();
+    c.stand({0,0,-1});
+    Order place{Do::Place};
+    place.force=true; place.dir={0,1,0};
+    for (int x:{0,3}) {
+        place.at={double(x),0,0};
+        place.target=stem(c,2040+x,place.at);
+        c.wait(120);
+        DONE(c.act(place));
+    }
+    const auto rail=stem(c,2045,{0,0,-2});
+    c.wait(120);
+    place.target=rail; place.dir={1,0,0}; place.at={-.25,1,.15};
+    place.mm[1]=place.mm[2]=1;
+    DONE(c.act(place));
+    DONE(c.act(Do::Secure,rail,item::Nail));
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(c.field->state().fastened.at(rail).size()==1 && c.have(item::Nail)==2);
+    c.stand({3,0,-1});
+    DONE(c.act(Do::Secure,rail,item::Nail));
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(c.field->state().fastened.at(rail).size()==2 && !c.have(item::Nail));
+    DENIED(c.act(Do::Secure,rail,item::Nail),Deny::NotNeeded);
+}
+
+FT_TEST(field_third_support_requires_direct_aim_and_survives_reload) {
+    Camp c;
+    c.goods={{item::Hammer,1},{item::Nail,6}};
+    c.start();
+    c.stand({1.5,0,-1});
+    Order place{Do::Place};
+    place.force=true;
+    place.dir={0,1,0};
+    uint32_t middle=0;
+    for (int x:{0,2,4}) {
+        place.at={double(x),0,0};
+        place.target=stem(c,3050+x,place.at);
+        if (x==2) middle=uint32_t(place.target);
+        c.wait(120);
+        DONE(c.act(place));
+    }
+    const auto rail=stem(c,3055,{0,0,-2},{1,0,0},200,9000);
+    c.wait(120);
+    place.target=rail; place.dir={1,0,0}; place.at={-.25,1,.15};
+    place.mm[1]=place.mm[2]=1;
+    DONE(c.act(place));
+    Order fix{Do::Secure};
+    fix.target=rail;
+    fix.item=item::Nail;
+    CHECK(c.field->state().members.at(rail).timber.length_mm>=4250);
+    for (int mm:{250,4250}) {
+        fix.along[0]=mm;
+        const auto support=c.field->preview(fix).support;
+        CHECK_MSG(support && support!=middle,"aim "<<mm<<" selected "<<support);
+        DONE(c.act(fix));
+    }
+    fix.along[0]=1250;
+    DENIED(c.act(fix),Deny::NotNeeded);
+    CHECK(c.have(item::Nail)==2);
+    fix.what=Do::Drive;
+    fix.along[0]=2250;
+    CHECK(c.field->preview(fix).support==middle);
+    for (int i=0;i<6;++i) DONE(c.act(fix));
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(!c.have(item::Nail) && c.field->state().fastened.at(rail).size()==3);
+    fix.what=Do::PullNail;
+    DONE(c.act(fix));
+    CHECK(c.have(item::Nail)==1 && c.field->state().fastened.at(rail).size()==2);
+    CHECK(!c.field->state().fastened.at(rail).contains(middle));
+}
+
+FT_TEST(field_manual_beam_only_has_one_minute_across_reload) {
+    Camp c;
+    c.stand({0,0,-1});
+    auto id=stem(c,2011,{});
+    c.wait(100);
+    Order place{Do::Place};
+    place.target=id;
+    place.at={0,1.5,0};
+    place.dir={1,0,0};
+    place.force=true;
+    place.mm[0]=21;
+    place.mm[1]=30;
+    DONE(c.act(place));
+    c.wait(1500);
+    auto& s=c.field->state();
+    CHECK(s.members.contains(id) && s.twists.at(id)==21 && s.unsecured.contains(id));
+    std::string err;
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    c.wait(1900);
+    CHECK(c.field->state().members.contains(id));
+    c.wait(300);
+    const auto& after=c.field->state();
+    CHECK(!after.members.contains(id) && after.logs.contains(id) && !after.twists.contains(id) && c.wood_balances());
+}
+
+FT_TEST(field_loose_post_stands_until_struck_or_fastened) {
+    for (bool fasten:{false,true}) {
+        Camp c;
+        c.goods={{item::Hammer,1},{item::Nail,2}};
+        c.start();
+        c.stand({0,0,-1});
+        auto id=stem(c,2012,{});
+        c.wait(100);
+        Order place{Do::Place};
+        place.target=id;
+        place.dir={0,1,0};
+        place.force=true;
+        place.mm[2]=1;
+        DONE(c.act(place));
+        if (fasten) DONE(c.act(Do::Secure,id,item::Nail));
+        c.wait(3700);
+        CHECK(c.field->state().members.contains(id));
+        CHECK(c.have(item::Nail)==(fasten?0:2));
+        c.field->nudge_frame({0,1,0},.4);
+        c.tick();
+        CHECK(c.field->state().members.contains(id)==fasten && c.wood_balances());
+    }
+}
+
 // ---- where the rope is tied ----
 
 FT_TEST(field_rope_pulls_at_the_point_where_it_is_tied) {

@@ -1,10 +1,16 @@
 # Expeditions | playable slice, 13 December 2026
 
+Start with [building a first camp](CAMP_BETA_2026-12-13.md) for the current controls, gathering, tents, cabins and storage.
+
 See [the field trial and current handoff](FIELD_TRIAL.md#current-implementation) for the optional local character, wildlife, field tools, weather and building prototype.
 
 Run [play_survival.cmd](../../scripts/worldforge/play_survival.cmd) from the WorldForge worktree. The launcher runs the atlas and the D3D11 game as one guarded job. Close the game window before the 60-minute guard limit. The launcher needs the local Python 3.14 GIS environment, the existing nature pilot, the verified timber folder and the built runtime.
 
 Choose **Holme Wood** first. This landing uses the canopy-corrected M2 ground. The Lake District and Bernese Alps buttons exercise the new surface path. Drag the globe to rotate it. Scroll over the globe to zoom. Click for a rough pin, choose an offline place result, or enter exact latitude and longitude. Enter applies a place search result or coordinates. Only the launch button requests terrain. A pin has its own camp. Return by choosing the same pin, cycling previous landings or entering its coordinates again. The player starts at the pin on every visit.
+
+## Original Camp v1 controls (historical)
+
+The controls and bundle economy below describe the earlier prototype. Use the [camp beta guide](CAMP_BETA_2026-12-13.md) to play the current build.
 
 | Action | Control |
 | --- | --- |

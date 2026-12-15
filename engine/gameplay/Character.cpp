@@ -16,6 +16,7 @@ const char* move_state_name(MoveState s) {
 
 struct Character::Impl {
     JPH::Ref<JPH::CharacterVirtual> ch;
+    JPH::RefConst<JPH::Shape> shapes[3];
 };
 
 namespace {
@@ -35,6 +36,14 @@ void Character::spawn(const DVec3& feet, float yaw) {
                                                     new JPH::CapsuleShape(half, cfg_.radius))
                     .Create()
                     .Get();
+    d_->shapes[0]=s->mShape;
+    for (int i=1;i<=2;++i) {
+        const float h=(i==1?1.27f:.68f)*.5f;
+        d_->shapes[i]=JPH::RotatedTranslatedShapeSettings(JPH::Vec3(0,h,0),JPH::Quat::sIdentity(),
+            new JPH::CapsuleShape(std::max(.01f,h-cfg_.radius),cfg_.radius)).Create().Get();
+    }
+    stance_=0;
+    posture_=breach_=0;
     s->mMaxSlopeAngle = JPH::DegreesToRadians(cfg_.max_slope_deg);
     s->mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -cfg_.radius);
     s->mCharacterPadding = 0.02f;
@@ -120,6 +129,20 @@ void Character::tick(float dt, const InputState& in, float camera_yaw, const Wat
     if (!enabled_ || !d_->ch) return;
     auto& ch = *d_->ch;
 
+    mounted_=in.mounted;
+    if (in.noclip) {
+        auto dir=yaw_forward(camera_yaw)*in.move_y+yaw_right(camera_yaw)*in.move_x;
+        // Flight can bypass obstacles, but a future landing still needs a loaded tile.
+        if (!ground_ready) { dir={}; ++frozen_ticks_; }
+        dir.y=float(in.jump)-float(in.crouch);
+        vel_=dir*(in.sprint?22.f:7.f);
+        pos_=pos_+DVec3(vel_)*dt;
+        ch.SetPosition(to_j(pos_));
+        ch.SetLinearVelocity(JPH::Vec3::sZero());
+        grounded_=false;
+        set_state(MoveState::Idle);
+        return;
+    }
     if (state_ == MoveState::ClimbOut) {
         float t = clampf(state_time_ / 0.8f, 0, 1);
         float up = clampf(t / 0.6f, 0, 1), across = clampf((t - 0.4f) / 0.6f, 0, 1);
@@ -156,7 +179,17 @@ void Character::tick(float dt, const InputState& in, float camera_yaw, const Wat
     auto bp = sys.GetDefaultBroadPhaseLayerFilter(layers::kMoving);
     auto ol = sys.GetDefaultLayerFilter(layers::kMoving);
 
-    if (ws && depth > cfg_.swim_depth) {
+    breach_=std::max(0.f,breach_-dt);
+    if (water.landscape) {
+        int desired=depth>.28 || in.jump ? 0 : in.prone?2:in.crouch?1:0;
+        if (desired!=stance_) {
+            // Grow only when the ceiling clears the new capsule.
+            if (ch.SetShape(d_->shapes[desired],.035f,bp,ol,{},{},physics_.temp_allocator())) stance_=desired;
+            else if (!desired && stance_==2 && ch.SetShape(d_->shapes[1],.035f,bp,ol,{},{},physics_.temp_allocator())) stance_=1;
+        }
+        posture_+=std::clamp(float(stance_)-posture_,-dt*5,dt*5);
+    }
+    if (ws && depth > cfg_.swim_depth && breach_<=0) {
         // Surface swimming: buoyancy holds the head above the surface, no gravity.
         float speed = in.sprint ? cfg_.swim_fast : cfg_.swim_speed;
         Vec3 h = dir * (speed * amount);
@@ -166,9 +199,14 @@ void Character::tick(float dt, const InputState& in, float camera_yaw, const Wat
         v = lerp(v, h, std::min(1.f, dt * 3.f));
         v.y = vy;
         if (state_ != MoveState::Swim) set_state(MoveState::Swim);
-        if (amount > 0.3f && state_time_ > 0.3f && (in.jump || in.move_y > 0.5f)) {
+        if (ground_ready && (water.landscape ? in.jump : amount > 0.3f && state_time_ > 0.3f && (in.jump || in.move_y > 0.5f))) {
             DVec3 surface_point{pos_.x, ws.surface_y, pos_.z};
             if (try_climb_out(water, surface_point, ws.surface_y)) return;
+            if (water.landscape && !stance_) {
+                v.y=3.3f;
+                breach_=.43f;
+                set_state(MoveState::Jump);
+            }
         }
         ch.SetLinearVelocity(JPH::Vec3(v.x, v.y, v.z));
         ch.Update(dt, JPH::Vec3::sZero(), bp, ol, {}, {}, physics_.temp_allocator());
@@ -183,8 +221,9 @@ void Character::tick(float dt, const InputState& in, float camera_yaw, const Wat
     bool was_grounded = grounded_;
     grounded_ = ch.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
     JPH::Vec3 cur = ch.GetLinearVelocity();
-    float speed = (in.sprint ? cfg_.run_speed : cfg_.walk_speed) * amount;
-    bool wading = ws && depth > cfg_.wade_depth;
+    float speed = (mounted_ ? (in.sprint?9.6f:3.85f) : (in.sprint ? cfg_.run_speed : cfg_.walk_speed)) * amount;
+    if (stance_) speed=amount*(stance_==1?1.05f:.46f);
+    bool wading = ws && depth > (water.landscape?.28f:cfg_.wade_depth);
     if (wading) speed *= 0.55f;
     Vec3 target = dir * speed;
     Vec3 h{cur.GetX(), 0, cur.GetZ()};
@@ -196,8 +235,30 @@ void Character::tick(float dt, const InputState& in, float camera_yaw, const Wat
     bool jumped = false;
     if (grounded_) {
         vy = ch.GetGroundVelocity().GetY();
-        if (in.jump && !wading && ground_ready) {
-            vy = cfg_.jump_speed;
+        if (in.jump && (!wading || water.landscape) && ground_ready && !stance_) {
+            // Mantle a nearby ledge only when the lip, landing and overhead path clear.
+            if (water.landscape && in.move_y>.4f) {
+                const DVec3 forward(yaw_forward(camera_yaw));
+                RayHit lip;
+                auto probe=pos_+forward*.96;
+                if (physics_.raycast(probe+DVec3{0,1.57,0},{0,-.98f,0},lip,false) &&
+                    lip.normal.y>.74f && lip.point.y-pos_.y<=cfg_.climb_max) {
+                    bool clear=true;
+                    for (int i=0;i<=4;++i) {
+                        auto foot=lerp(pos_,lip.point,i*.25);
+                        foot.y=lip.point.y;
+                        if (physics_.overlaps_capsule(foot+DVec3{0,.96,0},.60f,.29f)) clear=false;
+                    }
+                    if (clear) {
+                        climb_from_=pos_;
+                        climb_to_=lip.point;
+                        grounded_=false;
+                        set_state(MoveState::ClimbOut);
+                        return;
+                    }
+                }
+            }
+            vy = wading?3.9f:cfg_.jump_speed;
             jumped = true;
         }
     } else if (ground_ready) {

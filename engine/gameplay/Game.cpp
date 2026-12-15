@@ -959,6 +959,7 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
         ignore = S().vehicle->body();
     } else {
         target = lerp(character_->previous_position(), character_->position(), double(alpha));
+        target.y+=character_->eye_height()-1.634f;
     }
     // Water under the camera pivot: keep the camera above the surface (swimming, wading, driving through a ford).
     double floor_y = CameraRig::kNoFloor;

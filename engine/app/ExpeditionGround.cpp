@@ -41,6 +41,7 @@ void Expedition::updateSnow(Game& game) {
     if (relocate) {
         const DVec3 centre{std::round(feet.x),feet.y,std::round(feet.z)};
         std::vector<uint32_t> exclude=hutBodies;
+        exclude.insert(exclude.end(),campBodies.begin(),campBodies.end());
         if (snowBody!=~0u) exclude.push_back(snowBody);
         for (auto& [_,id]:trunks) exclude.push_back(id);
         for (auto& [_,piece]:woodBodies) exclude.push_back(piece.body);
@@ -76,12 +77,19 @@ void Expedition::updateSnow(Game& game) {
         const int k=j*n+i;
         const float x=(i-half)*step,z=(j-half)*step;
         const double wx=snowOrigin.x+x,wz=snowOrigin.z+z;
-        const float blend=std::clamp(4.f-std::hypot(x,z),0.f,1.f);
+        // Full snow extends over every terrain tile. Only the detailed contact mesh
+        // replaces the centre, with the outside two rows tucked under that surface.
+        const float blend=std::clamp((4.f-std::max(std::abs(x),std::abs(z)))*4.f,0.f,1.f);
         const float depth=float(snowDepth(wx,wz))*blend;
         // Bury the edge and cleared areas just below the unmodified base.
         const float y=snowGround[k]+(depth<.003f?-.012f:depth);
         surface.vertices[k]={x,y,z};
-        mesh.vertices[k]={x,y,z,0,1,0,1,0,0,1,.5f+float(wx)/4096,.5f+float(wz)/4096};
+        auto& v=mesh.vertices[k];
+        v={x,y,z,0,1,0,1,0,0,1,.5f+float(wx)/4096,.5f+float(wz)/4096};
+        if (std::max(std::abs(snowOrigin.x),std::abs(snowOrigin.z))>1800) {
+            auto h=nature.field(wx,wz);
+            v.u=h[0]/255.f;v.v=h[1]/255.f;v.tw=1+h[2]/255.f;
+        }
     }
     for (int j=1;j<n-1;++j) for (int i=1;i<n-1;++i) {
         const int k=j*n+i;
@@ -188,7 +196,7 @@ std::vector<play::Stump> Expedition::GroundView::stumps(double x,double z,double
 std::vector<play::Boulder> Expedition::GroundView::boulders(double x,double z,double radius) const {
     std::vector<play::Boulder> out;
     for (const auto& [key,cl]:trip.clusters) for (const auto& rock:cl.rocks) {
-        if (rock.strikes>=4 || std::hypot(rock.p.x-x,rock.p.z-z)>radius) continue;
+        if (std::hypot(rock.p.x-x,rock.p.z-z)>radius+rock.scale*.07) continue;
         const auto at=fieldPoint(rock.p+DVec3(rock.up)*(.06*rock.scale));
         auto s=play::spot(at);
         out.push_back({key ^ (uint64_t(uint32_t(s.x))<<32) ^ uint32_t(s.z),at,.60*rock.scale});
@@ -201,6 +209,14 @@ bool Expedition::GroundView::blocked(const forge::DVec3& a,const forge::DVec3& b
     const auto ray=localPoint(b-a);
     return length(ray)>.08 && trip.physics.raycast(localPoint(a),Vec3(ray),hit,false) &&
              hit.user!=woodTag && hit.user!=snowTag && hit.user!=stumpTag && hit.distance+.08<length(ray);
+}
+
+// Trees, rocks, stumps, walls, timber, camps: anything with a body stops a rope, whatever it is.
+bool Expedition::GroundView::push_out(const forge::DVec3& a,const forge::DVec3& b,double radius,forge::DVec3& out) const {
+    Vec3 way;
+    if (!trip.physics.push_out(localPoint(a),localPoint(b),float(radius),way,0x5746ull<<48)) return false;
+    out={way.x,way.y,way.z};
+    return true;
 }
 
 bool Expedition::GroundView::sheltered(const forge::DVec3& p) const {
@@ -216,7 +232,7 @@ bool Expedition::GroundView::sheltered(const forge::DVec3& p) const {
 TripJson Expedition::survey() const {
     play::ForageConfig config{cfg.world_seed,1,[&](auto p) {
         auto a=local(p);
-        return terrain.habitat(a.x,a.z);
+        return forageHabitat(a.x,a.z);
     },session->rules().forage};
     TripJson result;
     for (const auto& [key,_]:clusters) {
@@ -278,30 +294,113 @@ void Expedition::drainage(const fs::path& dir,Renderer* renderer) {
         return float(((1-u)*((1-v)*mm[k]+v*mm[k+n])+u*((1-v)*mm[k+1]+v*mm[k+n+1]))*.001
                    -(x*x+z*z)/12742000.+.085);
     };
-    MeshData mesh;
+    // Round only degree-two nodes. Sources, forks and mouths stay on the routing grid.
+    std::map<int,int> incoming;
     for (int i=0;i<total;++i) {
         if (down[i]<0 || area[i]*64<(biome=="Desert"?2000000:250000)) continue;
-        auto a=at(i),b=at(down[i]);
-        if (play::flat_length(a)>boundary+240) continue;
-        if (play::flat_length(a)<boundary-1) waterSources.push_back(a);
+        if (play::flat_length(at(i))>boundary+240) continue;
         streamBeds.emplace(i,down[i]);
-        if (!renderer) continue;
-        auto t=forge::normalize(b-a);
-        forge::DVec3 side{-t.z,0,t.x};
-        for (int s=0;s<=10;++s) {
-            auto mid=play::lerp3(a,b,s*.1)+t*(s==0?-.38:s==10?.38:0);
-            for (int j=-1;j<=1;++j) {
-                auto p=mid+side*(.9*j);
-                Vec3 v{float(p.x),height(p.x,p.z),float(p.z)};
-                mesh.vertices.push_back({v.x,v.y,v.z,0,1,0,1,0,0,1,j?.16f:.74f,0});
-                mesh.bounds.add(v);
-                mesh.radius=std::max(mesh.radius,length(v));
-                if (s && j>-1) {
-                    auto k=uint32_t(mesh.vertices.size()-1);
-                    mesh.indices.insert(mesh.indices.end(),{k-4,k-3,k,k-4,k,k-1});
+        if (!incoming.emplace(down[i],i).second) incoming[down[i]]=-1;
+    }
+    // Union the channel capsules before triangulating. Each half-metre square
+    // owns two triangles, even at tributaries. One extra halo serves bank queries.
+    constexpr int stride=8192;
+    std::unordered_map<int,forge::DVec3> flow;
+    // Sample in landing coordinates so the two banks erode independently.
+    // Reuse each half-metre sample across overlapping sweeps and confluences.
+    auto variation=[](double x,double z) {
+        const auto ix=int(std::floor(x)),iz=int(std::floor(z));
+        auto sample=[](int i,int j) {
+            uint32_t h=uint32_t(i)*0x9e3779b9u+uint32_t(j)*0x85ebca6bu+0x6215u;
+            h^=h>>16; h*=0x7feb352du; h^=h>>15; h*=0x846ca68bu; h^=h>>16;
+            return double(h)/2147483648.-1.;
+        };
+        auto smooth=[](double t){return t*t*(3-2*t);};
+        const double u=smooth(x-ix),v=smooth(z-iz);
+        return (1-v)*((1-u)*sample(ix,iz)+u*sample(ix+1,iz))+
+               v*((1-u)*sample(ix,iz+1)+u*sample(ix+1,iz+1));
+    };
+    std::unordered_map<int,float> erosion;
+    double width=.9;
+    auto sweep=[&](forge::DVec3 a,forge::DVec3 b) {
+        for (int z=int(std::floor(2*std::min(a.z,b.z)))-11;z<=2*std::max(a.z,b.z)+11;++z)
+            for (int x=int(std::floor(2*std::min(a.x,b.x)))-11;x<=2*std::max(a.x,b.x)+11;++x) {
+                double u;
+                const double gap=play::point_gap({x*.5,0,z*.5},a,b,u);
+                if (gap>width+3.35) continue;
+                auto [patch,fresh]=erosion.try_emplace((z+4096)*stride+x+4096,0.f);
+                if (fresh) patch->second=float(.66*variation(x/15.,z/15.)+
+                    .48*variation((x+z*.36)/5.3,(z-x*.36)/5.3)+.19*variation(x/2.4,z/2.4));
+                const double bank=std::clamp(double(patch->second),-.36*width,.82);
+                float d=float(gap-width-bank);
+                if (d>2.5f) continue;
+                auto [it,added]=streamDistance.try_emplace((z+4096)*stride+x+4096,d);
+                if (added || d<it->second) {
+                    it->second=d;
+                    if (renderer && d<0) flow[it->first]=forge::normalize(b-a);
                 }
             }
+    };
+    for (auto [i,j]:streamBeds) {
+        auto bend=[&](int node) {
+            auto p=at(node);
+            if (incoming.contains(node) && incoming.at(node)>=0 && streamBeds.contains(node)) {
+                p.x+=1.45*variation(p.x/12.+31.,p.z/12.);
+                p.z+=1.45*variation(p.x/12.,p.z/12.-19.);
+            }
+            return p;
+        };
+        const auto a=bend(i), b=bend(j), mid=(a+b)*.5;
+        const auto slope=std::abs(mm[i]-mm[j])*.001/length(b-a);
+        width=std::clamp(1.18+.48*std::log(std::max(1.,area[i]*64./250000.))-.6*slope,.93,2.64);
+        if (play::flat_length(mid)<boundary-1) waterSources.push_back(mid);
+        if (!incoming.contains(i) || incoming.at(i)<0) sweep(a,mid);
+        else {
+            auto p=(bend(incoming.at(i))+a)*.5;
+            const auto start=p;
+            for (int k=1;k<=6;++k) {
+                double t=k/6., v=1-t;
+                const auto next=start*(v*v)+a*(2*t*v)+mid*(t*t);
+                sweep(p,next);
+                p=next;
+            }
         }
+        if (!streamBeds.contains(j) || incoming.at(j)<0) sweep(mid,b);
+    }
+    if (!renderer) return;
+    MeshData mesh;
+    std::unordered_map<uint64_t,uint32_t> cache;
+    auto vertex=[&](int i,int j) {
+        if (j<i) std::swap(i,j);
+        auto [it,added]=cache.try_emplace((uint64_t(i)<<32)|uint32_t(j),uint32_t(mesh.vertices.size()));
+        if (!added) return it->second;
+        const float d=streamDistance.at(i);
+        const double t=i==j?0.:d/(d-streamDistance.at(j));
+        const float x=float((i%stride-4096+(j%stride-i%stride)*t)*.5);
+        const float z=float((i/stride-4096+(j/stride-i/stride)*t)*.5);
+        Vec3 v{x,height(x,z),z};
+        float shade=i==j?std::clamp(.16f-.64f*d,.16f,.74f):.16f;
+        const auto dir=flow.at(d<0?i:j);
+        mesh.vertices.push_back({x,v.y,z,0,1,0,float(dir.x),0,float(dir.z),1,shade,0});
+        mesh.bounds.add(v);
+        mesh.radius=std::max(mesh.radius,length(v));
+        return it->second;
+    };
+    auto clip=[&](int a,int b,int c) {
+        uint32_t polygon[4];
+        int count=0,prev=c;
+        for (int k:{a,b,c}) {
+            bool wet=streamDistance.at(k)<0;
+            if (wet!=(streamDistance.at(prev)<0)) polygon[count++]=vertex(prev,k);
+            if (wet) polygon[count++]=vertex(k,k);
+            prev=k;
+        }
+        for (int j=2;j<count;++j) mesh.indices.insert(mesh.indices.end(),{polygon[0],polygon[j-1],polygon[j]});
+    };
+    for (auto [i,d]:streamDistance) if (d<1.45f && streamDistance.contains(i+stride) &&
+        streamDistance.contains(i+stride+1) && streamDistance.contains(i+1)) {
+        clip(i,i+stride,i+stride+1);
+        clip(i,i+stride+1,i+1);
     }
     if (!mesh.indices.empty()) {
         mesh.material_slots={0};
@@ -312,19 +411,52 @@ void Expedition::drainage(const fs::path& dir,Renderer* renderer) {
     }
 }
 
-double Expedition::streamMask(double x,double z) const {
-    if (streamBeds.empty()) return 0;
-    const int i=int(std::round(x/8))+256,j=int(std::round(z/8))+256;
-    double wet=0;
+// Legacy journal checks regenerate harvested nodes from the original straight
+// links. Keep this input stable even where today's water rounds a bend.
+play::Habitat Expedition::forageHabitat(double x,double z) const {
+    auto h=terrain.habitat(x,z);
+    if (streamBeds.empty()) return h;
+    h.water=nature.field(x,z)[3]/255.;
+    int i=int(std::round(x/8))+256,j=int(std::round(z/8))+256;
     for (int a=j-1;a<=j+1;++a) for (int b=i-1;b<=i+1;++b) {
         auto it=streamBeds.find(a*513+b);
         if (it==streamBeds.end()) continue;
         int k=it->second;
         double u;
         auto d=play::point_gap({x,0,z},{(b-256)*8.,0,(a-256)*8.},{(k%513-256)*8.,0,(k/513-256)*8.},u);
-        if (d<=.9) return 1;
-        if (d<2.9) wet=.13;
+        if (d<=.9) h.water=1;
+        else if (d<2.9) h.water=std::max(h.water,.13);
     }
-    return wet;
+    return h;
+}
+
+double Expedition::streamBank(double x,double z) const {
+    if (std::max(std::abs(x),std::abs(z))>=2047) return 2.5;
+    const int i=int(std::floor(2*x)), j=int(std::floor(2*z));
+    const int key=(j+4096)*8192+i+4096;
+    auto sample=[&](int k) {
+        auto it=streamDistance.find(k);
+        return it==streamDistance.end()?2.5f:it->second;
+    };
+    const double u=2*x-i,v=2*z-j;
+    return (1-std::max(u,v))*sample(key)+std::min(u,v)*sample(key+8193)+
+        std::abs(u-v)*sample(key+(u>v?1:8192));
+}
+
+WorldForgeNature::Basin Expedition::basin(double x,double z) const {
+    auto water=nature.basin(x,z);
+    if (streamDistance.empty() || water.depth>0) return water;
+    const auto inset=-streamBank(x,z);
+    if (inset<=0) return water;
+    // Grid lake levels and stream vertices sample the same DEM with different render bias.
+    water.surface-=.055;
+    water.depth=.085+std::min(1.32,inset*(.40+.14*std::min(inset,1.)));
+    return water;
+}
+
+double Expedition::streamMask(double x,double z) const {
+    if (streamDistance.empty()) return 0;
+    const auto d=streamBank(x,z);
+    return d<=0?1:d<2?.13:0;
 }
 } // namespace bm

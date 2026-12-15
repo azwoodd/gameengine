@@ -6,7 +6,6 @@ import sys
 import tempfile
 import zipfile
 
-import bpy
 import numpy as np
 
 
@@ -114,7 +113,7 @@ def animal(name,p,n):
         w[:,4+2*j]=leg*part*(1-lower)
         w[:,5+2*j]=leg*part*lower
     w[:,0]=np.maximum(0,1-w.sum(1))
-    return p*(1.51 if deer else .60), n, w
+    return p*(1.51 if deer else 1.06 if name=='wolf' else .60), n, w
 
 
 def write_model(path,ob,name):
@@ -171,6 +170,7 @@ def write_model(path,ob,name):
 
 
 def convert(folder):
+    import bpy
     for name,(file,pin) in SOURCES.items():
         path=Path('D:/Downloads')/('animals' if file.endswith('.glb') else 'tripoassets')/file
         if hashlib.sha256(path.read_bytes()).hexdigest()!=pin:

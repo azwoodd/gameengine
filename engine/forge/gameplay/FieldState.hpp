@@ -19,6 +19,7 @@
 #include "forge/gameplay/Carpentry.hpp"
 #include "forge/gameplay/Forage.hpp"
 #include "forge/gameplay/Framing.hpp"
+#include "forge/gameplay/Joints.hpp"
 #include "forge/gameplay/Groundwork.hpp"
 #include "forge/gameplay/Handwork.hpp"
 #include "forge/gameplay/Haul.hpp"
@@ -38,9 +39,19 @@ enum class Do : uint8_t {  // what a player can order. The numbers are saved: ne
     Till = 36, Weed = 37, Tread = 38,  // one stroke on the ground
     Flush = 39,  // a stump cut level with the ground
     Rest = 40, ComeRound = 41,
+    Found = 42, Supply = 43, Raise = 44, Door = 45, Store = 46, Retrieve = 47, Quarry = 48, PackCamp = 49,
     Tie = 50, Untie = 51, Cancel = 52, Drag = 53,  // never saved
+    Position = 54, Secure = 55, Drive = 56, PullNail = 57,
     // Saved without an order:
-    Moved = 60, Collapse = 61, Freed = 62, Save = 63
+    Moved = 60, Collapse = 61, Freed = 62, Save = 63,
+    Kill = 64, Dress = 65, Scavenge = 66, Graze = 67, Discover = 68, Harvest = 69, Browse = 70, Befriend = 71, TameHorse = 72, Stay = 73, Follow = 74, LostWolf = 75, Hitch = 76,
+    Nail = 77, DrawNail = 78,  // one nail of a joint, blow by blow
+    Swing = 79, Torn = 80,     // what a joint could not hold: the piece turned about it, or it let go
+    Tame = 81,                 // a companion of any kind. Befriend and TameHorse are the first two, before there were more
+    Sever = 82,                // a built piece cut or broken across. The halves stay up if they can.
+    Hew = 83,                  // only in a Mark: an axe's notch in built timber
+    // Saved without an order, as the wildlife is: an arrow leaves the string, comes to rest, and is picked up.
+    Loose = 84, Lodge = 85, Gather = 86
 };
 const char* do_name(Do d);
 
@@ -60,7 +71,7 @@ struct Log {  // any loose piece of timber: a whole stem, a sawn log, a beam, a 
 // later, with another tool if need be.
 struct Mark {
     uint32_t log = 0;
-    Do cut = Do::None;         // Limb, Saw, Halve, Split or Mill
+    Do cut = Do::None;         // Limb, Saw, Halve, Split or Mill. Sever (saw) and Hew (axe) are cuts across built timber.
     int32_t at = 0;            // Saw: mm from the butt. Halve: how the split is turned, degrees. Mill: the width asked for.
     int32_t done = 0;          // thousandths, below 1000
     bool operator==(const Mark&) const = default;
@@ -74,6 +85,15 @@ struct Lashing {
     int32_t length_mm = 0;          // between their axes with the rope taut
     int32_t cord = 0;               // in it, given back when it is undone
     bool operator==(const Lashing&) const = default;
+};
+// An arrow where it came to rest: in a tree, a wall, the ground, or lying on a rock.
+struct Shaft {
+    uint32_t id = 0;
+    ItemId item = kEmptyHands;
+    Spot at;                        // of its point
+    int32_t dx = 0, dy = 0, dz = 0; // the way it points, thousandths
+    int32_t lost = 0;               // 1: it broke, or nobody will find it. Then it has no id and no place.
+    bool operator==(const Shaft&) const = default;
 };
 struct Pile {  // loose items on the ground
     uint32_t id = 0;
@@ -155,13 +175,77 @@ constexpr size_t kMaxMarks = 8;  // on one piece
 constexpr size_t kMaxLashings = 256;
 constexpr double kTreeSpacing = 3.;
 
+enum class CampKind : uint8_t { None, Tent, Cabin, Chest };
+struct SitePlan {
+    uint32_t id = 0;
+    CampKind kind = CampKind::None;
+    Spot at;
+    int32_t turn = 0;  // 15 degree increments
+    bool operator==(const SitePlan&) const = default;
+};
+struct CampStructure {
+    SitePlan plan;
+    int stage = 0;
+    int64_t wood_cm3 = 0;
+    bool open = false;
+    Stock stock;
+    bool complete() const { return stage == (plan.kind == CampKind::Chest ? 1 : 3); }
+    int64_t need_wood() const;
+    std::vector<Stack> bill() const;
+};
+constexpr int kNailBox = 32;
+constexpr int kSheaf = 12;  // arrows lent with the bow
+// How many of a thing the rack hands out, 0 for what it does not have.
+int lent(const FieldRules& r, ItemId item);
+constexpr int kMaxCamps = 64;         // built by the player
+constexpr int kMaxSettled = 768;      // tents and chests of settlements come out of their own allowance
+constexpr double kTravel = 20000.;  // metres from the landing that records may name
+constexpr int kMaxQuarries = 2048;
+constexpr int kChestGrams = 120000;
+uint64_t rock_key(Spot at);
+ItemId mineral(Spot at);
+bool in_camp(const SitePlan& site, DVec3 p, double margin = 0.);
+bool sheltered_by(const CampStructure& camp, DVec3 p);
+
+enum class AnimalKind : uint8_t {  // saved: never renumber. What each one is: Species.cpp
+    Deer = 0, Fox = 1, Wolf = 2, Horse = 3, Bear = 4,
+    Roe, Axis, Sika, Whitetail, Mule, Moose, Boar, GrayWolf, WhiteWolf, EuroWolf, RedWolf, GrayFox, KitFox, EarFox, Maned, Bobcat,
+    BlackBear, Grizzly, Badger, HoneyBadger, Raccoon, Skunk, Otter, Hedgehog, Porcupine, Hare, MountainHare, Snowshoe, Cottontail
+};
+struct Carcass {
+    AnimalKind kind = AnimalKind::Deer;
+    Spot at;
+    int64_t tick = 0;
+    bool taken = false;
+};
+struct NailPair {
+    int32_t hits=0;
+    int32_t at[2]={0,0}; // millimetres from the butt, fixed on the first tap
+    int used() const { return (hits+2)/3; }
+};
+// What a horse's lead is tied to. The knot follows that one tree, member or log across visits, and slips
+// when it is gone. Horses left waiting by older records have none.
+enum class HitchOn : uint8_t { None = 0, Tree = 1, Member = 2, Log = 3 };
+struct HitchKnot {
+    HitchOn on = HitchOn::None;
+    uint64_t id = 0;           // trunk key, member or log
+    int32_t along_mm = 0;      // above the foot of a tree, from the butt of a piece
+    Spot at;                   // where it was tied
+    bool operator==(const HitchKnot&) const = default;
+};
+constexpr double kLeadLength = 3.6;  // knot to halter
 struct Change {
+    HitchKnot knot;                 // only Do::Hitch
+    Spike spike;                    // only Do::Nail: that nail as it is after the blow, `count` its place in the joint
+    Spot swung[2];                  // only Do::Swing: where the ends came to rest, with `twist`
+    int32_t nail_mm=0;
     Do what = Do::None;
+    int32_t twist=0, temporary=0; // Position: degrees and unsecured flag. Nail: the piece still needs its brace.
     uint64_t request = 0;  // 0 for changes nobody ordered
     int64_t tick = 0;
     ItemId item = kEmptyHands;  // Use, FeedFire, Collect
     uint32_t recipe = 0;        // Craft, Cook, TakeFood
-    int32_t count = 0;          // Craft: how many times. FeedFire: units.
+    int32_t count = 0;          // Craft: how many times. FeedFire: units. Sever: mm of it that became dust and chips.
     std::vector<Stack> pack;    // signed
     std::vector<Picked> picked;
     Spot plant_at;             // only Do::Plant carries the new root position
@@ -180,11 +264,32 @@ struct Change {
     int64_t wood_in = 0, wood_waste = 0;
     Survival::State body;       // meters and clock at this tick
     int32_t warmth = 0;
+    SitePlan site;  // Found and subsequent work. Quarry uses only the position.
+    uint64_t resource = 0;  // stable animal or crop key
+    AnimalKind species = AnimalKind::Deer;
+    Spot fallen;
+    std::vector<SitePlan> settlement;  // one discovery, including its chest
+    Shaft shaft;                // Loose: what left the string, `item` the bow and `count` how far it was drawn. Lodge: where it is.
     bool operator==(const Change&) const = default;
 };
 
 constexpr int32_t kFullWarmth = 1'000'000;
 struct FieldState {
+    std::map<uint64_t,NailPair> nails;
+    Spikes spikes;                  // nails placed one by one. A joint in here holds by what they hold.
+    int released_nails(const std::vector<uint32_t>& gone) const;
+    std::map<uint32_t,int32_t> twists;
+    Fastenings fastened; // derived from Position/Secure on replay, never a new record
+    std::map<uint32_t,int64_t> unsecured; // tick when the temporary support expires
+    std::map<uint64_t, Carcass> dead;
+    std::set<uint64_t> companions, horses;
+    std::map<uint64_t,AnimalKind> breeds;  // of companions that are neither the first wolf nor a horse
+    AnimalKind companion(uint64_t key) const;
+    std::map<uint64_t,Spot> waiting;
+    std::map<uint64_t,HitchKnot> hitched; // the waiting horses on a named anchor
+    std::map<uint64_t, Spot> crops;
+    std::map<uint32_t, CampStructure> camps;
+    std::map<uint64_t, Spot> quarried;
     Stock pack;
     std::vector<Sapling> planted;   // append-only, index is part of the tree identity
     std::map<uint64_t, Picked> picked;  // by node key
@@ -192,6 +297,9 @@ struct FieldState {
     std::map<uint32_t, Log> logs;
     std::map<uint32_t, Pile> piles;
     std::map<uint32_t, Member> members;
+    std::map<uint32_t, Shaft> shafts;
+    std::map<ItemId, int64_t> aloft;    // shot and not yet come to rest
+    std::map<ItemId, int64_t> wear;     // of the bow in use, thousandths of a full shot
     std::vector<Mark> marks;            // begun cuts, oldest first
     std::map<uint32_t, Lashing> lashings;
     WorkedGround ground;
@@ -216,6 +324,11 @@ uint64_t state_hash(const FieldState& s);
 // The generator's answer for one place, from its record alone.
 using NodeLookup = std::function<bool(uint64_t tile, NodeKind kind, uint32_t index, Node& out)>;
 
+std::string camp_delta(const FieldState& state, const Change& c, std::vector<Stack>& delta);
+bool valid_settlement(const FieldState& s, const std::vector<SitePlan>& plans);
+void settle(FieldState& s, const std::vector<SitePlan>& plans);
+inline bool generated_site(uint32_t id) { return (id & 0x80000000u)!=0; }
+size_t built_camps(const FieldState& s);  // the player's own
 bool check_change(const FieldRules& r, const NodeLookup& nodes, const FieldState& s, const Change& c, std::string& err);
 void enact(const NodeLookup& nodes, FieldState& s, const Change& c);  // after check_change only
 
