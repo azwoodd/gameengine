@@ -4,9 +4,12 @@
 //
 // A joint is where two members pass close to each other, measured between their axes as segments, not
 // between their centres or ends. A member stands when it is planted upright in the ground, or rests on two
-// separated supports with its balance point between them. Supports are the ground, a rock, a living tree
+// separated supports with its balance point between them. A manually fastened piece also stands on one
+// supported timber contact, including a cantilever. Supports are the ground, a rock, a living tree
 // or another member that itself stands. So nothing can hold itself up in a ring, and nothing floats.
 #include <string>
+#include <map>
+#include <set>
 #include <vector>
 
 #include "forge/gameplay/Carpentry.hpp"
@@ -17,9 +20,8 @@ namespace forge::play {
 struct FrameRules {  // trial values
     double joint_m = 0.06;          // slack allowed in a joint beyond the two half thicknesses
     double snap_m = 0.40;           // an end this close to a member, the ground or a trunk moves onto it
-    double plant_m = 0.35;          // a post goes this deep into the ground
+    double plant_m = 0.35;          // normal socket depth, scaled for stakes and tall posts
     double upright_deg = 20;        // steeper than this from vertical is not a planted post
-    double post_max_m = 4.5;
     double ground_m = 0.10;         // gap to the ground that still counts as resting on it
     double bury_m = 0.15;           // a member may cut this deep into a rise
     double spread = 0.35;           // least distance between two supports, as a share of the length
@@ -32,11 +34,18 @@ struct FrameRules {  // trial values
     int32_t max_members = 512;
 };
 
+// Empty set denotes an aggregate joint. Individual fastenings name their supports.
+using Fastenings = std::map<uint32_t,std::set<uint32_t>>;
+struct Notch {                      // a cut across a standing piece that is not through
+    int32_t at = 0, done = 0;       // mm from the butt, and thousandths of the section that are gone
+    bool operator==(const Notch&) const = default;
+};
 struct Member {
     uint32_t id = 0;
     Timber timber;
     Spot a, b;                      // ends of the axis
     int32_t cord = 0;               // in its joints, given back on removal
+    std::vector<Notch> cuts;        // filled in for the analysis. The saved state keeps them as marks.
     bool operator==(const Member&) const = default;
 };
 double half_thickness(const Timber& t);
@@ -56,14 +65,17 @@ struct Standing {
     std::vector<Contact> held_by;   // the supports that count
     double load_kg = 0;             // own weight and what rests on it
     double strain = 0;              // bending stress over the safe stress. Above 1 is too much.
+    double balance = .5;            // 0..1 along it, the middle of that load
+    double cut_strain = 0;          // at the weakest begun cut, with nobody standing on it. Above 1 it breaks there.
+    int32_t cut_at = 0;             // mm from the butt
 };
-std::vector<Standing> analyse(const FieldWorld& w, const FrameRules& r, const std::vector<Member>& m);
+std::vector<Standing> analyse(const FieldWorld& w, const FrameRules& r, const std::vector<Member>& m, const Fastenings& fixed = {});
 // Members that would no longer stand without `id`, not counting `id`.
-std::vector<uint32_t> would_fall(const FieldWorld& w, const FrameRules& r, const std::vector<Member>& m, uint32_t id);
+std::vector<uint32_t> would_fall(const FieldWorld& w, const FrameRules& r, const std::vector<Member>& m, uint32_t id, const Fastenings& fixed = {});
 
 struct Placement {
     Spot a, b;
-    bool fits = false;
+    bool fits = false, provisional = false;
     std::string why;                // empty when it fits
     std::vector<Contact> joints;    // the contacts it would have
     int32_t cord = 0;
@@ -73,6 +85,6 @@ struct Placement {
 // `at` is where the near end should go and `dir` where the piece points. An upright direction plants a
 // post. Ends snap onto members, trunks and the ground; the piece keeps its length.
 Placement propose(const FieldWorld& w, const FrameRules& r, const std::vector<Member>& m, const Timber& t,
-                  const DVec3& at, const DVec3& dir, bool snap = true);
+                  const DVec3& at, const DVec3& dir, bool snap = true, bool manual = false, Fastenings fixed = {});
 
 }  // namespace forge::play

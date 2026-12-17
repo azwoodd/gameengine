@@ -207,3 +207,53 @@ FT_TEST(field_fire_sites_are_dry_level_and_clear) {
     hill.height = [](double x, double) { return x * .4; };
     CHECK(check_fire_site(hill, r, {}, {}) == FireSite::Steep);
 }
+
+FT_TEST(field_slots_keep_their_places_and_always_add_up) {
+    Slots s;
+    Stock has{{item::Stick,12},{item::Stone,3},{item::Nail,40}};
+    auto adds_up=[&]{
+        Stock all;
+        for (auto& c:s.cells()) if (c.count) all[c.item]+=c.count;
+        return all==has;
+    };
+    s.sync(has);
+    CHECK(adds_up() && s.size()==30);
+    const size_t nails=size_t(std::find_if(s.cells().begin(),s.cells().end(),[](auto& c){return c.item==item::Nail;})-s.cells().begin());
+    // Split, merge, swap. Nothing is made and nothing is lost.
+    CHECK(s.move(nails,20,15) && s.at(20)==(Stack{item::Nail,15}) && s.at(nails)==(Stack{item::Nail,25}));
+    CHECK(!s.move(nails,20,26) && !s.move(nails,nails,1) && !s.move(nails,99,1) && !s.move(29,20,1));
+    const size_t stick=size_t(std::find_if(s.cells().begin(),s.cells().end(),[](auto& c){return c.item==item::Stick;})-s.cells().begin());
+    CHECK(!s.move(20,stick,5));                       // part of a stack cannot change places
+    CHECK(s.move(20,stick,15) && s.at(stick).item==item::Nail && s.at(20)==(Stack{item::Stick,12}) && adds_up());
+    // What leaves goes from the cell it was taken from, and what comes lands where it was put.
+    has[item::Nail]=34;
+    s.next_from(stick);
+    s.sync(has);
+    CHECK(s.at(stick).count==9 && s.at(nails).count==25 && adds_up());
+    has[item::Berries]=4;
+    s.next_to(17);
+    s.sync(has);
+    CHECK(s.at(17)==(Stack{item::Berries,4}) && adds_up());
+    // Used up, the cell is free again and the rest stay put.
+    has.erase(item::Stick);
+    s.sync(has);
+    CHECK(!s.at(20).count && s.at(17).count==4 && adds_up());
+    const auto cells=s.cells();
+    Slots back;
+    back.restore(cells);
+    back.sync(has);
+    CHECK(back.cells()==cells);
+    // A layout from another day still adds up. The last stack of a kind is used up first.
+    back.sync({{item::Nail,2},{item::Axe,1}});
+    CHECK(back.at(std::min(nails,stick))==(Stack{item::Nail,2}) && std::count_if(back.cells().begin(),back.cells().end(),[](auto& c){return c.count>0;})==2);
+    s.tidy();
+    CHECK(adds_up() && s.at(0).count && std::count_if(s.cells().begin(),s.cells().end(),[](auto& c){return c.count>0;})==3);
+    // More kinds than cells: it grows by whole rows and shrinks back.
+    Stock many;
+    for (uint64_t i=0;i<41;++i) many[10000+i]=1;
+    s.sync(many);
+    CHECK(s.size()==42);
+    s.sync({{10000,1}});
+    CHECK(s.size()==30);
+    for (auto& d:items()) CHECK_MSG(*about(d.id),d.name);
+}

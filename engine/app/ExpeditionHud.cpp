@@ -100,16 +100,44 @@ void Expedition::prepareHud(Renderer& r) {
         bodyFont=load("seguisb.ttf");
         titleFont=load("georgia.ttf");
     }
-    // Match the habitat grid at 4 m and keep the drainage lines as vectors.
-    // Relief and contour *crossings* are independent of habitat tile edges.
-    constexpr int side=1025;
-    auto im=surface(side);
-    std::vector<float> height(side*side);
-    for (int z=0;z<side;++z) for (int x=0;x<side;++x)
-        height[x+z*side]=float(groundY((x-512)*4,(z-512)*4));
-    for (int z=0;z<side;++z) for (int x=0;x<side;++x) {
+    relief(r);
+}
+
+void Expedition::relief(Renderer& r) {
+    // Keep the last complete relief visible while the next one is prepared in strips.
+    auto& build=contours;
+    const double extent=std::max(std::abs(feet.x),std::abs(feet.z));
+    const bool travelling=extent>(chart==landingChart?960:880);
+    if(!travelling && landingChart) {
+        if(chart!=landingChart) { chart=landingChart; chartOrigin={}; chartSpan=4100; }
+        build.row=0;
+        return;
+    }
+    const int side=travelling?321:1025,spacing=travelling?8:4;
+    auto& im=build.image;
+    auto& height=build.heights;
+    if (!build.row) {
+        unsigned revision=nature.surveys->revision.load();
+        if (travelling && std::hypot(feet.x-chartOrigin.x,feet.z-chartOrigin.z)<=190 && chartRevision==revision) return;
+        build.revision=revision;
+        build.origin=travelling?DVec3{std::round(feet.x/128)*128,0,std::round(feet.z/128)*128}:DVec3{};
+        if(im.width!=side) im=surface(side);
+        height.resize(side*side);
+    }
+    auto east=[&](int i){return build.origin.x+(i-side/2)*spacing;};
+    auto south=[&](int j){return build.origin.z+(j-side/2)*spacing;};
+    int end=travelling?std::min(side,build.row+10):side;
+    for (int z=build.row+(build.row?1:0);z<std::min(side,end+1);++z) for (int x=0;x<side;++x)
+        height[x+z*side]=float(travelling && std::max(std::abs(east(x)),std::abs(south(z)))>2048
+            ?nature.surveys->elevation(east(x),south(z)):groundY(east(x),south(z)));
+    for (int z=build.row;z<end;++z) for (int x=0;x<side;++x) {
         int k=x+z*side;
-        auto h=nature.field((x-512)*4,(z-512)*4);
+        if (!nature.surveys->ready(east(x),south(z),0)) {
+            auto pixel=im.data.data()+4*k;
+            pixel[0]=51;pixel[1]=58;pixel[2]=60;pixel[3]=255;
+            continue;
+        }
+        auto h=nature.field(east(x),south(z));
         float west=height[k-int(x>0)],north=height[k-(z>0?side:0)];
         float dx=(height[k+int(x<side-1)]-west)/8, dz=(height[k+(z<side-1?side:0)]-north)/8;
         float shade=std::clamp(.99f+1.32f*dx+.84f*dz,.56f,1.28f);
@@ -126,7 +154,17 @@ void Expedition::prepareHud(Renderer& r) {
         for (int c=0;c<3;++c) im.data[k*4+c]=std::uint8_t(std::clamp(color[c],0.f,255.f));
         im.data[k*4+3]=255;
     }
+    build.row=end;
+    if (end<side) return;
     chart=r.create_ui_image(im,0,0);
+    chartSpan=side*spacing;
+    chartOrigin=build.origin;
+    chartRevision=build.revision;
+    build.row=0;
+    if (!travelling) {
+        landingChart=chart;
+        build={};
+    }
 }
 
 void Expedition::hud() const {
@@ -169,6 +207,71 @@ void Expedition::hud() const {
             line(x-r*.1f,y+r*.28f,x+r*.76f,y+r*.61f,ready?gold:muted,3);
             return;
         }
+        if (index==29 || index==30) {  // a bow with its string, an arrow
+            const Color wood=ready?0xff4f83b8:muted,pale=ready?0xffa9d0e6:muted,iron=ready?0xffd6d4cf:muted;
+            auto at=[&](float a,float b){return std::pair{x+r*a,y+r*b};};
+            auto stroke=[&](float a,float b,float c,float e,Color tint,float thick) {
+                const auto [p,q]=at(a,b); const auto [u2,v2]=at(c,e);
+                line(p,q,u2,v2,tint,thick);
+            };
+            if (index==29) {
+                for (int pass=0;pass<2;++pass) for (int i=-9;i<9;++i) {
+                    auto limb=[](float t){return std::pair{-.44f+.62f*t*t*1.02f-.16f*t*t*t*t,.93f*t};};
+                    const auto [a,b]=limb(i/9.f); const auto [c,e]=limb((i+1)/9.f);
+                    const float thick=r*(.15f-.075f*std::abs(i+.5f)/9);
+                    auto tilt=[](float p,float q){return std::pair{p*.82f-q*.57f,p*.57f+q*.82f};};
+                    const auto [a2,b2]=tilt(a,b); const auto [c2,e2]=tilt(c,e);
+                    stroke(a2,b2,c2,e2,pass?(std::abs(i+.5f)<1.2f?0xff2b3c58:wood):0xff1a1420,pass?thick:thick+3);
+                }
+                const float s1=.02f*.82f-.93f*.57f,s2=.02f*.57f+.93f*.82f,s3=.02f*.82f+.93f*.57f,s4=.02f*.57f-.93f*.82f;
+                stroke(s1,s2,s3,s4,pale,1.6f);
+            } else {
+                stroke(-.72f,.72f,.62f,-.62f,0xff1a1420,r*.15f);
+                stroke(-.72f,.72f,.62f,-.62f,pale,r*.075f);
+                d->AddTriangleFilled(pt(x+r*.84f,y-r*.84f),pt(x+r*.50f,y-r*.68f),pt(x+r*.68f,y-r*.50f),iron);
+                for (int i=0;i<4;++i) {
+                    const float k=-.74f+.10f*i;
+                    stroke(k,-k,k-.20f,-k-.02f,0xff7d8f9c,r*.075f);
+                    stroke(k,-k,k+.02f,-k+.20f,0xffb9c6d2,r*.075f);
+                }
+            }
+            return;
+        }
+        if (index>=24 && index<=28) {
+            auto oval=[&](float a,float b,float w,float h,float tilt,Color tint) {
+                ImVec2 edge[24];
+                for (int i=0;i<24;++i) {
+                    float u=w*std::cos(i*kPi/12),v=h*std::sin(i*kPi/12);
+                    edge[i]=pt(x+r*(a+u*std::cos(tilt)-v*std::sin(tilt)),
+                               y+r*(b+u*std::sin(tilt)+v*std::cos(tilt)));
+                }
+                d->AddConvexPolyFilled(edge,24,ready?tint:muted);
+            };
+            if (index==28) {
+                for (float a:{-.28f,.25f}) {
+                    line(x+r*(a+.47f),y-r*.63f,x+r*(a-.39f),y+r*.78f,0xff372c27,r*.18f);
+                    line(x+r*(a+.42f),y-r*.63f,x+r*(a-.39f),y+r*.72f,ready?0xffd6d4cf:muted,r*.09f);
+                    oval(a+.4f,-.58f,.26f,.105f,.55f,0xff8e8681);
+                    oval(a+.4f,-.64f,.24f,.07f,.55f,0xffeee6df);
+                }
+            } else if (index<=25) {
+                for (float a:{.31f,-.28f}) {
+                    float b=a>0?-.24f:.24f;
+                    oval(a,b,.64f,.46f,-.54f,0xff2b1b12);
+                    oval(a,b-.045f,.6f,.42f,-.54f,index==24?0xff6294c7:0xff345782);
+                    oval(a-.08f,b-.15f,.43f,.25f,-.54f,index==24?0xff91c5ec:0xff5089c3);
+                    for (int i=0;i<4;++i) oval(a-.31f+.2f*i,b-.06f*i+.09f*(i%2),.05f,.036f,0,0xff3c5272);
+                }
+            } else {
+                oval(0,.06f,.89f,.6f,-.55f,0xff32182b);
+                oval(0,0,.86f,.57f,-.55f,0xffb7ccef);
+                oval(0,-.03f,.75f,.47f,-.55f,index==26?0xff363ab4:0xff224477);
+                oval(.32f,-.2f,.19f,.16f,0,0xffbcd2ec);
+                oval(.32f,-.2f,.105f,.09f,0,0xff6983bc);
+                for (int i=0;i<3;++i) oval(-.49f+.21f*i,.11f-.11f*i,.19f,.036f,.81f,0xff8e9cca);
+            }
+            return;
+        }
         if (index>=16 && gearIcons) {
             v=((index-16)/4)*.5f;
             d->AddImage(id(gearIcons),pt(x-r,y-r),pt(x+r,y+r),{u+.002f,v+.004f},{u+.248f,v+.496f},
@@ -184,13 +287,51 @@ void Expedition::hud() const {
     const auto& clock=status.clock;
     constexpr const char* months[]={"Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
     constexpr const char* skies[]={"Clear","Cloudy","Rain","Fog"};
-    if (pauseOpen) {
+    if (pauseOpen || wardrobe.open) {
+        if (wardrobe.open) {
+            const auto& w=wardrobe;
+            const float left=W*.55f, y=H*.5f-391;
+            panel(left,y,685,782);
+            label(left+38,y+51,"The outfitter",36,paper,0,true);
+            label(left+38,y+95,"Up / Down   Select       Left / Right   Change",20,muted,0);
+            for(int i=0;i<Wardrobe::Count;++i) {
+                float at=y+148+i*45;
+                if(i==w.row) fill(left+24,at-21,637,42,IM_COL32(147,97,42,105),4);
+                label(left+40,at,Wardrobe::titles[i],22,i==w.row?gold:paper,0);
+                auto text=w.name(i);
+                if(i==Wardrobe::Hair && text!="none") {
+                    text.insert(text.size()-2," ");
+                    text.erase(text.size()-2,1);
+                }
+                if(i==Wardrobe::Outfit && w.limit(i)>3)
+                    text=std::to_string(1+w.value[i])+"/"+std::to_string(w.limit(i))+"    "+text;
+                if(i==Wardrobe::Brows) text="Style "+std::to_string(w.value[i]+1);
+                if(i==Wardrobe::Hair && w.value[Wardrobe::Hat]) text="Under hat";
+                if(text.front()>='a' && text.front()<='z') text.front()-=32;
+                label(left+640,at,(i==w.row?"<   ":"")+text+(i==w.row?"   >":""),22,i==w.row?gold:paper,1);
+            }
+            line(left+36,y+648,left+648,y+648,brass);
+            label(left+38,y+687,"A / D   Turn       Z   Zoom",21,muted,0);
+            label(left+38,y+735,w.error?"Save failed. Enter to retry":"Enter   Save look       Esc   Cancel",23,w.error?red:gold,0);
+            return;
+        }
         constexpr const char* modes[]={"Local simulation","Clear","Overcast","Rain","Fog","Snow"};
-        const float top=H*.5f-228;
+        const float top=H*.5f-258;
         fill(0,0,W,H,IM_COL32(5,9,13,131));
-        panel(X-318,top,636,456);
+        panel(X-318,top,636,516);
         icon(8,X-250,top+63,75);
-        label(X-188,top+46,"Expedition paused",36,paper,0,true);
+        if (progressOpen) {
+            label(X-188,top+46,"Milestones",34,paper,0,true);
+            label(X-188,top+88,format("First night   %d / 6     Fieldcraft   %d / 11",int(std::popcount(goals)),int(std::popcount(badges))),18,gold,0);
+            constexpr const char* names[]={"Clear branches","Crosscut a log","Mill boards","Lash timber","Place a frame","Fasten a joint","Raise a shelter","Harvest a crop","Dress game","Befriend a wolf","Tame a horse"};
+            for (unsigned i=0;i<std::size(names);++i) {
+                bool done=(badges&(1u<<i))!=0;
+                label(X-272+275*(i/6),top+145+40*(i%6),std::string(done?"[+]   ":"[  ]   ")+names[i],19,done?green:muted,0);
+            }
+            label(X,top+418,"J    Back to pause menu",19,gold);
+            return;
+        }
+        label(X-188,top+46,"Paused   /   Admin",32,paper,0,true);
         label(X-188,top+85,region,17,muted,0);
         line(X-284,top+120,X+284,top+120,brass);
         label(X-275,top+164,"Local time",22,paper,0);
@@ -201,9 +342,11 @@ void Expedition::hud() const {
         label(X-275,top+294,store.failed?"Camp save failed":store.pending()?"Saving camp...":"Camp saved",19,store.failed?red:green,0);
         label(X+275,top+294,"G    Return to globe",22,store.failed||store.pending()?muted:gold,1);
         const auto gate=departure();
-        label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):"Camp, pack, fires and survival progress are saved here.",18,store.failed?red:muted);
+        label(X,top+340,leave.wanted()?play::LeaveGate::text(gate):noclip?"N   Land     Space / Ctrl   Fly up / down":"N   Noclip      H   Heal      J   Milestones",19,gold);
         label(X,top+369,std::abs(latitude)>=60?(winterLight?"K    Winter light preview on":"K    Preview winter light"):"Timber and frames are saved. Unfinished hauls are set down.",18,muted);
-        label(X,top+415,"Esc   /   Tab   /   P    Resume",23,paper,.5f,true);
+        label(X,top+402,std::string(creative?"C   Creative ON":"C   Survival")+(autoRefill?"      F   Refill      U   Auto-refill ON      T   Timber":"      F   Refill      U   Auto-refill OFF      T   Timber"),20,gold);
+        label(X,top+432,adminMessage.empty()?"Timber needs clear ground ahead. Auto-refill lasts this visit.":adminMessage,17,muted);
+        label(X,top+475,wardrobe.available && !status.collapsed?"W   Wardrobe       Esc / P   Resume":"Esc   /   Tab   /   P    Resume",23,paper,.5f,true);
         return;
     }
     const bool night=clock.hour<6 || clock.hour>=19;
@@ -242,7 +385,8 @@ void Expedition::hud() const {
     label(X,56,format("%03d\xc2\xb0",int(std::lround(bearing))%360),17,gold);
     icon(9,W-224,43,52);
     label(W-27,28,format("I    Pack     %.1f kg",view.pack.mass_g*.001),19,paper,1);
-    label(W-27,55,store.failed?"Save error":store.pending()?"Saving camp...":"Camp v2   /   Autosave",16,store.failed?red:green,1);
+    if (store.failed || store.pending())
+        label(W-27,55,store.failed?"Save error":"Saving camp...",16,store.failed?red:green,1);
     // Vitals use the real fractional levels. Only the adjacent number is rounded.
     const play::Meter meters[]={status.health,status.hunger,status.thirst,status.energy};
     constexpr Color colors[]={0xff1618bd,0xff1854c5,0xffc67012,0xff237655};
@@ -271,6 +415,8 @@ void Expedition::hud() const {
         fill(0,0,W,H,0x97050201);
         label(X,my-r-46,"Expedition map",31,paper,.5f,true);
     }
+    auto fix=forge::ecef_to_geodetic(global(feet));
+    const auto location=std::hypot(feet.x,feet.z)<100 ? region : format("%.4f   %.4f",fix.lat*180/forge::kPi,fix.lon*180/forge::kPi);
     const double span=mapOpen?boundary/(1<<mapZoom):wideMap?800.:320.;
     circle(mx,my,r+6,black);
     d->PushTexture(id(chart));
@@ -278,7 +424,7 @@ void Expedition::hud() const {
     circle(mx,my,r,0xffffffff);
     for (int i=start;i<d->VtxBuffer.Size;++i) {
         auto& v=d->VtxBuffer[i];
-        v.uv={.5f+float((feet.x+(v.pos.x/s-mx)*span/r)/4100),.5f+float((feet.z+(v.pos.y/s-my)*span/r)/4100)};
+        v.uv={.5f+float((feet.x-chartOrigin.x+(v.pos.x/s-mx)*span/r)/chartSpan),.5f+float((feet.z-chartOrigin.z+(v.pos.y/s-my)*span/r)/chartSpan)};
     }
     d->PopTexture();
     // Ink the streamed trees over the relief. Cull by squared distance before
@@ -331,26 +477,63 @@ void Expedition::hud() const {
             auto p=metres(camp.at);
             mark({p.x,p.y,p.z},camp.lit?15:10);
         }
-        if (destination) mark({destination->x,destination->y,destination->z},11);
     }
+    if ((mapOpen || track) && destination) mark({destination->x,destination->y,destination->z},11);
     for (const auto& hut:huts) mark(hut.p,10);
+    for (const auto& [_,site]:session->state().camps) {
+        auto p=metres(site.plan.at);
+        mark({p.x,p.y,p.z},10);
+    }
     float angle=float(bearing)*kPi/180;
     auto arrow=[&](float dx,float dy){return pt(mx+dx*std::cos(angle)-dy*std::sin(angle),my+dy*std::cos(angle)+dx*std::sin(angle));};
     d->AddTriangleFilled(arrow(0,-13),arrow(-9,9),arrow(9,9),black);
     d->AddTriangleFilled(arrow(0,-10),arrow(-6,6),arrow(6,6),gold);
     if (mapOpen) {
-        label(X,my+r+43,format("%s     /     %d m radius     /     Wheel   Zoom     M   Close",region.c_str(),int(span)),19);
+        label(X,my+r+43,format("%s     /     %d m radius     /     Wheel   Zoom     M   Close",location.c_str(),int(span)),19);
         return;
     }
-    label(mx,H-23,format("%s   /   %d m",region.c_str(),int(span)),15,paper);
+    label(mx,H-23,format("%s   /   %d m",location.c_str(),int(span)),15,paper);
 
     if (!book && !selection.open) {
-        label(28,84,biome+"    /    "+difficulty,17,paper,0);
-        panel(24,98,470,task.empty()?81:113);
-        label(43,119,format("FIRST NIGHT     %d / 6",int(std::popcount(goals))),16,gold,0);
-        label(43,151,objective,18,paper,0);
-        if (!task.empty()) label(43,184,task+(track?"    N   Change":"    N   Track"),16,green,0);
+        label(28,84,biome+"    /    "+(creative?std::string("Creative"):difficulty),17,creative?gold:paper,0);
+        if (campMode) {
+            panel(24,98,500,175);
+            const auto kind=proposal.site.kind;
+            const bool tent=kind==play::CampKind::Tent,cabin=kind==play::CampKind::Cabin,bench=kind==play::CampKind::Bench;
+            if (kind==play::CampKind::Tarp) {
+                label(43,125,"CAMP    /    TARP SHELTER",17,gold,0);
+                label(43,158,"3 x 3 m lean-to    /    "+std::string(play::find_item(proposal.item)->name),19,paper,0);
+                label(43,191,"Rope + 4 pegs, 2 sticks for poles",17,paper,0);
+                label(43,221,"Hold a dyed cloth to pitch that colour",17,paper,0);
+                label(43,250,"A pole by a tree ties off to it     Q then B   Dye cloth",16,green,0);
+            } else {
+            label(43,125,tent?"CAMP    /    RIDGE TENT":cabin?"CAMP    /    TIMBER CABIN":bench?"CAMP    /    SAW BENCH":"CAMP    /    STORAGE CHEST",17,gold,0);
+            label(43,158,tent?"Frame    6 sticks + 2 cord":cabin?"3 x 3 m    /    300 L cut wood + 24 nails":
+                bench?"Saws boards and beams    /    50 L cut wood + 8 nails":"120 kg    /    20 L cut wood + 6 nails",19,paper,0);
+            label(43,191,tent?"Cloth    6 fibre + 2 cord   /   Pegs    2 sticks":"Mark with a stick. Bring a saw and hammer.",17,paper,0);
+            label(43,221,tent?"Tie down    4 pegs + 4 cord":cabin?"F   Use a whole piece, 0.95 to 3.2 m":"F   Use a whole piece, 0.4 to 3.2 m",17,paper,0);
+            label(43,250,tent?"Q then B   Recipes     F   Work on site":"G   Tool rack at landing    F   Take all",16,green,0);
+            }
+        } else if (track || (!view.job.request && !build && !view.rope.tied && !view.shoulder && !aim && timberHint.empty())) {
+            panel(24,98,470,task.empty()?81:113);
+            label(43,119,format("FIRST NIGHT     %d / 6",int(std::popcount(goals))),16,gold,0);
+            label(43,151,objective,18,paper,0);
+            if (!task.empty()) label(43,184,task+(track?"    N   Change":"    N   Track"),16,green,0);
+        }
         if (destination) {
+            if (trailMarker.z>0 && (track || trailMarker.z<22) && !view.shoulder && !view.rope.tied && !build) {
+                const float x=X+H*trailMarker.x,y=H*(.5f+trailMarker.y);
+                if (x>75 && x<W-75 && y>155 && y<H-173) {
+                    const auto tint=track?gold:green;
+                    d->AddTriangleFilled(pt(x-9,y-14),pt(x+9,y-14),pt(x,y),black);
+                    d->AddTriangleFilled(pt(x-6,y-12),pt(x+6,y-12),pt(x,y-3),tint);
+                    const auto dist=std::hypot(destination->x-feet.x,destination->z-feet.z);
+                    if (track) {
+                        fill(x-80,y-48,160,30,ink,5);
+                        label(x,y-33,format("%s   %.0f m",trails[track].name,dist),17,paper);
+                    }
+                }
+            }
             const auto a=play::bearing_to(feet.x,feet.z,destination->x,destination->z);
             const auto tick=play::tape_mark(a,bearing,66);
             if (tick.visible) {
@@ -367,7 +550,10 @@ void Expedition::hud() const {
         bool chosen=carried[i]>0 && selection.held_slot==i;
         panel(x-39,H-111,78,84,chosen);
         if (carried[i]>0) {
-            if (slot.id>=Axe || slot.id==play::item::Rope) icon(slot.art,x,H-68,61);
+            if (const auto* bow=play::find_bow(slot.id)) {
+                icon(slot.art,x,H-70,58);
+                label(x+25,H-44,std::to_string(count(bow->arrows.front())),17,count(bow->arrows.front())?gold:muted);
+            } else if ((slot.id>=Axe && slot.id<=Chisel) || slot.id==play::item::Rope) icon(slot.art,x,H-68,61);
             else {
                 std::string name=slot.name;
                 if (name.size()>9) name=name.substr(0,name.find(' '));
@@ -480,7 +666,7 @@ void Expedition::hud() const {
             icon(artFor(choice.second.item),x,y-36,94);
             label(x,y+42,choice.first,23,paper);
             label(x,y+87,issued?"E   Return tool":"E   Take tool",19,green);
-            label(x,y+342,"W / S or mouse    Select      G    Close",18,paper);
+            label(x,y+342,"W / S   Select     F   Take all     R   Return all     G   Close",18,paper);
         } else {
         auto* pattern=recipeBook?recipeList()[page].recipe:nullptr;
         label(x,y-146,focus && focus->kind==play::TargetKind::Fire?"AT THE FIRE":"HANDCRAFT",16,gold);
@@ -529,39 +715,107 @@ void Expedition::hud() const {
         }
         }
     } else if (book) {
-        const float x=W-550,y=95;
-        panel(x,y,520,670);
-        icon(9,x+55,y+49,60);
-        label(x+100,y+35,"Field pack",30,paper,0,true);
-        label(x+100,y+70,format("%.1f / %.0f kg      %.1f / %.0f L",view.pack.mass_g*.001,session->rules().pack.max_mass_g*.001,
-                view.pack.bulk_cm3*.001,session->rules().pack.max_bulk_cm3*.001),18,muted,0);
-        int i=0,first=std::max(0,row-11);
-        for (auto [id,n]:session->state().pack) {
-            const int j=i++;
-            if (j<first || j>=first+12) continue;
-            float b=y+126+36*(j-first);
-            if (j==row) fill(x+18,b-17,484,34,0x753677b0,4);
-            if (artFor(id)) icon(artFor(id),x+46,b,32);
-            const auto& def=*play::find_item(id);
-            label(x+80,b,def.name,19,row==j?gold:paper,0);
-            label(x+480,b,format("%lld    /    %.2f kg",(long long)n,n*def.mass_g*.001),17,muted,1);
+        hudTall=H;
+        const auto& state=session->state();
+        const auto& rules=session->rules();
+        const auto under=lifted.side<0 || lifted.moved?stockCell():std::nullopt;
+        auto thing=[&](play::ItemId id,float a,float b,float width,bool ready=true) {
+            if (id>=PackedLog) {
+                const auto it=state.logs.find(uint32_t(id-PackedLog));
+                if (it!=state.logs.end()) label(a,b-9,format("%.2f m",it->second.timber.length_mm*.001),17,gold);
+                label(a,b+11,"Quarter log",12,paper);
+                return;
+            }
+            const auto* def=play::find_item(id);
+            if (!def) return;
+            if (const int image=artFor(id)) { icon(image,a,b,width,ready); return; }
+            const std::string name=def->name;
+            const auto gap=name.find(' ');
+            if (gap==std::string::npos) label(a,b,name,15,paper);
+            else label(a,b-9,name.substr(0,gap),15,paper),label(a,b+9,name.substr(gap+1),15,paper);
+        };
+        for (int side=0;side<(chestId?2:1);++side) {
+            const auto& stock=side?state.camps.at(chestId).stock:state.pack;
+            const auto& slots=slotsOf(side);
+            const bool active=side==int(chestSide);
+            const float x=X+(chestId?(side?10:-530):-260),y=145;
+            panel(x,y,520,605);
+            label(x+26,y+36,side?"Camp chest":"Field pack",26,active?gold:paper,0,true);
+            label(x+494,y+19,"X",19,gold);
+            const double mass=side?play::load_of(stock,{}).mass_g:view.pack.mass_g,most=side?play::kChestGrams:rules.pack.max_mass_g;
+            const double room=rules.pack.max_bulk_cm3;
+            label(x+453,y+28,format("%.1f / %.0f kg",mass*.001,most*.001),17,muted,1);
+            if (!side) label(x+453,y+48,format("%.1f / %.0f L",view.pack.bulk_cm3*.001,room*.001),15,muted,1);
+            auto bar=[&](float top,double share) {
+                const float f=float(std::clamp(share,0.,1.));
+                fill(x+24,top,472,4,0xa0000000,2);
+                if (f>.004f) fill(x+24,top,472*f,4,f<.7f?green:f<.95f?gold:red,2);
+            };
+            bar(y+65,mass/most);
+            if (!side) bar(y+72,view.pack.bulk_cm3/room);
+            const int first=stockFirst(side);
+            for (int j=0;j<30;++j) {
+                const float a=x+22+80*(j%6),b=y+84+80*(j/6);
+                const int index=first+j;
+                const auto& s=slots.at(size_t(index));
+                const bool hover=under && under->first==side && under->second==index;
+                const bool from=lifted.side==side && lifted.moved && int(lifted.from)==index;
+                const bool picked=active && index==row && lifted.side<0;
+                fill(a,b,76,76,hover?0x90614a30:picked?0x803677b0:0x720a0c0e,5);
+                d->AddRect(pt(a,b),pt(a+76,b+76),hover?paper:picked?gold:0x565990b5,5,0,picked || hover?2.f:1.f);
+                const int64_t n=s.count-(from?lifted.count:0);
+                if (n<=0) continue;
+                thing(s.item,a+38,b+33,50);
+                if (n>1) label(a+70,b+64,std::to_string(n),16,gold,1);
+                if (side) continue;
+                for (int i=0;i<9;++i) if (inventory.at(i)==s.item) label(a+7,b+12,std::to_string(i+1),13,muted,0);
+                if (selection.held==s.item) fill(a+8,b+71,60,3,gold,1);
+            }
+            if (slots.size()>30) {
+                const float tall=400.f*30/slots.size(),top=400.f*first/slots.size();
+                fill(x+505,y+84,4,396,0x80000000,2);
+                fill(x+505,y+84+top,4,tall,brass,2);
+            }
+            const int shown=under && under->first==side?under->second:active?row:-1;
+            if (const auto& s=slots.at(size_t(shown<0?SIZE_MAX:shown));s.count) {
+                if (s.item>=PackedLog) {
+                    const auto it=state.logs.find(uint32_t(s.item-PackedLog));
+                    if (it!=state.logs.end()) label(x+26,y+504,format("Quarter log    %.2f kg",play::log_g(it->second,rules)*.001),18,paper,0);
+                } else if (const auto* def=play::find_item(s.item)) {
+                    label(x+26,y+503,def->name,20,gold,0);
+                    auto heft=[](int64_t g) { return g<1000?format("%d g",int(g)):format("%.1f kg",g*.001); };
+                    label(x+494,y+503,s.count>1?heft(def->mass_g)+" each    "+heft(s.count*def->mass_g):heft(def->mass_g),16,muted,1);
+                    label(x+26,y+527,play::about(s.item),16,paper,0);
+                }
+            } else if (slots.cells().end()==std::find_if(slots.cells().begin(),slots.cells().end(),[](auto& c){return c.count>0;}))
+                label(x+260,y+284,"Empty",18,muted);
+            constexpr const char* words[2][3]={{"E   Use","R   Drop one","T   Tidy"},{"E   Move one","R   Move stack","T   Tidy"}};
+            for (int i=0;i<3;++i) {
+                const float left=x+24+160*i;
+                const bool hot=X+packX>=left && X+packX<=left+152 && packY>=y+546 && packY<=y+589;
+                fill(left,y+546,152,43,hot?0xb03677b0:0x820a0c0e,5);
+                label(left+76,y+567,words[chestId!=0][i],17,hot?paper:muted);
+            }
         }
-        for (auto& [id,l]:session->state().logs) if (l.where==play::Where::Pack) {
-            const int j=i++;
-            if (j<first || j>=first+12) continue;
-            float b=y+126+36*(j-first);
-            if (j==row) fill(x+18,b-17,484,34,0x753677b0,4);
-            label(x+80,b,format("Quarter log   %.2f m",l.timber.length_mm*.001),19,row==j?gold:paper,0);
-            label(x+480,b,format("%.2f kg",play::log_g(l,session->rules())*.001),17,muted,1);
+        const int quick=beltCell();
+        if (quick>=0) d->AddRect(pt(X+(quick-4.5f)*83-39,H-111),pt(X+(quick-4.5f)*83+39,H-27),gold,5,0,2.f);
+        label(X,783,chestId?"Drag   Move      Right drag   Half      Wheel   Amount      Shift + click   Whole stack      A / D   Side      F   Close":
+            "Drag   Arrange, or onto the quick bar      Right drag   Half      Off the pack   Drop      Double click   Use      I   Close",17,paper);
+        if (lifted.side>=0 && lifted.moved) {
+            const auto id=lifted.side==2?inventory.at(int(lifted.from)):slotsOf(lifted.side).at(lifted.from).item;
+            const float a=X+packX,b=packY;
+            fill(a-34,b-34,68,68,0x60000000,8);
+            thing(id,a,b,56);
+            if (lifted.count>1) label(a+32,b+26,std::to_string(lifted.count),18,gold,1);
+            if (lifted.side==0 && !under && quick<0 && (std::abs(packX)>(chestId?530.f:260.f) || packY>750)) label(a,b+48,"Drop",15,gold);
         }
-        if (!i) label(x+260,y+164,"Empty pack    /    Gather with E",20,muted);
-        label(x+260,y+562,"Untreated water costs 1.5 health. Boil it by a fire.",17,red);
-        label(x+260,y+603,"Wheel or W / S   Select     E   Use     R   Drop",17,gold);
-        label(x+260,y+636,"Q   Handcraft     I   Close",17,muted);
+        if (now<messageUntil) label(X,821,message,18,gold);
+        d->AddTriangleFilled(pt(X+packX,packY),pt(X+packX+4,packY+24),pt(X+packX+18,packY+16),black);
+        d->AddTriangleFilled(pt(X+packX+2,packY+3),pt(X+packX+5,packY+21),pt(X+packX+15,packY+15),paper);
     }
     if (!selection.open && !book) {
-        if (firstPerson || aim || !timberHint.empty() || build || view.job.request) {
-            ring(X,H*.5f,16,0x94ffffff,1.5f);
+        if (!view.job.strokes && (firstPerson || aim || !timberHint.empty() || build || view.job.request)) {
+            if (!aim || now-lastSwing>25) ring(X,H*.5f,13,0x94ffffff,1.5f);
             circle(X,H*.5f,2,paper);
         }
         const auto& slot=belt[selection.held_slot];
@@ -570,28 +824,36 @@ void Expedition::hud() const {
         float progress=-1;
         if (view.job.request) {
             if (view.job.strokes) {  // strokes so far, with the one on its way
-                prompt=format("%s    /    %d to go",play::do_name(view.job.what),view.job.left);
+                const char* action=view.job.what==play::Do::Sever?"Cut through":view.job.what==play::Do::Saw?"Crosscut":
+                    view.job.what==play::Do::Mill?(stroke.mm[1]?"Saw beam":"Saw boards"):
+                    view.job.what==play::Do::Halve?"Split lengthwise":play::do_name(view.job.what);
+                prompt=format("%s     %d / %d",action,view.job.strokes-view.job.left,view.job.strokes);
                 progress=(float(view.job.strokes-view.job.left)+float(view.job.progress))/view.job.strokes;
             } else {
                 prompt=format("%s    /    %.1f s    Backspace   Cancel",play::do_name(view.job.what),view.job.ticks_left/60.);
                 progress=float(view.job.progress);
             }
-            d->PathArcTo(pt(X,H*.5f),22*s,-.5f*kPi,(-.5f+progress*2)*kPi,56);
-            d->PathStroke(gold,0,3*s);
+        } else if (campMode) { prompt=campHint; art=0;
         } else if (build || view.rope.tied || view.shoulder) {
             prompt=timberHint;
             art=0;
+        } else if (!wildHint.empty()) {prompt=wildHint; art=0;
+        } else if (!archerHint.empty() && now>=messageUntil) {prompt=archerHint; art=archer.near?30:29;
         } else if (status.using_request) {
             prompt=slot.action;
             progress=float(status.using_progress);
         } else if (now<messageUntil) prompt=message;
+        else if (track && focus && focus->kind==play::TargetKind::Place && focus->item==trails[track].item) {prompt=hint;art=0;}
+        else if (!rockHint.empty() && (selection.held==Pick || (hint.empty() && timberHint.empty() && !aim && groundHint.empty()))) {
+            prompt=rockHint;art=0;
+        }
         else if (!timberHint.empty()) {prompt=timberHint;art=0;}
         else if (hungNear && !aim) {
             const auto* site=sim.site(hungNear);
             auto p=site?local(site->anchor.ecef):feet;
-            prompt=format("Lodged tree    /    Supporting trunk at %03d degrees",int(play::bearing_to(feet.x,feet.z,p.x,p.z))%360);
+            prompt=format("F   Work lodged tree    /    Support at %03d degrees",int(play::bearing_to(feet.x,feet.z,p.x,p.z))%360);
         } else if (!groundHint.empty()) {prompt=groundHint;art=0;}
-        else if (nearKit && !aim) { art=9; prompt="F   Take all tools    /    G   Take or return one"; }
+        else if (nearKit && !aim && hint.empty()) { art=9; prompt="G   Tool rack    /    F   Take tools, cord and nails"; }
         else if (aim && (selection.held==Hands || selection.held==Axe || selection.held==play::item::StoneAxe)) {
             auto tree=sim.record(aim);
             const int contacts=tree?tree->contacts:0, goal=sim.rules().contacts_to_fell;
@@ -605,35 +867,86 @@ void Expedition::hud() const {
         } else if (!hint.empty()) {prompt=hint; art=focus?artFor(focus->item):0;}
         else if (slot.id==Hammer) prompt="B   Build with nearby or carried timber";
         else if (usingTool()) prompt=std::string("LMB   ")+slot.action;
+        const bool timber=focus && focus->kind==play::TargetKind::Log && !timberHint.empty() &&
+            session->state().logs.contains(uint32_t(focus->id));
+        const bool treeAction=aim && (selection.held==Hands || selection.held==Axe || selection.held==play::item::StoneAxe);
+        const bool busy=view.job.request || view.rope.tied || build || view.shoulder || timber || treeAction || !groundHint.empty();
+        if (!campHint.empty() && !campMode && !view.job.request) {
+            panel(X-370,H-341,740,68);
+            label(X,H-318,campHint,18,gold);
+            if (!campHelp.empty()) label(X,H-292,campHelp,16,paper);
+        }
         if (!prompt.empty()) {
-            panel(X-320,H-238,640,59);
-            if (art) icon(art,X-282,H-209,42);
-            label(X+12,H-211,prompt,prompt.size()>59?15.f:18.f,paper);
+            float y=H-(busy?211.f:238.f);
+            float half=std::clamp(52.f+prompt.size()*4.35f,194.f,393.f);
+            panel(X-half,y,2*half,59);
+            if (art) icon(art,X-half+32,y+28,40);
+            label(X+(art?17.f:0.f),y+(progress>=0?24.f:29.f),prompt,prompt.size()>64?16.f:18.f,paper);
             if (progress>=0) {
-                fill(X-140,H-191,326,5,black);
-                fill(X-140,H-191,326*progress,5,gold);
+                fill(X-121,y+44,278,5,black);
+                fill(X-121,y+44,278*progress,5,gold);
             }
         }
-        if (view.rope.tied) {
+        std::string help;
+        if (!controlsActive) help="Click to capture mouse      Esc   Pause";
+        else if (view.job.request) {
+            if (view.job.strokes) help="Hold LMB   Continue      Backspace   Cancel";
+        } else if (view.rope.tied) {
             const auto& rope=view.rope;
-            label(X,H-160,rope.hand?std::string("Walk backwards or turn to swing it"):format("%.2f m slack    /    %.0f N    /    Look at a second piece to lash them together",rope.slack_m,rope.tension_n),16,gold);
-        } else if (build) label(X,H-160,format("%s    /    %03d degrees    /    R   Post or beam    C or scroll   Rotate",horizontal?"Beam":"Post",(360-turn*15)%360),16,gold);
-        else if (view.shoulder) label(X,H-160,stackGhost.id?"Look away from the pile to put down separately":"Aim at nearby timber to stack it",16,gold);
-        else if (focus && focus->kind==play::TargetKind::Log && selection.held==play::item::Rope)
-            label(X,H-160,"LMB   Tie, then walk to haul     Look at a second piece, C   Lash them together     X   Next",16,gold);
-        else if (focus && focus->kind==play::TargetKind::Log && !view.job.request && groundHint.empty()) {
-            const bool saw=selection.held==Saw,edge=selection.held==Axe || selection.held==play::item::StoneAxe;
-            label(X,H-160,saw && cutMode==CutMode::Across?"C   Next size     R   Change cut     E   Carry, drag or pack     X   Next":
-                saw || edge?"R   Change cut     E   Carry, drag or pack     9   Rope     X   Next":
-                "1   Axe splits     2   Saw cuts across     B   Lift to build     9   Rope     X   Next",16,gold);
+            if (rope.hand) help="Walk backwards or turn to swing the end";
+            else {
+                help=format("%.2f m slack     %.0f N",rope.slack_m,rope.tension_n);
+                if (!joinId && !haulBrace && rope.stack==1) help+="      Aim at a second piece to lash it";
+            }
+        } else if (campMode) help=campHelp;
+        else if (build && (faceLay || faceFrom.id)) help=faceFrom.id?
+            format("J Start again   PgUp/Dn Slide %+d cm   C Next side   E %s   N %s   F %s",faceSlide,facePinned?"Free":"Pin",fineFrame?"1cm":"5cm",faceFix?"Fixed for you":"Own nails"):
+            format("Wheel Turn %d   PgUp/Dn Slide %+d cm   C Next side   R %s   J From here to...   E %s   X Snap %s   N %s   F %s",faceTurn,faceSlide,
+                faceOut?"Lay flat":"Stand out",facePinned?"Free":"Pin",frameSnap?"on":"off",fineFrame?"Fine":"Coarse",faceFix?"Fixed for you":"Own nails");
+        else if (build && railStart) help=format("J  %s    X  Free place    PgUp/Dn  %.2f m    Wheel  Slide %+d cm    N  Precision    F  Joint",railEnd?"Reset":"Second post",frameLift*.01,railSlide);
+        else if (build) help=format("J Face rail   E %s   X Snap %s   N %s   R Axis   F Joint   Wheel Turn   Shift Tilt   C Roll   PgUp/Dn %+.2fm   Arrows Move",fixedFrame?"Free":"Pin",frameLift?"lifted":frameSnap?"on":"off",fineFrame?"1cm":"10cm",frameLift*.01);
+        else if (view.shoulder) help=freeLay?format("%03d deg    Wheel   Rotate    Arrows   Move 10 cm    R   Auto stack",(int(std::round(-layYaw*180/kPi))-layTurn*3+3600)%360):"Aim to stack     R   Free placement     Wheel   Rotate";
+        else if (timber) {
+            const auto& log=session->state().logs.at(uint32_t(focus->id));
+            if (selection.held==play::item::Rope) help="Walk to haul     X   Next piece";
+            else if (session->lashed_to(log.id).size()>1) help="X   Next piece";
+            else if (log.branches_cm3) help="X   Next piece";
+            else if (cutId==log.id && selection.held==Saw && cutMode==CutMode::Across)
+                help="C   Next size     X   Next piece";
+            else if (log.timber.shape==play::Shape::Sawn) help="B   Build     9   Rope";
+            else help="1   Axe     2   Saw     B   Build     9   Rope";
+        } else if (treeAction) help="Hold LMB for repeated strikes     N   Track supplies     K   Camp";
+        else if (!busy) {
+            const auto rest=wolfNearby()?"Wolf nearby":view.warmth<.25?"Warm up first":
+                status.thirst.value<12000?"Drink first":status.hunger.value<12000?"Eat first":
+                status.thirst.value<12000+2500*sleepHours()?"May wake thirsty":
+                status.hunger.value<12000+1500*sleepHours()?"May wake hungry":"";
+            label(X,H-160,format("H  Fire ring    L  Add fuel    U  Eat    Y  Drink    Z  Rest %d h  %s    X  Next target",sleepHours(),rest),16,muted);
+            help="K  Camp     Q  Craft     I  Pack     N  Track     T  Tools     V  View     M  Map     Esc  Pause";
         }
-        else label(X,H-160,format("H  Fire ring    L  Add fuel    U  Eat    Y  Drink    Z  Rest %d h    X  Next target",sleepHours()),16,muted);
-        label(X,H-137,build?"LMB   Place      B   Cancel      WASD   Move":
-              controlsActive?"E  Gather     Q  Craft     I  Pack     N  Track     T  Tools     V  View     M  Map     Esc  Pause":"Click to capture mouse      /      Esc  Pause",16,paper);
+        if (!help.empty()) label(X,H-132,help,16,busy?gold:paper);
     }
+    if (play::find_bow(selection.held) && !book && !mapOpen && !selection.open && !build && !campMode && !status.collapsed && !view.job.request) {
+        // The arrow falls somewhere inside the ring. It closes as the aim settles.
+        const bool up=archer.raised>.5f;
+        const float half=std::max(5.f,float(std::tan(archer.spread*kPi/180)/std::tan(.5))*H*.5f);
+        circle(X,H*.5f,2.6f,0xb0000000);
+        circle(X,H*.5f,1.7f,now-archer.hitTick<14?0xff3a52ff:up?paper:muted);
+        if (up) for (int i=0;i<4;++i) {
+            const float a=i*kPi*.5f+kPi*.25f;
+            d->PathArcTo(pt(X,H*.5f),half*s,a-.34f,a+.34f,10);
+            d->PathStroke(now-archer.hitTick<14?0xe03a52ff:archer.now.strain>.05?0xd05a8cff:0xc8e6f2fa,0,1.8f*s);
+        }
+    }
+    if (now-hurtTick<75 && !status.collapsed && length(hurtFrom)>0) {   // which way it came from
+        const float round=float(play::bearing_to(feet.x,feet.z,hurtFrom.x,hurtFrom.z)-bearing)*kPi/180-kPi*.5f;
+        d->PathArcTo(pt(X,H*.5f),150*s,round-.42f,round+.42f,20);
+        d->PathStroke((uint32_t(230*(75-now+hurtTick)/75)<<24)|0x002a22c8,0,11*s);
+    }
+    if (now-hurtTick<28 && !status.collapsed) fill(0,0,W,H,(uint32_t(70*(28-now+hurtTick)/28)<<24)|0x00171993,0);
     if (fade || status.collapsed) {
         fill(0,0,W,H,IM_COL32(7,5,4,std::min(250,fade*6+downTicks*3)));
-        label(X,H*.48f,status.collapsed?"You collapsed":"Resting",36,paper,.5f,true);
+        label(X,H*.48f,status.collapsed?(now-hurtTick<180?injury+"   /   You collapsed":"You collapsed"):"Resting",36,paper,.5f,true);
         label(X,H*.54f,status.collapsed?(view.job.request?"Recovering...":"E   Recover at the landing"):format("%02d:%02d",clock.hour,clock.minute),21,gold);
     }
 }

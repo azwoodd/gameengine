@@ -80,6 +80,10 @@ public:
 
     // False for a bad slot, or for an item in the empty-hands slot. The same item may sit in two slots.
     bool assign(int slot, ItemId item);
+    // The secondary tool page can use all sectors. The normal belt reserves 0 for hands.
+    void assign_tool_sector(int slot,ItemId item) {
+        if (slot>=0 && slot<kWheelSlots) slots_[size_t(slot)]=item;
+    }
     ItemId assigned(int slot) const { return slots_[(size_t)slot]; }
 
     WheelView update(const WheelInput& in, const StockFn& stock);

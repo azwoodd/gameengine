@@ -1,7 +1,10 @@
 #include "app/WorldForgeRuntime.hpp"
 #include "app/WorldForgePack.hpp"
+#include "app/Vista.hpp"
 #include "app/WorldForgeNature.hpp"
 #include "app/Expedition.hpp"
+#include "app/EarthMesh.hpp"
+#include <atomic>
 
 #include "core/Core.hpp"
 #include "forge/geo/Geodesy.hpp"
@@ -90,7 +93,10 @@ struct WorldForgeRuntime::Impl {
     std::vector<std::string> notices;           // provider attribution carried by the pack
     std::unique_ptr<forge::EditJournal> journal;
     std::unique_ptr<WorldForgeNature> nature;
+    std::unique_ptr<Vista> vista;
     std::unique_ptr<Expedition> trip;
+    std::atomic<std::shared_ptr<const forge::play::EarthMap>> earth;
+    uint64_t earthRevision=0;
     std::unique_ptr<forge::TileStreamer> streamer;
     forge::StreamConfig stream_cfg;
     std::shared_ptr<GpuMaterial> material;
@@ -294,7 +300,24 @@ std::shared_ptr<void> WorldForgeRuntime::Impl::build_payload(const forge::TileMe
         const forge::DVec3 p = baked ? anchor.to_local(m.ecef[i]) - T
             : forge::mul(M, forge::DVec3{m.positions[3 * i], m.positions[3 * i + 1], m.positions[3 * i + 2]});
         const forge::DVec3 n = forge::mul(M, forge::DVec3{m.normals[3 * i], m.normals[3 * i + 1], m.normals[3 * i + 2]});
-        const Vec3 pf{float(p.x), float(p.y), float(p.z)}, nf{float(n.x), float(n.y), float(n.z)};
+        Vec3 pf{float(p.x), float(p.y), float(p.z)}, nf{float(n.x), float(n.y), float(n.z)};
+        if (trip) {
+            // Mesh and Jolt share this vertex. Leave the source heights (and save keys) intact.
+            // Drawdown changes the water column, never the terrain underneath.
+            // Worker threads must not read the mutable gameplay ledger here.
+            const auto lake=trip->initialBasin(T.x+p.x,T.z+p.z);
+            if (lake.depth>0) {
+                const double target=lake.surface-lake.depth;
+                pf.y-=float(std::clamp(T.y+p.y-target,0.,lake.depth*1.5));
+                if (nature && nature->coastDistance(T.x+p.x,T.z+p.z)>0.) {
+                    auto bed=[&](double dx,double dz) {
+                        const auto q=nature->basin(T.x+p.x+dx,T.z+p.z+dz);
+                        return q.surface-q.depth;
+                    };
+                    nf=normalize(Vec3{float(bed(-.5,0)-bed(.5,0)),1,float(bed(0,-.5)-bed(0,.5))});
+                }
+            }
+        }
         Vec3 tx = normalize(Vec3{1, 0, 0} - nf * nf.x);
         auto& v = md.vertices[i];
         v.px = pf.x; v.py = pf.y; v.pz = pf.z;
@@ -312,7 +335,15 @@ std::shared_ptr<void> WorldForgeRuntime::Impl::build_payload(const forge::TileMe
     md.radius = std::sqrt(r2);
     if (nature) nature->scatter(out->nature, md, out->offset, forge::tile_key(m.tile));
     if (trip) trip->scatter(out->nature,out->offset,m.tile);
-    cd.indices = m.indices;
+    if (auto snapshot=earth.load()) {
+        deformEarth(md,out->offset,*snapshot);
+        cd.vertices.resize(md.vertices.size());
+        for (size_t i=nv;i<md.vertices.size();++i) {
+            const auto& v=md.vertices[i];
+            cd.vertices[i]={v.px,v.py,v.pz};
+        }
+    }
+    cd.indices = md.indices;
     cd.bounds = md.bounds;
     const auto t0 = Clock::now();
     out->shape = PhysicsWorld::build_shape(cd);
@@ -421,7 +452,7 @@ void WorldForgeRuntime::Impl::apply_staged(Clock::time_point now) {
             break;
         }
     }
-    const bool forced = !ready && ms_between(staged_since, now) > kStageLimitMs;
+    const bool forced = !trip && !ready && ms_between(staged_since, now) > kStageLimitMs;
     if (!ready && !forced) return;
     for (auto& [k, r] : staged) apply_result(r);
     staged.clear();
@@ -559,6 +590,11 @@ std::unique_ptr<WorldForgeRuntime> WorldForgeRuntime::open(const fs::path& dir, 
         if (trip) {
             require(d.nature && !d.pack_sha256.empty() && d.world_json.at("save")=="saves/world.wfsave","missing expedition data");
             auto frame = forge::LocalFrame::at_geodetic(forge::deg2rad(d.lat_deg),forge::deg2rad(d.lon_deg),0);
+            auto surveys=std::make_unique<SurveyGrid>(std::move(d.base),frame,dir,d.lat_deg,d.lon_deg,!grid);
+            d.nature->surveys=surveys.get();
+            d.stream_cfg.source_ready=[s=surveys.get()](const forge::Tile& tile){return s->ready(tile);};
+            d.base=std::move(surveys);
+            d.vista=std::make_unique<Vista>(renderer,dir,d.lat_deg,d.lon_deg);
             d.trip = std::make_unique<Expedition>(physics,renderer,*d.nature,*d.base,frame,d.seed,dir,d.world_json);
         }
     } catch (const std::exception& e) {
@@ -618,16 +654,42 @@ std::unique_ptr<WorldForgeRuntime> WorldForgeRuntime::open(const fs::path& dir, 
 
 WorldForgeRuntime::~WorldForgeRuntime() { shutdown(); }
 
-std::shared_ptr<Revision> WorldForgeRuntime::make_revision() const {
+bool WorldForgeRuntime::remember(const DVec3& pos,float yaw) const {
+    if (!d_->trip || !collision_ready(pos,5.f) || !d_->nature->surveys->ready(pos.x,pos.z,260)
+        || d_->trip->basin(pos.x,pos.z).depth>.15) return false;
+    try {
+        auto record=json{{"terrain",d_->template_digest},{"x",pos.x},{"z",pos.z},{"yaw",yaw}}.dump();
+        write_file_atomic(d_->dir/"saves"/"last-walk.json",ByteSpan(reinterpret_cast<const uint8_t*>(record.data()),record.size()));
+        return true;
+    } catch(const std::exception& e) { BM_WARN("survey: could not record last walk: %s",e.what()); return false; }
+}
+
+std::shared_ptr<Revision> WorldForgeRuntime::make_revision(bool resume) const {
     auto r = std::make_shared<Revision>();
     r->digest = d_->nature ? "worldforge-loweswater-nature" : "worldforge-" + d_->world_json.value("name", std::string("world"));
     r->version = 2;
     r->world = r->digest;
     const double h = d_->height_at_local(0, 0);
     r->spawns.push_back({"worldforge_spawn", DVec3{0, h + 1.0, 0}, d_->nature ? 32.f : 90.f});
+    if (resume && d_->trip) try {
+        auto path=d_->dir/"saves"/"last-walk.json";
+        if (fs::is_regular_file(path)) {
+            auto doc=json::parse(read_text(path,2048));
+            double x=doc.at("x"),z=doc.at("z"),yaw=doc.at("yaw");
+            if(doc.at("terrain")==d_->template_digest && std::hypot(x,z)<1e6 && std::abs(yaw)<1e6 &&
+               d_->nature->surveys->ready(x,z,260) && d_->trip->basin(x,z).depth<=.15) {
+                auto tile=forge::tile_at(d_->anchor.to_ecef({x,0,z}),forge::kSampleLevel);
+                auto corner=forge::tile_corner(tile,0,0,forge::kSampleLevel);
+                double y=d_->anchor.to_local(forge::lattice_ecef(corner,d_->height_at_local(x,z))).y;
+                r->spawns[0].position={x,y+1,z};
+                r->spawns[0].yaw_deg=float(yaw*180/forge::kPi);
+                BM_INFO("survey: resuming last walk %.2f %.2f",x,z);
+            }
+        }
+    } catch(const std::exception& e) { BM_WARN("survey: using original pin: %s",e.what()); }
     // A second, unreachable reference point lowers Game's kill plane (lowest spawn - 100 m) well below any
     // terrain in the M1b area, which spans several hundred metres of relief.
-    r->spawns.push_back({"worldforge_kill_plane_reference", DVec3{0, h - 2000.0, 0}, 0.f});
+    r->spawns.push_back({"worldforge_kill_plane_reference", DVec3{0, d_->trip ? -12000. : h - 2000.0, 0}, 0.f});
     return r;
 }
 
@@ -650,8 +712,37 @@ void WorldForgeRuntime::update(const DVec3& focus, const Camera& cam, double fra
     auto& d = *d_;
     const auto t0 = Clock::now();
     d.clock_s += frame_dt;
+    if (d.trip && d.earthRevision!=d.trip->terrainState().earth_revision) {
+        const auto& state=d.trip->terrainState();
+        auto previous=d.earth.exchange(std::make_shared<const forge::play::EarthMap>(state.earth));
+        d.earthRevision=state.earth_revision;
+        std::map<uint64_t,forge::Tile> dirty;
+        for (const auto& [key,col]:state.earth) {
+            if (previous && forge::play::earth_steps(*previous,key.first,key.second)==col.steps()) continue;
+            forge::DVec3 pt{key.first*.25,0,key.second*.25};
+            auto tile=forge::tile_at(d.anchor.to_ecef(pt),forge::kChunkLevel);
+            for (int i=-1;i<=1;++i) for (int j=-1;j<=1;++j) {
+                forge::Tile t;
+                if (forge::tile_neighbor(tile,i,j,t) && d.streamer->tile_distance(t,pt)<3.)
+                    dirty[forge::tile_key(t)]=t;
+            }
+        }
+        std::vector<forge::Tile> reach;
+        for (auto& [_,t]:dirty) reach.push_back(t);
+        if (!reach.empty()) {
+            d.streamer->invalidate(reach,d.journal->edits(),false);
+            Impl::PendingEdit pending{0,t0,{},false};
+            for (auto& [k,t]:dirty) if (d.streamer->wanted(k)) {
+                d.staged.erase(k);
+                pending.need[k]=d.streamer->version(k);
+            }
+            if (!pending.need.empty()) d.pending_edits.push_back(std::move(pending));
+        }
+    }
     if (!d.trip) d.brush_input(cam, frame_dt, mouse_captured, ui_wants_mouse);
-    d.streamer->update(F(focus), d.journal->edits());
+    if (d.vista) d.vista->update(focus);
+    if (d.trip) d.nature->surveys->predict(F(d.trip->surveyTarget(focus)),frame_dt);
+    d.streamer->update(F(focus), d.journal->edits(),d.trip?d.nature->surveys->lead():forge::DVec3{});
     for (auto key : d.streamer->take_unloads()) {
         d.staged.erase(key);
         d.release(key, true);
@@ -730,6 +821,7 @@ void WorldForgeRuntime::update(const DVec3& focus, const Camera& cam, double fra
 
 std::optional<double> WorldForgeRuntime::take_player_lift() { return std::exchange(d_->lift_y, std::nullopt); }
 
+float WorldForgeRuntime::far_view() const { return d_->vista && d_->vista->ready() ? Vista::kReach : 0.f; }
 bool WorldForgeRuntime::nature_active() const { return d_->nature != nullptr; }
 Expedition* WorldForgeRuntime::expedition() const { return d_->trip.get(); }
 bool WorldForgeRuntime::brush_active() const { return d_->brush_mode; }
@@ -742,7 +834,16 @@ void WorldForgeRuntime::render(Renderer& r, const Camera& cam) {
         di.mesh = t.mesh.get();
         di.materials = &d.materials;
         if (d.nature) di.extra[3] = -1.f;  // local landscape atmosphere
-        const DVec3 rel = t.offset - cam.position;
+        DVec3 rel = t.offset - cam.position;
+        if (d.trip) {
+            if (std::max(std::abs(t.offset.x),std::abs(t.offset.z))>1800) di.extra[2]=1;
+            if (auto depth=d.trip->blanket();depth>0) {
+                rel.y+=depth;
+                auto centre=d.trip->snowCentre();
+                di.extra[0]=float(centre.x); di.extra[1]=float(centre.z);
+                di.extra[2]+=2;
+            }
+        }
         const float rows[12] = {1, 0, 0, float(rel.x), 0, 1, 0, float(rel.y), 0, 0, 1, float(rel.z)};
         std::copy(rows, rows + 12, di.rows);
         di.center = Vec3(rel) + t.mesh->bounds.center();
@@ -752,6 +853,7 @@ void WorldForgeRuntime::render(Renderer& r, const Camera& cam) {
         r.submit(di);
         if (d.nature) d.nature->draw(t.nature, r, cam, t.offset);
     }
+    if (d.vista) d.vista->draw(r, cam, d.materials);
     if (d.nature) d.nature->lake(r, cam);
     if (d.brush_mode && d.have_hit) {  // brush outline, following the ground
         const std::uint32_t col = d.kind == forge::BrushKind::Raise ? 0xff40ff40u : d.kind == forge::BrushKind::Lower ? 0xff4040ffu
@@ -971,6 +1073,7 @@ void WorldForgeRuntime::shutdown() {
     d.materials.clear();
     d.material.reset();
     d.trip.reset();
+    d.vista.reset();
     d.nature.reset();
     d.journal.reset();
     if (d.journal_log) std::fclose(d.journal_log);

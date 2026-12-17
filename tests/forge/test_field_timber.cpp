@@ -240,22 +240,103 @@ FT_TEST(field_rope_bends_round_a_trunk_and_comes_free) {
     r.tied = true, r.at = 0, r.length = 10;
     DVec3 hand{.05, 1, -7};
     haul(w, {}, b, r, hand, 1, false);
-    CHECK(r.bends.size() == 1 && r.bends[0].trunk == 3);
+    CHECK(!r.line.pins.empty());
     const auto p = rope_path(r, hand, b);
     for (size_t i = 1; i < p.size(); ++i) {
         double u;
         CHECK(point_gap(flattened(w.trees[0].foot), flattened(p[i - 1]), flattened(p[i]), u) > .28);
     }
-    const double side = r.bends.empty() ? 1 : flattened(r.bends[0].p - w.trees[0].foot).x > 0 ? 1 : -1;
+    const double side = r.line.pins.empty() ? 1 : flattened(r.line.pins[0] - w.trees[0].foot).x > 0 ? 1 : -1;
     for (int i = 0; i < 120; ++i) {
         hand.x += side * .1;  // walk out on the side it passes
         haul(w, {}, b, r, hand, 1, false);
     }
-    CHECK(r.bends.empty());
-    r.bends.push_back({3, 1, {}});
+    CHECK(r.line.pins.empty());
+    Rope again;
+    again.tied = true, again.at = 0, again.length = 10;
+    b = pole(2, .1, 60, .05, 0);
+    hand = {.05, 1, -7};
+    haul(w, {}, b, again, hand, 1, false);
+    CHECK(!again.line.pins.empty());
     w.cut(3);
-    haul(w, {}, b, r, hand, 1, false);
-    CHECK(r.bends.empty());  // a felled tree lets go of the rope
+    for (int i = 0; i < 30; ++i) haul(w, {}, b, again, hand, 1, false);
+    CHECK(again.line.pins.empty());  // a felled tree lets go of the rope
+}
+
+namespace {
+// How deep any of it is inside a trunk of this girth standing at the origin.
+double inside(const RopeLine& line, double radius) {
+    double worst = 0, u;
+    const auto p = line.path();
+    for (size_t i = 1; i < p.size(); ++i)
+        worst = std::max(worst, radius - point_gap({}, flattened(p[i - 1]), flattened(p[i]), u));
+    return worst;
+}
+}  // namespace
+
+FT_TEST(field_a_rope_wound_round_a_trunk_stays_wound) {
+    for (double girth : {.05, .17, .6}) for (double way : {1., -1.}) {
+        TestWorld w;
+        w.tree(3, 0, 0, girth, 400);
+        RopeLine line;
+        const DVec3 knot{0, .8, girth + 2};
+        const double out = girth + 1.5;
+        auto hand = [&](double turn) { return DVec3{std::sin(turn) * out, 1.1, std::cos(turn) * out}; };
+        double worst = 0, longest = 0;
+        const double full = 3 * 2 * kPi;
+        for (double turn = 0; turn <= full; turn += .02) {
+            line.follow(w, hand(way * turn), knot);
+            worst = std::max(worst, inside(line, girth));
+            // Three and a half turns are longer than three. It never lets go of one on the way.
+            if (line.length() < longest - .05) { CHECK(line.length() >= longest - .05); break; }
+            longest = std::max(longest, line.length());
+        }
+        ft::measure(girth < .1 ? "field.rope.inside_post" : girth < .3 ? "field.rope.inside_trunk" : "field.rope.inside_oak", worst * 1000, "mm");
+        CHECK(worst < .008);
+        // Three turns, less what the first leaves and the last has not taken yet.
+        CHECK(line.length() > 2.4 * 2 * kPi * girth + 2 && line.length() < 3 * 2 * kPi * (girth + .04) + out + 2.5);
+        CHECK(line.turned() > 5 * kPi / 2);
+        const double still = line.length();
+        for (int i = 0; i < 600; ++i) line.follow(w, hand(way * full), knot);
+        CHECK(std::abs(line.length() - still) < .06);  // standing there changes nothing
+        // Pulled hard, it is still round it.
+        for (int i = 0; i < 60; ++i) line.follow(w, {0, 1.1, out + i * .03}, knot);
+        for (int i = 60; i > 0; --i) line.follow(w, {0, 1.1, out + i * .03}, knot);
+        CHECK(line.turned() > 4 * kPi / 2 && inside(line, girth) < .008);
+        for (double turn = full; turn >= 0; turn -= .02) line.follow(w, hand(way * turn), knot);  // and walked back off
+        for (int i = 0; i < 20; ++i) line.follow(w, hand(0), knot);
+        CHECK(line.pins.empty());
+    }
+}
+
+FT_TEST(field_a_wound_rope_runs_out_and_stops_the_hauler) {
+    TestWorld w;
+    w.tree(3, 0, 0, .25, 400);
+    LogBody b = pole(2, .1, 60, 0, 3);
+    Rope r;
+    r.tied = true, r.at = 0, r.length = 8;
+    DVec3 hand{0, 1, 4.5};
+    double turn = 0;
+    const double before = length(b.a - DVec3{});
+    // Walk round and round the tree. `pace` is what the game lets the hauler do away from the first bend.
+    for (int i = 0; i < 60 * 60; ++i) {
+        const auto t = haul(w, {}, b, r, hand, 1, false);
+        const auto path = rope_path(r, hand, b);
+        DVec3 step{std::cos(turn) * .025, 0, -std::sin(turn) * .025};
+        const DVec3 line = normalize(flattened(path[1] - path[0]));
+        if (const double away = -dot(step, line); away > 0) step = step + line * (away * (1 - t.pace));
+        step = step + line * std::min(.02, r.over_m * .2);
+        if (flat_length(hand + step) > .55) hand = hand + step;  // the tree is solid to the hauler too
+        turn = std::atan2(hand.x, hand.z);
+    }
+    double run = 0;
+    const auto path = rope_path(r, hand, b);
+    for (size_t i = 1; i < path.size(); ++i) run += length(path[i] - path[i - 1]);
+    ft::measure("field.rope.run_out", run, "m");
+    CHECK(run < r.length + .45);           // it never pays out more than there is
+    CHECK(r.line.turned() > 2 * kPi);      // and it is still wound
+    CHECK(inside(r.line, .25) < .008);
+    CHECK(length(b.a - DVec3{}) < before + .2);
 }
 
 // ---- framing ----
@@ -282,6 +363,24 @@ struct Frame {
     }
 };
 }  // namespace
+
+FT_TEST(field_frame_first_post_supports_whole_and_split_logs) {
+    Frame f;
+    f.w.height = [](double x, double z) { return 178.125 + .13*x - .15*z; };
+    for (auto shape : {Shape::Round,Shape::HalfRound,Shape::QuarterRound,Shape::Sawn}) {
+        for (int mm : {200,500,2400,4500,4501,6000,8592,12000}) {
+            Timber t = sawn(mm,140,100);
+            t.shape = shape;
+            const auto p = propose(f.w,f.r,{},t,{2,0,1},{0,1,0});
+            CHECK_MSG(p.fits && !p.cord, mm << " " << p.why);
+            CHECK(p.b.y-p.a.y == mm && p.a.x == p.b.x && p.a.z == p.b.z);
+            const double ground = f.w.ground(2,1);
+            CHECK(metres(p.a).y < ground && metres(p.b).y > ground);
+            const auto s = analyse(f.w,f.r,{{1,t,p.a,p.b,0}});
+            CHECK(s[0].stands && s[0].held_by.front().on == Holds::Planted);
+        }
+    }
+}
 
 FT_TEST(field_frame_stands_on_posts_and_refuses_orphans) {
     Frame f;
@@ -310,6 +409,34 @@ FT_TEST(field_frame_joints_use_the_distance_between_segments) {
     for (const Contact& c : joist.joints) CHECK(c.on == Holds::Member && c.v > .3 && c.v < .7);
     const auto falls = would_fall(f.w, f.r, f.m, 1);
     CHECK((falls == std::vector<uint32_t>{5, 7}));  // the beam, and the joist on it
+}
+
+FT_TEST(field_frame_middle_post_carries_load_and_shortens_span) {
+    Frame f;
+    for (double x : {0.,2.,4.}) CHECK(f.put(2400,{x,0,0},{0,1,0}).fits);
+    const auto beam=sawn(4000,100,60,4);
+    auto preview=propose(f.w,f.r,f.m,beam,{0,2.1,0},{1,0,0},false);
+    CHECK_MSG(preview.fits,preview.why);
+    f.m.push_back({4,beam,spot({0,2.1,0}),spot({4,2.1,0}),6});
+    const auto all=analyse(f.w,f.r,f.m);
+    const auto ends=analyse(f.w,f.r,f.m,{{4,{1,3}}});
+    CHECK(all[3].stands && all[3].held_by.size()==3);
+    CHECK(all[3].strain<1 && ends[3].strain>1);
+    const double post=ends[1].load_kg,weight=all[3].load_kg;
+    CHECK(std::abs(all[1].load_kg-post-weight*.5)<1e-6);
+    CHECK(std::abs(all[0].load_kg-post-weight*.25)<1e-6);
+    CHECK(std::abs(all[0].load_kg+all[1].load_kg+all[2].load_kg-3*post-weight)<1e-6);
+    std::swap(f.m.back().a,f.m.back().b);
+    const auto reversed=analyse(f.w,f.r,f.m);
+    for (int i=0;i<3;++i) CHECK(std::abs(all[i].load_kg-reversed[i].load_kg)<1e-6);
+    // An upper crosspiece is carried only by the two posts flanking it.
+    f.m.push_back({5,sawn(1200,100,100,5),spot({1,2.2,-.6}),spot({1,2.2,.6}),2});
+    const auto upper=analyse(f.w,f.r,f.m,{{5,{4}}});
+    CHECK(upper[4].stands && upper[4].load_kg>0);
+    for (int i=0;i<3;++i) {
+        const double expected=i==2?0.:upper[4].load_kg*.5;
+        CHECK(std::abs(upper[i].load_kg-all[i].load_kg-expected)<1e-6);
+    }
 }
 
 FT_TEST(field_frame_cannot_hold_itself_up_in_a_ring) {

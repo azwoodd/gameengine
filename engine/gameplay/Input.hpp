@@ -12,7 +12,9 @@ namespace bm {
 struct InputState {
     float move_x = 0, move_y = 0;  // strafe right, forward (-1..1)
     float look_x = 0, look_y = 0;  // radians this frame (mouse) or rate * dt (stick)
-    bool sprint = false, jump = false, crouch = false;
+    bool mounted = false, noclip = false;
+    bool sprint = false, jump = false, crouch = false, prone = false;  // sprint: the run key, a jog
+    bool dash = false;              // with sprint: flat out (the run key pressed twice and held; gamepad left stick)
     bool interact_pressed = false;  // enter/exit vehicle, open door (edge)
     float throttle = 0, brake = 0, steer = 0;
     bool handbrake = false;
@@ -48,6 +50,8 @@ private:
     void* window_ = nullptr;
     void* pad_ = nullptr;  // SDL_Gamepad*
     bool pad_south_prev_ = false, pad_west_prev_ = false;
+    bool shift_prev_ = false, dash_ = false, pad_dash_ = false, pad_l3_prev_ = false;
+    float since_shift_ = 1e9f;      // seconds since the run key was last let go
 };
 
 // Scripted input for repeatable route replays (tests/benchmarks).

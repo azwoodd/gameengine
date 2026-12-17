@@ -260,7 +260,17 @@ FT_TEST(field_building_takes_real_pieces_and_falls_without_its_supports) {
             CHECK_MSG(up.phase == Phase::Done, said(up));
         }
         c.walk_to(at + DVec3{1, 0, 0}, .2);
-        return c.at(Do::Place, at, dir, id);
+        Order o{Do::Place};
+        o.at=at; o.dir=dir; o.target=id;
+        if (dir.y==1) o.force=true;
+        if (id==beam.made && c.field->state().members.contains(posts.made+1) &&
+            c.field->state().members.contains(posts.made)) {
+            o.posts[0]=posts.made;
+            o.posts[1]=posts.made;
+            CHECK(c.field->preview(o).deny==Deny::NoFit);
+            o.posts[1]=posts.made+1;
+        }
+        return c.act(o);
     };
     DONE(build(posts.made, site, {0, 1, 0}));
     const Placement ghost = c.field->preview_place(beam.made, site + DVec3{0, 2.1, 0}, {0, 0, -1});
@@ -272,6 +282,11 @@ FT_TEST(field_building_takes_real_pieces_and_falls_without_its_supports) {
     DONE(build(beam.made, site + DVec3{0, 2.1, .05}, {0, 0, -1}));
     CHECK(c.field->state().members.size() == 3 && c.have(item::Cord) == 36 && c.wood_balances());
     c.walk_to(site + DVec3{1, 0, 0}, .2);
+    c.wait(3700);
+    CHECK(c.field->state().unsecured.contains(posts.made));
+    c.field->nudge_frame(site+DVec3{0,1,0},.42);
+    c.tick();
+    CHECK(c.field->state().members.size()==3);
     DENIED(c.act(Do::Remove, posts.made), Deny::HoldsOthers);
     Order force;
     force.what = Do::Remove, force.target = posts.made, force.force = true;

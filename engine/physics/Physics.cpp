@@ -333,6 +333,33 @@ bool PhysicsWorld::overlaps_capsule(const DVec3& center, float half_height, floa
     return collector.HadHit();
 }
 
+bool PhysicsWorld::push_out(const DVec3& a, const DVec3& b, float radius, Vec3& out, std::uint64_t skip) const {
+    const Vec3 line(b - a);
+    const float size = length(line);
+    const DVec3 mid = (a + b) * 0.5;
+    JPH::CapsuleShape capsule(std::max(0.001f, size * 0.5f), radius);
+    capsule.SetEmbedded();
+    const JPH::Quat turn = size > 1e-5f ? JPH::Quat::sFromTo(JPH::Vec3::sAxisY(), JPH::Vec3(line.x, line.y, line.z) / size) : JPH::Quat::sIdentity();
+    class Skip final : public JPH::BodyFilter {
+    public:
+        explicit Skip(std::uint64_t tag) : tag_(tag) {}
+        bool ShouldCollideLocked(const JPH::Body& b) const override { return !tag_ || (b.GetUserData() >> 48) != (tag_ >> 48); }
+    private:
+        std::uint64_t tag_;
+    };
+    JPH::CollideShapeSettings settings;
+    settings.mBackFaceMode = JPH::EBackFaceMode::IgnoreBackFaces;
+    JPH::ClosestHitCollisionCollector<JPH::CollideShapeCollector> collector;  // the deepest, by its early-out fraction
+    StaticOnlyLayer filter(true);
+    Skip bodies(skip);
+    d_->system->GetNarrowPhaseQuery().CollideShape(&capsule, JPH::Vec3::sReplicate(1), JPH::RMat44::sRotationTranslation(turn, to_j(mid)), settings,
+                                                   to_j(mid), collector, {}, filter, bodies);
+    if (!collector.HadHit() || collector.mHit.mPenetrationDepth <= 0) return false;
+    const JPH::Vec3 way = -collector.mHit.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisY()) * collector.mHit.mPenetrationDepth;
+    out = {way.GetX(), way.GetY(), way.GetZ()};
+    return true;
+}
+
 void PhysicsWorld::debug_draw(const DVec3& center, float radius, const LineSink& sink) const {
     JPH::BodyIDVector ids;
     d_->system->GetBodies(ids);

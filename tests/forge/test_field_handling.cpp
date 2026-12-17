@@ -189,6 +189,18 @@ FT_TEST(field_heavy_section_is_carried_slowly_and_heavier_one_dragged_by_its_end
     const uint32_t rest = big.made + 1;
     c.walk_to(metres(c.wood(rest).a) + DVec3{0, 0, .8}, .1);
     DENIED(c.act(Do::Drag, rest), Deny::TooHeavy);
+    Order heave{Do::Drag};
+    heave.target=rest;
+    heave.force=true;
+    DONE(c.act(heave));
+    c.wait(90);
+    CHECK(c.field->view().rope.hand && c.field->view().pace>0 && !c.field->view().run);
+    bool lifted=false;
+    for (const auto& [id,body]:c.field->moving()) if(id==rest) lifted=body.a.y>body.ra+.15;
+    CHECK(lifted);
+    DONE(c.act(Do::Untie));
+    c.wait(180);
+    CHECK(c.wood_balances());
     // Leaving while an end is held up lays it down first. Nothing is saved hanging in the air.
     c.walk_to(metres(c.wood(big.made).a) + DVec3{.6, 0, 0}, .1);
     DONE(c.act(Do::Drag, big.made));

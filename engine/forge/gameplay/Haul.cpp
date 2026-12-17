@@ -48,44 +48,6 @@ void push(DVec3& a, DVec3& b, double u, const DVec3& fix) {
     b = b + fix * (wb / s);
 }
 
-DVec3 bend_point(const Trunk& t, const DVec3& from, const DVec3& to, double side, double y) {
-    const DVec3 d = normalize(flattened(to - from));
-    return {t.foot.x + d.z * side * (t.radius + .02), y, t.foot.z - d.x * side * (t.radius + .02)};
-}
-
-// Adds a bend where the rope now runs through a trunk, and drops one that has straightened out.
-void route(const FieldWorld& w, Rope& rope, const DVec3& hand, const DVec3& knot) {
-    const std::vector<Trunk> near = w.trunks((hand.x + knot.x) / 2, (hand.z + knot.z) / 2, rope.length + 2);
-    std::erase_if(rope.bends, [&](const Rope::Bend& b) {  // the tree is gone
-        return std::none_of(near.begin(), near.end(), [&](const Trunk& t) { return t.key == b.trunk; });
-    });
-    auto at = [&](size_t i) { return i == 0 ? hand : i > rope.bends.size() ? knot : rope.bends[i - 1].p; };
-    for (size_t i = 0; i < rope.bends.size();) {
-        Rope::Bend& b = rope.bends[i];
-        const DVec3 p = at(i), q = at(i + 2);
-        for (const Trunk& t : near)
-            if (t.key == b.trunk) b.p = bend_point(t, p, q, b.side, (p.y + q.y) / 2);
-        const DVec3 in = flattened(b.p - p), out = flattened(q - b.p);
-        const double away = (in.z * out.x - in.x * out.z) * b.side;  // bends away from the trunk: it has come off
-        if (away > 0) rope.bends.erase(rope.bends.begin() + (std::ptrdiff_t)i);
-        else ++i;
-    }
-    for (size_t i = 0; i <= rope.bends.size() && rope.bends.size() < 8; ++i) {
-        const DVec3 p = at(i), q = at(i + 1);
-        for (const Trunk& t : near) {
-            if ((i > 0 && rope.bends[i - 1].trunk == t.key) || (i < rope.bends.size() && rope.bends[i].trunk == t.key)) continue;
-            double u;
-            const double gap = point_gap(flattened(t.foot), flattened(p), flattened(q), u);
-            if (gap >= t.radius || u <= .02 || u >= .98) continue;
-            const DVec3 d = q - p, c = t.foot - p;
-            // The trunk centre lies to one side of the rope, so the rope passes round the other.
-            const double side = d.z * c.x - d.x * c.z > 0 ? -1 : 1;
-            rope.bends.insert(rope.bends.begin() + (std::ptrdiff_t)i, {t.key, side, bend_point(t, p, q, side, (p.y + q.y) / 2)});
-            break;
-        }
-    }
-}
-
 // Test finite timber footprints, not capsules. Freshly crosscut ends separated
 // only by the kerf must not push apart. Width and thickness differ on planks.
 struct Overlap {
@@ -127,6 +89,11 @@ Overlap contact(const LogBody& x, const LogBody& y) {
     };
     if (!overlaps(e,true) || !overlaps(f,true) || !sides(e,across,length(b-a),xa-xb) ||
         !sides(f,other,length(d-c),ya-yb)) return {};
+    // A short round can be wider than it is long. If both ends overlap
+    // deeply along the axis the least horizontal penetration is still an
+    // end normal, but the bearing surface is the curved side of the round.
+    // Reserve flat-end response for a genuine shallow end overlap.
+    if (hit.end_face && hit.side>.25*std::min(length(b-a),length(d-c))) hit.end_face=false;
     const double dy=lerp3(x.a,x.b,hit.u).y-lerp3(y.a,y.b,v).y;
     const double thick=x.radius(hit.u)+y.radius(v);
     hit.v=v;
@@ -217,7 +184,7 @@ double timber_lift(const LogBody& piece, const LogBody& support) {
 
 std::vector<DVec3> rope_path(const Rope& r, const DVec3& hand, const LogBody& log) {
     std::vector<DVec3> p{hand};
-    for (const Rope::Bend& b : r.bends) p.push_back(b.p);
+    p.insert(p.end(), r.line.pins.begin(), r.line.pins.end());
     p.push_back(lerp3(log.a, log.b, r.at));
     return p;
 }
@@ -281,7 +248,7 @@ HaulTick haul_load(const FieldWorld& w, const HaulRules& r, std::vector<HaulPart
         p.a = xa, p.b = xb, q.a = ya, q.b = yb;
         return meeting(p, q, t.place);
     };
-    rope.tension_n = rope.slack_m = 0;
+    rope.tension_n = rope.slack_m = rope.over_m = 0;
     for (Knot& k : knots) k.tension_n = 0;
     for (int sub = 0; sub < kSub; ++sub) {
         // The ends carry half the mass each. Gravity first, then the rope.
@@ -301,7 +268,7 @@ HaulTick haul_load(const FieldWorld& w, const HaulRules& r, std::vector<HaulPart
             log.vb = log.vb + f * (2 * u / log.mass_kg * dt);
         } else if (rope.tied) {
             const DVec3 knot = lerp3(log.a, log.b, rope.at);
-            route(w, rope, hand, knot);
+            if (!sub) rope.line.follow(w, hand, knot);
             const std::vector<DVec3> path = rope_path(rope, hand, log);
             double run = 0, turned = 0;
             for (size_t i = 1; i < path.size(); ++i) {
@@ -311,6 +278,7 @@ HaulTick haul_load(const FieldWorld& w, const HaulRules& r, std::vector<HaulPart
             }
             const double stretch = run - rope.length;
             rope.slack_m = std::max(0.0, -stretch);
+            rope.over_m = std::max(0.0, stretch - r.rope_stretch_m);
             if (stretch > 0) {
                 const double held = strong * std::min(1.0, stretch / r.rope_stretch_m);  // in the hand
                 const DVec3 pull = normalize(path[path.size() - 2] - knot) * (held * std::exp(-r.trunk_friction * turned) / log.mass_kg * dt);
@@ -484,8 +452,20 @@ HaulTick haul_load(const FieldWorld& w, const HaulRules& r, std::vector<HaulPart
         }
         for (Work& k : all) {
             k.keep_length();  // last, or the log would grow a little on every tick
-            k.log->va = (k.a - k.a0) * (1 / dt);
-            k.log->vb = (k.b - k.b0) * (1 / dt);
+            auto va = (k.a - k.a0) * (1 / dt);
+            auto vb = (k.b - k.b0) * (1 / dt);
+            // A millimetre of overlap is a positional error, not an impulse.
+            // For an unpowered piece against static supports, project the incoming
+            // endpoint velocities (including gravity) onto the permitted motion.
+            // This preserves rolling down a slope without launching short rounds.
+            if (!rope.tied && knots.empty() && !k.neighbours->empty()) {
+                const double square=dot(va,va)+dot(vb,vb);
+                const double scale=square>1e-12 ? std::clamp((dot(va,k.log->va)+dot(vb,k.log->vb))/square,0.,1.) : 0.;
+                va=va*scale;
+                vb=vb*scale;
+            }
+            k.log->va=va;
+            k.log->vb=vb;
             for (DVec3* v : {&k.log->va, &k.log->vb})
                 if (const double s = forge::length(*v); s > r.max_speed) *v = *v * (r.max_speed / s);
             k.log->a = k.a;

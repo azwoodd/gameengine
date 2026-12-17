@@ -1,3 +1,4 @@
+#include "app/SeaState.hpp"
 #include "app/WorldForgeNature.hpp"
 #include "forge/terrain/TileMesh.hpp"
 
@@ -70,6 +71,10 @@ struct Geometry {
     }
 };
 
+constexpr float FootFlare=1.4f;  // a standing trunk widens below ground
+Vec3 firstFork(unsigned species,Random& rand) {
+    return radial(rand.angle())*.32f + Up*(species==Birch || species==Sapling ? 4.7f : 2.9f);
+}
 MeshData tree(unsigned species,bool cut=false) {
     Geometry g;
     const bool slender = species == Birch || species == Sapling;
@@ -79,10 +84,10 @@ MeshData tree(unsigned species,bool cut=false) {
     for (int lod = 0; lod < 3; ++lod) {
         g.lod(float(lod));
         Random rand{9937 + species*177ull};
-        const Vec3 fork = radial(rand.angle())*.32f + Up*(slender ? 4.7f : 2.9f);
+        const Vec3 fork = firstFork(species,rand);
         const Vec3 tip = Up*(height-.6f) + radial(rand.angle())*.82f;
         float r = bark.radius;
-        g.branch(cut?Vec3{}:-Up*.58f, fork, cut?r:r*1.4f, r*.8f, lod ? 5 : 10,&bark);
+        g.branch(cut?Vec3{}:-Up*.58f, fork, cut?r:r*FootFlare, r*.8f, lod ? 5 : 10,&bark);
         if (!lod && !cut)
             for (int j = 0; j < 6; ++j) {
                 Vec3 out = radial(float(j)*1.0472f+.29f*species);
@@ -216,6 +221,27 @@ void require(bool valid) {
 
 }  // namespace
 
+Vec3 trunkFace(const forge::eco::TreeSite& site,float height,float azimuth) {
+    // The physics trunk is cylindrical. Match a horizontal slice through the
+    // tapered, leaning decagon used by the renderer for the visible contact.
+    const unsigned species=unsigned(site.species)-1;
+    Random rand{9937 + species*177ull};
+    const auto bark=stemScale(species==Birch);
+    const float scale=site.dims.height_mm*.001f/bark.height;
+    const float xz=scale*std::clamp(site.dims.base_diameter_mm*.0005f/(scale*bark.radius),.48f,1.12f);
+    const float yaw=float(site.key()%6283)*.001f;
+    const Vec3 base=-Up*.58f, fork=firstFork(species,rand), dir=normalize(fork-base);
+    const Vec3 u=normalize(cross(dir,Vec3{0,0,1})),v=cross(dir,u);
+    const float index=(yaw-azimuth)*(5/kPi);
+    auto edge=[&](float i) {
+        auto n=(u*std::cos(i*kPi/5)+v*std::sin(i*kPi/5))*bark.radius;
+        const auto a=base+n*FootFlare,b=fork+n*.8f;
+        auto p=lerp(a,b,(height/scale-a.y)/(b.y-a.y));
+        return radial(yaw)*(xz*p.x)+cross(radial(yaw),Up)*(xz*p.z)+Up*height;
+    };
+    return lerp(edge(std::floor(index)),edge(std::floor(index)+1),index-std::floor(index));
+}
+
 WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, const std::string& pin,
                                    const std::string& pack, double lat, double lon, const forge::HeightSource* grid) {
     auto base = fs::canonical(world)/"nature";
@@ -237,6 +263,39 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
         return bytes;
     };
     habitat_ = load("habitat.rgba",Side*Side*4);
+    if (grid && manifest.at("sha256").contains("coast.i16")) {
+        auto bytes=load("coast.i16",513*513*2);
+        coast_.resize(513*513);
+        std::memcpy(coast_.data(),bytes.data(),bytes.size());
+    }
+    // Pick the finest common lattice that fits, even on a headless visit.
+    // Count the exact output of the two clipped triangles per cell.
+    lakeStep_=1;
+    if (grid) {
+        auto fits=[&](int step) {
+            size_t count=0;
+            const int dx=4*step,dz=Side*dx;
+            constexpr int verts[]={0,3,4,3};
+            for (int z=0;z<Side-1;z+=step) for (int x=0;x<Side-1;x+=step) {
+                int i=(z*Side+x)*4+3;
+                int shared=(habitat_[i]>=91)+(habitat_[i+dx+dz]>=91);
+                count+=verts[shared+(habitat_[i+dx]>=91)]+verts[shared+(habitat_[i+dz]>=91)];
+                if (count>=530000) return false;
+            }
+            return true;
+        };
+        while (lakeStep_<4 && !fits(lakeStep_)) lakeStep_*=2;
+    }
+    if (grid) {
+        auto bytes=read_file(world/"ground.i32",513*513*4);
+        require(bytes.size()==513*513*4 && to_hex(sha256(bytes))==pack);
+        elevations_.resize(513*513);
+        std::memcpy(elevations_.data(),bytes.data(),bytes.size());
+        shelf.build(lat,lon,coast_,elevations_,[&](double x,double z){
+            const auto b=basin(x,z);
+            return b.surface-b.depth;
+        });
+    }
     std::array<std::shared_ptr<GpuTexture>,12> maps;
     std::array<std::shared_ptr<GpuTexture>,3> plant;
     for (int i = 0; i < 15; ++i) {
@@ -288,6 +347,11 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
     add(tree(Sapling),{bark,material({.71f,.98f,.83f},leaf)});
     for (unsigned i=0;i<Boulder;++i)
         models_[i].cut=renderer->create_mesh(tree(i,true),"Fallen crown and stem");
+    {   // After a fire: the same bark charred near black, the crown's leaves scorched brown.
+        const auto char_bark=material({.075f,.062f,.055f},plant[1],false);
+        const auto scorched=material({.22f,.12f,.055f},leaf);
+        for (unsigned i=0;i<Boulder;++i) charredSlots_.push_back({char_bark,scorched});
+    }
     add(groundcover(Boulder),{material({.88f,.92f,.89f},maps[6])});
     add(groundcover(Grass),{stem});
     add(groundcover(Gold),{material({.31f,.34f,.072f})});
@@ -295,13 +359,43 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
     add(groundcover(Fern),{material({.09f,.21f,.029f})});
     add(groundcover(Reeds),{material({.28f,.32f,.065f})});
 
-    Bytes elevation;
-    if (grid) {
-        elevation = read_file(world/"ground.i32",513*513*4);
-        require(elevation.size() == 513*513*4 && to_hex(sha256(elevation)) == pack);
-    }
     Geometry lake;
     lake.lod(0);
+    if (shelf.available()) {
+        // Shared marine posts. Expand beyond the mean contour so high tide
+        // can flood the beach. The shader clips to bed and connected spill level.
+        Geometry sea;
+        sea.lod(0);
+        std::vector<uint32_t> index(Side*Side,UINT32_MAX);
+        auto post=[&](int k) {
+            if (index[k]!=UINT32_MAX) return index[k];
+            const float x=float((k%Side-512)*4),z=float((k/Side-512)*4);
+            const auto c=shelf.sample(x,z,coastDistance(x,z));
+            const auto id=sea.vertex({x,c.mean,z},Up,c.bed,c.sill);
+            const auto grad=Vec3{float(coastDistance(x+4,z)-coastDistance(x-4,z)),0,
+                                 float(coastDistance(x,z+4)-coastDistance(x,z-4))};
+            if (length(grad)>.01f) {
+                const auto dir=normalize(grad);
+                sea.mesh.vertices[id].tx=dir.x;
+                sea.mesh.vertices[id].tz=dir.z;
+            }
+            sea.mesh.vertices[id].tw=c.distance;
+            return index[k]=id;
+        };
+        for (int j=0;j<512;++j) for (int i=0;i<512;++i) {
+            const int k=j*513+i;
+            if (std::min({coast_[k],coast_[k+1],coast_[k+513],coast_[k+514]})<-800) continue;
+            for (int dz:{0,1}) for (int dx:{0,1}) {
+                const int m=(2*j+dz)*Side+2*i+dx;
+                const auto a=post(m),b=post(m+Side),c=post(m+Side+1),d=post(m+1);
+                sea.mesh.indices.insert(sea.mesh.indices.end(),{a,b,c,a,c,d});
+            }
+        }
+        if (!sea.mesh.indices.empty()) {
+            sea.slot(0);
+            sea_=renderer->create_mesh(sea.mesh,"Connected coastal shelf");
+        }
+    }
     // Clip the shoreline triangles to a continuous contour of the lake mask.
     // The underlying pack has no bathymetry. A small bias separates coplanar
     // surfaces. Follow curvature instead of putting the distant bank in mid-air.
@@ -317,57 +411,49 @@ WorldForgeNature::WorldForgeNature(Renderer* renderer, const fs::path& world, co
         auto first = std::uint32_t(lake.mesh.vertices.size());
         for (int i = 0; i < n; ++i) {
             auto p = dst[i];
-            // Preserve the interpolated shoreline weight before replacing Y with lake height.
-            float inland=std::clamp(p.y/164.f,0.f,1.f);
-            p.y = -(p.x*p.x + p.z*p.z)/12742000.f;
-            if (grid) {
-                double fx = 256+p.x/8., fz = 256+p.z/8.;
-                int x = std::min(511,int(fx)), z = std::min(511,int(fz));
-                auto h = [&](int k) {
-                    std::int32_t mm;
-                    std::memcpy(&mm, elevation.data()+4*k,4);
-                    return float(mm)*.001f;
-                };
-                int k = x+513*z;
-                float u = float(fx-x), v = float(fz-z);
-                p.y += (1-v)*((1-u)*h(k)+u*h(k+1))+v*((1-u)*h(k+513)+u*h(k+514))+.14f-174.448f;
-            }
+            const auto water=basin(p.x,p.z);
+            const float inland=float(std::min(water.depth/3.5,1.));
+            p.y=float(water.surface-174.448);
             lake.vertex(p,Up,inland,0);
         }
         lake.mesh.indices.insert(lake.mesh.indices.end(), {first,first+1,first+2});
         if (n == 4) lake.mesh.indices.insert(lake.mesh.indices.end(), {first,first+2,first+3});
     };
-    int step = grid ? 4 : 1;
+    const int step=lakeStep_;
     for (int z = 0; z < Side-1; z+=step)
         for (int x = 0; x < Side-1; x+=step) {
             int i = (z*Side+x)*4+3;
             int dx = 4*step, dz = Side*dx;
             if (habitat_[i]+habitat_[i+dx]+habitat_[i+dz]+habitat_[i+dz+dx] < 91) continue;
             float u = float(4*x)-Span*.5f, v = float(4*z)-Span*.5f;
-            Vec3 a{u,habitat_[i]-91.f,v}, b{u,habitat_[i+dz]-91.f,v+dx};
-            Vec3 c{u+dx,habitat_[i+dz+dx]-91.f,v+dx}, d{u+dx,habitat_[i+dx]-91.f,v};
+            if (sea_ && coastDistance(u+dx*.5,v+dx*.5)>-12.) continue;
+            Vec3 a{u,shoreSample(i),v}, b{u,shoreSample(i+dz),v+dx};
+            Vec3 c{u+dx,shoreSample(i+dz+dx),v+dx}, d{u+dx,shoreSample(i+dx),v};
             waterTriangle(a,b,c);
             waterTriangle(a,c,d);
             require(lake.mesh.vertices.size() < (grid ? 530000u : 500000u));
         }
+    const float color[4] = {.018f,.081f,.101f,.94f};
+    water_ = renderer->create_water_material(color);
     if (grid && lake.mesh.indices.empty()) return;
     require(!lake.mesh.indices.empty());
     lake.slot(0);
     lake_ = renderer->create_mesh(lake.mesh,"Loweswater surface");
-    const float color[4] = {.018f,.081f,.101f,.94f};
-    water_ = renderer->create_water_material(color);
 }
 
 
 const std::uint8_t* WorldForgeNature::field(double x, double z) const {
+    if (surveys && std::max(std::abs(x),std::abs(z))>2048)
+        if (auto h=surveys->habitat(x,z)) return h;
     int i = std::clamp(int(std::round(x/4))+512,0,1024), j = std::clamp(int(std::round(z/4))+512,0,1024);
     return &habitat_[4*(i+Side*j)];
 }
 
-void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& field, const forge::play::FieldWorld& world, DVec3 centre) {
+void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& field, const forge::play::FieldWorld& world, DVec3 centre,
+                                   const std::unordered_map<int,float>& streamDistance) {
     namespace play = forge::play;
     constexpr int side = int(Renderer::kGroundMap);
-    if (field.ground.empty() && field.planted.empty() && field.fires.empty() && field.logs.empty() && ground_.empty()) return;
+    if (!tracks.size() && field.ground.empty() && field.planted.empty() && field.fires.empty() && field.logs.empty() && field.camps.empty() && ground_.empty() && streamDistance.empty()) return;
     ground_.assign(std::size_t(4)*side*side,0);
     const auto mid = play::ground_at(centre.x,centre.z);
     auto texel = [&](const play::GroundAt& c) -> std::uint8_t* {
@@ -381,6 +467,18 @@ void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& f
             p[3]=std::uint8_t(play::surface_at(world.habitat(q.x,q.z)));
         }
     }
+    tracks.paint(gardenTime,texel);
+    // Grass patches span several metres. Mask individual blade roots using
+    // the same half-metre lattice as the water, without saving weed edits.
+    for (auto [key,d]:streamDistance) if (d<.38f) {
+        int x=(key%8192-4096)*2,z=(key/8192-4096)*2;
+        if (std::abs(x-mid.x)>side/2+1 || std::abs(z-mid.z)>side/2+1) continue;
+        for (int i:{x-1,x}) for (int j:{z-1,z})
+            if (auto* p=texel({i,j})) {
+                p[2]=255;
+                p[3]=uint8_t(207*std::clamp((.38f-d)*1.6f,0.f,1.f));
+            }
+    }
     auto ring = [&](const forge::DVec3& foot, double radius, bool soil) {
         const auto c = play::ground_at(foot.x,foot.z);
         for (int z = -5; z <= 5; ++z) for (int x = -5; x <= 5; ++x) {
@@ -393,7 +491,26 @@ void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& f
             p[2] = std::max(p[2],v);
         }
     };
+    // Show the actual worked footprint, including the spoil heap.
+    for (const auto& [key,col]:field.earth) {
+        const forge::DVec3 p{key.first*.25,0,key.second*.25};
+        if (std::max(std::abs(p.x-centre.x),std::abs(p.z-centre.z))>side*.125+1.) continue;
+        ring(p,.48,true);
+    }
     for (const auto& tree : field.planted) ring(metres(tree.at),.56,true);
+    // The log brush covers just 1.25 m each way. Cover the entire rotated
+    // footprint, including an apron for leaves overhanging from outside.
+    for (const auto& [_,site]:field.camps) {
+        auto at=metres(site.plan.at);
+        auto c=play::ground_at(at.x,at.z);
+        if (std::abs(c.x-mid.x)>side/2+13 || std::abs(c.z-mid.z)>side/2+13) continue;
+        const int apron=site.plan.kind==play::CampKind::Cabin?21:13;
+        for (int z=-apron;z<=apron;++z) for (int x=-13;x<=13;++x) {
+            play::GroundAt cell{c.x+x,c.z+z};
+            auto* p=texel(cell);
+            if (p && play::in_camp(site.plan,metres(play::ground_centre(cell,0)),.47)) p[2]=255;
+        }
+    }
     for (const auto& [_,fire] : field.fires) ring(metres(fire.at),1.05,false);
     // Temporary suppression only. No weed or terrain change is written to
     // the camp and lifting a log exposes the original surface again.
@@ -414,6 +531,11 @@ void WorldForgeNature::show_ground(Renderer& r, const forge::play::FieldState& f
 
 void WorldForgeNature::scatter(NatureTile& tile, MeshData& ground, DVec3 offset, std::uint64_t key) const {
     for (auto& v : ground.vertices) {
+        if(surveys && std::max(std::abs(offset.x),std::abs(offset.z))>1800) {
+            const auto* h=field(offset.x+v.px,offset.z+v.pz);
+            v.u=h[0]/255.f;v.v=h[1]/255.f;v.tw=1+h[2]/255.f;
+            continue;
+        }
         v.u = .5f+float(offset.x+v.px)/Span;
         v.v = .5f+float(offset.z+v.pz)/Span;
     }
@@ -433,11 +555,20 @@ void WorldForgeNature::scatter(NatureTile& tile, MeshData& ground, DVec3 offset,
             Vec3 p = a*(1-std::max(s,t))+c*std::min(s,t)+(s>t ? b*(s-t) : d*(t-s));
             Vec3 normal = normalize(cross(b-d,c-a));
             float x = float(offset.x+p.x), z = float(offset.z+p.z);
-            if (std::max(std::abs(x),std::abs(z)) > Span*.5f || normal.y < .48f) continue;
-            auto sample = &habitat_[4*(int(std::round((x+2048.f)/4))+Side*int(std::round((z+2048.f)/4)))];
+            if ((!surveys && std::max(std::abs(x),std::abs(z)) > Span*.5f) || normal.y < .48f) continue;
+            auto sample = field(x,z);
             const float wood = sample[0]/255.f, rock = sample[1]/255.f, beach = sample[2]/255.f;
-            if (sample[3] > 90) continue;
+            if (sample[3] > 90 || (shelf.available() && coastDistance(x,z)>-18.)) continue;
             float size = .69f+.58f*rand(), angle = rand.angle();
+            if(polar) {
+                // Ice sheets are almost bare. Concentrate outcrops on exposed breaks in slope.
+                float exposed=std::clamp((.98f-normal.y)*9.f,0.f,1.f);
+                if (rand()<.00045f+.046f*exposed)
+                    tile.plants.push_back({p,normal,(.7f+1.16f*exposed)*size,angle,Boulder});
+                continue;
+            }
+            // A cold climate can suppress the canopy without implying a field of rocks.
+            const float exposure=subarctic?std::clamp(.12f+(1-normal.y)*5.5f,.12f,1.f):1.f;
             bool bank = sample[3] > 28;
             if (!sim && !bank && rock < .47f && normal.y > .78f && x*x+z*z > 64 &&
                 rand() < (.009f+.146f*wood*wood)*(1-beach)) {
@@ -445,10 +576,12 @@ void WorldForgeNature::scatter(NatureTile& tile, MeshData& ground, DVec3 offset,
                 unsigned id = species < .46f ? Oak : species < .74f ? Birch : species < .88f ? Hazel : Sapling;
                 float scale = size*(id == Hazel ? .46f : id == Sapling ? .31f : 1.f);
                 tile.plants.push_back({p,Up,scale,angle,id});
-            } else if ((!sim || x*x+z*z > 36) && rand() < .018f+.26f*rock+.1f*beach) {
-                tile.plants.push_back({p,normal,(.23f+1.92f*rock+.55f*beach)*size,angle,Boulder});
+            } else if ((!sim || x*x+z*z > 36) && rand() < exposure*(.018f+.26f*rock+.1f*beach)) {
+                float diameter=(.23f+1.92f*rock*exposure+.55f*beach)*size;
+                if (sim && size>1.05f && normal.y>.82f) diameter=std::max(.64f*size,diameter);
+                tile.plants.push_back({p,normal,diameter,angle,Boulder});
             }
-            if (rand() < rock*.94f || normal.y < .68f) continue;
+            if (rand() < rock*(subarctic?.65f+.29f*exposure:.94f) || normal.y < .68f) continue;
             unsigned species = bank ? Reeds : rand() < wood*.56f ? Fern :
                 rand() < .17f ? Flowers : rand() < .24f ? Gold : Grass;
             tile.understory.push_back({p,normal,size,angle,species});
@@ -460,15 +593,30 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
     auto draw = [&](const NatureSite& s, float limit) {
         Vec3 p = origin+s.local;
         if (dot(p,p) > limit*limit) return;
-        if (s.species==Boulder && !quarried.empty()) {
-            const auto world=offset+DVec3(s.local);
-            for (const auto& hole:quarried) if (length(hole-world)<.02) return;
+        // With the field pack, the small stones come from actual E pickups.
+        // Avoid a second set of decorative rocks that cannot be gathered.
+        if (campRocks && s.species==Boulder && s.scale<=.52f) return;
+        if (s.species==Boulder && s.scale>.52f && sim) {
+            if (campRocks && length(p)<55.f) return;
+            const auto world=offset+DVec3(s.local)+DVec3(s.up)*(.06*s.scale);
+            if (quarried.contains(forge::play::rock_key(forge::play::spot({world.x,world.y,world.z})))) return;
         }
         if (s.key && sim && sim->state_of(s.key) != forge::play::TreeState::Standing) return;
         const auto& model = models_[s.species];
         const bool tree = s.species < Boulder;
         float dist = length(p);
         float scale = s.scale*((s.key || s.fallen) ? 1.f : std::min(1.f,(limit-dist)/(.19f*limit)));
+        if (sim && !tree && s.species!=Boulder) {
+            // Stagger emergence and senescence by patch, preserving the original habitat and textures.
+            const double days=gardenTime/5184000.;
+            const double site=(offset.x+s.local.x)*.041+(offset.z+s.local.z)*.032;
+            const double period=s.species==Flowers?9.:s.species==Fern?19.:s.species==Reeds?24.:13.;
+            const double cycle=days/period+.36*std::sin(site)+s.yaw*.15915;
+            const double age=cycle-std::floor(cycle);
+            const float growth=float(std::clamp(std::min(age*3.5,(1-age)*4.),0.,1.));
+            const float floor=s.species==Flowers?.16f:.68f;
+            scale*=floor+(1-floor)*growth*growth*(3-2*growth);
+        }
         if (scale < .025f) return;
         DrawInstance di;
         di.mesh = s.fallen?model.cut.get():model.mesh.get();
@@ -485,7 +633,8 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
             di.extra[0]=sway*(tree?.50f:.084f);
             di.extra[1]=di.extra[0]*(.39f+.22f*std::sin(t+phase));
         }
-        di.materials = &model.slots;
+        di.materials = tree && (s.burnt || (s.key && charred && charred->contains(s.key))) && s.species<charredSlots_.size() ?
+            &charredSlots_[s.species] : &model.slots;
         di.center = p + s.up*(scale*model.mesh->bounds.center().y);
         di.radius = model.mesh->radius*scale+std::abs(di.extra[0])*1.3f;
         di.visible = cam.frustum.sphere_visible(di.center,di.radius);
@@ -513,16 +662,214 @@ void WorldForgeNature::draw(const NatureTile& tile, Renderer& r, const Camera& c
     };
     for (auto& s : tile.plants) draw(s,s.species == Boulder ? 130.f : 433.f);
     if (dot(origin,origin) < 225.f*225.f)
-        for (auto& s : tile.understory) draw(s,49.f);
+        for (auto& s : tile.understory) {
+            draw(s,49.f);
+            // A rain of seeds from a living canopy. Reuse known dry, rooted sites.
+            // Only knee-high recruits are display data. Player-grown trees remain authoritative.
+            if (!sim || s.species!=Fern || s.yaw>1.0f || gardenTime<5184000 ||
+                dot(origin+s.local,origin+s.local)>32*32 || ground_.empty()) continue;
+            const auto x=offset.x+s.local.x,z=offset.z+s.local.z;
+            const auto* habitat=field(x,z);
+            if (habitat[0]<108 || habitat[3]>22 || habitat[1]>80) continue;
+            auto cell=forge::play::ground_at(x,z);
+            const auto* cover=&ground_[4*((cell.x&511)+512*(cell.z&511))];
+            if (cover[0] || cover[1] || cover[2]) continue;
+            for (const auto& parent:tile.plants) {
+                if (!parent.key || parent.species>=Boulder ||
+                    sim->state_of(parent.key)!=forge::play::TreeState::Standing) continue;
+                auto delta=s.local-parent.local;
+                if (dot(delta,delta)>81 || dot(delta,delta)<3 || delta.x<-.6f) continue;
+                const double age=gardenTime/5184000.-1.-s.yaw*5.;
+                if (age>0) {
+                    const double stage=std::fmod(age,18.);
+                    const float growth=float(std::clamp(std::min(stage/6.,(18.-stage)/3.),0.,1.));
+                    NatureSite recruit{s.local,Up,.082f*growth,s.yaw*6, Sapling};
+                    draw(recruit,32.f);
+                }
+                break;
+            }
+        }
 }
 
-void WorldForgeNature::lake(Renderer& r, const Camera& cam) const {
-    if (!lake_) return;
+float WorldForgeNature::shoreSample(int index) const {
+    // Vary the interpolation inside a crossed edge, never change which
+    // surveyed samples are wet. Integer coordinates give identical seams.
+    if (habitat_[index]>=91) return habitat_[index]-91.f;
+    const float x=float((index/4)%Side), z=float((index/4)/Side);
+    const float variation=.26f*std::sin(.78f*x+.64f*z)+.18f*std::sin(1.87f*z-1.31f*x);
+    return (habitat_[index]-91.f)*(1.f-1.7f*variation);
+}
+
+double WorldForgeNature::coastDistance(double x,double z) const {
+    if (coast_.empty() || std::max(std::abs(x),std::abs(z))>2048.) return -4096.;
+    const double u=x/8+256,v=z/8+256;
+    const int i=std::min(511,int(u)),j=std::min(511,int(v)),k=j*513+i;
+    const double a=u-i,b=v-j;
+    return .1*((1-b)*((1-a)*coast_[k]+a*coast_[k+1])+b*((1-a)*coast_[k+513]+a*coast_[k+514]));
+}
+
+WorldForgeNature::Basin WorldForgeNature::basin(double x,double z) const {
+    if (std::abs(x)>2048 || std::abs(z)>2048) {
+        if (!surveys || polar) return {};
+        const double ax=std::floor(x/4)*4,az=std::floor(z/4)*4;
+        const double u=(x-ax)/4,v=(z-az)/4;
+        auto wet=[&](double a,double b){return double(field(a,b)[3])-91.;};
+        double mask=wet(ax,az)*(1-std::max(u,v))+wet(ax+4,az+4)*std::min(u,v)+
+                    (u>v?wet(ax+4,az)*(u-v):wet(ax,az+4)*(v-u));
+        double level=surveys->elevation(x,z)+.14-(x*x+z*z)/12742000.;
+        auto f=std::clamp(mask/164.,0.,1.);
+        return {level,4*f*(.42+.58*f*(3-2*f))};
+    }
+    const bool grid=!elevations_.empty();
+    const int step=lakeStep_;
+    const double fx=(x+2048)/(4*step),fz=(z+2048)/(4*step);
+    const int i=std::min(int(fx),1024/step-1),j=std::min(int(fz),1024/step-1);
+    const double u=fx-i,v=fz-j;
+    const int k=(i+j*Side)*step*4+3, dx=4*step,dz=dx*Side;
+    // Same diagonal, stride and contour as waterTriangle, including at tile seams.
+    const bool wet0=habitat_[k]>=91, wet1=habitat_[k+dx+dz]>=91, wet2=habitat_[k+(u>v?dx:dz)]>=91;
+    const bool mixed=wet0!=wet1 || wet1!=wet2;
+    auto sample=[&](int idx) {return mixed?shoreSample(idx):habitat_[idx]-91.f;};
+    const double mask=sample(k)*(1-std::max(u,v))+sample(k+dx+dz)*std::min(u,v)
+                      +(u>v?sample(k+dx)*(u-v):sample(k+dz)*(v-u));
+    double level=174.448;
+    if (grid) {
+        const double a=x/8+256,b=z/8+256;
+        const int col=std::min(int(a),511),row=std::min(int(b),511), n=col+row*513;
+        const double f=a-col,g=b-row;
+        auto& h=elevations_;
+        level=.14+.001*((1-g)*((1-f)*h[n]+f*h[n+1])+g*((1-f)*h[n+513]+f*h[n+514]));
+    }
+    const double coverage=std::clamp(mask/164.,0.,1.);
+    const double wet=coverage*(.42+.58*coverage*(3-2*coverage));
+    // The mask measures coverage, not surveyed depth. Keep a walkable shelf.
+    double depth=wet*(grid?4.0:3.0);
+    if (wet>0 && !coast_.empty()) {
+        // Estimated seabed, never surveyed bathymetry. Blend back to the
+        // legacy coverage profile at the landing boundary and in lakes.
+        const double d=coastDistance(x,z);
+        if (d>-12.) {
+            const double blend=std::clamp((d+12.)/16.,0.,1.)*
+                std::clamp((2048.-std::max(std::abs(x),std::abs(z)))/128.,0.,1.);
+            const double shelf=std::max(0.,d);
+            const double ridge=std::sin(.19*x+.073*z+1.35*std::sin(.065*z));
+            const double ledge=std::tanh(3.*(ridge+.44*std::sin(.33*z-.09*x)));
+            const double sand=.19*std::sin(.68*x+.28*z)+.12*std::sin(.52*z-.84*x);
+            const double relief=std::clamp(shelf/38.,0.,1.)*(1.05*ledge+sand+.62*std::sin(.082*z-.11*x));
+            const double bed=.24+5.6*(1.-std::exp(-shelf/42.))+
+                14.*(1.-std::exp(-std::max(0.,shelf-66.)/175.))+relief;
+            depth+=blend*(std::min(1.,wet*2.)*bed-depth);
+        }
+    }
+    return {level-(x*x+z*z)/12742000.,depth};
+}
+
+WorldForgeNature::Basin WorldForgeNature::coastalBasin(double x,double z,int64_t tick) const {
+    const auto c=shelf.sample(x,z,coastDistance(x,z));
+    if (!c.marine) return {};
+    const double tide=shelf.tide(tick+tidePreview);
+    const double stage=tide+oceanSwell(c.distance,CoastalShelf::phase(tick),float(x),float(z),float(tide-c.bed));
+    return {c.mean+stage,stage>=c.sill?std::max(0.,stage-c.bed):0.};
+}
+
+void WorldForgeNature::lake(Renderer& r, const Camera& cam) {
     const auto& p = cam.position;
     // 120.5 m orthometric + 53.868 m median EGM2008 undulation + 8 cm render bias.
     const float rows[12] = {1,0,0,float(-p.x), 0,1,0,float(174.448-p.y), 0,0,1,float(-p.z)};
     const float extra[4] = {float(p.x),float(p.z),0,-1};
-    r.submit_water(lake_.get(),water_.get(),rows,extra);
+    if(lake_) r.submit_water(lake_.get(),water_.get(),rows,extra);
+    if (sea_) {
+        const float marine[12]={1,0,0,float(-p.x),0,1,0,float(shelf.tide(coastTick+tidePreview)-p.y),0,0,1,float(-p.z)};
+        // One local 96 m patch. Collapse its outside ring onto the four metre
+        // posts so the far surface meets exactly the same displaced vertices.
+        int cx=int(std::floor(p.x/16+.5))*16,cz=int(std::floor(p.z/16+.5))*16;
+        if (cx!=seaX_ || cz!=seaZ_) {
+            nearSea_.reset();
+            seaX_=cx; seaZ_=cz;
+            if (std::max(std::abs(cx),std::abs(cz))<=1996 && coastDistance(cx,cz)>-36.) {
+                Geometry patch;
+                patch.lod(0);
+                constexpr int n=192;
+                for (int j=0;j<=n;++j) for (int i=0;i<=n;++i) {
+                    int ix=(j==0 || j==n)?((i+4)/8)*8:i;
+                    int iz=(i==0 || i==n)?((j+4)/8)*8:j;
+                    float x=cx-48+ix*.5f,z=cz-48+iz*.5f;
+                    auto c=shelf.sample(x,z,coastDistance(x,z));
+                    if (!c.marine) {
+                        c.mean=float(shelf.mean(x,z));
+                        c.bed=c.sill=100;
+                        c.distance=-90;
+                    }
+                    auto id=patch.vertex({x,c.mean,z},Up,c.bed,c.sill);
+                    Vec3 grad{float(coastDistance(x+2,z)-coastDistance(x-2,z)),0,
+                              float(coastDistance(x,z+2)-coastDistance(x,z-2))};
+                    auto& v=patch.mesh.vertices[id];
+                    if (length(grad)>.01f) {
+                        auto dir=normalize(grad);
+                        v.tx=dir.x; v.tz=dir.z;
+                    }
+                    v.tw=c.distance;
+                    if (i && j) {
+                        unsigned k=id-n-2;
+                        patch.mesh.indices.insert(patch.mesh.indices.end(),{k,id-1,id,k,id,k+1});
+                    }
+                }
+                patch.slot(0);
+                nearSea_=r.create_mesh(patch.mesh,"Swimmer wave surface");
+            }
+        }
+        float boundary[4]={float(p.x),float(p.z),CoastalShelf::phase(coastTick),nearSea_?-6.f:-5.f};
+        r.submit_water(sea_.get(),water_.get(),marine,boundary);
+        if (nearSea_) {
+            boundary[3]=-7;
+            r.submit_water(nearSea_.get(),water_.get(),marine,boundary);
+        }
+    }
+    if (!surveys || polar) return;
+    // Shoreline sectors are local to the camera, independent of the pin's lake mesh.
+    int cx=int(std::floor(p.x/256)),cz=int(std::floor(p.z/256));
+    std::erase_if(reaches,[&](auto& pair){
+        return std::abs(pair.first.first-cx)>3 || std::abs(pair.first.second-cz)>3;
+    });
+    int budget=1;
+    for(int ring=0;ring<=2;++ring) for(int i=cx-ring;i<=cx+ring;++i) for(int j=cz-ring;j<=cz+ring;++j) {
+        if (std::max(std::abs(i-cx),std::abs(j-cz))!=ring || (i>=-8 && i<8 && j>=-8 && j<8)) continue;
+        auto key=std::pair{i,j};
+        if(!reaches.contains(key)) {
+            if(!budget || !surveys->ready(256*i+128,256*j+128,132)) continue;
+            --budget;
+            Geometry reach;
+            reach.lod(0);
+            auto tri=[&](Vec3 a,Vec3 b,Vec3 c){
+                Vec3 src[]={a,b,c};
+                auto first=uint32_t(reach.mesh.vertices.size());
+                auto put=[&](Vec3 q){
+                    auto water=basin(q.x,q.z);
+                    q.y=float(water.surface-174.448);
+                    reach.vertex(q,Up,float(std::min(1.,water.depth/3.5)),0);
+                };
+                for(int k=0;k<3;++k){
+                    auto m=src[k],n=src[(k+1)%3];
+                    if(m.y>=0) put(m);
+                    if((m.y>=0)!=(n.y>=0)) put(lerp(m,n,m.y/(m.y-n.y)));
+                }
+                for(uint32_t k=first+2;k<reach.mesh.vertices.size();++k)
+                    reach.mesh.indices.insert(reach.mesh.indices.end(),{first,k-1,k});
+            };
+            auto point=[&](int x,int z){return Vec3{float(x),field(x,z)[3]-91.f,float(z)};};
+            for(int x=i*256;x<(i+1)*256;x+=4) for(int z=j*256;z<(j+1)*256;z+=4) {
+                auto a=point(x,z),b=point(x,z+4),c=point(x+4,z+4),d=point(x+4,z);
+                if(std::max({a.y,b.y,c.y,d.y})<0) continue;
+                tri(a,b,c);tri(a,c,d);
+            }
+            auto& mesh=reaches[key];
+            if(!reach.mesh.indices.empty()) {
+                reach.slot(0);
+                mesh=r.create_mesh(reach.mesh,"Survey shore");
+            }
+        }
+        if(auto& mesh=reaches.at(key)) r.submit_water(mesh.get(),water_.get(),rows,extra);
+    }
 }
 
 }  // namespace bm

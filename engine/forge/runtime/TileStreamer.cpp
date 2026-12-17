@@ -22,6 +22,7 @@ struct TileState {
     bool waiting = true;  // needs a (re)build that has not been queued yet
     bool edit = false;    // the waiting version was caused by an edit
     double dist = 0;
+    double rank = 0;
     double reach = 0;     // horizontal centre-to-corner radius
     DVec3 center;         // anchor-local
     Clock::time_point requested = Clock::now();
@@ -39,7 +40,7 @@ struct Job {
 
 double priority_of(const TileState& s) {
     const double group = s.edit ? 0.0 : s.collision ? 1.0 : 2.0;
-    return group * 1e7 + std::max(0.0, s.dist);
+    return group * 1e7 + std::max(0.0, s.rank);
 }
 }  // namespace
 
@@ -180,7 +181,7 @@ double TileStreamer::tile_distance(const Tile& t, const DVec3& focus) const {
     return s.dist;
 }
 
-void TileStreamer::update(const DVec3& focus, const EditSet& edits) {
+void TileStreamer::update(const DVec3& focus, const EditSet& edits, DVec3 lead) {
     auto& tiles = d_->tiles;
     const double keep_radius = d_->cfg.load_radius + d_->cfg.unload_margin;
     // Wanted set: flood fill from the focus tile over edge neighbours while tiles are within the radius.
@@ -201,6 +202,7 @@ void TileStreamer::update(const DVec3& focus, const EditSet& edits) {
             dist = tile_distance(t, focus);
         }
         if (dist > d_->cfg.load_radius && !(t == start)) continue;
+        if (it==tiles.end() && d_->cfg.source_ready && !d_->cfg.source_ready(t)) continue;
         want.insert(k);
         if (it == tiles.end()) {
             TileState s;
@@ -224,6 +226,12 @@ void TileStreamer::update(const DVec3& focus, const EditSet& edits) {
             continue;
         }
         s.collision = s.dist <= d_->cfg.collision_radius;
+        // Bias work toward the route without shifting the unload or collision horizon.
+        s.rank=s.dist;
+        if (s.dist>24 && (lead.x!=0 || lead.z!=0)) {
+            double future=std::hypot(s.center.x-focus.x-lead.x,s.center.z-focus.z-lead.z)-s.reach;
+            s.rank=std::max(24.,s.dist*.35+future*.65);
+        }
         ++it;
     }
     d_->stats.wanted = tiles.size();

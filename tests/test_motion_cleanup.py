@@ -37,8 +37,9 @@ def noise(k, salt):
     return 2 * (x - math.floor(x)) - 1
 
 
-def ankle_target(side, k, slide_m, jitter_m):
-    """Captured ankle position: planted (with an injected slide and jitter) or swinging forward."""
+def ankle_target(side, k, slide_m, jitter_m, lift_m=0.0):
+    """Captured ankle position: planted (with an injected slide and jitter, and the heel rising `lift_m` by the end
+    of the plant) or swinging forward."""
     x0 = REST["foot_l" if side == 0 else "foot_r"][0][3]
     phase = ((k / PERIOD) + (0.5 if side else 0.0)) % 1.0
     cycle = math.floor((k / PERIOD) + (0.5 if side else 0.0))
@@ -47,13 +48,13 @@ def ankle_target(side, k, slide_m, jitter_m):
     if phase < STANCE:
         u = phase / STANCE
         y = plant_y - slide_m * u + jitter_m * noise(k, side + 1)
-        return [x0 + jitter_m * noise(k, side + 5), y, 0.08 + abs(jitter_m * noise(k, side + 9))]
+        return [x0 + jitter_m * noise(k, side + 5), y, 0.08 + lift_m * u * u + abs(jitter_m * noise(k, side + 9))]
     u = (phase - STANCE) / (1 - STANCE)
     y0, y1 = plant_y - slide_m, plant_y - step
     return [x0, y0 + (y1 - y0) * u, 0.08 + 0.10 * math.sin(math.pi * u)]
 
 
-def walk(frames=150, slide_m=0.06, jitter_m=0.0015, spine_jitter=0.0):
+def walk(frames=150, slide_m=0.06, jitter_m=0.0015, spine_jitter=0.0, lift_m=0.0, hips_m=0.08):
     out = []
     for k in range(frames):
         y = -SPEED * k / FPS
@@ -62,7 +63,7 @@ def walk(frames=150, slide_m=0.06, jitter_m=0.0015, spine_jitter=0.0):
             m = [row[:] for row in REST[n]]
             m[1][3] += y
             if n != "root":
-                m[2][3] -= 0.08          # hips lowered: knees bent
+                m[2][3] -= hips_m        # hips lowered: knees bent
             base[n] = m
         if spine_jitter:
             a = spine_jitter * noise(k, 42)
@@ -76,7 +77,7 @@ def walk(frames=150, slide_m=0.06, jitter_m=0.0015, spine_jitter=0.0):
         L = M.locals_of(base, ORDER, PARENTS)
         over = {}
         for side, (thigh, calf, foot, _) in enumerate(M.LEGS):
-            t = ankle_target(side, k, slide_m, jitter_m)
+            t = ankle_target(side, k, slide_m, jitter_m, lift_m)
             over.update(M.solve_leg(base, thigh, calf, foot, t))
         out.append(M.fk(L, ORDER, PARENTS, over))
     return out
@@ -106,6 +107,28 @@ class FootLock(unittest.TestCase):
                         self.assertAlmostEqual(f1[foot][i][j], f0[foot][i][j], places=6)
             for n in ("pelvis", "spine_03", "head", "hand_l"):
                 self.assertEqual(f1[n], f0[n])                                 # upper body untouched
+
+    def test_height_can_follow_the_capture(self):
+        """Pinning a plant at its lowest height makes a nearly straight leg reach for it as the heel rises, so the
+        hips drop. With lock_height off only the slide is removed and the captured height is kept, which takes away
+        that part of the drop (what is left comes from the horizontal pin at the ends of a plant)."""
+        frames = walk(slide_m=0.03, lift_m=0.03, hips_m=0.02)
+        segs = M.contacts(frames, FPS)
+        pinned = {}
+        M.lock_feet(frames, ORDER, PARENTS, segs, report=pinned)
+        self.assertGreater(pinned["hip_drop_max_m"], 0.015)                  # the old way, still the default
+        kept = {}
+        fixed = M.lock_feet(frames, ORDER, PARENTS, segs, height=False, report=kept)
+        self.assertLess(kept["hip_drop_max_m"], 0.6 * pinned["hip_drop_max_m"])
+        for foot in ("foot_l", "foot_r"):
+            self.assertLess(M.slide(fixed, segs[foot], foot), 0.002)          # still pinned across the ground
+            for s, e in segs[foot]:
+                for k in range(s, e + 1):
+                    self.assertAlmostEqual(fixed[k][foot][2][3], frames[k][foot][2][3], places=6)
+        _, default = M.cleanup(frames, ORDER, PARENTS, FPS, REST, {"smooth": 1})
+        _, off = M.cleanup(frames, ORDER, PARENTS, FPS, REST, {"smooth": 1, "lock_height": False})
+        self.assertEqual(default["hip_drop_max_m"], pinned["hip_drop_max_m"])
+        self.assertEqual(off["hip_drop_max_m"], kept["hip_drop_max_m"])
 
     def test_ik_reaches_and_keeps_knee_side(self):
         frame = walk(1)[0]

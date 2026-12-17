@@ -2,6 +2,7 @@
 // between bottom and surface) and gameplay information (swim exits).
 #pragma once
 #include "render/Renderer.hpp"
+#include <functional>
 #include "world/Revision.hpp"
 
 namespace bm {
@@ -9,12 +10,14 @@ namespace bm {
 struct WaterSample {
     const WaterBody* body = nullptr;
     double surface_y = 0, bottom_y = 0;
-    explicit operator bool() const { return body != nullptr; }
+    Vec3 current{};
+    explicit operator bool() const { return body != nullptr || surface_y>bottom_y; }
 };
 
 class WaterSystem {
 public:
     void set_revision(const Revision* rev, Renderer* renderer);
+    std::function<WaterSample(double,double)> landscape;
     WaterSample query(double x, double z) const;
     // Depth of the point below the surface (positive = submerged); 0 when not in water.
     double submersion(const DVec3& p) const;

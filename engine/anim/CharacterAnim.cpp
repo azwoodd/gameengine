@@ -46,9 +46,9 @@ constexpr int kJointCount = int(sizeof(kJoints) / sizeof(kJoints[0]));
 // r_foot is appended separately to keep the table readable.
 const JointSpec kRightFoot = {"r_foot", 15, {0, -0.42f, 0}};
 
-enum Clip { Idle, Walk, Run, Jump, Fall, Land, Swim, Seated, ClipCount };
-const char* kClipNames[] = {"idle", "walk", "run", "jump", "fall", "land", "swim", "seated"};
-const float kDurations[] = {2.4f, 1.0f, 0.68f, 0.6f, 0.8f, 0.35f, 1.6f, 1.0f};
+enum Clip { Idle, Walk, Run, Jump, Fall, Land, Swim, Seated, ClipCount, MotionIdle=ClipCount, MotionWalk, MotionRun, SlotCount };
+const char* kClipNames[] = {"idle", "walk", "run", "jump", "fall", "land", "swim", "seated", "motion_idle", "motion_walk", "motion_run"};
+const float kDurations[] = {2.4f, .94f, .62f, .6f, .8f, .35f, 1.36f, 1.0f};
 
 struct Pose {
     // Euler angles (radians) per joint, applied as Z * Y * X, plus a pelvis offset.
@@ -77,21 +77,22 @@ Pose gait(float t, float hip, float knee, float arm, float lean, float bob) {
     float s = std::sin(t * 2 * kPi), c = std::cos(t * 2 * kPi);
     p.rot[LHip].x = hip * D * s;
     p.rot[RHip].x = -hip * D * s;
-    // Knee bends while the leg swings forward (positive X bends the shin backwards = negative here).
-    p.rot[LKnee].x = -knee * D * std::max(0.f, -c * 0.6f + s * 0.8f);
-    p.rot[RKnee].x = -knee * D * std::max(0.f, c * 0.6f - s * 0.8f);
-    p.rot[LFoot].x = -0.3f * hip * D * s;
-    p.rot[RFoot].x = 0.3f * hip * D * s;
-    p.rot[LSh].x = -arm * D * s;
-    p.rot[RSh].x = arm * D * s;
-    p.rot[LSh].z = -5 * D;
-    p.rot[RSh].z = 5 * D;
-    p.rot[LEl].x = (15 + 0.6f * arm) * D;
-    p.rot[REl].x = (15 + 0.6f * arm) * D;
-    p.rot[Spine].x = lean * D;
-    p.rot[Pelvis].y = 4 * D * s;
-    p.rot[Chest].y = -6 * D * s;
-    p.pelvis_offset.y = bob * std::fabs(std::cos(t * 2 * kPi)) - bob;
+    // Fold the trailing leg on recovery, extend before touchdown.
+    const float run = clampf((hip-24)/18,0,1);
+    for (int side : {-1,1}) {
+        float lift = std::max(0.f, -side*(.94f*c-.34f*s));
+        float drive = side*s;
+        p.rot[side<0?LKnee:RKnee].x = -(5 + knee*lift*lift)*D;
+        p.rot[side<0?LFoot:RFoot].x = (.32f*hip*drive + 12*lift)*D;
+        p.rot[side<0?LSh:RSh] = {(arm*drive - 22*run)*D,0,side*(6+3*run)*D};
+        p.rot[side<0?LEl:REl].x = (20+run*53+(6+run*9)*drive)*D;
+    }
+    p.rot[Spine].x = -lean*D;
+    p.rot[Pelvis].y = 5*D*s;
+    p.rot[Chest].y = -(11+5*run)*D*s;
+    p.rot[Chest].z = (2+run)*D*c;
+    p.rot[Neck] = {.7f*lean*D, (5+4*run)*D*s, -2*D*c};
+    p.pelvis_offset = {.022f*s, bob*(s*s-1),0};
     return p;
 }
 Pose jump(float) {
@@ -124,27 +125,24 @@ Pose land(float t) {
     return p;
 }
 Pose swim(float t) {
-    // V1.2 defect C01 ("swimming appears backwards"). Character space faces -Z; positive X rotation tilts
-    // the torso toward +Z (backwards) and swings a hanging limb toward -Z (forwards). V1.1 used
-    // pelvis +70 deg, so the swimmer lay on its back and travelled feet-first. Now: pelvis -70 deg (prone,
-    // head leading), neck/head extended to look ahead, shoulders in flexion (arms reach forward past the
-    // head and pull down under the chest), elbows and knees flexing in their anatomical directions.
     Pose p;
-    float a = t * 2 * kPi;
-    p.rot[Pelvis].x = -70 * D;
-    p.rot[Neck].x = 40 * D;
-    p.rot[Head].x = 15 * D;
-    p.rot[LSh].x = (120 - 60 * std::sin(a)) * D;   // 60 (pulled under the chest) .. 180 (reaching ahead)
-    p.rot[RSh].x = (120 - 60 * std::sin(a)) * D;
-    p.rot[LSh].z = (-30 - 40 * std::cos(a)) * D;
-    p.rot[RSh].z = (30 + 40 * std::cos(a)) * D;
-    p.rot[LEl].x = (20 + 30 * std::max(0.f, std::cos(a))) * D;
-    p.rot[REl].x = (20 + 30 * std::max(0.f, std::cos(a))) * D;
-    p.rot[LHip].x = 12 * D * std::sin(a * 2);
-    p.rot[RHip].x = -12 * D * std::sin(a * 2);
-    p.rot[LKnee].x = -15 * D;
-    p.rot[RKnee].x = -15 * D;
-    p.pelvis_offset = {0, -0.35f, 0.f};
+    const float a=t*2*kPi;
+    p.rot[Pelvis].x=-76*D;
+    p.rot[Chest].y=17*D*std::sin(a);
+    p.rot[Neck]={44*D,-12*D*std::sin(a),0};
+    p.rot[Head].x=18*D;
+    // Alternate reach and pull with a six-beat flutter kick.
+    for (int side : {-1,1}) {
+        const float reach=side*std::cos(a), pull=side*std::sin(a);
+        const float recover=std::max(0.f,-pull);
+        p.rot[side<0?LSh:RSh]={(95+76*reach+44*recover)*D,
+            side*(10+35*recover)*D,-side*(10+54*recover)*D};
+        p.rot[side<0?LEl:REl].x=(7+34*std::max(0.f,pull)+47*recover)*D;
+        p.rot[side<0?LHip:RHip].x=side*12*D*std::sin(3*a);
+        p.rot[side<0?LKnee:RKnee].x=-(13+11*side*std::cos(3*a))*D;
+        p.rot[side<0?LFoot:RFoot].x=-28*D;
+    }
+    p.pelvis_offset = {0,-.35f+.019f*std::cos(2*a),0};
     return p;
 }
 Pose seated(float) {
@@ -169,6 +167,53 @@ om::Quaternion euler(const Vec3& e) {
     return qz * qy * qx;
 }
 
+ozz::unique_ptr<oa::Animation> procedural_clip(int c,const PoseFn& sample,
+        const std::vector<JointSpec>& joints,const std::vector<int>& remap) {
+    const int n=int(joints.size());
+    oa::offline::RawAnimation anim;
+    anim.duration = kDurations[c];
+    anim.name = kClipNames[c];
+    anim.tracks.resize(remap.size());
+    const int keys = 25;
+    for (int k = 0; k <= keys; ++k) {
+        float t = float(k) / keys;
+        Pose p = sample(c == Land || c == Jump ? t : std::fmod(t, 1.f));
+        for (int i = 0; i < n; ++i) {
+            int oz = remap[size_t(i)];
+            auto& track = anim.tracks[size_t(oz)];
+            track.rotations.push_back({t * anim.duration, euler(p.rot[size_t(i)])});
+            Vec3 tr = joints[i].rest;
+            if (i == Pelvis) tr += p.pelvis_offset;
+            if (k == 0 || i == Pelvis) track.translations.push_back({t * anim.duration, om::Float3(tr.x, tr.y, tr.z)});
+        }
+    }
+    for (auto& track : anim.tracks) track.scales.push_back({0.f, om::Float3::one()});
+    require(anim.Validate(), "animation: invalid raw clip");
+    auto built = oa::offline::AnimationBuilder()(anim);
+    require(built != nullptr, "animation: clip build failed");
+    return built;
+}
+
+// Shorten the split at toe-off and bring the heel under the hips on
+// recovery. The supporting leg stays soft, the airborne knee rises.
+Pose field_run(float t) {
+    // More drive than the first cut (Aaron, 15 December: "a little more power in his legs"): a longer hip swing, a
+    // higher heel on recovery, a stronger arm and a little more lean.
+    Pose p=gait(t,44,104,46,15,.056f);
+    const float s=std::sin(2*kPi*t), c=std::cos(2*kPi*t);
+    for (int side : {-1,1}) {
+        float forward=-side*s;
+        float swing=std::max(0.f,-side*c);
+        float trailing=std::max(0.f,-forward);
+        int h=side<0 ? LHip : RHip;
+        p.rot[h].x+=(swing*18.f+trailing*7.f)*D;
+        p.rot[h+1].x-=(6.f+9.f*forward*forward)*D;
+        p.rot[h+2].x+=(9.f-19.f*trailing)*D;
+        p.rot[side<0?LEl:REl].x+=(9.f+5.f*side*s)*D;
+    }
+    p.pelvis_offset.y=-.04f-.028f*s*s;
+    return p;
+}
 }  // namespace
 
 struct CharacterAnimator::Impl {
@@ -179,12 +224,14 @@ struct CharacterAnimator::Impl {
     std::vector<om::SoaTransform> blended;
     std::vector<om::Float4x4> models;
     std::vector<int> remap;  // our joint index -> ozz joint index
-    float weights[ClipCount] = {1, 0, 0, 0, 0, 0, 0, 0};
-    float targets[ClipCount] = {1, 0, 0, 0, 0, 0, 0, 0};
-    float clip_time[ClipCount] = {};
+    float weights[SlotCount] = {1, 0, 0, 0, 0, 0, 0, 0};
+    float targets[SlotCount] = {1, 0, 0, 0, 0, 0, 0, 0};
+    float clip_time[SlotCount] = {};
     float land_time = 0, jump_time = 0;
-    float duration[ClipCount] = {2.4f, 1.0f, 0.68f, 0.6f, 0.8f, 0.35f, 1.6f, 1.0f};
-    float clip_speed[ClipCount] = {};   // authored walk/run: root speed of the clip (gait sync)
+    bool expedition = false;
+    float stridePhase = 0;
+    float duration[SlotCount] = {};
+    float clip_speed[SlotCount] = {};   // authored walk/run: root speed of the clip (gait sync)
     bool present[ClipCount] = {true, true, true, true, true, true, true, true};
     std::vector<std::string> joint_names;
 };
@@ -222,33 +269,13 @@ CharacterAnimator::CharacterAnimator() : d_(std::make_unique<Impl>()) {
         for (int k = 0; k < nj; ++k)
             if (std::string(names[size_t(k)]) == joints[i].name) d_->remap[size_t(i)] = k;
 
+    std::copy_n(kDurations,ClipCount,d_->duration);
     PoseFn fns[ClipCount] = {idle,
                              [](float t) { return gait(t, 24, 35, 18, 2, 0.03f); },
-                             [](float t) { return gait(t, 42, 85, 38, 9, 0.07f); },
+                             [](float t) { return gait(t, 44, 89, 43, 15, .066f); },
                              jump, fall, land, swim, seated};
     for (int c = 0; c < ClipCount; ++c) {
-        oa::offline::RawAnimation anim;
-        anim.duration = kDurations[c];
-        anim.name = kClipNames[c];
-        anim.tracks.resize(size_t(nj));
-        const int keys = 25;
-        for (int k = 0; k <= keys; ++k) {
-            float t = float(k) / keys;
-            Pose p = fns[c](c == Land || c == Jump ? t : std::fmod(t, 1.f));
-            for (int i = 0; i < n; ++i) {
-                int oz = d_->remap[size_t(i)];
-                auto& track = anim.tracks[size_t(oz)];
-                track.rotations.push_back({t * anim.duration, euler(p.rot[size_t(i)])});
-                Vec3 tr = joints[i].rest;
-                if (i == Pelvis) tr += p.pelvis_offset;
-                if (k == 0 || i == Pelvis) track.translations.push_back({t * anim.duration, om::Float3(tr.x, tr.y, tr.z)});
-            }
-        }
-        for (auto& track : anim.tracks) track.scales.push_back({0.f, om::Float3::one()});
-        require(anim.Validate(), "animation: invalid raw clip");
-        auto built = oa::offline::AnimationBuilder()(anim);
-        require(built != nullptr, "animation: clip build failed");
-        d_->clips.push_back(std::move(built));
+        d_->clips.push_back(procedural_clip(c,fns[c],joints,d_->remap));
         d_->contexts.push_back(std::make_unique<oa::SamplingJob::Context>(nj));
         d_->locals.emplace_back(size_t(d_->skeleton->num_soa_joints()));
     }
@@ -272,6 +299,14 @@ CharacterAnimator::CharacterAnimator() : d_(std::make_unique<Impl>()) {
 }
 
 CharacterAnimator::~CharacterAnimator() = default;
+void CharacterAnimator::use_expedition_gaits() {
+    if (authored_ || d_->expedition) return;
+    std::vector<JointSpec> joints(std::begin(kJoints),std::end(kJoints));
+    joints.push_back(kRightFoot);
+    d_->clips[Run]=procedural_clip(Run,field_run,joints,d_->remap);
+    d_->contexts[Run]=std::make_unique<oa::SamplingJob::Context>(int(joints.size()));
+    d_->expedition=true;
+}
 int CharacterAnimator::joint_count() const { return int(models_.size()); }
 
 void CharacterAnimator::update(float dt, MoveState state, float speed, float vspeed, float walk_speed, float run_speed) {
@@ -279,6 +314,14 @@ void CharacterAnimator::update(float dt, MoveState state, float speed, float vsp
     std::fill(std::begin(d.targets), std::end(d.targets), 0.f);
     float run_blend = clampf((speed - walk_speed) / std::max(0.1f, run_speed - walk_speed), 0, 1);
     float move_blend = clampf(speed / std::max(0.1f, walk_speed * 0.6f), 0, 1);
+    const bool field=d.expedition && !authored_ &&
+        (state==MoveState::Idle || state==MoveState::Walk || state==MoveState::Run);
+    // Only the pose is interpolated here. The controller owns speed and momentum.
+    const float jog=clampf((speed-1.4f)/1.7f,0,1);
+    const float sprint=clampf((speed-3.1f)/2.9f,0,1);
+    // The walk keeps the touch of run it had at 2 m/s. Above it the body goes over to the run pose fully by 3.4 m/s,
+    // so the jog is no longer a third walk pose.
+    if (field) run_blend=std::max(.59f*jog+.41f*sprint,clampf((speed-2.f)/1.4f,0,1));
     switch (state) {
         case MoveState::Idle: case MoveState::Walk: case MoveState::Run: case MoveState::Wade:
             d.targets[Idle] = 1 - move_blend;
@@ -291,6 +334,22 @@ void CharacterAnimator::update(float dt, MoveState state, float speed, float vsp
         case MoveState::Swim: d.targets[Swim] = 1; break;
         case MoveState::Seated: d.targets[Seated] = 1; break;
     }
+    const int slots=int(d.clips.size());
+    const bool motion=slots==SlotCount;
+    const bool ground=motion && (state==MoveState::Idle || state==MoveState::Walk || state==MoveState::Run);
+    if (ground && field) {
+        // Package 181 contains a slow, turning run. Fade to procedural before
+        // jogging, including when Shift is pressed mid-step.
+        d.targets[MotionIdle]=d.targets[Idle];
+        d.targets[Idle]=0;
+        d.targets[MotionWalk]=d.targets[Walk]*(1-clampf((speed-1.45f)/.95f,0,1));
+        d.targets[Walk]-=d.targets[MotionWalk];
+    } else if (ground) {
+        for (int c : {Idle,Walk,Run}) {
+            d.targets[c+ClipCount]=d.targets[c];
+            d.targets[c]=0;
+        }
+    }
     // States without an authored clip use idle.
     for (int c = 0; c < ClipCount; ++c)
         if (!d.present[c] && d.targets[c] > 0) {
@@ -298,28 +357,47 @@ void CharacterAnimator::update(float dt, MoveState state, float speed, float vsp
             d.targets[c] = 0;
         }
     float fade = dt > 0 ? std::min(1.f, dt / 0.15f) : 1.f;
-    for (int c = 0; c < ClipCount; ++c) d.weights[c] += (d.targets[c] - d.weights[c]) * fade;
+    for (int c = 0; c < slots; ++c) d.weights[c] += (d.targets[c] - d.weights[c]) * fade;
 
     // Phase-synchronised locomotion: walk and run share one normalised gait phase.
-    float cycle = d.duration[Walk] + (d.duration[Run] - d.duration[Walk]) * run_blend;
+    int walk=ground ? MotionWalk : Walk, run=ground ? MotionRun : Run;
+    float cycle = d.duration[walk] + (d.duration[run] - d.duration[walk]) * run_blend;
     float rate = state == MoveState::Wade ? 0.6f : 1.f;
     // Gait sync: an authored clip records its own root speed, so playback = character speed / clip speed and
     // the feet do not slide; procedural clips use the configured walk/run speeds.
-    float clip_v = d.clip_speed[Walk] + (d.clip_speed[Run] - d.clip_speed[Walk]) * run_blend;
+    float clip_v = d.clip_speed[walk] + (d.clip_speed[run] - d.clip_speed[walk]) * run_blend;
     float ref_v = clip_v > 0.1f ? clip_v : walk_speed + (run_speed - walk_speed) * run_blend;
-    phase_ = std::fmod(phase_ + dt * rate * std::max(0.35f, speed / std::max(0.1f, ref_v)) / cycle, 1.f);
+    if (field) {
+        // A cycle contains two steps. Use distance at low speed, then let
+        // stride length increase as the walker breaks into a jog and sprint.
+        float cadence=112.f*clampf(speed/1.4f,0,1)+48.f*jog+36.f*sprint;
+        if (motion) {
+            // The longer ACCAD walk in 181 has two full strides. A one-stride
+            // package has one. Align left foot forward with phase .25 below.
+            float strides=d.duration[MotionWalk]>1.85f ? 2.f : 1.f;
+            float recorded=120.f*strides*speed/(d.duration[MotionWalk]*d.clip_speed[MotionWalk]);
+            cadence+=(recorded-cadence)*clampf((2.4f-speed)/.95f,0,1);
+            d.stridePhase=std::fmod(d.stridePhase+dt*cadence/120.f,strides);
+            d.clip_time[MotionWalk]=std::fmod(d.stridePhase+strides-.25f,strides)/strides;
+            phase_=std::fmod(d.stridePhase,1.f);
+        } else phase_=std::fmod(phase_+dt*cadence/120.f,1.f);
+    } else {
+        phase_ = std::fmod(phase_ + dt * rate * std::max(0.35f, speed / std::max(0.1f, ref_v)) / cycle, 1.f);
+    }
+    if (motion) d.clip_time[MotionIdle]=std::fmod(d.clip_time[MotionIdle]+dt/d.duration[MotionIdle],1.f);
     for (int c : {Idle, Fall, Swim, Seated}) d.clip_time[c] = std::fmod(d.clip_time[c] + dt / d.duration[c], 1.f);
     d.land_time = state == MoveState::Land ? std::min(1.f, d.land_time + dt / d.duration[Land]) : 0.f;
     d.jump_time = state == MoveState::Jump ? std::min(1.f, d.jump_time + dt / d.duration[Jump]) : 0.f;
     (void)vspeed;
 
     std::vector<oa::BlendingJob::Layer> layers;
-    for (int c = 0; c < ClipCount; ++c) {
+    for (int c = 0; c < slots; ++c) {
         if (d.weights[c] < 0.01f) continue;
         oa::SamplingJob job;
         job.animation = d.clips[size_t(c)].get();
         job.context = d.contexts[size_t(c)].get();
-        job.ratio = c == Walk || c == Run ? phase_ : c == Land ? d.land_time : c == Jump ? d.jump_time : d.clip_time[c];
+        job.ratio = c == Walk || c == Run || c==MotionWalk || c==MotionRun ? phase_ : c == Land ? d.land_time : c == Jump ? d.jump_time : d.clip_time[c];
+        if (c==MotionWalk && d.expedition) job.ratio=d.clip_time[MotionWalk];
         job.output = ozz::make_span(d.locals[size_t(c)]);
         if (!job.Run()) continue;
         oa::BlendingJob::Layer layer;
@@ -384,7 +462,127 @@ int bone_material(const std::string& n) {
 }
 }  // namespace
 
-bool CharacterAnimator::load_package(const std::string& dir_text, std::string& error) {
+namespace {
+Quat arc(Vec3 a, Vec3 b);
+
+// Keep model-space rotation deltas through the skipped spine/clavicle joints, then
+// recover locals against the game parents. The game binds arms straight down.
+oa::offline::RawAnimation adapt_gait(const oa::offline::RawAnimation& src, const std::vector<int>& game,
+                                    const std::map<std::string,int>& names, const oa::Skeleton& skeleton,
+                                    const std::vector<om::Transform>& rest, const std::vector<int>& remap,
+                                    int state, size_t frames) {
+    constexpr const char* links[] = {"pelvis","spine_02","spine_03","neck_01","head",
+        "upperarm_l","lowerarm_l","hand_l","upperarm_r","lowerarm_r","hand_r",
+        "thigh_l","calf_l","foot_l","thigh_r","calf_r","foot_r"};
+    require(names.size()==23 && frames>=3, "motion: expected 23 joints and a sampled clip");
+    auto vector3=[](om::Float3 v) { return Vec3{v.x,v.y,v.z}; };
+    auto rotation=[](om::Quaternion q) { return Quat{q.x,q.y,q.z,q.w}; };
+    auto joint=[](int i)->const JointSpec& { return i==RFoot ? kRightFoot : kJoints[i]; };
+    const auto parents=skeleton.joint_parents();
+    std::array<Quat,23> bind{}, pose{};
+    std::array<Vec3,23> offset{}, pos{};
+    std::array<int,17> map{};
+    std::array<Quat,17> align{};
+    for (size_t i=0; i<rest.size(); ++i) {
+        int j=remap[i], p=parents[j];
+        const Quat parent=p<0 ? Quat{} : bind[p];
+        bind[j]=parent*rotation(rest[i].rotation);
+        offset[j]=parent.rotate(vector3(rest[i].translation));
+    }
+    for (int i=Pelvis;i<=RFoot;++i) {
+        map[i]=names.at(links[i]);
+        require(src.tracks[map[i]].rotations.size()==frames, "motion: missing joint track");
+    }
+    for (int i : {LSh,LEl,RSh,REl,LHip,LKnee,RHip,RKnee})
+        align[i]=arc(joint(i+1).rest,offset[map[i+1]]);
+    align[LHand]=align[LEl];
+    align[RHand]=align[REl];
+
+    struct Key { Vec3 centre; std::array<Quat,17> local; };
+    std::vector<Key> keys(frames);
+    Vec3 mean{};
+    for (size_t f=0; f<frames; ++f) {
+        for (int j=0;j<23;++j) {
+            int p=parents[j];
+            const auto& track=src.tracks[j];
+            const Quat parent=p<0 ? Quat{} : pose[p];
+            pose[j]=(parent*rotation(track.rotations.at(track.rotations.size()==1 ? 0 : f).value)).normalized();
+            pos[j]=(p<0 ? Vec3{} : pos[p])+parent.rotate(vector3(track.translations.at(track.translations.size()==1 ? 0 : f).value));
+        }
+        auto& key=keys[f];
+        key.centre=pos[map[Pelvis]];
+        mean+=key.centre;
+        std::array<Quat,17> world{};
+        for (int i=Pelvis;i<=RFoot;++i) {
+            int j=map[i], p=joint(i).parent;
+            world[i]=(pose[j]*bind[j].conjugate()*align[i]).normalized();
+            key.local[i]=p<0 ? world[i] : world[p].conjugate()*world[i];
+        }
+    }
+    mean=mean/float(frames);
+    // Close a small endpoint discrepancy over the margins, without freezing
+    // the stride at the seam. The non-looping stand plays forward and back.
+    if (state!=Idle) {
+        const Key first=keys.front(), last=keys.back();
+        for (size_t f=0;f<frames;++f) {
+            float u=float(f)/float(frames-1);
+            float w=std::max(0.f,1.f-std::min(u,1-u)*8.f);
+            float amount=.5f*w*w*(3-2*w);
+            auto& key=keys[f];
+            const Key& a=u<.5f ? first : last;
+            const Key& b=u<.5f ? last : first;
+            key.centre+=(b.centre-a.centre)*amount;
+            for (int i=0;i<17;++i)
+                key.local[i]=(slerp(Quat{},b.local[i]*a.local[i].conjugate(),amount)*key.local[i]).normalized();
+        }
+    }
+
+    oa::offline::RawAnimation out;
+    out.name=src.name;
+    out.duration=src.duration*(state==Idle ? 2.f : 1.f);
+    out.tracks.resize(17);
+    const size_t end=(frames-1)*(state==Idle ? 2 : 1);
+    for (size_t f=0;f<=end;++f) {
+        const Key& key=keys[f<frames ? f : end-f];
+        Vec3 centre=key.centre-Vec3{mean.x,0,mean.z};
+        require(length(centre-joint(Pelvis).rest)<.5f,"motion: expected in-place locomotion");
+        std::array<Quat,17> world{};
+        std::array<Vec3,17> at{};
+        for (int i=0;i<17;++i) {
+            int p=joint(i).parent;
+            world[i]=p<0 ? key.local[i] : world[p]*key.local[i];
+            at[i]=p<0 ? centre : at[p]+world[p].rotate(joint(i).rest);
+        }
+        // Preserve airborne frames. Only lift a sole penetrating the flat
+        // reference floor. Terrain correction still belongs to apply_foot_ik.
+        float low=0;
+        for (int foot : {LFoot,RFoot})
+            for (float z : {-.14f,.04f})
+                low=std::min(low,at[foot].y+world[foot].rotate({0,-.06f,z}).y);
+        centre.y-=low;
+        float time=out.duration*(float(f)/float(end));
+        for (int i=0;i<17;++i) {
+            auto& track=out.tracks[game[i]];
+            const Quat q=key.local[i];
+            track.rotations.push_back({time,om::Quaternion(q.x,q.y,q.z,q.w)});
+            Vec3 v=i==Pelvis ? centre : joint(i).rest;
+            if (!f || i==Pelvis) track.translations.push_back({time,om::Float3(v.x,v.y,v.z)});
+            if (!f) track.scales.push_back({0,om::Float3::one()});
+        }
+    }
+    return out;
+}
+}  // namespace
+
+bool CharacterAnimator::load_package(const std::string& dir, std::string& error) {
+    return read_package(dir,error,false);
+}
+
+bool CharacterAnimator::load_locomotion(const std::string& dir, std::string& error) {
+    return read_package(dir,error,true);
+}
+
+bool CharacterAnimator::read_package(const std::string& dir_text, std::string& error, bool gait_only) {
     namespace fs = std::filesystem;
     using nlohmann::json;
     try {
@@ -396,6 +594,7 @@ bool CharacterAnimator::load_package(const std::string& dir_text, std::string& e
         const json& joints = sk.at("joints");
         require(joints.is_array() && joints.size() >= 2 && joints.size() <= 256, "character: 2..256 joints");
         const int n = int(joints.size());
+        require(!gait_only || (!authored_ && n==23), "motion: expected standard source and game rig");
         std::vector<std::string> names(static_cast<std::size_t>(n));
         std::vector<int> parent(static_cast<std::size_t>(n));
         std::vector<ozz::math::Transform> rest(static_cast<std::size_t>(n));
@@ -439,6 +638,7 @@ bool CharacterAnimator::load_package(const std::string& dir_text, std::string& e
         for (const auto& c : doc.at("clips")) {
             auto st = kState.find(c.at("state").get<std::string>());
             require(st != kState.end(), "character: unknown clip state");
+            if (gait_only && st->second>Run) continue;
             std::string file = c.at("file").get<std::string>();
             require(file.find("..") == std::string::npos && !file.empty() && file[0] != '/', "character: unsafe clip path");
             json clip = json::parse(read_limited(dir / file, 64u << 20));
@@ -483,6 +683,10 @@ bool CharacterAnimator::load_package(const std::string& dir_text, std::string& e
                 }
             }
             require(anim.Validate(), "character: invalid clip " + file);
+            if (gait_only) {
+                anim=adapt_gait(anim,d_->remap,ozz_index,*skeleton,rest,remap,st->second,samples.size());
+                require(anim.Validate(),"motion: invalid converted clip");
+            }
             clips[size_t(st->second)] = oa::offline::AnimationBuilder()(anim);
             require(clips[size_t(st->second)] != nullptr, "character: clip build failed " + file);
             duration[st->second] = anim.duration;
@@ -491,6 +695,27 @@ bool CharacterAnimator::load_package(const std::string& dir_text, std::string& e
         }
         for (int c : {Idle, Walk, Run}) require(present[c], std::string("character: missing ") + kClipNames[c] + " clip");
 
+        if (gait_only) {
+            require(std::isfinite(speed[Walk]) && speed[Walk]>.1f && std::isfinite(speed[Run]) && speed[Run]>.1f,
+                    "motion: missing root speeds");
+            // Keep procedural locomotion resident for wading and cross-fades.
+            CharacterAnimator next;
+            auto& rig=*next.d_;
+            if (d_->expedition) next.use_expedition_gaits();
+            for (int c : {Idle,Walk,Run}) {
+                rig.clips.push_back(std::move(clips[c]));
+                rig.duration[c+ClipCount]=duration[c];
+                rig.clip_speed[c+ClipCount]=speed[c];
+                rig.contexts.push_back(std::make_unique<oa::SamplingJob::Context>(17));
+                rig.locals.emplace_back(size_t(rig.skeleton->num_soa_joints()));
+            }
+            next.update(0,MoveState::Idle,0,0,1.8f,5.4f);
+            d_.swap(next.d_);
+            models_.swap(next.models_);
+            phase_=0;
+            error.clear();
+            return true;
+        }
         // Commit (nothing above touched the animator).
         auto& d = *d_;
         d.skeleton = std::move(skeleton);
@@ -565,6 +790,8 @@ bool CharacterAnimator::sample_clip(MoveState state, float time_s) {
           : state == MoveState::Swim ? Swim : state == MoveState::Jump ? Jump : state == MoveState::Fall ? Fall
           : state == MoveState::Land ? Land : Idle;
     if (!d.present[c]) return false;
+    if (d.clips.size()==SlotCount && (state==MoveState::Idle || state==MoveState::Walk || state==MoveState::Run))
+        c+=ClipCount;
     oa::SamplingJob job;
     job.animation = d.clips[size_t(c)].get();
     job.context = d.contexts[size_t(c)].get();
@@ -717,7 +944,7 @@ int CharacterAnimator::joint_index(const std::string& name) const {
 
 std::string CharacterAnimator::debug_weights() const {
     std::string s;
-    for (int c = 0; c < ClipCount; ++c)
+    for (int c = 0; c < int(d_->clips.size()); ++c)
         if (d_->weights[c] > 0.01f) s += format("%s %.2f  ", kClipNames[c], d_->weights[c]);
     return s;
 }

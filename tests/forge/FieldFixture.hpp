@@ -22,6 +22,9 @@ struct TestWorld : FieldWorld {
     bool ready(double x, double z, double) const override { return loaded(x, z); }
     double ground(double x, double z) const override { return height(x, z); }
     Habitat habitat(double x, double z) const override { return cover(x, z); }
+    double initial_water_depth(double x, double z) const override {
+        return cover(x,z).water>=kWaterEdge ? .4 : 0.;
+    }
     std::vector<Trunk> trunks(double x, double z, double r) const override {
         std::vector<Trunk> out;
         for (const Trunk& t : trees)

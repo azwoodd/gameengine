@@ -104,6 +104,7 @@ struct FrameCB {
     float snow[4];
     Vec4 snow_marks[32];
     float weather[4];                       // V1.4: x wetness 0..1, y shadow cascade blend band (0 = off)
+    Renderer::WaterMask water_mask;
 };
 struct MaterialCB {
     float base_color[4];
@@ -185,7 +186,7 @@ struct Renderer::Impl {
     void ambient_occlusion(ITextureView* rtv, ITextureView* dsv, const Viewport& vp);
 
     RefCntAutoPtr<IPipelineState> pso[3];        // opaque, mask, blend
-    RefCntAutoPtr<IPipelineState> pso_shadow, pso_shadow_mask, pso_water, pso_sky, pso_lines, pso_ui;
+    RefCntAutoPtr<IPipelineState> pso_shadow, pso_shadow_mask, pso_water, pso_sea, pso_sky, pso_lines, pso_ui;
     RefCntAutoPtr<IPipelineState> pso_terrain;  // V1.3 ADR-024 (opaque, layered)
     RefCntAutoPtr<IPipelineState> pso_window;   // V1.5 native interior-mapped Window material (opaque)
     RefCntAutoPtr<IShaderResourceBinding> srb_shadow, srb_sky, srb_lines;
@@ -213,11 +214,14 @@ struct Renderer::Impl {
         InstanceData inst;
     };
     std::vector<WaterDraw> water;
+    Renderer::WaterMask water_mask;
     struct ParticleVertex { Vec3 p; float u,v; Vec3 rgb; float alpha; };
     static_assert(sizeof(ParticleVertex)==9*sizeof(float));
-    std::vector<ParticleVertex> sprites[2];
-    RefCntAutoPtr<IPipelineState> fx[2];
-    RefCntAutoPtr<IShaderResourceBinding> fxBinding[2];
+    std::vector<ParticleVertex> sprites[4];  // vapour, glow, flipbook blended, flipbook glowing
+    RefCntAutoPtr<IPipelineState> fx[4];
+    RefCntAutoPtr<IShaderResourceBinding> fxBinding[4];
+    std::shared_ptr<GpuTexture> fxAtlas;
+    size_t spriteCount() const { return sprites[0].size()+sprites[1].size()+sprites[2].size()+sprites[3].size(); }
     RefCntAutoPtr<IBuffer> fxBuffer;
     void drawParticles();
     std::vector<LineVertex> lines;
@@ -494,13 +498,14 @@ bool Renderer::Impl::create_pipelines() {
     auto ps_shadow_mask = shader(SHADER_TYPE_PIXEL, "shadow mask PS", shaders::kShadowMaskPS);
     auto vs_sky = shader(SHADER_TYPE_VERTEX, "sky VS", shaders::kSkyVS);
     auto ps_sky = shader(SHADER_TYPE_PIXEL, "sky PS", common + shaders::kSkyPS);
+    auto vs_water = shader(SHADER_TYPE_VERTEX, "water VS", common + "\n#define WATER_VERTEX 1\n" + shaders::kMeshVS);
     auto ps_water = shader(SHADER_TYPE_PIXEL, "water PS", common + shaders::kWaterPS);
     auto vs_line = shader(SHADER_TYPE_VERTEX, "line VS", common + shaders::kLineVS);
     auto ps_line = shader(SHADER_TYPE_PIXEL, "line PS", shaders::kLinePS);
     auto vs_ui = shader(SHADER_TYPE_VERTEX, "ui VS", shaders::kImGuiVS);
     auto ps_ui = shader(SHADER_TYPE_PIXEL, "ui PS", shaders::kImGuiPS);
     for (auto* s : {vs_mesh.RawPtr(), ps_mesh.RawPtr(), ps_mask.RawPtr(), vs_shadow.RawPtr(), ps_shadow_mask.RawPtr(), vs_sky.RawPtr(),
-                    ps_sky.RawPtr(), ps_water.RawPtr(), vs_line.RawPtr(), ps_line.RawPtr(), vs_ui.RawPtr(), ps_ui.RawPtr()})
+                    ps_sky.RawPtr(), vs_water.RawPtr(), ps_water.RawPtr(), vs_line.RawPtr(), ps_line.RawPtr(), vs_ui.RawPtr(), ps_ui.RawPtr()})
         if (!s) return false;
 
     LayoutElement mesh_layout[] = {
@@ -672,7 +677,7 @@ bool Renderer::Impl::create_pipelines() {
         rt.DestBlend = BLEND_FACTOR_INV_SRC_ALPHA;
         rt.SrcBlendAlpha = BLEND_FACTOR_ONE;
         rt.DestBlendAlpha = BLEND_FACTOR_INV_SRC_ALPHA;
-        ci.pVS = vs_mesh;
+        ci.pVS = vs_water;
         ci.pPS = ps_water;
         ShaderResourceVariableDesc vars[] = {{SHADER_TYPE_PIXEL, "cbMaterial", SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE}};
         ci.PSODesc.ResourceLayout.Variables = vars;
@@ -680,8 +685,15 @@ bool Renderer::Impl::create_pipelines() {
         device->CreateGraphicsPipelineState(ci, &pso_water);
         if (!pso_water) return false;
         pso_water->GetStaticVariableByName(SHADER_TYPE_VERTEX, "cbFrame")->Set(cb_frame);
-        bind_ground(pso_water);
         pso_water->GetStaticVariableByName(SHADER_TYPE_PIXEL, "cbFrame")->Set(cb_frame);
+        // Steep swells overlap at eye level. Preserve the nearest crossing
+        // regardless of triangle order. Keep thin films and jets composited.
+        ci.PSODesc.Name="ocean";
+        ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable=True;
+        device->CreateGraphicsPipelineState(ci,&pso_sea);
+        if (!pso_sea) return false;
+        pso_sea->GetStaticVariableByName(SHADER_TYPE_VERTEX,"cbFrame")->Set(cb_frame);
+        pso_sea->GetStaticVariableByName(SHADER_TYPE_PIXEL,"cbFrame")->Set(cb_frame);
     }
     // Shadow depth pipelines (standard Z, slope-scaled bias).
     for (int mask = 0; mask < 2; ++mask) {
@@ -812,6 +824,39 @@ float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD,float4 col:COLOR):SV_TARGET 
             ci.pPS=ps;
             device->CreateGraphicsPipelineState(ci,&fx[i]);
             if (!fx[i]) return false;
+            fx[i]->GetStaticVariableByName(SHADER_TYPE_VERTEX,"cbFrame")->Set(cb_frame);
+            fx[i]->CreateShaderResourceBinding(&fxBinding[i],true);
+        }
+        // Flipbook frames from one atlas: real fire and smoke footage (Unity Labs CC0, assets/fx-v1).
+        auto tps=shader(SHADER_TYPE_PIXEL,"flipbook particle PS",R"(
+Texture2D g_Atlas; SamplerState g_Atlas_sampler;
+float4 main(float4 p:SV_POSITION,float2 uv:TEXCOORD,float4 col:COLOR):SV_TARGET {
+    float4 c=g_Atlas.Sample(g_Atlas_sampler,uv);
+    return float4(col.rgb*c.rgb,col.a*c.a);
+})");
+        if (tps) for (int i=2;i<4;++i) {
+            GraphicsPipelineStateCreateInfo ci;
+            base_pipeline(ci,i==3?"flipbook glow":"flipbook vapour");
+            LayoutElement layout[]={LayoutElement{0,0,3,VT_FLOAT32,False},LayoutElement{1,0,2,VT_FLOAT32,False},LayoutElement{2,0,4,VT_FLOAT32,False}};
+            ci.GraphicsPipeline.InputLayout={layout,3};
+            ci.GraphicsPipeline.DepthStencilDesc.DepthWriteEnable=False;
+            ci.GraphicsPipeline.RasterizerDesc.CullMode=CULL_MODE_NONE;
+            auto& rt=ci.GraphicsPipeline.BlendDesc.RenderTargets[0];
+            rt.BlendEnable=True;
+            rt.SrcBlend=BLEND_FACTOR_SRC_ALPHA;
+            rt.DestBlend=i==3?BLEND_FACTOR_ONE:BLEND_FACTOR_INV_SRC_ALPHA;
+            rt.SrcBlendAlpha=BLEND_FACTOR_ZERO;
+            rt.DestBlendAlpha=BLEND_FACTOR_ONE;
+            ShaderResourceVariableDesc tvars[]={{SHADER_TYPE_PIXEL,"g_Atlas",SHADER_RESOURCE_VARIABLE_TYPE_MUTABLE}};
+            ImmutableSamplerDesc tsamp[]={{SHADER_TYPE_PIXEL,"g_Atlas",linear_clamp}};
+            ci.PSODesc.ResourceLayout.Variables=tvars;
+            ci.PSODesc.ResourceLayout.NumVariables=1;
+            ci.PSODesc.ResourceLayout.ImmutableSamplers=tsamp;
+            ci.PSODesc.ResourceLayout.NumImmutableSamplers=1;
+            ci.pVS=vs;
+            ci.pPS=tps;
+            device->CreateGraphicsPipelineState(ci,&fx[i]);
+            if (!fx[i]) { BM_INFO("flipbook particles unavailable on this device"); continue; }
             fx[i]->GetStaticVariableByName(SHADER_TYPE_VERTEX,"cbFrame")->Set(cb_frame);
             fx[i]->CreateShaderResourceBinding(&fxBinding[i],true);
         }
@@ -1196,6 +1241,8 @@ void Renderer::begin_frame(Camera& cam, const Lighting& lighting, double time_s)
     d.time_s = time_s;
     d.draws.clear();
     d.water.clear();
+    d.water_mask.active=0;
+    d.water_mask.cameraDepthMm=0;
     d.lines.clear();
     for (auto& batch:d.sprites) batch.clear();
     float aspect = float(std::max(1, width())) / float(std::max(1, height()));
@@ -1211,6 +1258,8 @@ void Renderer::submit(const DrawInstance& inst) {
     if (inst.mesh && inst.materials && inst.lod < inst.mesh->lods.size()) d_->draws.push_back(inst);
 }
 
+void Renderer::set_water_mask(const WaterMask& mask) { d_->water_mask=mask; }
+
 void Renderer::submit_water(const GpuMesh* mesh, const GpuMaterial* material, const float rows[12], const float extra[4]) {
     Impl::WaterDraw w{mesh, material, {}};
     std::memcpy(w.inst.rows, rows, sizeof(w.inst.rows));
@@ -1219,7 +1268,7 @@ void Renderer::submit_water(const GpuMesh* mesh, const GpuMaterial* material, co
 }
 
 void Renderer::particle(Vec3 p,float width,float height,Vec3 rgb,float opacity,bool glow,float tilt) {
-    if (opacity<=0 || width<=0 || height<=0 || d_->sprites[0].size()+d_->sprites[1].size()>=4096*6) return;
+    if (opacity<=0 || width<=0 || height<=0 || d_->spriteCount()>=4096*6) return;
     auto& cam=*d_->camera;
     if (!cam.frustum.sphere_visible(p,width+height)) return;
     auto right=normalize(cross(cam.forward,cam.up));
@@ -1232,22 +1281,54 @@ void Renderer::particle(Vec3 p,float width,float height,Vec3 rgb,float opacity,b
     vertex(-1,-1);vertex(1,1);vertex(-1,1);
 }
 
+void Renderer::set_fx_atlas(std::shared_ptr<GpuTexture> atlas) {
+    d_->fxAtlas=std::move(atlas);
+    for (int i=2;i<4;++i) if (d_->fxBinding[i] && d_->fxAtlas && d_->fxAtlas->impl)
+        d_->fxBinding[i]->GetVariableByName(SHADER_TYPE_PIXEL,"g_Atlas")->Set(d_->fxAtlas->impl->srv);
+}
+
+bool Renderer::has_fx_atlas() const { return d_->fxAtlas && d_->fx[2] && d_->fx[3]; }
+
+void Renderer::flipbook(Vec3 p,float width,float height,const float cell[4],Vec3 rgb,float opacity,bool glow,float tilt) {
+    if (!has_fx_atlas() || opacity<=0 || width<=0 || height<=0 || d_->spriteCount()>=4096*6) return;
+    auto& cam=*d_->camera;
+    if (!cam.frustum.sphere_visible(p,width+height)) return;
+    auto right=normalize(cross(cam.forward,cam.up));
+    auto up=cross(right,cam.forward);
+    const float c=std::cos(tilt),s=std::sin(tilt);
+    const auto x=(right*c-up*s)*width,y=(right*s+up*c)*height;
+    auto& batch=d_->sprites[glow?3:2];
+    auto vertex=[&](float u,float v) {
+        batch.push_back({p+x*u+y*v,cell[0]+cell[2]*(u*.5f+.5f),cell[1]+cell[3]*(.5f-v*.5f),rgb,opacity});
+    };
+    vertex(-1,-1);vertex(1,-1);vertex(1,1);
+    vertex(-1,-1);vertex(1,1);vertex(-1,1);
+}
+
 void Renderer::Impl::drawParticles() {
-    if (sprites[0].empty() && sprites[1].empty()) return;
+    if (!spriteCount()) return;
+    // Blended first, then what glows: vapour, flipbook smoke, glow, flipbook fire.
+    constexpr int order[4]={0,2,1,3};
+    Uint32 start[4]{};
     {
         MapHelper<ParticleVertex> data(ctx,fxBuffer,MAP_WRITE,MAP_FLAG_DISCARD);
         auto dest=static_cast<ParticleVertex*>(data);
-        for (auto& batch:sprites) dest=std::copy(batch.begin(),batch.end(),dest);
+        Uint32 at=0;
+        for (int i:order) {
+            start[i]=at;
+            dest=std::copy(sprites[i].begin(),sprites[i].end(),dest);
+            at+=Uint32(sprites[i].size());
+        }
     }
     IBuffer* buffers[]={fxBuffer};
     Uint64 offset=0;
     ctx->SetVertexBuffers(0,1,buffers,&offset,RESOURCE_STATE_TRANSITION_MODE_TRANSITION,SET_VERTEX_BUFFERS_FLAG_RESET);
-    for (int i=0;i<2;++i) if (!sprites[i].empty()) {
+    for (int i:order) if (!sprites[i].empty() && fx[i]) {
         ctx->SetPipelineState(fx[i]);
         ctx->CommitShaderResources(fxBinding[i],RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
         DrawAttribs args;
         args.NumVertices=Uint32(sprites[i].size());
-        args.StartVertexLocation=i?Uint32(sprites[0].size()):0;
+        args.StartVertexLocation=start[i];
         ctx->Draw(args);
         ++stats.draw_calls;
     }
@@ -1777,6 +1858,7 @@ void Renderer::end_frame() {
         cb->weather[1] = d.settings.shadow_blend ? 0.15f : 0.f;
         cb->weather[2] = L.far_terrain ? 1.f : 0.f;
         cb->weather[3] = L.volumetric_clouds ? 1.f : 0.f;
+        cb->water_mask=d.water_mask;
         cb->snow[0] = L.expedition ? L.snow.cover : 0.f;
         const unsigned markCount=std::min(32u,L.snow.count);
         cb->snow[1] = float(markCount);
@@ -1884,6 +1966,7 @@ void Renderer::end_frame() {
             }
             for (size_t k = 0; k < n; ++k) {
                 const auto& w = d.water[start + k];
+                d.ctx->SetPipelineState(w.inst.extra[3]<-4.5f?d.pso_sea.RawPtr():d.pso_water.RawPtr());
                 d.ctx->CommitShaderResources(w.material->impl->srb, RESOURCE_STATE_TRANSITION_MODE_TRANSITION);
                 IBuffer* vbs[] = {w.mesh->impl->vb, d.instances};
                 Uint64 offs[] = {0, 0};
@@ -1942,7 +2025,7 @@ void Renderer::end_frame() {
         d.capture_requested = false;
         d.capture_ready = true;
     }
-    d.swap->Present(d.settings.vsync ? 1 : 0);
+    d.swap->Present(d.settings.vsync ? Uint32(std::clamp(d.settings.sync_interval, 1, 4)) : 0u);
     if (++d.frame % 30 == 1) d.query_vram();
 }
 

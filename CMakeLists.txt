@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.24)
-project(BobbinMill VERSION 1.0 LANGUAGES C CXX)
+project(Asye VERSION 1.0 LANGUAGES C CXX)
 
 # Product target: Windows x64 (D3D11/D3D12 via Diligent). Linux x64 (Vulkan) is a development and CI
 # host only; see docs/decisions/ADR-009-linux-dev-host.md.
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-  message(FATAL_ERROR "Bobbin Mill requires a 64-bit toolchain")
+  message(FATAL_ERROR "Asye requires a 64-bit toolchain")
 endif()
 
 option(BOBBIN_RUNTIME "Build the graphical runtime and native tools (needs scripts/fetch_deps.py)" OFF)

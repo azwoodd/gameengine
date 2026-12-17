@@ -47,12 +47,18 @@ struct FieldWorld {
     virtual bool ready(double, double, double) const { return true; }
     virtual double ground(double x, double z) const = 0;
     virtual Habitat habitat(double x, double z) const = 0;
+    // Undisturbed water column in metres. Unknown terrain supplies no liquid.
+    virtual double initial_water_depth(double, double) const { return 0.; }
+    virtual bool open_basin(double x,double z) const { return initial_water_depth(x,z)>0; }
     // Everything whose centre lies within `radius` metres of (x, z) in plan. Any order.
     virtual std::vector<Trunk> trunks(double, double, double) const { return {}; }
     virtual std::vector<Boulder> boulders(double, double, double) const { return {}; }
     virtual std::vector<Stump> stumps(double, double, double) const { return {}; }
     // Something solid between two points: terrain, a rock, a wall.
     virtual bool blocked(const DVec3&, const DVec3&) const { return false; }
+    // How far a short thick line has to move to leave whatever is solid there, the ground apart. False when it is
+    // clear. This one knows the trees, stumps and rocks above; a caller with real physics answers for everything.
+    virtual bool push_out(const DVec3& a, const DVec3& b, double radius, DVec3& out) const;
     // A roof overhead keeps rain off.
     virtual bool sheltered(const DVec3&) const { return false; }
 };

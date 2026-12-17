@@ -218,6 +218,59 @@ FT_TEST(field_crafting_needs_its_parts_and_a_refused_save_changes_nothing) {
     CHECK(c.field->fault().empty());
 }
 
+FT_TEST(field_admin_supply_is_bounded_transactional_and_replayable) {
+    Camp c;
+    std::string err;
+    c.store_works = false;
+    CHECK(!c.field->refill() && c.field->state().pack.empty() && c.saved.empty());
+    c.store_works = true;
+    DONE(c.act(Do::Collect, 0, item::Hammer));
+    const auto before = c.field->view().pack.mass_g;
+    // The preset is frozen in journal tag 87 (a Refill with count 0). What came after it (torch, pulley block,
+    // fertiliser, dyed cloth) is a second Refill change with count 2, so older journals replay unchanged and every item
+    // is still supplied: three saved changes, the hammer, then the two refills.
+    CHECK(c.field->refill() && c.saved.size()==3);
+    for (const auto& d : items()) CHECK_MSG(c.have(d.id)>0, d.name);
+    CHECK(c.have(item::Hammer)==1 && c.field->view().pack.mass_g==before);
+    CHECK(c.field->refill() && c.saved.size()==3);
+    DONE(c.craft(1));
+    CHECK(c.have(item::Fibre)==298 && c.have(item::Cord)==504);
+    CHECK(c.field->refill() && c.have(item::Fibre)==300 && c.have(item::Cord)==504);
+    CHECK(c.field->view().pack.mass_g==before+4*find_item(item::Cord)->mass_g);
+    DONE(c.act(Do::Drop, 0, item::Stone, 80));
+    const auto pile = c.field->state().piles.begin()->first;
+    DONE(c.act(Do::Take, pile));
+    CHECK(c.field->state().piles.contains(pile)); // the non-granted units have normal limits
+    CHECK(c.field->refill() && c.have(item::Stone)==200);
+    const auto hash=c.field->hash();
+    CHECK_MSG(c.reload(err) && c.field->hash()==hash,err);
+    ++c.saved[1].pack.front().count;
+    CHECK(!c.reload(err));
+}
+
+FT_TEST(field_admin_timber_can_be_lifted_built_and_replayed) {
+    Camp c;
+    std::string err;
+    CHECK(c.field->refill());
+    CHECK(!c.field->supply_timber({40,0,0},{1,0,0})); // water
+    CHECK(c.field->state().logs.empty());
+    CHECK(c.field->supply_timber({0,0,0},{0,0,-1}));
+    CHECK(c.field->state().logs.size()==20 && c.wood_balances());
+    const auto id=c.field->state().logs.begin()->first;
+    c.walk_to(c.middle(id)+DVec3{.8,0,0},.2);
+    DONE(c.act(Do::Shoulder,id));
+    c.walk_to({7,0,6},.2);
+    Order post{Do::Place};
+    post.target=id;
+    post.at={6,0,6};
+    post.dir={0,1,0};
+    post.force=true;
+    DONE(c.act(post));
+    CHECK(c.wood_balances() && c.field->state().members.contains(id));
+    CHECK_MSG(c.field->save() && c.reload(err),err);
+    CHECK(c.field->state().members.contains(id) && c.field->state().logs.size()==19 && c.wood_balances());
+}
+
 FT_TEST(field_tools_are_issued_once_and_all_reach_the_belt) {
     Camp c;
     for (ItemId t = item::Axe; t <= item::Chisel; ++t) DONE(c.act(Do::Collect, 0, t));
@@ -229,6 +282,25 @@ FT_TEST(field_tools_are_issued_once_and_all_reach_the_belt) {
     std::string err;
     CHECK_MSG(c.reload(err), err);
     DENIED(c.act(Do::Collect, 0, item::Saw), Deny::NothingThere);
+}
+
+FT_TEST(field_feed_after_burning_more_than_the_top_up_replays) {
+    Camp c;
+    c.goods = {{item::Stone, 8}, {item::Stick, 3}, {item::FireDrill, 1}, {item::Tinder, 2}};
+    c.start();
+    c.field->set_sky(Weather{});
+    const Report ring = c.at(Do::BuildFire, {1, 0, 0});
+    DONE(ring);
+    if (!ring.made) return;
+    DONE(c.act(Do::Light, ring.made));
+    const auto before = c.field->state().fires.at(ring.made).fuel_mg;
+    c.wait(1400);
+    DONE(c.act(Do::FeedFire, ring.made, item::Tinder, 1));
+    CHECK(c.field->state().fires.at(ring.made).fuel_mg < before && !c.have(item::Tinder));
+    CHECK(c.field->save());
+    const auto hash = c.field->hash();
+    std::string err;
+    CHECK_MSG(c.reload(err) && c.field->hash() == hash, err);
 }
 
 FT_TEST(field_fire_is_laid_lit_fed_and_relit_from_embers) {
@@ -272,6 +344,31 @@ FT_TEST(field_fire_is_laid_lit_fed_and_relit_from_embers) {
     CHECK(c.have(item::Stone) == 8 && c.field->state().fires.empty() && c.field->fault().empty());
 }
 
+FT_TEST(field_rest_low_reserves_wake_once_and_refuse_repeat) {
+    Camp c;
+    c.cfg.rules.cold.on=false;
+    c.cfg.survival.rates[1]={-78000,-84000,0};
+    c.start();
+    c.wait(kGameHour);
+    c.field->injure(70000);
+    auto start=c.field->view().body;
+    CHECK(start.health.value==30000 && start.hunger.value==22000 && start.thirst.value==16000);
+    Order sleep{Do::Rest};
+    sleep.count=11;
+    sleep.request=c.field->next_request();
+    c.tick({sleep});
+    std::vector<Report> reports;
+    auto skipped=c.field->fast_forward(c.who,11*kGameHour,reports);
+    CHECK(skipped==kGameHour*8/5 && !reports.empty() && reports.back().text=="You woke up thirsty");
+    CHECK(c.field->view().body.health.value==30000);
+    DENIED(c.act(Do::Rest),Deny::Blocked);
+    CHECK(c.field->fast_forward(c.who,3600,reports)==0);
+    c.cfg.survival.rates[1]={-90000,0,0};
+    c.start();
+    c.wait(kGameHour);
+    DENIED(c.act(Do::Rest),Deny::Blocked);
+}
+
 FT_TEST(field_rest_stops_when_the_body_needs_something) {
     Camp c;
     DENIED(c.act(Do::Rest, 0, kEmptyHands, 99), Deny::BadOrder);
@@ -292,6 +389,7 @@ FT_TEST(field_rest_stops_when_the_body_needs_something) {
     while (last.phase == Phase::Done && ++rests < 10);
     CHECK_MSG(last.phase == Phase::Cancelled && last.text == "You woke up cold", said(last));
     CHECK(cold.field->view().warmth < .26 && cold.field->view().felt < -20);
+    DENIED(cold.act(Do::Rest),Deny::Blocked);
     cold.wait(60'000);
     CHECK(cold.field->view().warmth == 0 && cold.field->view().body.health.value < 100'000);
 

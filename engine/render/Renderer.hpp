@@ -20,6 +20,7 @@ const char* backend_name(Backend b);
 struct RenderSettings {
     Backend backend = Backend::D3D11;
     bool vsync = true;
+    int sync_interval = 1;  // with vsync, refreshes per frame (1-4): even pacing on fast displays
     int shadow_resolution = 1536;  // per cascade
     float shadow_distance = 220.f;
     float lod_pixel_error = 1.0f;  // projected geometric error threshold for LOD choice
@@ -185,7 +186,19 @@ public:
     void begin_frame(Camera& camera, const Lighting& lighting, double time_s);
     void submit(const DrawInstance& instance);
     void submit_water(const GpuMesh* mesh, const GpuMaterial* material, const float rows[12], const float extra[4]);
+    // One bit per 25 cm cell in a 16 m square. Replaced cells are omitted
+    // from the coarse surface, including cells that have completely dried.
+    struct WaterMask {
+        int32_t x=0,z=0,active=0,cameraDepthMm=0;
+        std::array<uint32_t,128> bits{};
+    };
+    void set_water_mask(const WaterMask& mask);
     void particle(Vec3 p,float width,float height,Vec3 rgb,float opacity,bool glow=false,float tilt=0);
+    // A camera-facing sprite showing one frame of a flipbook atlas (set_fx_atlas): `cell` is the frame's
+    // rectangle in the atlas as u, v, width, height (0..1). Glowing frames add light; the others blend.
+    void set_fx_atlas(std::shared_ptr<GpuTexture> atlas);
+    bool has_fx_atlas() const;
+    void flipbook(Vec3 p,float width,float height,const float cell[4],Vec3 rgb,float opacity,bool glow,float tilt=0);
     void line(const Vec3& a, const Vec3& b, std::uint32_t abgr);
     void box(const AABB& local, const Mat4& to_camera_relative, std::uint32_t abgr);
     void end_frame();  // shadows, opaque, mask, sky, water, blend, lines, UI, present

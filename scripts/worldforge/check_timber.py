@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_survival as trial
 
 
-def exercise(out, view):
+def exercise(out, view, headless_drive=False):
     out.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=trial.TESTS, prefix="timber-") as tmp:
         root=Path(tmp)
@@ -18,11 +18,13 @@ def exercise(out, view):
         steps=[(4,"ready"),(4.2,"key f"),(4.6,"slot 1"),(5,"approach"),(6,"hold"),(9.8,"release"),
                (13,"down"),(13.2,"slot 9"),(13.6,"hold"),(14,"release"),(14.2,"ready")]
         def play(name,actions,end,render=False,walk=()):
-            delay=0 if render else 360
+            # Reopen the released joint before the new 60-second brace expires.
+            delay=0 if render or name=="recover" else 360
             route=[dict(t0=t+delay,t1=t+delay+.12,action="camp "+a) for t,a in actions]
             if walk:    # back and to one side, or the trunk would only be pulled against its own stump
                 route.append(dict(t0=walk[0]+delay,t1=walk[1]+delay,move_y=-.2,move_x=.7))
-            return trial.play(root,out,name,route,end+delay,render)
+            return trial.play(root,out,name,route,end+delay,render and not headless_drive,4.64 if name=="slats-fog" else 8,
+                              virtual=0 if not delay else None)
         def observations(name):
             report=json.loads((out/(name+".json")).read_bytes())
             states=[s["detail"] for s in report["script_results"]]
@@ -39,13 +41,13 @@ def exercise(out, view):
         if view=="motion":
             # Capture the first-person contact and return strokes. Each pass
             # continues the same job in a fresh process via the camp journal.
-            first=steps[:4]+[(5.5,"view"),(6,"hold"),(7.36,"release")]
-            axe=play("axe",first,7.64,True)
+            first=steps[:4]+[(5.45,"view"),(5.7,"strike view"),(6,"hold"),(7.36,"release")]
+            axe=play("axe",first,7.84,True)
             assert axe["swings"]==3 and not axe["falling"]
             fell=play("limb",[(3,"ready"),(3.2,"slot 1"),(4,"approach"),(5,"hold"),(7.3,"release"),
                 (11,"down"),(12,"hold"),(16.4,"release")],18)
             assert fell["down"]==1 and fell["strikes"]>0
-            for name,offset in (("pull",.30),("push",.64)):
+            for name,offset in (("pull",.34),("push",.675)):
                 state=play(name,[(3,"ready"),(3.2,"view"),(3.5,"slot 2"),(4,"wood 12000"),
                     (5,"cut 6000"),(5.4,"hold"),(6.1,"release")],5.4+.45+offset,True)
                 assert state["marks"]==1 and state["pieces"]==1
@@ -97,7 +99,7 @@ def exercise(out, view):
             assert play("map",[(5,"map")],7,True)["map"]
             return
         if view=="snow":
-            steps=[(3,"ready"),(3.2,"key f"),(4,"snow"),(6,"ready"),(6.2,"slot 7"),
+            steps=[(3,"ready"),(3.2,"key f"),(4,"snow"),(6,"ready"),(6.2,"slot rake"),
                    (7,"hold"),(7.3,"release"),(8,"ready"),(9,"slot 0")]
             result=play("snow",steps,11,True)
             bare,deep,cleared=(observations("snow")[i] for i in (0,3,7))
@@ -105,7 +107,7 @@ def exercise(out, view):
             assert .08<deep["snow_depth_m"]<.24 and deep["feet_m"]-bare["feet_m"]>.06
             assert cleared["snow_at_tool_m"]==0 and cleared["tracks"]>=1
             assert result["snow_depth_m"]>deep["snow_depth_m"]
-            back=play("thaw",[(2,"snow"),(6,"ready"),(6.2,"slot 7"),(7,"hold"),(7.3,"release"),
+            back=play("thaw",[(2,"snow"),(6,"ready"),(6.2,"slot rake"),(7,"hold"),(7.3,"release"),
                               (8,"rain"),(45,"ready"),(220,"ready")],221)
             snowing,melting=observations("thaw")[5:7]
             assert snowing["tracks"] and 0<melting["snow_depth_m"]<snowing["snow_depth_m"]
@@ -131,7 +133,7 @@ def exercise(out, view):
                 for z in (3.,3.6,4.2):
                     actions+=[(clock,f"ground {x} {z}"),(clock+.3,"hold"),(clock+1.9,"release")]
                     clock=round(clock+2.4,2)
-            actions+=[(clock,"ready"),(clock+.4,"slot 7"),(clock+1,"key r"),(clock+1.4,"ground 2.4 1.5"),(clock+1.8,"hold")]
+            actions+=[(clock,"ready"),(clock+.4,"slot rake"),(clock+1,"key r"),(clock+1.4,"ground 2.4 1.5"),(clock+1.8,"hold")]
             walk=clock+2.6      # backwards, raking as one goes
             actions+=[(walk+9,"release"),(walk+10,"ready"),(walk+10.4,"key r"),(walk+10.8,"ground .2 4.6"),
                       (walk+11.2,"hold"),(walk+12.6,"release"),(walk+13,"ready")]
@@ -159,7 +161,7 @@ def exercise(out, view):
                 assert back["ground"]["cells"]==result["ground"]["cells"] and back["ground"]["soil_m2"]==result["ground"]["soil_m2"]
                 assert back["field_hash"]==result["field_hash"] or back["energy"]!=result["energy"]
             return
-        if view in ("work","build","beam","hands","split","lash","camp"):
+        if view in ("work","build","beam","hands","split","lash","camp","post","fence","slats","joints","aimed","drive"):
             actions=steps[:8]   # felled, the tree on the ground
             clock=13.2
             walks=[]
@@ -183,7 +185,94 @@ def exercise(out, view):
             do("slot 1",.6)
             cut(4.2)            # limbs, at most four strokes
             do("ready")
-            if view=="split":   # the whole trunk along the grain, then one half again
+            if view in ("post","fence"):
+                # The long taper is light enough to lift once quartered. It used
+                # to fail the two-support check at every point on open ground.
+                do("view")
+                do("slot 2",.6)
+                do("wood 12000 end",.8)
+                do("cut 6600",.4)
+                cut(7.)
+                do("slot 1",.6)
+                do("wood 5396",.8)
+                cut(5.)
+                do("wood 5396",.8)
+                cut(5.)
+                if view=="fence":
+                    do("slot 2",.6)
+                    for length,cut_length in ((5396,2088),(3304,1650)):
+                        do(f"wood {length} end",1.)
+                        do(f"cut {cut_length}",.45)
+                        cut(7.)
+                    do("slot 0",.6)
+                    for mm,x in [(1650,-1),(1650,.75),(2088,-1)]:
+                        do(f"wood {mm}",1.)
+                        do("key e",1.6)
+                        do(f"ground {x} 4",1.2)
+                        do("key b",.5)
+                        if mm==2088:
+                            do("key j")
+                            do("ground .75 4",1.)
+                            do("key j")
+                            do("scroll 5")
+                            do("hold",.25)   # Not enough stock left past the far post.
+                            do("release")
+                            do("ready")
+                            do("scroll -4")
+                        do("ready")
+                        do("hold",.35)
+                        do("release",5.)
+                        do("ready")
+                    built=run("fence")
+                    states=observations("fence")
+                    rejected=next(s for s in states if s["rail"][2]==25 and "Slide rail" in s["placement"])
+                    assert rejected["members"]==2 and rejected["pack"]["Iron nail"]==32
+                    rail=next(s for s in states if s["rail"][2]==5 and s["preview"])
+                    assert rail["shoulder"]==rejected["shoulder"]
+                    assert not rail["placement"],rail["placement"]
+                    assert built["members"]==3 and not built["shoulder"]
+                    assert built["pack"]["Iron nail"]==28 and built["pack"]["Cord"]==20
+                    def endpoints(s):
+                        return next(p[8:] for p in s["poses_mm"] if p[0]==rail["shoulder"])
+                    assert endpoints(built)==rail["frame_mm"]
+                    back=play("fence-return",[(3,"ready"),(3.5,"ground 0 5"),(4,"strike view"),(6,"ready")],7,True)
+                    assert back["members"]==3 and endpoints(back)==endpoints(built)
+                    assert back["pack"]==built["pack"]
+                    settled=play("fence-aged",[(3,"ready")],4)
+                    assert settled["members"]==3 and endpoints(settled)==endpoints(built)
+                    assert settled["pack"]==built["pack"]
+                    return
+                do("slot 0",.5)
+                do("wood 5396",.8)
+                do("key e",1.6)
+                do("ready")
+                ready=run("quarter")
+                lifted=next(p for p in ready["poses_mm"] if p[0]==ready["shoulder"])
+                assert lifted[3]==4 and lifted[4]>4500,lifted
+                def place(name,confirm):
+                    route=[(3,"ready"),(3.3,"slot 0"),(4,"key b"),(4.6,"key r"),(5,"key r"),(5.4,"ready")]
+                    if not confirm:
+                        route += [(5.5,"key e"),(5.7,"key x"),(5.95,"key n"),(6.2,"key right"),
+                                  (6.5,"ready"),(6.8,"ground -2 4"),(7.5,"ready")]
+                    if confirm:
+                        route += [(6,"hold"),(6.35,"release"),(9,"built")]
+                    return play(name,route,10 if confirm else 8.3,not confirm)
+                guide=place("upright",False)
+                seen=observations("upright")
+                assert guide["pinned"] and not guide["snap"]
+                assert guide["frame_mm"]==seen[-3]["frame_mm"]
+                assert abs(math.dist(seen[5]["frame_mm"][::2][:2],guide["frame_mm"][::2][:2])-10)<1
+                guide=seen[5]
+                assert guide["preview"] and not guide["horizontal"] and not guide["placement"],guide["placement"]
+                x,y,z,xx,yy,zz=guide["frame_mm"]
+                assert (x,z)==(xx,zz) and yy-y==lifted[4]
+                assert 1.8<math.dist(guide["builder_xz"],[x/1000,z/1000])<3.0
+                result=place("planted",True)
+                ghost=observations("planted")[5]["frame_mm"]
+                assert result["members"]==1 and not result["shoulder"]
+                assert next(p[8:] for p in result["poses_mm"] if p[0]==lifted[0])==ghost
+                assert all(result["pack"][k]==ready["pack"][k] for k in ("Cord","Iron nail"))
+            elif view=="split":   # the whole trunk along the grain, then one half again
                 cut(5.)
                 do("ready")
                 cut(5.)
@@ -331,7 +420,7 @@ def exercise(out, view):
                     do(f"ground {x} 3.4",.3)
                     do("hold",1.6)
                     do("release",.4)
-                do("slot 7",.6)
+                do("slot rake",.6)
                 do("ground .2 4.6",.3)
                 do("hold",.4)
                 do("release",1.)
@@ -425,6 +514,7 @@ def exercise(out, view):
                 back=play("parted",[(2.6,"wood 3000"),(3,"ready"),(3.2,"view"),(3.5,"slot 9"),(4,"hold"),(4.2,"release"),
                                     (5.4,"aim 3000 tip"),(5.8,"ready")],6.5,True)
                 assert [l[:3] for l in back["lashings"]]==[l[:3] for l in result["lashings"]]
+                assert result["crushed_cells"]>0 and back["crushed_cells"]>=result["crushed_cells"]
             else:   # boards or a beam from a two metre log, sawn across and then along
                 do("view")
                 do("slot 2",.6)
@@ -438,6 +528,125 @@ def exercise(out, view):
                 do("ready")
                 cut(7.5)
                 do("ready")
+                if view in ("slats","joints","aimed","drive"):
+                    do("slot 0",.6)
+                    for i,x in enumerate((-1,.75,0) if view in ("joints","aimed","drive") else (-1,.75,0,0,0,0)):
+                        do("wood 2000",1.)
+                        do("key e",1.6)
+                        do(f"ground {x} 4",1.25)
+                        do("key b",.55)
+                        if view in ("joints","aimed","drive") and i==2:
+                            do("key f")  # nails -> cord
+                            do("key f")  # cord -> temporary brace
+                        if i==4:
+                            do("key pgdn")
+                            do("key pgdn")
+                        do("ready")
+                        do("hold",.3)
+                        do("release",5.)
+                        do("ready")
+                    if view in ("joints","aimed","drive"):
+                        # Use the real hammer and F input, not a direct Secure order.
+                        do("slot 3",.6)
+                        do("ground -0.55 4",1.25)
+                        if view=="drive":
+                            do("sight 0.74 179.959 3.472",.7)
+                            do("ready")
+                            do("hold",.14)
+                            do("release",.9)
+                            do("ready")
+                            first=run("first-tap")
+                            # One tap starts one nail where the crosshair was. It holds nothing yet.
+                            nail,=first["spikes"]
+                            rail,post=nail[:2]
+                            pieces={p[0]:p for p in first["poses_mm"] if p[1]==-1}
+                            assert pieces[rail][9]==pieces[rail][12] and pieces[post][8]==pieces[post][11]==750
+                            assert first["pack"]["Iron nail"]==31 and nail[5]==28 and nail[6]==40 and not first["secured"]
+                            look=[(3,"ready"),(3.2,"slot 3"),(3.6,"view"),(4,"ground 0.3 4"),
+                                  (5.2,"sight 0.74 179.959 3.472"),(6,"ready")]
+                            angle=look[:3]+[(4,"ground -0.15 2.9"),(5.2,"sight 0.68 179.959 3.472"),(6,"ready")]
+                            paused=play("nail-start",angle,7,True)
+                            assert paused["restored"] and paused["spikes"]==first["spikes"]
+                            # One more tap seats it. Two beside it seat another.
+                            actions=list(look)
+                            for i in range(3):
+                                t=8+i*1.5
+                                if i==1: actions.append((t-.45,"sight 0.775 179.985 3.472"))
+                                actions.extend([(t,"hold"),(t+.15,"release"),(t+.92,"ready")])
+                            end=play("seat-pair",actions,13)
+                            taps=[observations("seat-pair")[i] for i in (8,12,15)]
+                            print("TAPS",[(s["spikes"],s["pack"]["Iron nail"],s["secured"]) for s in taps])
+                            assert [sorted(n[5] for n in s["spikes"]) for s in taps]==[[40],[28,40],[40,40]]
+                            assert [s["pack"]["Iron nail"] for s in taps]==[31,30,30]
+                            assert end["secured"]==[[rail,[post]]]
+                            back=play("nail-seated",angle,7,True)
+                            assert back["restored"] and back["spikes"]==end["spikes"]
+                            assert back["pack"]==end["pack"] and back["secured"]==end["secured"]
+                            pulled=play("unseat",look+[(6.2,"key c"),(7.5,"ready")],8)
+                            assert pulled["pack"]["Iron nail"]==31 and len(pulled["spikes"])==1
+                            away=look[:-2]+[(5.2,"sight 0.775 179.985 3.472"),(6,"ready")]
+                            loose=play("recover",away+[(6.2,"key c"),(7.5,"ready")],8)
+                            assert loose["restored"] and loose["pack"]["Iron nail"]==32
+                            assert not loose["spikes"] and not loose["secured"]
+                            print("PASS four hammer taps on two nails, two debits, reloads and two nail recoveries")
+                            return
+                        if view=="aimed":
+                            # Stand near the left post but sight the right joint from first person.
+                            do("sight 0.62 179.959 3.472",.7)
+                        do("ready")
+                        do("key f",3)
+                        do("ready")
+                        if view=="aimed":
+                            do("key f",2)
+                            do("ready")
+                        first=run("first-joint")
+                        states=observations("first-joint")
+                        preview=next(s for s in reversed(states) if s["preview"] and s["horizontal"])
+                        def members(s):
+                            return {p[0]:p for p in s["poses_mm"] if p[1]==-1}
+                        frame=members(first)
+                        assert len(frame)==3 and frame[preview["shoulder"]][8:]==preview["frame_mm"]
+                        assert states[-4 if view=="aimed" else -2]["pack"]["Iron nail"]==32 and first["pack"]["Iron nail"]==30
+                        if view=="aimed":
+                            rail=preview["shoulder"]
+                            right=max((k for k in frame if k!=rail),key=lambda k:frame[k][8])
+                            assert states[-4]["joint_target"]==[rail,right]
+                            assert first["secured"]==[[rail,[right]]] and states[-3]["pack"]==first["pack"]
+                            print("PASS far-side aim and no payment for repeating the same joint")
+                            left=next(k for k in frame if k not in (rail,right))
+                            ring=play("joint-preview",[(3,"ready"),(3.2,"slot 3"),(3.6,"view"),
+                                (4,"ground 0.3 4"),(5.2,"sight -0.87 179.959 3.472"),(6,"ready")],7,True)
+                            assert ring["joint_target"]==[rail,left] and ring["pack"]==first["pack"]
+                        # Reload well beyond the brace lifetime. The first joint must hold.
+                        second=play("second-joint",[(3,"ready"),(3.2,"slot 3"),(4,"ground 0.3 4"),
+                            (5.5,"ready"),(6,"key f"),(9,"ready"),(9.5,"key f"),(13,"ready")],14)
+                        before,after=observations("second-joint")[3:6:2]
+                        assert before["restored"] and before["pack"]==first["pack"]
+                        assert after["pack"]["Iron nail"]==28 and second["pack"]==after["pack"]
+                        back=play("joints-return",[(3,"ready"),(3.4,"ground 0 5"),(4,"strike view"),(6,"ready")],7,True)
+                        assert back["restored"] and back["pack"]==second["pack"]
+                        assert all(members(s)==frame for s in (before,after,second,back))
+                        print("PASS staged hammer joints, duplicate input and two reloads")
+                        return
+                    built=run("slats")
+                    guides=[s for s in observations("slats") if s["preview"] and s["horizontal"] and s["rail"][1]]
+                    assert built["members"]==6 and not built["shoulder"]
+                    assert len(guides)>=4 and built["pack"]["Iron nail"]==16
+                    def placed(state):
+                        return {p[0]:p for p in state["poses_mm"] if p[1]==-1}
+                    pieces=placed(built)
+                    assert all(p[3]==2 for p in pieces.values())
+                    rails=[p for p in pieces.values() if p[9]==p[12]]
+                    assert len(rails)==4 and len({p[9] for p in rails})==4
+                    posts=[p for p in pieces.values() if p[9]!=p[12]]
+                    assert max(p[9] for p in rails)<min(p[12] for p in posts)
+                    for g in {g["shoulder"]:g for g in guides}.values():
+                        assert pieces[g["shoulder"]][8:]==g["frame_mm"]
+                    back=play("slats-fog",[(3,"ready"),(3.3,"ground 0 5"),(4,"strike view"),(4.5,"fog"),(6,"ready")],7,True)
+                    assert placed(back)==pieces and back["pack"]==built["pack"]
+                    aged=play("slats-aged",[(3,"ready")],4)
+                    assert placed(aged)==pieces and aged["pack"]==built["pack"]
+                    return
                 if view=="beam":
                     do("key e",1.5)
                     do("key b")
@@ -508,6 +717,9 @@ def exercise(out, view):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("out",type=Path)
-    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground","preview","camp","motion"])
+    p.add_argument("view",choices=["haul","work","build","rope","rack","map","hands","split","lash","cuts","beam","plant","foliage","snow","ground","preview","camp","motion","post","fence","slats","joints","aimed","drive"])
+    p.add_argument("--headless-drive",action="store_true",help="Check the same nail workflow without D3D captures")
     a=p.parse_args()
-    exercise(a.out,a.view)
+    if a.headless_drive and a.view!="drive":
+        p.error("--headless-drive requires drive")
+    exercise(a.out,a.view,a.headless_drive)

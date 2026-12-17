@@ -17,7 +17,22 @@ const char* move_state_name(MoveState s);
 
 struct CharacterConfig {
     float height = 1.8f, radius = 0.3f;
-    float walk_speed = 1.8f, run_speed = 5.4f;
+    // An ordinary adult on firm level ground (sources: research/worldforge/MOVEMENT_REALISM_2026-12-15.md): a
+    // comfortable walk, an easy jog (the run key), and a flat-out run (run key pressed twice and held) that lasts
+    // about as long as a person can keep one up.
+    // Aaron, 15 December evening: walking and running felt far too slow at 1.4 / 3.1 m/s. A brisk walk (the top of the
+    // natural range, just under the walk-run change) and an easy run; the sprint is unchanged (PERF_AND_FEEL notes).
+    // Second playtest that evening: the walk is right; the run wants a little more, so 4.0 m/s.
+    float walk_speed = 2.0f, run_speed = 4.0f, sprint_speed = 6.0f;
+    float gait_change = 2.1f;                       // people break from a walk into a run at about 2 m/s
+    float sprint_seconds = 18.f, wind_back_s = 40.f;  // breath for a sprint, and the time to get it back at a walk
+    // Feet on the ground: a push that fades towards top speed (a = accel (1 - v / accel_top)), a firm stop, an easier
+    // slowing from one gait to the next, and the sideways force a turn at speed may ask of the feet.
+    float accel = 5.5f, accel_top = 7.f, brake = 6.f, ease = 3.f, grip = 7.f;
+    float ride_walk = 3.85f, ride_run = 9.6f, ride_accel = 3.f, ride_top = 12.f;  // on horseback: a trot and a gallop
+    // Speeds the procedural walk and run cycles were drawn for. The animator plays them at speed / these, so the
+    // feet keep pace with the ground at any gait. They are not how fast anyone moves.
+    float anim_walk_ref = 1.8f, anim_run_ref = 5.4f;
     float ground_accel = 12.f, air_accel = 2.5f;
     float jump_speed = 4.9f;
     float max_slope_deg = 48.f, step_up = 0.42f, stick_down = 0.5f;
@@ -47,8 +62,13 @@ public:
     float previous_yaw() const { return prev_yaw_; }
     MoveState state() const { return state_; }
     float state_time() const { return state_time_; }
+    float posture() const { return posture_; } // 0 standing, 1 crouched, 2 prone
+    float eye_height() const { return (mounted_?2.36f:1.634f)-.49f*posture_-.25f*std::max(0.f,posture_-1.f); }
     bool grounded() const { return grounded_; }
     float horizontal_speed() const { return std::sqrt(vel_.x * vel_.x + vel_.z * vel_.z); }
+    float wind() const { return wind_; }             // 1 rested; 0 too blown to sprint
+    float grade() const { return grade_; }           // rise over run along the way it is going, smoothed
+    float pace_on_grade() const;                     // the share of the level-ground speed this grade leaves
     const CharacterConfig& config() const { return cfg_; }
     std::uint64_t ground_user_data() const { return ground_user_; }
     std::uint32_t landings() const { return landings_; }
@@ -67,11 +87,15 @@ private:
     float yaw_ = 0, prev_yaw_ = 0;
     MoveState state_ = MoveState::Idle;
     float state_time_ = 0;
+    bool mounted_=false;
     bool grounded_ = false, enabled_ = true;
     std::uint64_t ground_user_ = 0;
     std::uint32_t landings_ = 0, frozen_ticks_ = 0;
     DVec3 climb_from_, climb_to_;
-    float air_time_ = 0;
+    float air_time_ = 0, posture_=0, breach_=0;
+    float wind_ = 1, grade_ = 0;
+    bool blown_ = false;
+    int stance_=0;
 };
 
 }  // namespace bm

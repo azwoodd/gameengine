@@ -44,6 +44,10 @@ def day(view,pin):
         do("key "+name, wait)
 
     def gather(i, seconds):
+        # Start each first-day search at the landing. Chaining nearest
+        # resources can lead an unarmed actor directly through a wolf pack.
+        if view in ("day","morning","fire") and pin=="holme":
+            do("seek 0",.5)
         do("seek "+str(i), 1.25)
         key("e", seconds)
 
@@ -61,7 +65,8 @@ def day(view,pin):
             gather(100, 2.3)
         for _ in range(2):
             gather(102, 4.8)
-        for _ in range(3):
+        overnight=pin=="holme" and view in ("day","morning")
+        for _ in range(5 if overnight else 3):
             gather(101, 2.8)
         for _ in range(2):
             gather(105, 3.4)
@@ -70,6 +75,8 @@ def day(view,pin):
         make([100], 3)     # sharp flakes
         make([102,102], 4.5)   # cord
         make([102], 2)     # tinder
+        if overnight:
+            make([102], 2)  # spare tinder for the cold hours before dawn
         make([101,101,111], 5.5)   # fire drill
         make([105,105,111], 5.5)   # vessel
         gather(120, 3.5)
@@ -88,9 +95,10 @@ def day(view,pin):
             do("view")
         else:
             key("z", 3)
+            if overnight:
+                key("l", 2)
+                key("e", 6.6)  # rekindle the fire after the long rest
             key("z", 3)
-            if pin=="holme":
-                key("z", 3)   # cold can interrupt the last hours
             do("ready")
     elif view == "rack":
         key("f", 1)
@@ -127,11 +135,13 @@ def day(view,pin):
     return steps, t+2
 
 
-def play(work, out, name, steps, duration, render=False, hour=8, expect=0):
+def play(work, out, name, steps, duration, render=False, hour=8, expect=0, resume=False, virtual=None):
     route = out/(name+"-route.json")
     route.write_text(json.dumps({"steps":steps}), encoding="utf8")
     args = [GAME, "--worldforge", work, "--virtual-fps", "15" if not render or name.endswith(("morning","fire","crafting")) else "0", "--duration", str(duration),
             "--time", str(hour), "--script", route, "--log", out/(name+".log"), "--report", out/name]
+    if virtual is not None: args[args.index("--virtual-fps")+1]=str(virtual)
+    if resume: args.append("--atlas-loading")
     if render:
         args += ["--backend","d3d11","--width","1600","--height","900",
                  "--screenshot",out/(name+".png"),"--screenshot-at",str(duration-.45)]

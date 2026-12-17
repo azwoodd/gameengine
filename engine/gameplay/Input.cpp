@@ -84,8 +84,17 @@ InputState InputSystem::sample(float dt) {
     auto key = [&](SDL_Scancode k) { return keys_[k]; };
     s.move_y = float(key(SDL_SCANCODE_W) || key(SDL_SCANCODE_UP)) - float(key(SDL_SCANCODE_S) || key(SDL_SCANCODE_DOWN));
     s.move_x = float(key(SDL_SCANCODE_D) || key(SDL_SCANCODE_RIGHT)) - float(key(SDL_SCANCODE_A) || key(SDL_SCANCODE_LEFT));
-    s.sprint = key(SDL_SCANCODE_LSHIFT);
+    // Held, the run key jogs. Let go and pressed again within a third of a second and held, it runs flat out.
+    const bool shift = key(SDL_SCANCODE_LSHIFT);
+    if (shift && !shift_prev_) dash_ = since_shift_ < .35f;
+    if (!shift && shift_prev_) since_shift_ = 0;
+    if (!shift) dash_ = false;
+    since_shift_ += dt;
+    shift_prev_ = shift;
+    s.sprint = shift;
+    s.dash = dash_;
     s.crouch = key(SDL_SCANCODE_LCTRL);
+    s.prone = key(SDL_SCANCODE_LALT);
     s.jump = edge_jump_;
     s.throttle = float(key(SDL_SCANCODE_W) || key(SDL_SCANCODE_UP));
     s.brake = float(key(SDL_SCANCODE_S) || key(SDL_SCANCODE_DOWN));
@@ -124,7 +133,13 @@ InputState InputSystem::sample(float dt) {
         s.look_y += ry * stick_look_rate * dt * (invert_y ? -1.f : 1.f);
         s.throttle = std::max(s.throttle, rt > 0.1f ? rt : 0.f);
         s.brake = std::max(s.brake, lt > 0.1f ? lt : 0.f);
-        s.sprint = s.sprint || SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK) || SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST);
+        // East held jogs. A click of the left stick runs flat out until the stick is let go.
+        const bool l3 = SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_LEFT_STICK);
+        if (l3 && !pad_l3_prev_) pad_dash_ = true;
+        if (std::fabs(lx) + std::fabs(ly) < .2f) pad_dash_ = false;
+        pad_l3_prev_ = l3;
+        s.sprint = s.sprint || pad_dash_ || SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_EAST);
+        s.dash = s.dash || pad_dash_;
         s.handbrake = s.handbrake || SDL_GetGamepadButton(p, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER);
         s.jump = s.jump || (south && !pad_south_prev_);
         s.interact_pressed = s.interact_pressed || (west && !pad_west_prev_);
@@ -153,6 +168,9 @@ std::vector<ScriptStep> load_script(const std::string& path) {
         in.look_x = s.value("look_x", 0.f);
         in.look_y = s.value("look_y", 0.f);
         in.sprint = s.value("sprint", false);
+        in.dash = s.value("dash", false);
+        in.crouch = s.value("crouch", false);
+        in.prone = s.value("prone", false);
         in.jump = s.value("jump", false);
         in.interact_pressed = s.value("interact", false);
         in.throttle = s.value("throttle", 0.f);

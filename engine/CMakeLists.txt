@@ -40,8 +40,13 @@ if(TARGET volk::volk_headers)
   target_link_libraries(bobbin_runtime PRIVATE volk::volk_headers)  # Vulkan memory-budget/driver queries
 endif()
 
-add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp app/WorldForgePack.cpp app/WorldForgeNature.cpp)  # WorldForge: opt-in (--worldforge)
-target_sources(BobbinMill PRIVATE app/Expedition.cpp app/ExpeditionGround.cpp app/ExpeditionSurvival.cpp app/ExpeditionTimber.cpp app/ExpeditionField.cpp app/ExpeditionArt.cpp app/ExpeditionHud.cpp app/ExpeditionStore.cpp)
+add_executable(BobbinMill app/main.cpp app/WorldForgeRuntime.cpp app/WorldForgePack.cpp app/WorldForgeNature.cpp app/Vista.cpp)  # WorldForge: opt-in (--worldforge)
+# Preserve the established build target and diagnostic scripts during the rename.
+set_target_properties(BobbinMill PROPERTIES OUTPUT_NAME FreeWorld)
+add_custom_command(TARGET BobbinMill POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:BobbinMill>"
+          "$<TARGET_FILE_DIR:BobbinMill>/BobbinMill${CMAKE_EXECUTABLE_SUFFIX}")
+target_sources(BobbinMill PRIVATE app/FieldAudio.cpp app/Expedition.cpp app/ExpeditionGround.cpp app/ExpeditionSurvival.cpp app/ExpeditionCamp.cpp app/ExpeditionTimber.cpp app/ExpeditionJoinery.cpp app/ExpeditionField.cpp app/ExpeditionBow.cpp app/ExpeditionArt.cpp app/ExpeditionHud.cpp app/ExpeditionStore.cpp)
 target_link_libraries(BobbinMill PRIVATE bobbin_runtime bobbin_forge forge_systems forge_sqlite3)
 set(expedition_icons "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/worldforge/art/items.png")
 set_property(TARGET BobbinMill APPEND PROPERTY LINK_DEPENDS "${expedition_icons}")
@@ -62,7 +67,7 @@ add_executable(bobbin_probe app/probe.cpp)
 target_link_libraries(bobbin_probe PRIVATE bobbin_runtime)
 
 add_executable(runtime_tests ../tests/native/runtime_tests.cpp)
-target_link_libraries(runtime_tests PRIVATE bobbin_runtime)
+target_link_libraries(runtime_tests PRIVATE bobbin_runtime forge_systems)
 add_test(NAME runtime_tests COMMAND runtime_tests "${CMAKE_SOURCE_DIR}")
 
 add_executable(streaming_tests ../tests/native/streaming_tests.cpp)

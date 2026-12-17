@@ -3,6 +3,9 @@
 // save recovery (AC-12/13), water triangulation and animation sanity.
 #include "anim/CharacterAnim.hpp"
 #include "anim/SkinnedMesh.hpp"
+#include "app/RopeBody.hpp"
+#include "app/LogCabin.hpp"
+#include "forge/gameplay/RopeLine.hpp"
 #include "gameplay/Character.hpp"
 #include "gameplay/Interiors.hpp"
 #include "gameplay/Save.hpp"
@@ -23,6 +26,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <string>
@@ -48,6 +52,69 @@ static bool throws(F f) {
         return true;
     }
     return false;
+}
+
+static void test_log_cabin() {
+    // Test both the camp kit and the larger landing variant. Face contact at
+    // the seat is intentional, transverse cuts through another part are not.
+    auto verify=[](const MeshData& m) {
+        bool valid=!m.vertices.empty() && m.indices.size()%3==0;
+        for (const auto& v:m.vertices) {
+            const Vec3 n{v.nx,v.ny,v.nz},t{v.tx,v.ty,v.tz};
+            valid=valid && std::isfinite(v.px+v.py+v.pz+v.u+v.v) &&
+                std::abs(length(n)-1)<.001f && std::abs(length(t)-1)<.001f;
+        }
+        CHECK(valid);
+        struct Face { Vec3 a,b,c,n,lo,hi; };
+        std::vector<Face> tris;
+        auto pos=[&](size_t i) {auto& v=m.vertices.at(m.indices.at(i));return Vec3{v.px,v.py,v.pz};};
+        for (size_t i=0;i<m.indices.size();i+=3) {
+            const auto a=pos(i),b=pos(i+1),c=pos(i+2);
+            Face f{a,b,c,normalize(cross(b-a,c-a)),a,a};
+            for(int j=0;j<3;++j) {
+                f.lo[j]=std::min({a[j],b[j],c[j]});
+                f.hi[j]=std::max({a[j],b[j],c[j]});
+            }
+            tris.push_back(f);
+        }
+        std::sort(tris.begin(),tris.end(),[](auto& a,auto& b){return a.lo.y<b.lo.y;});
+        auto crosses=[](const Face& f,const Face& g) {
+            auto edge=[&](Vec3 a,Vec3 b) {
+                const float u=dot(g.n,a-g.a),v=dot(g.n,b-g.a);
+                if (u*v>=0 || std::min(std::abs(u),std::abs(v))<.00002f) return false;
+                const Vec3 p=a+(b-a)*(u/(u-v));
+                auto inside=[&](Vec3 x,Vec3 y) {return dot(cross(y-x,p-x),g.n)>length(y-x)*.00002f;};
+                return inside(g.a,g.b) && inside(g.b,g.c) && inside(g.c,g.a);
+            };
+            return edge(f.a,f.b)||edge(f.b,f.c)||edge(f.c,f.a);
+        };
+        int clashes=0;
+        for(auto i=tris.begin();i!=tris.end();++i) for(auto j=i+1;j!=tris.end() && j->lo.y<=i->hi.y;++j) {
+            if(i->hi.x<j->lo.x || i->lo.x>j->hi.x || i->hi.z<j->lo.z || i->lo.z>j->hi.z) continue;
+            if(crosses(*i,*j)||crosses(*j,*i)) {
+                if (++clashes<=3) std::printf("  crossing at %.3f %.3f %.3f and %.3f %.3f %.3f\n",
+                    i->a.x,i->a.y,i->a.z,j->a.x,j->a.y,j->a.z);
+            }
+        }
+        CHECK(clashes==0);
+    };
+    verify(cabin::Builder{}.build(1,false));
+    verify(cabin::Builder{}.build(2,false));
+    for (bool porch:{false,true}) {
+        auto shell=cabin::Builder{}.build(3,porch);
+        verify(shell);
+        for(float angle:{0.f,-.78f,-1.62f}) {
+            auto door=cabin::Builder{}.door();
+            auto whole=shell;
+            for(auto i:door.indices) whole.indices.push_back(unsigned(shell.vertices.size())+i);
+            for(auto v:door.vertices) {
+                auto p=Quat::yaw(angle).rotate({v.px,v.py,v.pz})+Vec3{-.5f,0,1.65f};
+                v.px=p.x;v.py=p.y;v.pz=p.z;
+                whole.vertices.push_back(v);
+            }
+            verify(whole);
+        }
+    }
 }
 
 static void test_sha256() {
@@ -94,6 +161,209 @@ static void test_golden(const fs::path& root) {
     JPH::AABox hb = convex.get()->GetLocalBounds();
     hb.Translate(convex.get()->GetCenterOfMass());
     CHECK(std::fabs(hb.mMax.GetX() - c.bounds.max.x) < 0.03f && std::fabs(hb.mMin.GetZ() - c.bounds.min.z) < 0.03f);
+}
+
+// Wound round something by walking about it, the rope stays wound and outside of it, whatever that is.
+static void test_rope_wound() {
+    PhysicsWorld phys;
+    phys.init(64, 1);
+    struct Solid final : forge::play::FieldWorld {
+        const PhysicsWorld& physics;
+        explicit Solid(const PhysicsWorld& p) : physics(p) {}
+        double ground(double, double) const override { return 0; }
+        forge::play::Habitat habitat(double, double) const override { return {}; }
+        bool push_out(const forge::DVec3& a, const forge::DVec3& b, double r, forge::DVec3& out) const override {
+            Vec3 way;
+            if (!physics.push_out({a.x, a.y, a.z}, {b.x, b.y, b.z}, float(r), way)) return false;
+            out = {way.x, way.y, way.z};
+            return true;
+        }
+    } world(phys);
+    const ShapeRef shapes[] = {[] {
+        CollisionData trunk;  // leaning and tapered
+        trunk.kind = CollisionKind::Convex;
+        for (int i = 0; i < 20; ++i) {
+            const float r = i < 10 ? .24f : .18f, a = i * kPi / 5;
+            trunk.vertices.push_back({r * std::cos(a) + (i < 10 ? -.04f : .04f), i < 10 ? -1.5f : 1.5f, r * std::sin(a)});
+        }
+        return PhysicsWorld::build_shape(trunk);
+    }(), PhysicsWorld::box_shape({.06f, 1.5f, .05f}), PhysicsWorld::box_shape({.9f, 1.5f, .1f})};
+    const double around[] = {1.35, .38, 3.9};
+    for (int k = 0; k < 3; ++k) {
+        const auto body = phys.add_static(shapes[k], {0, 1.5, 0}, {}, .7f, 0);
+        forge::play::RopeLine line;
+        RopeBody rope;
+        const DVec3 chin{1.9, 1.2, .1};
+        double deepest = 0, jump = 0, longest = 0, lost = 0;
+        std::vector<DVec3> before;
+        const int ticks = 60 * 14;
+        for (int i = 0; i <= ticks; ++i) {
+            const double a = .05 - i * (2.6 * 2 * kPi) / ticks;  // two and a half times about it
+            const DVec3 hand{1.5 * std::cos(a), 1.05, 1.5 * std::sin(a)};
+            line.follow(world, {chin.x, chin.y, chin.z}, {hand.x, hand.y, hand.z});
+            std::vector<DVec3> way;
+            for (const auto& p : line.path()) way.push_back({p.x, p.y, p.z});
+            longest = std::max(longest, line.length());
+            lost = std::max(lost, longest - line.length());
+            rope.step(i / 60., chin, hand, line.length() + .15, 99, .0125, [](double, double) { return 0.; },
+                      [&](const DVec3& p, const DVec3& q, double r, DVec3& out) {
+                          Vec3 w;
+                          if (!phys.push_out(p, q, float(r), w)) return false;
+                          out = DVec3(w);
+                          return true;
+                      }, way);
+            if (i < 30) continue;
+            for (size_t j = 1; j < rope.drawn.size(); ++j) {
+                Vec3 w;
+                if (phys.push_out(rope.drawn[j - 1], rope.drawn[j], .0125f, w)) deepest = std::max(deepest, double(length(w)));
+                jump = std::max(jump, length(rope.drawn[j] - rope.drawn[j - 1]));
+            }
+        }
+        std::printf("    wound %d: %.2f m, %.0f degrees, deepest %.1f mm, lost %.2f m, longest piece %.2f m, pins %zu\n", k, line.length(),
+                    line.turned() * 57.2958, deepest * 1000, lost, jump, line.pins.size());
+        CHECK(line.turned() > 4 * kPi);
+        CHECK(line.length() > 2 * around[k]);
+        CHECK(deepest < .03);
+        CHECK(jump < .5);
+        phys.remove(body);
+    }
+}
+
+// With nothing in the way the rope is as long as it is told to be, however quickly its end is carried off, and no
+// part of it leaps.
+static void test_rope_follows_the_hand() {
+    RopeBody rope;
+    const DVec3 chin{0, 1.35, 0};
+    double longest = 0, fastest = 0, over = 0;
+    std::vector<DVec3> before;
+    DVec3 hand{.9, 1.0, .8};
+    for (int i = 0; i < 60 * 9; ++i) {
+        const double t = i / 60., pace = t < 1 ? 0 : t < 5 ? 1.8 : 3.4, turn = t * 1.15;  // round about, then away and back
+        hand = hand + DVec3{-std::sin(turn), 0, std::cos(turn)} * (pace / 60);
+        const double span = length(hand - chin), want = span + std::max(0., 3.6 - span) * .26 + .03;
+        rope.step(t, chin, hand, want, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; },
+                  {chin, hand});
+        double size = 0;
+        for (size_t j = 1; j < rope.drawn.size(); ++j) size += length(rope.drawn[j] - rope.drawn[j - 1]);
+        if (i > 30 && span < 3.9) {
+            over = std::max(over, size - want), longest = std::max(longest, size);
+            for (size_t j = 0; j < before.size() && j < rope.drawn.size(); ++j) fastest = std::max(fastest, length(rope.drawn[j] - before[j]) * 60);
+        }
+        before = rope.drawn;
+    }
+    // The horse trots up to the hand: there is suddenly a lot to spare, but it is caught on nothing.
+    bool slipped = false;
+    RopeBody near;
+    before.clear();
+    for (int i = 0; i < 60 * 4; ++i) {
+        const double t = i / 60., gap = std::max(1.1, 3.4 - std::max(0., t - 1.2) * 5);
+        const DVec3 to{gap * std::cos(.2), 1.0, gap * std::sin(.2)};
+        const double span = length(to - chin), want = span + std::max(0., 3.6 - span) * .26 + .03;
+        near.step(t, chin, to, want, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; }, {chin, to});
+        slipped |= near.slips;
+        if (i > 30) for (size_t j = 0; j < before.size() && j < near.drawn.size(); ++j) fastest = std::max(fastest, length(near.drawn[j] - before[j]) * 60);
+        before = near.drawn;
+    }
+    CHECK(!slipped);
+    // Put somewhere else in one step, as a test or a respawn does: laid afresh there, not swept across.
+    const DVec3 there{-1.4, 1.0, .9};
+    near.step(4.0 + 1 / 60., chin, there, 2.2, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; }, {chin, there});
+    CHECK(near.laid);
+    double after = 0;
+    before = near.drawn;
+    for (int i = 2; i < 40; ++i) {
+        near.step(4.0 + i / 60., chin, there, 2.2, 4., .0125, [](double, double) { return 0.; }, [](const DVec3&, const DVec3&, double, DVec3&) { return false; }, {chin, there});
+        CHECK(!near.laid);
+        for (size_t j = 0; j < before.size() && j < near.drawn.size(); ++j) after = std::max(after, length(near.drawn[j] - before[j]) * 60);
+        before = near.drawn;
+    }
+    std::printf("    put somewhere else: fastest afterwards %.1f m/s\n", after);
+    CHECK(after < 9);
+    std::printf("    in the open: longest %.2f m, at most %.2f m over, fastest %.1f m/s\n", longest, over, fastest);
+    CHECK(over < .25);
+    CHECK(fastest < 9);
+}
+
+// A rope asks the physics world what is solid, so it needs to know nothing about what it meets.
+static void test_rope_body() {
+    PhysicsWorld phys;
+    phys.init(64, 1);
+    const ShapeRef shapes[] = {[] {
+        CollisionData trunk;  // leaning and tapered
+        trunk.kind = CollisionKind::Convex;
+        for (int i = 0; i < 20; ++i) {
+            const float r = i < 10 ? .24f : .18f, a = i * kPi / 5;
+            trunk.vertices.push_back({r * std::cos(a) + (i < 10 ? -.04f : .04f), i < 10 ? -1.5f : 1.5f, r * std::sin(a)});
+        }
+        return PhysicsWorld::build_shape(trunk);
+    }(), PhysicsWorld::box_shape({.2f, 1.5f, .2f}), [] {
+        CollisionData hull;  // a lump of nothing in particular
+        hull.kind = CollisionKind::Convex;
+        for (int i = 0; i < 24; ++i) hull.vertices.push_back({.24f * std::cos(i * 2.4f), i / 12.f - 1, .2f * std::sin(i * 2.4f)});
+        return PhysicsWorld::build_shape(hull);
+    }()};
+    auto flat = [](double, double) { return 0.; };
+    auto solid = [&](const DVec3& a, const DVec3& b, double r, DVec3& out) {
+        Vec3 way;
+        if (!phys.push_out(a, b, float(r), way)) return false;
+        out = DVec3(way);
+        return true;
+    };
+    auto longest = [](const RopeBody& rope) {
+        double size = 0;
+        for (size_t i = 1; i < rope.p.size(); ++i) size += length(rope.p[i] - rope.p[i - 1]);
+        return size;
+    };
+    for (const auto& shape : shapes) for (double turn : {0., .4, 1.1}) {
+        const auto body = phys.add_static(shape, {0, 1.5, 0}, Quat::yaw(float(turn)), .7f, 0);
+        RopeBody rope;
+        // Carried past a post from one side to the other: it catches on the post and stays outside of it.
+        for (int i = 0; i <= 240; ++i)
+            rope.step(i / 60., {-1.2, 1.2, .5}, {1.2, 1.1, .9 - i * .006}, 2.9, 3.8, .0125, flat, solid);
+        double deepest = 0, low = 9;
+        for (size_t i = 1; i < rope.p.size(); ++i) {
+            Vec3 way;
+            if (phys.push_out(rope.p[i - 1], rope.p[i], .0125f, way)) deepest = std::max(deepest, double(length(way)));
+            low = std::min(low, rope.p[i].y);
+        }
+        CHECK(deepest < .02);
+        CHECK(low > 0);
+        CHECK(longest(rope) < 3.9);
+        phys.remove(body);
+    }
+    // With nothing there it hangs as one curve, still and no longer than it is.
+    RopeBody rope;
+    for (int i = 0; i <= 300; ++i) rope.step(i / 60., {-1, 1.6, 0}, {1, 1.6, 0}, 2.5, 3, .0125, flat, solid);
+    const auto before = rope.p;
+    for (int i = 301; i <= 330; ++i) rope.step(i / 60., {-1, 1.6, 0}, {1, 1.6, 0}, 2.5, 3, .0125, flat, solid);
+    double moved = 0, low = 9;
+    for (size_t i = 0; i < rope.p.size(); ++i) moved = std::max(moved, length(rope.p[i] - before[i])), low = std::min(low, rope.p[i].y);
+    CHECK(moved < .01);
+    CHECK(low > .75 && low < 1.1);
+    CHECK(std::fabs(longest(rope) - 2.5) < .08);
+    // Spare rope lies on the ground instead of under it.
+    RopeBody slack;
+    for (int i = 0; i <= 200; ++i) slack.step(i / 60., {-.6, .9, 0}, {.6, .9, 0}, 3.4, 3.4, .0125, flat, solid);
+    low = 9;
+    for (const auto& p : slack.p) low = std::min(low, p.y);
+    CHECK(low >= .012 && low < .03);
+    // Two segments that cross at a known distance.
+    double s, t;
+    CHECK(std::fabs(length(segment_gap({-1, 0, 0}, {1, 0, 0}, {0, 1, -1}, {0, 1, 3}, s, t)) - 1) < 1e-9 && std::fabs(s - .5) < 1e-9 && std::fabs(t - .25) < 1e-9);
+    CHECK(std::fabs(length(segment_gap({0, 0, 0}, {1, 0, 0}, {3, 0, 0}, {4, 0, 0}, s, t)) - 2) < 1e-9);
+    // Limbs come from the skin alone: an upright leg 80 cm long and 10 cm thick.
+    SkinnedMesh leg;
+    for (int i = 0; i < 17; ++i) for (int k = 0; k < 8; ++k) {
+        MeshVertex v{};
+        v.px = 1 + .1f * std::cos(k * kPi / 4), v.py = i * .05f, v.pz = .1f * std::sin(k * kPi / 4);
+        leg.base.vertices.push_back(v);
+        leg.joints.push_back({3, 0, 0, 0});
+        leg.weights.push_back({1, 0, 0, 0});
+    }
+    const auto limbs = fit_limbs(leg);
+    CHECK(limbs.size() == 1 && limbs[0].joint == 3);
+    CHECK(std::fabs(limbs[0].ra - .1f) < .01f && std::fabs(limbs[0].rb - .1f) < .01f);
+    CHECK(std::fabs(std::fabs(limbs[0].a.y - limbs[0].b.y) - .6f) < .12f && std::fabs(limbs[0].a.x - 1) < .01f);
 }
 
 static void test_triangulation() {
@@ -232,6 +502,120 @@ static void test_character() {
         phys.step(1.f / 60);
     }
     CHECK(length(ch.position() - before) < 0.01);
+}
+
+// Gaits of an ordinary adult (research/worldforge/MOVEMENT_REALISM_2026-12-15.md): speeds reached, how fast they are
+// reached and lost, the breath a sprint costs, wider turns at speed, and slower going up a grade.
+struct GaitRun {
+    PhysicsWorld phys;
+    WaterSystem water;
+    std::unique_ptr<Character> ch;
+    explicit GaitRun(float grade = 0) {
+        phys.init(1024, 1);
+        if (grade == 0) phys.add_static(PhysicsWorld::box_shape({400, 0.5f, 400}), {0, -0.5, 0}, {}, 0.8f, 0);
+        else phys.add_static(PhysicsWorld::box_shape({20, 0.5f, 400}), {0, -0.5, 0}, Quat::axis_angle({1, 0, 0}, std::atan(grade)), 0.8f, 0);
+        phys.optimize_broadphase();
+        ch = std::make_unique<Character>(phys);
+        ch->spawn({0, grade == 0 ? 0.02 : 0.6, 0}, 0);
+        for (int i = 0; i < 30; ++i) step({});
+    }
+    void step(const InputState& in) {
+        ch->tick(1.f / 60, in, 0, water, true);
+        phys.step(1.f / 60);
+    }
+    // Seconds to first reach `share` of `speed`, holding `in`, or -1 within `limit` seconds.
+    float reach(const InputState& in, float speed, float share, float limit) {
+        for (int i = 0; i < int(limit * 60); ++i) {
+            step(in);
+            if (ch->horizontal_speed() >= share * speed) return (i + 1) / 60.f;
+        }
+        return -1;
+    }
+};
+
+static void test_character_gaits() {
+    InputState walk, jog, sprint, idle;
+    walk.move_y = jog.move_y = sprint.move_y = 1;
+    jog.sprint = sprint.sprint = sprint.dash = true;
+    const CharacterConfig cfg;
+    {
+        GaitRun g;
+        const float t = g.reach(walk, cfg.walk_speed, .95f, 3);
+        for (int i = 0; i < 120; ++i) g.step(walk);
+        std::printf("  walk %.2f m/s, 95%% in %.2f s, state %s\n", g.ch->horizontal_speed(), t, move_state_name(g.ch->state()));
+        CHECK(t > 0 && t < .6f);
+        CHECK(std::abs(g.ch->horizontal_speed() - cfg.walk_speed) < .03f && g.ch->state() == MoveState::Walk);
+        DVec3 at = g.ch->position();
+        for (int i = 0; i < 90; ++i) g.step(idle);
+        std::printf("  walk stop in %.2f m\n", length(g.ch->position() - at));
+        CHECK(length(g.ch->position() - at) < .4 && g.ch->horizontal_speed() < .05f);
+    }
+    {
+        GaitRun g;
+        const float t = g.reach(jog, cfg.run_speed, .95f, 3);
+        for (int i = 0; i < 120; ++i) g.step(jog);
+        std::printf("  jog %.2f m/s, 95%% in %.2f s, state %s\n", g.ch->horizontal_speed(), t, move_state_name(g.ch->state()));
+        CHECK(t > .3f && t < 1.2f);
+        CHECK(std::abs(g.ch->horizontal_speed() - cfg.run_speed) < .05f && g.ch->state() == MoveState::Run);
+    }
+    {
+        GaitRun g;
+        const float t = g.reach(sprint, cfg.sprint_speed, .95f, 5);
+        std::printf("  sprint 95%% of %.1f m/s in %.2f s\n", cfg.sprint_speed, t);
+        CHECK(t > 1.5f && t < 3.5f);  // no one is at full speed in one stride
+        // A hard stop from flat out takes about a second and a few metres.
+        DVec3 at = g.ch->position();
+        int ticks = 0;
+        while (g.ch->horizontal_speed() > .05f && ticks < 300) g.step(idle), ++ticks;
+        std::printf("  sprint stop in %.2f s over %.2f m\n", ticks / 60.f, length(g.ch->position() - at));
+        CHECK(ticks / 60.f > .6f && ticks / 60.f < 1.4f && length(g.ch->position() - at) < 4.5);
+    }
+    {
+        // The breath runs out after about 18 s flat out; the runner drops to a jog and cannot sprint until rested.
+        GaitRun g;
+        float spent = -1;
+        for (int i = 0; i < 40 * 60 && spent < 0; ++i) {
+            g.step(sprint);
+            if (i > 120 && g.ch->horizontal_speed() < cfg.run_speed + .2f) spent = i / 60.f;
+        }
+        for (int i = 0; i < 120; ++i) g.step(sprint);
+        std::printf("  sprint held: down to a jog after %.1f s, now %.2f m/s, wind %.2f\n", spent, g.ch->horizontal_speed(), g.ch->wind());
+        CHECK(spent > 14 && spent < 24);
+        CHECK(g.ch->horizontal_speed() < cfg.run_speed + .1f);
+        for (int i = 0; i < 25 * 60; ++i) g.step(idle);
+        std::printf("  after 25 s at rest: wind %.2f\n", g.ch->wind());
+        CHECK(g.ch->wind() > .55f);
+    }
+    {
+        // A quarter turn: on the spot at a walk, a curve flat out.
+        auto turn = [](const InputState& go, float settle) {
+            GaitRun g;
+            for (int i = 0; i < int(settle * 60); ++i) g.step(go);
+            InputState side = go;
+            side.move_y = 0, side.move_x = 1;
+            for (int i = 0; i < 15; ++i) g.step(side);
+            const Vec3 v = g.ch->velocity();
+            return std::atan2(v.x, -v.z) * 57.2958f;  // degrees from north towards east
+        };
+        const float slow = turn(walk, 1.5f), fast = turn(sprint, 4.f);
+        std::printf("  heading after 0.25 s of a quarter turn: walking %.0f deg, flat out %.0f deg\n", slow, fast);
+        CHECK(slow > 75);
+        CHECK(fast > 8 && fast < 45);
+    }
+    {
+        // Up and down a 10% grade at a walk: Tobler gives about 0.70 and 1.0 of the level speed.
+        GaitRun up(.1f);
+        for (int i = 0; i < 300; ++i) up.step(walk);
+        InputState back = walk;
+        back.move_y = -1;
+        GaitRun down(.1f);
+        for (int i = 0; i < 300; ++i) down.step(back);
+        std::printf("  10%% grade at a walk: up %.2f m/s (grade %.3f), down %.2f m/s (grade %.3f)\n", up.ch->horizontal_speed(),
+                    up.ch->grade(), down.ch->horizontal_speed(), down.ch->grade());
+        CHECK(std::abs(up.ch->grade() - .1f) < .01f && std::abs(down.ch->grade() + .1f) < .01f);
+        CHECK(std::abs(up.ch->horizontal_speed() - .70f * cfg.walk_speed) < .06f);
+        CHECK(std::abs(down.ch->horizontal_speed() - cfg.walk_speed) < .06f);
+    }
 }
 
 static void test_vehicle(const fs::path& root) {
@@ -758,6 +1142,18 @@ static void test_swim_orientation() {
     CHECK(lfoot.z > pelvis.z + 0.4f && rfoot.z > pelvis.z + 0.4f);  // legs trailing
     CHECK(chest_front.y < -0.5f);                            // face down
     CHECK(head.y > pelvis.y);                                // head up out of the water line
+    float minLead=1, maxLead=-1;
+    for (int i=0;i<90;++i) {
+        a.update(1.f/60,MoveState::Swim,1.f,0,1.8f,5.4f);
+        const float lead=pos(7).z-pos(10).z;
+        minLead=std::min(minLead,lead);
+        maxLead=std::max(maxLead,lead);
+    }
+    CHECK(minLead<-.5f && maxLead>.5f);
+    CharacterAnimator runner;
+    for (int i=0;i<90;++i) runner.update(1.f/60,MoveState::Run,5.4f,0,1.8f,5.4f);
+    const auto& gait=runner.model_matrices();
+    CHECK(gait[2].transform_point({}).z<gait[0].transform_point({}).z-.025f);
     // Movement: swimming forward (W, camera north) moves north (-Z) and faces the direction of travel.
     PhysicsWorld phys;
     phys.init(1024, 1);
@@ -840,6 +1236,124 @@ static void test_character_package(const fs::path& root) {
     CHECK(!a.parts().empty());
 }
 
+static void test_library_package() {
+    // Ayse motion library: a package that tools/motion_library/package.py makes from real library clips loads
+    // through the engine's own loader, and ozz sampling matches Python's forward kinematics of the same clips.
+    // Needs AYSE_MOTION_PACKAGE (the package folder); skipped without it, so the normal run is unchanged.
+    const char* env = std::getenv("AYSE_MOTION_PACKAGE");
+    if (!env || !*env) {
+        std::printf("  skipped: AYSE_MOTION_PACKAGE not set\n");
+        return;
+    }
+    const fs::path dir(env);
+    CharacterAnimator a;
+    std::string err;
+    bool ok = a.load_package(dir.string(), err);
+    if (!ok) std::printf("  load: %s\n", err.c_str());
+    CHECK(ok && a.authored() && a.joint_count() == 23);
+    if (!ok) return;
+    auto golden = nlohmann::json::parse(read_text(dir / "golden_fk.json", 1 << 24));
+    double worst = 0;
+    std::string where;
+    for (auto& [key, g] : golden["frames"].items()) {
+        std::string clip = key.substr(0, key.find('@'));
+        MoveState st = clip == "walk" ? MoveState::Walk : clip == "run" ? MoveState::Run : MoveState::Idle;
+        CHECK(a.sample_clip(st, g["time_s"].get<float>()));
+        for (auto& [name, p] : g["positions"].items()) {
+            int j = a.joint_index(name);
+            CHECK(j >= 0);
+            if (j < 0) continue;
+            const auto& m = a.model_matrices()[size_t(j)];
+            double e = std::hypot(std::hypot(m.m[3][0] - p[0].get<double>(), m.m[3][1] - p[1].get<double>()), m.m[3][2] - p[2].get<double>());
+            if (e > worst) worst = e, where = key + " " + name;
+        }
+    }
+    std::printf("  library clips vs Python FK: worst joint error %.2e m (%s) over %zu frames\n", worst, where.c_str(), golden["frames"].size());
+    CHECK(worst < 2e-3);  // ozz's 16-bit quaternions and half-float translations; a wrong frame or joint is cm..m
+    // The walk loop is turned to face forward: toes ahead of the ankles (-Z) and the left hand on -X.
+    a.sample_clip(MoveState::Walk, 0.f);
+    const auto& M = a.model_matrices();
+    auto at = [&](const char* n) { return M[size_t(a.joint_index(n))].m[3]; };
+    CHECK(at("ball_l")[2] < at("foot_l")[2] && at("ball_r")[2] < at("foot_r")[2]);
+    CHECK(at("hand_l")[0] < at("hand_r")[0]);
+    CharacterAnimator player, procedural;
+    CHECK(!player.load_locomotion((dir/"missing").string(),err) && player.joint_count()==17);
+    bool loaded=player.load_locomotion(dir.string(),err);
+    if (!loaded) std::printf("  adapter: %s\n",err.c_str());
+    CHECK(loaded && !player.authored() && player.joint_count()==17);
+    if (!loaded) return;
+    CHECK(player.joint_index("l_hand")==7 && player.joint_index("r_hand")==10 &&
+          player.joint_index("l_foot")==13 && player.joint_index("r_foot")==16);
+    auto point=[&](int i) {
+        const auto& m=player.model_matrices()[size_t(i)];
+        return Vec3{m.m[3][0],m.m[3][1],m.m[3][2]};
+    };
+    for (auto state : {MoveState::Jump,MoveState::Fall,MoveState::Land,MoveState::Wade,
+                       MoveState::Swim,MoveState::ClimbOut,MoveState::Seated}) {
+        player.update(0,state,1,0,1.8f,5.4f);
+        procedural.update(0,state,1,0,1.8f,5.4f);
+        bool same=true;
+        for (int j=0;j<17;++j) for (int k=0;k<4;++k) for (int l=0;l<4;++l)
+            same &= player.model_matrices()[j].m[k][l]==procedural.model_matrices()[j].m[k][l];
+        CHECK(same);
+    }
+    // Expedition calibration must be local to the player, including fallback.
+    CharacterAnimator tuned;
+    tuned.use_expedition_gaits();
+    for (auto [speed,spm] : {std::pair{1.4f,112.f},std::pair{3.1f,160.f},std::pair{6.f,196.f}}) {
+        float before=tuned.phase();
+        tuned.update(1.f/60,speed<2?MoveState::Walk:MoveState::Run,speed,0,1.8f,5.4f);
+        CHECK(std::abs(tuned.phase()-before-spm/7200.f)<1e-5f);
+    }
+    CHECK(tuned.load_locomotion(dir.string(),err));
+    tuned.update(.25f,MoveState::Walk,1.4f,0,1.8f,5.4f);
+    CHECK(tuned.debug_weights().find("motion_walk")!=std::string::npos);
+    for (float speed : {3.1f,6.f}) {
+        tuned.update(.25f,MoveState::Run,speed,0,1.8f,5.4f);
+        CHECK(tuned.debug_weights().find("motion_")==std::string::npos);
+    }
+    auto manifest=nlohmann::json::parse(read_text(dir/"character.json",4<<20));
+    for (auto& spec:manifest["clips"]) {
+        const auto name=spec.at("state").get<std::string>();
+        if (name!="idle" && name!="walk" && name!="run") continue;
+        auto clip=nlohmann::json::parse(read_text(dir/spec.at("file").get<std::string>(),64<<20));
+        auto state=name=="idle"?MoveState::Idle:name=="walk"?MoveState::Walk:MoveState::Run;
+        float duration=float(clip["samples"].size()-1)/clip["fps"].get<float>();
+        if (state==MoveState::Idle) duration*=2;
+        bool sound=true;
+        float low=2, high=-2;
+        for (int f=0;f<=120;++f) {
+            sound &= player.sample_clip(state,duration*f/120.f);
+            sound &= length(point(0)-Vec3{0,.98f,0})<.5f;
+            for (int leg:{11,14}) {
+                sound &= std::abs(length(point(leg)-point(leg+1))-.44f)<.001f;
+                sound &= std::abs(length(point(leg+1)-point(leg+2))-.42f)<.001f;
+            }
+            float ankle=std::min(point(13).y,point(16).y);
+            low=std::min(low,ankle); high=std::max(high,ankle);
+        }
+        CHECK(sound);
+        auto end=player.model_matrices();
+        player.sample_clip(state,0);
+        float seam=0;
+        for (int i=0;i<17;++i) {
+            auto p=end[i].m[3];
+            seam=std::max(seam,length(point(i)-Vec3{p[0],p[1],p[2]}));
+        }
+        std::printf("  adapted %s: low ankle %.3f..%.3f m, seam %.5f m\n",name.c_str(),low,high,seam);
+        CHECK(seam<.002f);
+        const Vec3 left=player.foot_position(true);
+        player.apply_foot_ik(-.05f,0,0);
+        CHECK(std::abs(player.foot_position(true).y-left.y+.05f)<.002f);
+        if (state!=MoveState::Idle) {
+            float speed=state==MoveState::Walk?1.8f:5.4f;
+            float expected=std::fmod(player.phase()+speed/clip["root_speed_mps"].get<float>()/duration/60,1.f);
+            player.update(1.f/60,state,speed,0,1.8f,5.4f);
+            CHECK(std::abs(player.phase()-expected)<1e-5f);
+        }
+    }
+}
+
 static void test_skinned_mesh(const fs::path& root) {
     // ADR-018: SKM1 parses, and CPU skinning with inverse(bind) * pose matches the Python reference.
     const fs::path dir = root / "fixtures/character/standard";
@@ -880,6 +1394,44 @@ static void test_skinned_mesh(const fs::path& root) {
     std::vector<Mat4> ident(mesh.joint_names.size());
     skin_vertices(mesh, ident, out);
     CHECK(std::fabs(out[17].px - mesh.base.vertices[17].px) < 1e-6f && std::fabs(out[17].py - mesh.base.vertices[17].py) < 1e-6f);
+}
+
+static void test_running_knees() {
+    // Aaron, 15 December: "every few running steps one or both legs bend the wrong way". A knee bends forward of the
+    // line from its hip to its ankle. Jog and sprint strides over uneven ground (each foot's ground offset changing as
+    // it would under a running foot), and every frame each knee is checked against that line before and after foot IK.
+    auto pos = [](const Mat4& m) { return Vec3{m.m[3][0], m.m[3][1], m.m[3][2]}; };
+    for (float speed : {3.1f, 6.0f}) {
+        CharacterAnimator a;
+        a.use_expedition_gaits();
+        int before = 0, after = 0, frames = 0;
+        float worst = 0;
+        for (int f = 0; f < 600; ++f) {
+            const float t = f / 60.f;
+            a.update(1.f / 60, MoveState::Run, speed, 0, 1.4f, 3.1f);
+            auto behind = [&](const char* hip, const char* knee, bool left) {
+                const Vec3 H = pos(a.model_matrices()[size_t(a.joint_index(hip))]);
+                const Vec3 K = pos(a.model_matrices()[size_t(a.joint_index(knee))]);
+                const Vec3 A = a.foot_position(left);
+                const Vec3 d = normalize(A - H), k = (K - H) - d * dot(K - H, d);
+                return -dot(k, Vec3{0, 0, -1});   // metres the knee sits behind the hip-ankle line (+ is backwards)
+            };
+            for (int s = 0; s < 2; ++s) before += behind(s ? "r_hip" : "l_hip", s ? "r_knee" : "l_knee", !s) > .005f;
+            const float left = .08f * std::sin(2 * kPi * 1.3f * t), right = -.06f * std::sin(2 * kPi * .9f * t + 1);
+            const float r = .25f * std::sin(2 * kPi * .4f * t);   // slopes up to about 14 degrees
+            a.apply_foot_ik(left, right, 1.f / 60, {0, std::cos(r), std::sin(r)}, {0, std::cos(r), -std::sin(r)});
+            for (int s = 0; s < 2; ++s) {
+                const float b = behind(s ? "r_hip" : "l_hip", s ? "r_knee" : "l_knee", !s);
+                worst = std::max(worst, b);
+                after += b > .005f;
+            }
+            ++frames;
+        }
+        std::printf("  %.1f m/s: knees more than 5 mm behind the hip-ankle line in %d of %d leg-frames before foot IK, %d after"
+                    " (worst %.1f cm)\n", speed, before, 2 * frames, after, worst * 100);
+        CHECK(before == 0);
+        CHECK(after == 0);
+    }
 }
 
 static void test_foot_ik(const fs::path& root) {
@@ -1219,10 +1771,15 @@ int main(int argc, char** argv) {
     fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
     struct T { const char* name; std::function<void()> fn; };
     T tests[] = {{"sha256", test_sha256},
+                 {"log cabin joinery and door sweep", test_log_cabin},
                  {"golden fixture + Jolt shape", [&] { test_golden(root); }},
+                 {"rope against anything solid", test_rope_body},
+                 {"rope wound round anything solid", test_rope_wound},
+                 {"rope follows the hand", test_rope_follows_the_hand},
                  {"triangulation", test_triangulation},
                  {"vehicle definitions", [&] { test_vehicle_defs(root); }},
                  {"character", test_character},
+                 {"character gaits (movement realism)", test_character_gaits},
                  {"vehicle dynamics", [&] { test_vehicle(root); }},
                  {"vehicle stability (V1.2 V03)", [&] { test_vehicle_stability(root); }},
                  {"vehicle geometry + render transforms (V1.2 V01/V02/V04)", [&] { test_vehicle_geometry(root); }},
@@ -1234,7 +1791,9 @@ int main(int argc, char** argv) {
                  {"animation", test_animation},
                  {"character package (V1.2 humanoid standard)", [&] { test_character_package(root); }},
                  {"skinned mesh (ADR-018)", [&] { test_skinned_mesh(root); }},
+                 {"library clips (Ayse motion library)", test_library_package},
                  {"foot IK (V1.2)", [&] { test_foot_ik(root); }},
+                 {"running knees bend forward", test_running_knees},
                  {"traffic lanes + driver (V1.2)", [&] { test_traffic(root); }},
                  {"motorcycle (V1.2)", [&] { test_motorcycle(root); }},
                  {"pedestrian walk network (V1.2)", test_walk_network},

@@ -151,9 +151,12 @@ def resolve_pair(y, x, online):
     return base/(name+"DEM.tif"), base/(name+"WBM.tif"), records
 
 
-def grid(lat, lon, online):
-    """Sample a 4096 m patch at 8 m intervals. The source resolution remains ~30 m."""
-    lat, lon = location(lat, lon)
+def grid(lat, lon, online, page=None, verified=None, step=8., border=False, coast_path=None):
+    """Sample the landing or one page of 128 posts a side. Source resolution remains ~30 m.
+    With border the one post beyond each edge is returned too, and the cover stays on the posts."""
+    rounded=location(lat,lon)
+    if page is None:
+        lat,lon=rounded
     import numpy as np
     import rasterio
     from rasterio.windows import Window
@@ -163,7 +166,12 @@ def grid(lat, lon, online):
     a, b = math.radians(lat), math.radians(lon)
     sa, ca, sb, cb = math.sin(a), math.cos(a), math.sin(b), math.cos(b)
     x0, y0, z0 = Transformer.from_crs(4979, 4978, always_xy=True).transform(lon, lat, 0)
-    u, v = np.meshgrid(np.arange(-2048, 2049, 8.), np.arange(-2048, 2049, 8.))
+    if page is None:
+        u, v = np.meshgrid(np.arange(-2048, 2049, 8.), np.arange(-2048, 2049, 8.))
+    else:
+        # One sample beyond each border keeps slope, rock and forest shared.
+        axis = np.arange(-1, 130)*float(step)
+        u, v = np.meshgrid(axis+page[0]*128*step, axis+page[1]*128*step)
     ew, ns, _ = Transformer.from_crs(4978, 4979, always_xy=True).transform(
         x0-sb*u+sa*cb*v, y0+cb*u+sa*sb*v, z0-ca*v)
     ew = (ew+180)%360-180
@@ -193,11 +201,12 @@ def grid(lat, lon, online):
         if (y, x) not in tiles:
             raise ValueError("Unexpected raster boundary")
         if (y, x) not in data:
-            data[y, x] = sources(y, x, online)
+            data[y, x] = sources(y, x, online) if verified is None else verified.sources(y,x,online)
         return data[y, x]
 
     height = np.zeros_like(u)
     wet = np.zeros_like(u)
+    marine = np.zeros_like(u) if coast_path is not None else None
     for mask, y, x, j in requests:
         width = source(y, x)[2]["DEM"]["width"]
         col = (ew[mask]-x)*width
@@ -224,9 +233,21 @@ def grid(lat, lon, online):
                     field = dest[mask]
                     field[which] += weight[which]*(vals.data if dest is height else vals.data != 0)
                     dest[mask] = field
-    if wet[256, 256] > .2:
+                    if marine is not None and dest is wet:
+                        ocean = marine[mask]
+                        ocean[which] += weight[which]*(vals.data == 1)
+                        marine[mask] = ocean
+    if page is None and wet[256, 256] > .2:
         raise ValueError("The pin is over water. Move inland and try again.")
-    geoid = checked(LOCAL/"2"/"us_nga_egm08_25.tif", GEOID)
+    if marine is not None and np.any(marine >= .5):
+        # Class 1 in Copernicus WBM is ocean. Never infer salt water from
+        # elevation or missing data. Signed distance in decimetres on 8 m posts.
+        from scipy.ndimage import distance_transform_edt
+        sea = marine >= .5
+        d = distance_transform_edt(sea)-distance_transform_edt(~sea)
+        d -= .5*np.sign(d)
+        np.clip(np.rint(80*d),-32767,32767).astype("<i2").tofile(coast_path)
+    geoid = checked(LOCAL/"2"/"us_nga_egm08_25.tif", GEOID) if verified is None else verified.geoid()
     with rasterio.open(geoid) as geo:
         # Wrap longitude, including the last half-post before 180 E.
         strip = geo.read(1, window=Window(0, max(0, int((90-ns.max())*24)-1), geo.width, 6))
@@ -236,8 +257,8 @@ def grid(lat, lon, online):
         raise ValueError("Geoid sample outside range")
     # Climate proxy only. No modern land-use masks. Mix woodland with openings,
     # expose bedrock on steep slopes and leave high or polar ground naturally bare.
-    slope = np.hypot(*np.gradient(height, 8))
-    if slope[256, 256] > .68:
+    slope = np.hypot(*np.gradient(height, step))
+    if page is None and slope[256, 256] > .68:
         raise ValueError("Slope too steep to stand here. Choose a gentler landing.")
     rock = np.clip((slope-.31)*2.6, 0., 1.)
     growing = np.clip((68-abs(lat)-np.maximum(height, 0)*.012)*.20, 0., 1.)
@@ -246,7 +267,12 @@ def grid(lat, lon, online):
     rock = np.maximum(rock, 1-growing)
     habitat = np.stack((wood, rock, np.minimum(1, wet*3), wet), axis=-1)
     from scipy.ndimage import zoom
-    habitat = zoom(np.rint(habitat*255).astype("u1"), (1025/513, 1025/513, 1), order=1)
+    if border:
+        return np.rint((height+n)*1000).astype("<i4"), np.rint(habitat*255).astype("u1"), [v[2] for v in data.values()]
+    if page is not None:
+        height, n, habitat = height[1:-1,1:-1], n[1:-1,1:-1], habitat[1:-1,1:-1]
+    ratio = (2*height.shape[0]-1)/height.shape[0]
+    habitat = zoom(np.rint(habitat*255).astype("u1"), (ratio, ratio, 1), order=1)
     return np.rint((height+n)*1000).astype("<i4"), habitat, [v[2] for v in data.values()]
 
 
@@ -272,7 +298,9 @@ def timber(world):
         cache.rename(world/"joinery")
 
 
-def prepare(parent, lat, lon, online=False):
+def prepare(parent, lat, lon, online=False, progress=None):
+    report = progress or (lambda stage: None)
+    report("Checking the expedition record")
     lat, lon = location(lat, lon)
     if parent not in (ROOT/"worlds", ROOT/"tests") or parent.resolve() != parent:
         raise ValueError("Unexpected expedition parent")
@@ -281,16 +309,19 @@ def prepare(parent, lat, lon, online=False):
         doc = json.loads((out/"world.json").read_bytes())
         if out.resolve() != out or doc.get("expedition") != 1 or doc.get("pin") != [lat, lon]:
             raise ValueError("A different world already exists here")
+        report("Restoring the expedition")
         timber(out)
         return out
     if shutil.disk_usage(parent).free < 10_000_000_000:
         raise ValueError("Insufficient free space")
+    report("Checking the field surveys")
     original = json.loads(checked(PILOT/"nature"/"manifest.json", NATURE).read_bytes())
     with TemporaryDirectory(dir=parent) as tmp:
         world = Path(tmp)/"world"
         base = world/"nature"
         base.mkdir(parents=True)
         if (lat, lon) == location(*ANCHOR):
+            report("Preparing the Loweswater survey")
             checked(PILOT/"terrain"/"height"/"manifest.json", PACK)
             shutil.copytree(PILOT/"terrain"/"height", world/"terrain"/"height")
             doc = json.loads((PILOT/"world.json").read_bytes())
@@ -299,7 +330,12 @@ def prepare(parent, lat, lon, online=False):
             for name in ("habitat.rgba", "manifest.json"):
                 shutil.copyfile(PILOT/"nature"/name, base/name)
         else:
-            heights, field, evidence = grid(lat, lon, online)
+            report("Surveying terrain and waterways")
+            coast=base/"coast.i16"
+            heights, field, evidence = grid(lat, lon, online, coast_path=coast)
+            if coast.exists():
+                original["sha256"][coast.name]=digest(coast)
+                original["coast"]="Copernicus WBM class 1, signed distance dm, estimated shelf v1"
             heights.tofile(world/"ground.i32")
             field.tofile(base/"habitat.rgba")
             sha = digest(world/"ground.i32")
@@ -310,11 +346,14 @@ def prepare(parent, lat, lon, online=False):
             doc = dict(format="worldforge-world", version=1, anchor=dict(lat_deg=lat, lon_deg=lon),
                        terrain=dict(generator="terrain.expedition", major=1, minor=0, sha256=sha),
                        nature=digest(base/"manifest.json"), note="GLO-30 surface with EGM2008, ecological preview")
+        report("Preparing the wilderness")
         for i in range(15):
             name = f"{i}.rgba"
             shutil.copyfile(checked(PILOT/"nature"/name, original["sha256"][name]), base/name)
         doc.update(expedition=1, name=out.name, pin=[lat, lon], save="saves/world.wfsave")
         (world/"world.json").write_text(json.dumps(doc, indent=2), encoding="utf8")
+        report("Preparing the timber stands")
         timber(world)
+        report("Recording the expedition")
         world.rename(out)
     return out

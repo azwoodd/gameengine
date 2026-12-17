@@ -37,6 +37,9 @@ public:
     // states without a clip fall back to idle (seated without a clip hides the driver). On failure the
     // animator is unchanged and `error` says why.
     bool load_package(const std::string& dir, std::string& error);
+    // Opt-in expedition locomotion. Never replaces the 17-joint game skeleton.
+    void use_expedition_gaits();
+    bool load_locomotion(const std::string& dir, std::string& error);
     bool authored() const { return authored_; }
     bool has_clip(MoveState state) const;
     // Pelvis height above the origin in the seated pose (procedural: kSeatedPelvisHeight).
@@ -58,6 +61,7 @@ public:
     const std::vector<Mat4>& rest_models() const { return rest_models_; }
 
 private:
+    bool read_package(const std::string& dir, std::string& error, bool gait_only);
     struct Impl;
     std::unique_ptr<Impl> d_;
     std::vector<Mat4> models_;

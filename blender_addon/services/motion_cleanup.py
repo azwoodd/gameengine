@@ -12,7 +12,9 @@ skeleton and before the clip is packed, so the user's Blender actions are never 
   contacts   foot plants: the ankle or ball within `height_tol` of its lowest height in the clip and moving
              slower than `speed_tol` (world space; None = height only, for treadmill/in-place captures)
   foot lock  during a plant the ankle is pinned at the plant's average position (two-bone IK on thigh + calf,
-             knee kept on its side, foot orientation kept), blended in and out over `blend` frames
+             knee kept on its side, foot orientation kept), blended in and out over `blend` frames; with
+             `lock_height` off only its horizontal position is pinned and the captured height is kept (a rising
+             heel then needs no hip drop on a nearly straight leg)
   ground     the planted ball height is moved onto the rest pose's ball height (the floor is z = 0)
   loop       the clip is trimmed to the pair of frames, one near each end, whose poses match best
 
@@ -24,7 +26,7 @@ from .humanoid import _align, compose, decompose, inverse_rigid, matmul
 
 LEGS = (("thigh_l", "calf_l", "foot_l", "ball_l"), ("thigh_r", "calf_r", "foot_r", "ball_r"))
 DEFAULTS = {"smooth": 5, "foot_lock": True, "ground": True, "loop": False, "height_tol": 0.04, "speed_tol": 0.25,
-            "blend": 3, "min_contact": 3}
+            "blend": 3, "min_contact": 3, "lock_height": True}
 
 
 # ---- small vector helpers ------------------------------------------------------------------------------------
@@ -261,8 +263,9 @@ def _hip_drop(frame, legs, targets, slack=0.005):
     return max(drop, 0.0)
 
 
-def lock_feet(frames, order, parents, segs_by_foot, legs=LEGS, blend=3, report=None):
-    """Pin each planted ankle at the plant's average position (blended in/out over `blend` frames)."""
+def lock_feet(frames, order, parents, segs_by_foot, legs=LEGS, blend=3, report=None, height=True):
+    """Pin each planted ankle at the plant's average position (blended in/out over `blend` frames). With `height`
+    off only the horizontal position is pinned; the ankle keeps its captured height."""
     n = len(frames)
     targets = [dict() for _ in range(n)]       # frame -> {foot: (target, weight)}
     for thigh, calf, foot, _ in legs:
@@ -287,7 +290,7 @@ def lock_feet(frames, order, parents, segs_by_foot, legs=LEGS, blend=3, report=N
             if foot in targets[k]:
                 anchor, w = targets[k][foot]
                 cur = _pos(f[foot])
-                want[foot] = [cur[i] + (anchor[i] - cur[i]) * w for i in range(3)]
+                want[foot] = [cur[i] + (anchor[i] - cur[i]) * w for i in range(3 if height else 2)] + ([] if height else [cur[2]])
         # A captured leg that is already straight cannot reach a pinned ankle further away: lower the hips (the
         # pelvis and everything on it) just enough, as an animator would.
         drop = _hip_drop(f, legs, want)
@@ -377,7 +380,7 @@ def cleanup(frames, order, parents, fps, rest=None, settings=None):
     report["contacts"] = {foot: len(v) for foot, v in segs.items()}
     report["slide_before_m"] = {foot: round(slide(frames, v, foot), 4) for foot, v in segs.items()}
     if s["foot_lock"]:
-        frames = lock_feet(frames, order, parents, segs, blend=int(s["blend"]), report=report)
+        frames = lock_feet(frames, order, parents, segs, blend=int(s["blend"]), report=report, height=bool(s["lock_height"]))
         report["slide_after_m"] = {foot: round(slide(frames, v, foot), 4) for foot, v in segs.items()}
     if s["ground"] and rest is not None:
         dz = ground_offset(frames, segs, rest)

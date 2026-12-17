@@ -34,7 +34,8 @@ public:
     ~WorldForgeRuntime();
 
     // In-memory revision for Game/World: no placements; a spawn on the terrain at the anchor.
-    std::shared_ptr<Revision> make_revision() const;
+    std::shared_ptr<Revision> make_revision(bool resume=false) const;
+    bool remember(const DVec3& pos,float yaw) const;
     // World::external_collision_ready: every tile within `radius` of p has its collision body.
     bool collision_ready(const DVec3& p, float radius) const;
     // Frame thread, once per frame after the fixed ticks: streaming, edit strokes, GPU and body changes.
@@ -46,6 +47,7 @@ public:
     std::optional<double> take_player_lift();
     void render(Renderer& r, const Camera& cam);
     bool nature_active() const;
+    float far_view() const;  // how far the land beyond the loaded tiles reaches, 0 while there is none
     Expedition* expedition() const;
     bool brush_active() const;
     void draw_ui();  // ImGui window (inside NewFrame/Render)

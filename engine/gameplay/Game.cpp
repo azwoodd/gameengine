@@ -959,6 +959,7 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
         ignore = S().vehicle->body();
     } else {
         target = lerp(character_->previous_position(), character_->position(), double(alpha));
+        target.y+=character_->eye_height()-1.634f;
     }
     // Water under the camera pivot: keep the camera above the surface (swimming, wading, driving through a ford).
     double floor_y = CameraRig::kNoFloor;
@@ -974,7 +975,7 @@ void Game::frame(float dt, float alpha, const InputState& in, Camera& cam) {
     cam.frustum = Frustum::from(cam.view_proj, true);
     interiors_.update_visibility(cam);
     const auto& c = *character_;
-    animator_.update(dt, c.state(), c.horizontal_speed(), c.velocity().y, c.config().walk_speed, c.config().run_speed);
+    animator_.update(dt, c.state(), c.horizontal_speed(), c.velocity().y, c.config().anim_walk_ref, c.config().anim_run_ref);
     // Foot IK (V1.2): plant the feet on kerbs, steps and slopes. Ground heights under each foot come from
     // ray casts (static geometry), relative to the capsule's feet; physics keeps the capsule authoritative.
     if (spawned_ && possession_ == Possession::OnFoot) {
